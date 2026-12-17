@@ -156,6 +156,58 @@ export function assetReferences(
   return refs;
 }
 
+export interface RewrittenSlices<TProject, TTheme, TScreens> {
+  project: TProject;
+  theme: TTheme;
+  screens: TScreens;
+  replaced: number;
+}
+
+function replaceStrings<T>(value: T, from: string, to: string, counter: { count: number }): T {
+  if (typeof value === "string") {
+    if (value === from) {
+      counter.count += 1;
+      return to as unknown as T;
+    }
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => replaceStrings(item, from, to, counter)) as unknown as T;
+  }
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      out[key] = replaceStrings(child, from, to, counter);
+    }
+    return out as T;
+  }
+  return value;
+}
+
+/** Rewrite one asset path in every reference kind: characters, scenes (incl.
+ * nested hotspots), theme and screens. Pure: returns new slices. */
+export function rewriteAssetReferences(
+  project: Project,
+  theme: Theme | null,
+  screens: Screens | null,
+  from: string,
+  to: string,
+): RewrittenSlices<Project, Theme | null, Screens | null> {
+  if (from === to) {
+    return { project, theme, screens, replaced: 0 };
+  }
+  const counter = { count: 0 };
+  const nextProject = replaceStrings(project, from, to, counter);
+  const nextTheme = theme ? replaceStrings(theme, from, to, counter) : theme;
+  const nextScreens = screens ? replaceStrings(screens, from, to, counter) : screens;
+  return {
+    project: nextProject,
+    theme: nextTheme,
+    screens: nextScreens,
+    replaced: counter.count,
+  };
+}
+
 function screensContext(path: string): string | null {
   const achievement = /^achievements\[(\d+)\]/.exec(path);
   if (achievement) return t("assets.ref.achievement", { number: Number(achievement[1]) + 1 });

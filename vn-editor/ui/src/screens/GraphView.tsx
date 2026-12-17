@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
   BaseEdge,
-  Controls,
   EdgeLabelRenderer,
   Handle,
   MarkerType,
@@ -20,10 +19,12 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { buildGraph } from "../graph/model";
-import { truncateLabel } from "../graph/condition";
 import { arrangeNodes, isBackEdge, isUnplaced, layoutPositions } from "../graph/layout";
-import { updateScene } from "../scene/model";
-import { t } from "../i18n";
+import { connectScenes, stepKindKey, updateScene } from "../scene/model";
+import { groupSceneMoments, momentThumbnail } from "../scene/moments";
+import { variableLabel } from "../variables/variables";
+import { scenePictureAsset } from "../graph/picture";
+import { t, tp } from "../i18n";
 import {
   resolveTransition,
   transitionThemePatch,
@@ -39,9 +40,38 @@ interface SceneNodeData extends Record<string, unknown> {
   errors: number;
   warnings: number;
   missing?: boolean;
+  picture?: string | null;
+  moments?: number;
+  placeholderText?: string;
+  dimmed?: boolean;
 }
 
 type SceneNode = Node<SceneNodeData, "scene">;
+
+function SceneNodePicture({ path, placeholder }: { path?: string | null; placeholder?: string }) {
+  const api = useEditor((state) => state.api);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    let created: string | null = null;
+    setUrl(null);
+    if (!path) return;
+    void api.assetPreview(path).then((value) => {
+      if (!alive) return;
+      if (value?.startsWith("blob:")) created = value;
+      setUrl(value);
+    });
+    return () => {
+      alive = false;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [api, path]);
+  return (
+    <div className={`graph-node-picture${url ? "" : " empty"}`} aria-hidden="true">
+      {url ? <img src={url} alt="" /> : <span className="graph-node-placeholder-text">{placeholder ?? ""}</span>}
+    </div>
+  );
+}
 
 function SceneNodeView({ data, selected }: NodeProps<SceneNode>) {
   const severity = data.missing
@@ -53,7 +83,7 @@ function SceneNodeView({ data, selected }: NodeProps<SceneNode>) {
         : "";
   return (
     <div
-      className={`graph-node ${severity}${selected ? " selected" : ""}`}
+      className={`graph-node ${severity}${selected ? " selected" : ""}${data.dimmed ? " search-dim" : ""}`}
       data-testid={`scene-node-${data.sceneId}`}
     >
       <Handle
@@ -61,24 +91,16 @@ function SceneNodeView({ data, selected }: NodeProps<SceneNode>) {
         position={Position.Left}
         className="graph-handle"
       />
-      <div className="graph-node-title">{data.title}</div>
-      <div className="graph-node-id">{data.sceneId}</div>
+      <SceneNodePicture path={data.picture} placeholder={data.placeholderText} />
+      <div className="graph-node-text">
+        <div className="graph-node-title">{data.title}</div>
+        <div className="graph-node-moments">{tp("map.momentCount", data.moments ?? 0)}</div>
+      </div>
       <div className="graph-node-badges">
         {data.start && <span className="badge">{t("shell.start")}</span>}
         {data.errors > 0 && <span className="badge error">{data.errors}</span>}
         {data.warnings > 0 && <span className="badge warn">{data.warnings}</span>}
       </div>
-      {selected && !data.missing && (
-        <button
-          className="graph-open-scene nodrag"
-          onClick={(event) => {
-            event.stopPropagation();
-            useEditor.getState().openSceneInEditor(data.sceneId);
-          }}
-        >
-          {t("graph.openScene")}
-        </button>
-      )}
       <Handle
         type="source"
         position={Position.Right}
@@ -98,12 +120,17 @@ interface SceneEdgeData extends Record<string, unknown> {
   transitionTitle?: string;
   transitionOverride?: boolean;
   transitionSkippable?: boolean;
+  labelOffset?: number;
+  sourceTitle?: string;
+  targetTitle?: string;
+  selected?: boolean;
 }
 
 type SceneEdge = Edge<SceneEdgeData, "scene">;
 
 function SceneEdgeView({
   id,
+  source,
   target,
   sourceX,
   sourceY,
@@ -114,7 +141,7 @@ function SceneEdgeView({
   markerEnd,
   data,
 }: EdgeProps<SceneEdge>) {
-  const [path, labelX, labelY] = getBezierPath({
+  const [path] = getBezierPath({
     sourceX,
     sourceY,
     targetX,
@@ -122,6 +149,8 @@ function SceneEdgeView({
     sourcePosition,
     targetPosition,
   });
+  const labelX = sourceX + 6;
+  const labelY = sourceY + (data?.labelOffset ?? 0);
   return (
     <>
       <BaseEdge id={id} path={path} markerEnd={markerEnd} />
@@ -129,12 +158,18 @@ function SceneEdgeView({
         <div
           className={`graph-edge-label nodrag nopan ${data?.kind ?? ""}${
             data?.conditional ? " conditional" : ""
-          }${data?.missing ? " missing" : ""}${data?.back ? " back" : ""}`}
+          }${data?.missing ? " missing" : ""}${data?.back ? " back" : ""}${
+            data?.selected ? " selected" : ""
+          }`}
           style={{
             position: "absolute",
-            transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            transform: `translate(0, -50%) translate(${labelX}px, ${labelY}px)`,
           }}
           title={data?.full}
+          aria-label={`${t("graph.edgeFrom", {
+            source: data?.sourceTitle ?? "",
+            target: data?.targetTitle ?? "",
+          })}: ${data?.full ?? ""}`}
           data-testid={`edge-label-${id}`}
           onClick={(event) => {
             event.stopPropagation();
@@ -143,7 +178,7 @@ function SceneEdgeView({
             }
           }}
         >
-          {truncateLabel(data?.full ?? "", 42)}
+          <span className="graph-edge-text">{data?.full && data.full.length > 16 ? `${data.full.slice(0, 15)}…` : data?.full ?? ""}</span>
           {data?.transitionLabel && (
             <span
               className={`graph-transition-badge${data.transitionOverride ? " override" : ""}${
@@ -159,6 +194,168 @@ function SceneEdgeView({
         </div>
       </EdgeLabelRenderer>
     </>
+  );
+}
+
+function plainText(value: string): string {
+  return value.replace(/\{[^{}]*\}/g, "").replace(/\s+/g, " ").trim();
+}
+
+function firstLineText(
+  steps: import("../gen/Step").Step[],
+  project: import("../gen/Project").Project,
+): string {
+  const line = steps.find((step) => step.type === "line");
+  if (line && line.type === "line") {
+    const text = plainText(line.text);
+    if (text) return text;
+  }
+  return "";
+}
+
+function momentText(
+  moment: import("../scene/moments").Moment,
+  scene: import("../gen/Scene").Scene,
+  project: import("../gen/Project").Project,
+): string {
+  const steps = scene.steps.slice(moment.start, moment.end + 1);
+  const line = [...steps].reverse().find((step) => step.type === "line");
+  if (line && line.type === "line") {
+    const speaker = line.speaker
+      ? project.characters[line.speaker]?.display_name ?? line.speaker
+      : "";
+    const text = plainText(line.text);
+    return `${speaker ? `${speaker}: ` : ""}${text}`;
+  }
+  if (moment.exitChoice) {
+    if (scene.exit.type === "choice") {
+      const answers = scene.exit.options
+        .map((option) => option.text.trim() || project.scenes[option.target]?.title || "")
+        .filter(Boolean);
+      if (answers.length > 0) return answers.join(" / ");
+    }
+    return tp("scene.optionCount", moment.exitChoice);
+  }
+  const choice = steps.find((step) => step.type === "choice");
+  if (choice && choice.type === "choice") {
+    const labels = choice.options
+      .map((option) => {
+        if (option.label.trim()) return option.label.trim();
+        const then = option.then;
+        return typeof then === "object" && then !== null && "goto" in then
+          ? project.scenes[then.goto]?.title ?? ""
+          : "";
+      })
+      .filter(Boolean);
+    if (labels.length > 0) return labels.join(" / ");
+    return tp("scene.optionCount", choice.options.length);
+  }
+  const jump = steps.find((step) => step.type === "jump");
+  if (jump && jump.type === "jump") return project.scenes[jump.to]?.title ?? t("map.missingScene");
+  const wait = steps.find((step) => step.type === "hotspots");
+  if (wait) return t("step.hotspots");
+  return t(stepKindKey(steps[0]?.type ?? "line"));
+}
+
+function MomentPicture({ path, text }: { path?: string | null; text: string }) {
+  const api = useEditor((state) => state.api);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    let created: string | null = null;
+    setUrl(null);
+    if (!path) return;
+    void api.assetPreview(path).then((value) => {
+      if (!alive) return;
+      if (value?.startsWith("blob:")) created = value;
+      setUrl(value);
+    });
+    return () => {
+      alive = false;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [api, path]);
+  return (
+    <div className={`map-moment-picture${url ? "" : " empty"}`} aria-hidden="true">
+      {url ? <img src={url} alt="" /> : <span>{text}</span>}
+    </div>
+  );
+}
+
+function MapSceneCard({
+  project,
+  sceneId,
+  onClose,
+}: {
+  project: NonNullable<ReturnType<typeof useEditor.getState>["snapshot"]>["project"];
+  sceneId: string;
+  onClose: () => void;
+}) {
+  const scene = project.scenes[sceneId];
+  const [more, setMore] = useState(false);
+  const moments = useMemo(
+    () => (scene ? groupSceneMoments(scene.steps, scene.exit) : []),
+    [scene],
+  );
+  if (!scene) return null;
+  const flow = useEditor.getState();
+  return (
+    <aside className="map-scene-card" data-testid="map-scene-card">
+      <div className="map-scene-card-head">
+        <strong>{scene.title || scene.id}</strong>
+        <button type="button" className="small" aria-label={t("common.close")} onClick={onClose}>✕</button>
+      </div>
+      <div className="map-scene-card-moments">
+        <span className="muted">{t("map.moments")}</span>
+        {moments.length === 0 ? (
+          <p className="muted">{t("map.noMoments")}</p>
+        ) : (
+          <ol>
+            {moments.map((moment) => {
+              const text = momentText(moment, scene, project);
+              const thumb = momentThumbnail(moment, scene.steps);
+              return (
+                <li key={moment.stepIds.join("|") || `exit-${moment.index}`} data-testid={`map-moment-${moment.index}`}>
+                  <MomentPicture path={thumb.background} text={text} />
+                  <div className="map-moment-text">
+                    <span className="map-moment-index">{moment.index + 1}</span>
+                    <span>{text}</span>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </div>
+      <div className="map-scene-card-actions">
+        <button
+          type="button"
+          className="primary"
+          onClick={() => useEditor.getState().openSceneInEditor(sceneId)}
+        >
+          {t("map.openOnStage")}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            useEditor.getState().selectScene(sceneId);
+            void useEditor.getState().startPreview();
+          }}
+        >
+          {t("map.play")}
+        </button>
+        <button type="button" onClick={() => setMore((value) => !value)}>
+          {t("map.more")}
+        </button>
+      </div>
+      {more && (
+        <div className="map-scene-card-more">
+          <button type="button" className="small" onClick={() => flow.selectScene(sceneId)}>
+            {t("map.closeCard")}
+          </button>
+        </div>
+      )}
+    </aside>
   );
 }
 
@@ -205,7 +402,24 @@ function GraphCanvas({
   const sceneId = useEditor((state) => state.sceneId);
   const graphFocus = useEditor((state) => state.graphFocus);
   const flow = useRef<ReactFlowInstance<SceneNode, Edge> | null>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const [fitAll, setFitAll] = useState(0);
+  const [cardHidden, setCardHidden] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [search, setSearch] = useState("");
+  const [minimapNeeded, setMinimapNeeded] = useState(false);
+  const [connectDrag, setConnectDrag] = useState<{ source: string; target: string | null } | null>(null);
+  const [connectMenu, setConnectMenu] = useState<{ source: string; target: string; x: number; y: number } | null>(null);
+  const [connectNotice, setConnectNotice] = useState<string | null>(null);
+  useEffect(() => setCardHidden(false), [sceneId]);
+  useEffect(() => {
+    document.querySelectorAll(".react-flow__node").forEach((el) => {
+      el.classList.toggle(
+        "map-connect-target",
+        el.getAttribute("data-id") !== null && el.getAttribute("data-id") === connectDrag?.target,
+      );
+    });
+  }, [connectDrag]);
 
   const model = useMemo(
     () => buildGraph(snapshot.project, snapshot.issues),
@@ -253,7 +467,7 @@ function GraphCanvas({
         ? `missing:${edge.target}`
         : edge.target,
     }));
-    const positions = arrangeNodes([...sceneNodes, ...missingNodes], edges);
+    const positions = arrangeNodes([...sceneNodes, ...missingNodes], edges, snapshot.project.meta.start_scene);
     const back = new Set<string>();
     for (const edge of edges) {
       const source = positions[edge.source];
@@ -261,7 +475,76 @@ function GraphCanvas({
       if (source && target && isBackEdge(source, target)) back.add(edge.id);
     }
     return { positions, back, edges };
-  }, [model]);
+  }, [model, snapshot.project.meta.start_scene]);
+
+  const cardVisible = Boolean(sceneId && snapshot.project.scenes[sceneId] && !cardHidden);
+  const fitMap = (mode: "auto" | "all" | "focus", duration = 0) => {
+    const instance = flow.current;
+    const wrapper = wrapperRef.current;
+    if (!instance || !wrapper) return;
+    const items = instance.getNodes().filter((node) => !node.hidden);
+    if (items.length === 0) return;
+    if (mode === "focus" && graphFocus?.sceneId && !items.some((node) => node.id === graphFocus.sceneId)) {
+      let tries = 0;
+      const retry = () => {
+        if (tries++ > 30 || !flow.current) return;
+        if (!flow.current.getNodes().some((node) => node.id === graphFocus.sceneId)) {
+          requestAnimationFrame(retry);
+          return;
+        }
+        fitMap(mode, duration);
+      };
+      requestAnimationFrame(retry);
+      return;
+    }
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const node of items) {
+      const width = node.measured?.width ?? node.width ?? 220;
+      const height = node.measured?.height ?? node.height ?? 180;
+      minX = Math.min(minX, node.position.x);
+      minY = Math.min(minY, node.position.y);
+      maxX = Math.max(maxX, node.position.x + width);
+      maxY = Math.max(maxY, node.position.y + height);
+    }
+    const rect = wrapper.getBoundingClientRect();
+    const leftPad = 24;
+    const topPad = 64;
+    const bottomPad = 48;
+    const rightPad = (cardVisible ? 340 : 24) + 140;
+    const freeWidth = Math.max(120, rect.width - leftPad - rightPad);
+    const freeHeight = Math.max(80, rect.height - topPad - bottomPad);
+    const boundsWidth = Math.max(1, maxX - minX);
+    const boundsHeight = Math.max(1, maxY - minY);
+    const zoomAll = Math.min(freeWidth / boundsWidth, freeHeight / boundsHeight);
+    setMinimapNeeded(zoomAll < 0.72);
+    const padding = {
+      top: `${topPad}px` as `${number}px`,
+      right: `${rightPad}px` as `${number}px`,
+      bottom: `${bottomPad}px` as `${number}px`,
+      left: `${leftPad}px` as `${number}px`,
+    };
+    if (mode === "all" || (mode === "auto" && zoomAll >= 0.72)) {
+      void instance.fitView({ padding, maxZoom: 1.08, duration });
+      return;
+    }
+    const preferred = [
+      graphFocus?.sceneId,
+      sceneId,
+      snapshot.project.meta.start_scene,
+      items[0]?.id,
+    ].find((id) => id && items.some((node) => node.id === id));
+    if (preferred) {
+      void instance.fitView({
+        nodes: [{ id: preferred }],
+        padding,
+        maxZoom: 1.02,
+        duration,
+      });
+    }
+  };
 
   const initialNodes: SceneNode[] = useMemo(() => {
     const nodes: SceneNode[] = model.nodes.map((node) => ({
@@ -269,7 +552,18 @@ function GraphCanvas({
       type: "scene" as const,
       position: layout.positions[node.id] ?? node.position,
       selected: node.id === sceneId,
-      data: { ...node.data, sceneId: node.id },
+      data: {
+        ...node.data,
+        sceneId: node.id,
+        picture: scenePictureAsset(snapshot.project.scenes[node.id]),
+        placeholderText:
+          firstLineText(snapshot.project.scenes[node.id]?.steps ?? [], snapshot.project) ||
+          node.data.title,
+        moments: (() => {
+          const scene = snapshot.project.scenes[node.id];
+          return scene ? groupSceneMoments(scene.steps, scene.exit).length : 0;
+        })(),
+      },
     }));
     model.missingTargets.forEach((target) => {
       const id = `missing:${target}`;
@@ -279,7 +573,7 @@ function GraphCanvas({
         position: layout.positions[id] ?? { x: 720, y: 0 },
         selected: false,
         data: {
-          title: t("graph.missing", { target }),
+          title: t("map.missingScene"),
           sceneId: target,
           start: false,
           errors: 1,
@@ -289,12 +583,19 @@ function GraphCanvas({
       });
     });
     return nodes;
-  }, [model.nodes, model.missingTargets, layout, sceneId]);
+  }, [model.nodes, model.missingTargets, layout, sceneId, snapshot.project]);
 
   const initialEdges: Edge[] = useMemo(() => {
+    const groups = new Map<string, string[]>();
+    for (const edge of model.edges) {
+      groups.set(edge.source, [...(groups.get(edge.source) ?? []), edge.id]);
+    }
     return model.edges.map((edge) => {
+      const group = groups.get(edge.source) ?? [edge.id];
+      const index = group.indexOf(edge.id);
+      const labelOffset = (index - (group.length - 1) / 2) * 26;
       const missing = model.missingTargets.includes(edge.target);
-      const full = missing ? t("graph.missing", { target: edge.target }) : (edge.label ?? "");
+      const full = missing ? t("map.missingScene") : (edge.label ?? "");
       const className = `graph-edge ${edge.kind}${edge.conditional ? " conditional" : ""}${
         missing ? " missing" : ""
       }${layout.back.has(edge.id) ? " back" : ""}`;
@@ -309,6 +610,10 @@ function GraphCanvas({
           conditional: edge.conditional,
           missing,
           back: layout.back.has(edge.id),
+          labelOffset,
+          sourceTitle: snapshot.project.scenes[edge.source]?.title ?? "",
+          targetTitle: snapshot.project.scenes[edge.target]?.title ?? "",
+          selected: edge.source === sceneId || edge.target === sceneId,
           ...(edgeTransitions[edge.id]
             ? {
                 transitionLabel: (() => {
@@ -334,7 +639,7 @@ function GraphCanvas({
         className,
       };
     });
-  }, [model.edges, model.missingTargets, layout.back, edgeTransitions]);
+  }, [model.edges, model.missingTargets, layout.back, edgeTransitions, snapshot.project.scenes, sceneId]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<SceneNode>(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initialEdges);
@@ -351,32 +656,86 @@ function GraphCanvas({
   }, [sceneId, setNodes]);
 
   useEffect(() => {
-    if (!graphFocus) return;
-    const frame = requestAnimationFrame(() => {
-      void flow.current?.fitView({
-        nodes: [{ id: graphFocus.sceneId }],
-        padding: 1.4,
-        duration: 300,
-        maxZoom: 1.2,
-      });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [graphFocus]);
-
-  useEffect(() => {
     if (!fitAll) return;
     // One-shot: fit after Arrange, then go back to 0 so selection/drag changes
     // never reset the user's zoom and pan.
     const frame = requestAnimationFrame(() => {
-      void flow.current?.fitView({ padding: 0.2, duration: 300 });
+      fitMap("all", 200);
       setFitAll(0);
     });
     return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitAll]);
+
+  useEffect(() => {
+    if (!flow.current) return;
+    const frame = requestAnimationFrame(() => fitMap(graphFocus ? "focus" : "auto", 0));
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cardHidden, graphFocus]);
+
+  useEffect(() => {
+    const query = search.trim().toLowerCase();
+    setNodes((current) =>
+      current.map((node) => ({
+        ...node,
+        data: {
+          ...node.data,
+          dimmed: Boolean(query) && !node.data.title.toLowerCase().includes(query),
+        },
+      })),
+    );
+  }, [search, setNodes]);
+
+  const overlapTarget = (source: SceneNode, current: SceneNode[]): SceneNode | undefined => {
+    if (source.id.startsWith("missing:")) return undefined;
+    const width = source.measured?.width ?? source.width ?? 220;
+    const height = source.measured?.height ?? source.height ?? 176;
+    const cx = source.position.x + width / 2;
+    const cy = source.position.y + height / 2;
+    return current.find((item) => {
+      if (item.id === source.id || item.id.startsWith("missing:")) return false;
+      const w = item.measured?.width ?? item.width ?? 220;
+      const h = item.measured?.height ?? item.height ?? 176;
+      return (
+        cx >= item.position.x && cx <= item.position.x + w &&
+        cy >= item.position.y && cy <= item.position.y + h
+      );
+    });
+  };
+  const applyConnection = (
+    source: string,
+    target: string,
+    mode?: "replace" | "choose",
+    menuAt?: { x: number; y: number },
+  ) => {
+    const result = connectScenes(snapshot.project, source, target, mode);
+    if (result.status === "connected") {
+      mutateProject(() => result.project);
+      setConnectNotice(null);
+    } else if (result.status === "menu") {
+      setConnectMenu({
+        source,
+        target,
+        x: menuAt?.x ?? Math.round(window.innerWidth / 2),
+        y: menuAt?.y ?? Math.round(window.innerHeight / 2),
+      });
+    } else if (result.status === "branch") {
+      setConnectNotice(
+        t("map.branchCannotConnect", {
+          scene: snapshot.project.scenes[source]?.title ?? source,
+        }),
+      );
+      selectScene(source);
+    } else if (result.status === "exists") {
+      setConnectNotice(t("map.alreadyConnected"));
+      selectScene(source);
+    }
+  };
 
   const arrange = () => {
     const ids = model.nodes.map((node) => node.id);
-    const computed = layoutPositions(ids, layout.edges);
+    const computed = layoutPositions(ids, layout.edges, snapshot.project.meta.start_scene);
     mutateProject((project) =>
       ids.reduce(
         (next, id) =>
@@ -392,15 +751,43 @@ function GraphCanvas({
 
   return (
     <div className="graph-shell">
-      <div className="graph-toolbar">
-        <button className="small" onClick={arrange}>
-          {t("graph.arrange")}
-        </button>
-        <span className="muted">
-          {t("graph.hint")}
-        </span>
-      </div>
-      <div className="graph-view">
+      <div className={`graph-view${zoom < 0.65 ? " map-zoom-compact" : ""}`} ref={wrapperRef}>
+        <div className="map-toolbar" data-testid="map-toolbar">
+          <button
+            type="button"
+            className="small"
+            onClick={() => {
+              const id = useEditor.getState().addScene();
+              if (id) useEditor.getState().showSceneOnGraph(id);
+            }}
+          >
+            {t("map.newScene")}
+          </button>
+          <button type="button" className="small" onClick={arrange}>
+            {t("graph.arrange")}
+          </button>
+          <input
+            type="search"
+            className="map-search"
+            value={search}
+            placeholder={t("map.search")}
+            aria-label={t("map.search")}
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setSearch("");
+                return;
+              }
+              if (event.key !== "Enter") return;
+              const query = search.trim().toLowerCase();
+              const hit = model.nodes.find((node) => node.data.title.toLowerCase().includes(query));
+              if (query && hit) selectScene(hit.id);
+            }}
+          />
+          <button type="button" className="small" onClick={() => fitMap("all", 200)}>
+            {t("map.showAll")}
+          </button>
+        </div>
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -408,7 +795,10 @@ function GraphCanvas({
           edgeTypes={edgeTypes}
           onInit={(instance) => {
             flow.current = instance;
+            setZoom(instance.getViewport().zoom);
+            requestAnimationFrame(() => fitMap(graphFocus ? "focus" : "auto", 0));
           }}
+          onMove={(_event, viewport) => setZoom(viewport.zoom)}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onNodeClick={(_event, node) => {
@@ -422,9 +812,36 @@ function GraphCanvas({
           onEdgeClick={(_event, edge) => {
             if (!edge.target.startsWith("missing:")) selectScene(edge.target);
           }}
-          onNodeDragStop={(_event, _node, dragged) => {
+          onConnect={(connection) => {
+            if (
+              !connection.source ||
+              !connection.target ||
+              connection.source === connection.target ||
+              connection.source.startsWith("missing:") ||
+              connection.target.startsWith("missing:")
+            ) {
+              return;
+            }
+            applyConnection(connection.source, connection.target);
+            setConnectDrag(null);
+          }}
+          onNodeDrag={(_event, node) => {
+            if (node.id.startsWith("missing:")) return;
+            const target = overlapTarget(node, nodes);
+            setConnectDrag({ source: node.id, target: target?.id ?? null });
+          }}
+          onNodeDragStop={(event, node, dragged) => {
             const moved = dragged.filter((item) => !item.id.startsWith("missing:"));
+            setConnectDrag(null);
             if (moved.length === 0) return;
+            const source = moved[0];
+            const target = overlapTarget(source, nodes);
+            if (target) {
+              const point = "clientX" in event ? { x: event.clientX, y: event.clientY } : undefined;
+              applyConnection(source.id, target.id, undefined, point);
+              return;
+            }
+            void node;
             mutateProject((project) =>
               moved.reduce(
                 (next, item) =>
@@ -437,14 +854,98 @@ function GraphCanvas({
             );
           }}
           elevateNodesOnSelect={false}
-          fitView
           minZoom={0.2}
           maxZoom={2}
         >
           <Background gap={16} />
-          <Controls />
-          <MiniMap pannable zoomable />
+          {minimapNeeded && (
+            <MiniMap
+              pannable
+              zoomable
+              bgColor="#18181a"
+              maskColor="rgba(10,10,12,0.66)"
+              nodeColor="#8a8a90"
+              nodeStrokeColor="#c8c8ce"
+            />
+          )}
         </ReactFlow>
+        <div className="graph-controls" role="group" aria-label={t("graph.controls")}>
+          <button
+            type="button"
+            className="small"
+            aria-label={t("graph.zoomIn")}
+            title={t("graph.zoomIn")}
+            onClick={() => void flow.current?.zoomIn({ duration: 150 })}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="small"
+            aria-label={t("graph.zoomOut")}
+            title={t("graph.zoomOut")}
+            onClick={() => void flow.current?.zoomOut({ duration: 150 })}
+          >
+            −
+          </button>
+        </div>
+        {connectDrag && snapshot.project.scenes[connectDrag.source] && (
+          <div className="map-connect-chip" data-testid="map-connect-chip">
+            {t("map.connectChip", {
+              source: snapshot.project.scenes[connectDrag.source]?.title ?? "",
+              target: connectDrag.target
+                ? snapshot.project.scenes[connectDrag.target]?.title ?? ""
+                : "…",
+            })}
+          </div>
+        )}
+        {connectNotice && (
+          <div className="map-connect-notice" role="status" data-testid="map-connect-notice">
+            {connectNotice}
+            <button type="button" className="small" onClick={() => setConnectNotice(null)}>✕</button>
+          </div>
+        )}
+        {connectMenu && (
+          <div
+            className="map-connect-menu"
+            role="menu"
+            data-testid="map-connect-menu"
+            style={{ left: connectMenu.x, top: connectMenu.y }}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                applyConnection(connectMenu.source, connectMenu.target, "replace");
+                setConnectMenu(null);
+              }}
+            >
+              {t("map.connectReplace", {
+                target: snapshot.project.scenes[connectMenu.target]?.title ?? "",
+              })}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                applyConnection(connectMenu.source, connectMenu.target, "choose");
+                setConnectMenu(null);
+              }}
+            >
+              {t("map.connectChoose")}
+            </button>
+            <button type="button" role="menuitem" onClick={() => setConnectMenu(null)}>
+              {t("common.cancel")}
+            </button>
+          </div>
+        )}
+        {sceneId && snapshot.project.scenes[sceneId] && !cardHidden && (
+          <MapSceneCard
+            project={snapshot.project}
+            sceneId={sceneId}
+            onClose={() => setCardHidden(true)}
+          />
+        )}
       </div>
     </div>
   );

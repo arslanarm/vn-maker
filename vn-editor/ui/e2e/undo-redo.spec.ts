@@ -172,7 +172,7 @@ test("screens content and graph drag each undo as one step", async ({ page }) =>
 
   // Graph drag = one history step; undo restores the original position.
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
-  await page.getByRole("button", { name: "Branching graph" }).click();
+  await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
   const before = (await state(page)).snapshot.project.scenes.rooftop.graph_pos;
   const node = page.getByTestId("scene-node-rooftop");
   const box = await node.boundingBox();

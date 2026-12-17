@@ -474,4 +474,56 @@ describe("save before export", () => {
     expect(store.getState().path).toBe("/bundled/example-copy");
     expect(store.getState().snapshot?.project.meta.title).toBe("Test");
   });
+  it("keeps the rename save error visible and does not show the success notice", async () => {
+    const client = api();
+    const project = {
+      ...snapshot.project,
+      scenes: {
+        start: {
+          ...snapshot.project.scenes.start,
+          steps: [{ id: "bg", type: "background" as const, asset: "assets/images/old.png" }],
+        },
+      },
+    };
+    const withAsset: ProjectSnapshot = {
+      ...snapshot,
+      project,
+      assets: [{ path: "assets/images/old.png", kind: "image", bytes: 1 }],
+    };
+    client.projectOpen = vi.fn(async () => withAsset);
+    client.assetsRename = vi.fn(async () => ({
+      asset: "assets/images/new.png",
+      references: ["scenes.start.steps[0].asset"],
+    }));
+    client.projectSave = vi.fn(async () => {
+      throw new Error("disk full");
+    });
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    await store.getState().applyAssetRename("assets/images/old.png", "assets/images/new.png");
+    expect(store.getState().snapshot?.project.scenes.start.steps[0]).toMatchObject({
+      asset: "assets/images/new.png",
+    });
+    expect(store.getState().notice).toBeNull();
+    expect(store.getState().error).toContain("disk full");
+    expect(store.getState().error).toContain("saving its new references failed");
+    expect(store.getState().dirty).toBe(true);
+    expect(client.projectSave).toHaveBeenCalledOnce();
+  });
+
+  it("drops the stale Saved notice key when a rename reports its own notice", async () => {
+    const client = api();
+    const withAsset: ProjectSnapshot = {
+      ...snapshot,
+      assets: [{ path: "assets/images/old.png", kind: "image", bytes: 1 }],
+    };
+    client.projectOpen = vi.fn(async () => withAsset);
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    await store.getState().save();
+    expect(store.getState().noticeKey).toBe("notice.saved");
+    await store.getState().applyAssetRename("assets/images/old.png", "assets/images/new.png");
+    expect(store.getState().notice).toContain("new.png");
+    expect(store.getState().noticeKey).toBeNull();
+  });
 });

@@ -4,11 +4,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../store";
 import type { EditorApi } from "../api/types";
-import { AssetsScreen } from "./AssetsScreen";
+import { LibraryScreen } from "./LibraryScreen";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-describe("AssetsScreen native import", () => {
+describe("LibraryScreen native import", () => {
   let container: HTMLDivElement;
   let root: Root;
   let pickImportFiles: ReturnType<typeof vi.fn>;
@@ -27,7 +27,7 @@ describe("AssetsScreen native import", () => {
     useEditor.setState({
       snapshot: {
         project: {
-          meta: { format_version: 8, title: "T", game_id: "t", start_scene: "s", variables: [] },
+          meta: { format_version: 9, title: "T", game_id: "t", start_scene: "s", variables: [] },
           characters: {},
           scenes: {},
         },
@@ -51,26 +51,34 @@ describe("AssetsScreen native import", () => {
     container.remove();
   });
 
-  const button = (label: string) =>
-    Array.from(container.querySelectorAll("button")).find((item) => item.textContent?.trim() === label) as HTMLButtonElement | undefined;
+  const button = (scope: ParentNode, label: string) =>
+    Array.from(scope.querySelectorAll("button")).find(
+      (item) => item.textContent?.trim() === label,
+    ) as HTMLButtonElement | undefined;
 
   async function render() {
     await act(async () => {
-      root.render(createElement(AssetsScreen));
+      root.render(createElement(LibraryScreen));
     });
+  }
+
+  async function openImportModal() {
+    await act(async () => button(container, "Import")!.click());
+    await act(async () => button(container, "Import files…")!.click());
+    return container.querySelector(".modal") as HTMLElement;
   }
 
   it("uses one native picker and imports the chosen files, with no browser file input", async () => {
     pickImportFiles.mockResolvedValue(["/tmp/qa/a.png", "/tmp/qa/b.png"]);
     await render();
-    await act(async () => button("Import…")!.click());
+    const modal = await openImportModal();
     expect(container.querySelector('input[type="file"]')).toBeNull();
-    await act(async () => button("Choose files…")!.click());
+    await act(async () => button(modal, "Choose files…")!.click());
     expect(pickImportFiles).toHaveBeenCalledTimes(1);
     expect(pickImportFiles).toHaveBeenCalledWith("image");
-    expect(container.textContent).toContain("a.png, b.png");
+    expect(modal.textContent).toContain("a.png, b.png");
 
-    await act(async () => button("Import")!.click());
+    await act(async () => button(modal, "Import")!.click());
     expect(pickImportFiles).toHaveBeenCalledTimes(1);
     expect(assetsImport).toHaveBeenCalledWith({
       kind: "image",
@@ -85,9 +93,10 @@ describe("AssetsScreen native import", () => {
   it("opens exactly one picker when Import is clicked without choosing first, and imports that selection", async () => {
     pickImportFiles.mockResolvedValue(["/tmp/qa/only.png"]);
     await render();
-    await act(async () => button("Import…")!.click());
-    await act(async () => button("Import")!.click());
+    const modal = await openImportModal();
+    await act(async () => button(modal, "Import")!.click());
     expect(pickImportFiles).toHaveBeenCalledTimes(1);
+    expect(pickImportFiles).toHaveBeenCalledWith("image");
     expect(assetsImport).toHaveBeenCalledWith({
       kind: "image",
       sources: [{ kind: "path", path: "/tmp/qa/only.png" }],
