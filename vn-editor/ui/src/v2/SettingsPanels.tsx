@@ -263,9 +263,11 @@ export function SettingControl({
   const label = settingLabel(setting, ru);
   const control = setting.control;
   const isObject = Boolean(shown && typeof shown === "object");
+  const borderWidth = control === "border" && setting.path.endsWith(".width");
   const [autoDraft, setAutoDraft] = useState<string | null>(null);
   const numericControl =
     ["slider", "number", "stepper", "time"].includes(control) ||
+    borderWidth ||
     ((control === "inset" || control === "place") && !isObject);
   const num = typeof shown === "number" ? shown : Number(shown ?? 0);
   const min = shownValue(setting.show, setting.min ?? 0);
@@ -275,7 +277,7 @@ export function SettingControl({
   const unit = setting.unit ? (ru ? setting.unit.ru : setting.unit.en) : setting.show === "percent" || setting.show === "see_through" ? "%" : setting.show === "seconds" ? (ru ? "с" : "s") : "";
   const opts = setting.options ?? {};
   const optionKeys = Object.keys(opts);
-  const nullable = Boolean(setting.whenEmpty) && numericControl;
+  const nullable = Boolean(setting.whenEmpty) && numericControl && !borderWidth;
 
   if (nullable && (shown === null || shown === undefined || autoDraft !== null)) {
     return (
@@ -300,6 +302,9 @@ export function SettingControl({
   if (control === "switch" || typeof shown === "boolean") {
     return <Switch checked={Boolean(shown)} label={label} onChange={onChange} />;
   }
+  if (borderWidth) {
+    return <SliderNumber value={num} min={lo} max={hi} step={Number.isInteger(num) ? 1 : 0.01} unit={unit} label={label} onChange={onChange} />;
+  }
   if (numericControl) {
     const step = control === "time" || setting.show === "seconds" ? 0.05 : control === "stepper" ? 1 : (setting.max ?? 1) <= 1 || setting.show ? 0.01 : 1;
     if (control === "stepper") {
@@ -309,9 +314,6 @@ export function SettingControl({
       return <NumberField value={num} min={lo} max={hi} step={step} label={label} onChange={onChange} />;
     }
     return <SliderNumber value={num} min={lo} max={hi} step={step} unit={unit} label={label} onChange={onChange} />;
-  }
-  if (control === "border" && typeof shown === "number") {
-    return <SliderNumber value={num} min={lo} max={hi} step={Number.isInteger(num) ? 1 : 0.01} unit={unit} label={label} onChange={onChange} />;
   }
   if (control === "color" || control === "border") {
     const value = typeof shown === "string" && shown ? shown : "#000000";
@@ -452,6 +454,12 @@ function rowPart(row: InspectorRow, owner: string, ru: boolean): string {
   return part ? (ru ? part.ru : part.en) : (ru ? "Ещё" : "More");
 }
 
+function borderDefaults(join: string) {
+  return join.endsWith(".outline")
+    ? { color: "#000000", width: 2 }
+    : { color: "#000000", width: 0 };
+}
+
 export function SettingRow({
   rowSettings,
   document,
@@ -497,6 +505,42 @@ export function SettingRow({
     range: settingHintRange(first, ru),
   };
   const controls: ReactNode = (() => {
+    if (joined && joinedPath && rowSettings.every((s) => s.control === "border")) {
+      const base =
+        joinedValue && typeof joinedValue === "object"
+          ? (joinedValue as { color?: string; width?: number })
+          : borderDefaults(joined);
+      const normalized = {
+        color: typeof base.color === "string" ? base.color : "#000000",
+        width: typeof base.width === "number" ? base.width : 0,
+      };
+      return rowSettings.map((setting) => {
+        const field = setting.path.split(".").pop() as "color" | "width";
+        return (
+          <SettingControl
+            key={setting.path}
+            setting={setting}
+            shown={normalized[field]}
+            assets={assets}
+            ru={ru}
+            sample={sample}
+            theme={theme}
+            onChange={(next) => {
+              const merged = { ...normalized, [field]: next };
+              onChange(
+                updateSettingDocument(
+                  document,
+                  { ...setting, path: joinedPath, join: undefined, show: undefined },
+                  merged,
+                  isScreens,
+                  owner,
+                ),
+              );
+            }}
+          />
+        );
+      });
+    }
     if (joined && joinedValue && typeof joinedValue === "object" && rowSettings.every((s) => s.control === "inset")) {
       const setting = { ...first, control: "inset" as const, path: joinedPath!, show: undefined, unit: first.unit };
       return (

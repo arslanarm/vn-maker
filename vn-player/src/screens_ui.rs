@@ -1736,16 +1736,40 @@ fn draw_achievement_card(
         };
         let w = texture.width() * fit;
         let h = texture.height() * fit;
-        draw_texture_ex(
-            &texture,
-            parts.thumb.x + (parts.thumb.w - w) * 0.5,
-            parts.thumb.y + (parts.thumb.h - h) * 0.5,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(vec2(w, h)),
-                ..Default::default()
-            },
-        );
+        if style.thumb.frame_image.is_some() && style.thumb.fit == vn_core::theme::ThumbFit::Cover {
+            // A framed achievement clips the icon to the thumbnail like a
+            // save-card thumbnail. Without a frame the old unclipped drawing
+            // stays so migrated projects look unchanged.
+            let source = crate::ui_blocks::cover_crop_source(
+                texture.width(),
+                texture.height(),
+                parts.thumb.w,
+                parts.thumb.h,
+            )
+            .map(|(x, y, w, h)| Rect::new(x, y, w, h));
+            draw_texture_ex(
+                &texture,
+                parts.thumb.x,
+                parts.thumb.y,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(parts.thumb.w, parts.thumb.h)),
+                    source,
+                    ..Default::default()
+                },
+            );
+        } else {
+            draw_texture_ex(
+                &texture,
+                parts.thumb.x + (parts.thumb.w - w) * 0.5,
+                parts.thumb.y + (parts.thumb.h - h) * 0.5,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(w, h)),
+                    ..Default::default()
+                },
+            );
+        }
     } else {
         let dim: f64 = match view {
             AchievementCardView::Unlocked { .. } => 1.0,

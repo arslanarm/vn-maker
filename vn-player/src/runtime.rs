@@ -9276,111 +9276,184 @@ pub(crate) fn caption_frame_rect(
     }
 }
 
-/// Draw one caption glyph with its optional soft shadow and outline copies.
-#[allow(clippy::too_many_arguments)]
-fn draw_caption_glyph(
-    text: &str,
-    font: &macroquad::text::Font,
+/// Offsets that cover a disk of radius `width` densely enough for a smooth
+/// text outline: concentric rings spaced at most 1.5 px, with points spaced at
+/// most ~1.5 px along each ring, plus the centre.
+fn outline_offsets(width: f32) -> Vec<(f32, f32)> {
+    if !(width > 0.0) {
+        return Vec::new();
+    }
+    const STEP: f32 = 1.5;
+    let mut offsets = Vec::new();
+    let mut ring = width;
+    while ring > 0.0 {
+        let count = ((std::f32::consts::TAU * ring) / STEP).ceil().max(1.0) as usize;
+        for index in 0..count {
+            let angle = index as f32 * std::f32::consts::TAU / count as f32;
+            offsets.push((angle.cos() * ring, angle.sin() * ring));
+        }
+        ring -= STEP;
+    }
+    offsets.push((0.0, 0.0));
+    offsets
+}
+
+struct CaptionGlyphDraw<'a> {
+    ch: char,
+    font: &'a Font,
     size: f32,
     color: Color,
     x: f32,
     y: f32,
     faux_bold: bool,
     faux_italic: bool,
-    outline: Option<&vn_core::theme::TextOutline>,
-    shadow: Option<&vn_core::theme::TextShadow>,
-    layout: &UiLayout,
-) {
-    if let Some(shadow) = shadow {
-        let color = theme_color(&shadow.color);
-        let dx = layout.w(shadow.offset_x);
-        let dy = layout.h(shadow.offset_y);
-        let blur = layout.w(shadow.blur).max(0.0);
-        if blur <= 0.5 {
-            draw_rich_glyph(
-                text,
+    underline: bool,
+    strike: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_caption_glyphs<'a>(
+    lines: &[crate::rich_layout::LaidLine],
+    dialogue: &Dialogue,
+    fonts: &'a FontRoles,
+    role: vn_core::theme::FontRole,
+    base_color: Color,
+    letter_spacing: f32,
+    line_h: f32,
+    total_h: f32,
+    anchor_x: f32,
+    anchor_y: f32,
+    block_w: f32,
+    align: vn_core::theme::Align,
+) -> Vec<CaptionGlyphDraw<'a>> {
+    let revealed = dialogue.typing.revealed.floor() as usize;
+    let mut out = Vec::new();
+    let mut y = anchor_y - total_h / 2.0 + dialogue.text_size as f32;
+    for line in lines {
+        let mut x = match align {
+            vn_core::theme::Align::Left => anchor_x - block_w * 0.5,
+            vn_core::theme::Align::Right => anchor_x + block_w * 0.5 - line.width,
+            vn_core::theme::Align::Center => anchor_x - line.width / 2.0,
+        };
+        for (index, glyph) in line.glyphs.iter().enumerate() {
+            if glyph.char_index >= revealed {
+                break;
+            }
+            let size = dialogue.text_size as f32 * glyph.size_percent as f32 / 100.0;
+            let color = glyph
+                .color
+                .as_deref()
+                .map(theme_color)
+                .unwrap_or(base_color);
+            let (font, faux_bold, faux_italic) = fonts.resolve_rich(role, glyph.bold, glyph.italic);
+            let mut buf = [0u8; 4];
+            let text: &str = glyph.ch.encode_utf8(&mut buf);
+            out.push(CaptionGlyphDraw {
+                ch: glyph.ch,
                 font,
                 size,
                 color,
-                x + dx,
-                y + dy,
+                x,
+                y,
                 faux_bold,
                 faux_italic,
-                None,
-                None,
-                1,
-            );
-        } else {
-            // A few translucent copies around the offset approximate a soft
-            // text shadow without a render target.
-            let ring = blur * 0.55;
-            let mut samples: Vec<(f32, f32, f32)> = Vec::with_capacity(9);
-            for step in 0..8 {
-                let angle = step as f32 * std::f32::consts::TAU / 8.0;
-                samples.push((dx + angle.cos() * ring, dy + angle.sin() * ring, 0.14));
-            }
-            samples.push((dx, dy, 0.24));
-            for (sx, sy, weight) in samples {
-                draw_rich_glyph(
-                    text,
-                    font,
-                    size,
-                    with_opacity(color, color.a as f64 * weight as f64),
-                    x + sx,
-                    y + sy,
-                    faux_bold,
-                    faux_italic,
-                    None,
-                    None,
-                    1,
-                );
+                underline: glyph.underline,
+                strike: glyph.strike,
+            });
+            let advance = measure_text(text, Some(font), size as u16, 1.0).width;
+            x += advance;
+            if index + 1 < line.glyphs.len() {
+                x += letter_spacing;
             }
         }
+        y += line_h;
     }
-    if let Some(outline) = outline {
-        let width = layout.w(outline.width).max(0.0);
-        if width > 0.0 {
-            let color = theme_color(&outline.color);
-            let diagonal = width * std::f32::consts::FRAC_1_SQRT_2;
-            for (ox, oy) in [
-                (width, 0.0),
-                (-width, 0.0),
-                (0.0, width),
-                (0.0, -width),
-                (diagonal, diagonal),
-                (diagonal, -diagonal),
-                (-diagonal, diagonal),
-                (-diagonal, -diagonal),
-            ] {
-                draw_rich_glyph(
-                    text,
-                    font,
-                    size,
-                    color,
-                    x + ox,
-                    y + oy,
-                    faux_bold,
-                    faux_italic,
-                    None,
-                    None,
-                    1,
-                );
-            }
-        }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_caption_shadow(
+    glyph: &CaptionGlyphDraw,
+    shadow: &vn_core::theme::TextShadow,
+    layout: &UiLayout,
+) {
+    let mut buf = [0u8; 4];
+    let text: &str = glyph.ch.encode_utf8(&mut buf);
+    let color = theme_color(&shadow.color);
+    let dx = layout.w(shadow.offset_x);
+    let dy = layout.h(shadow.offset_y);
+    let blur = layout.w(shadow.blur).max(0.0);
+    if blur <= 0.5 {
+        draw_rich_glyph(
+            text,
+            glyph.font,
+            glyph.size,
+            color,
+            glyph.x + dx,
+            glyph.y + dy,
+            glyph.faux_bold,
+            glyph.faux_italic,
+            None,
+            None,
+            1,
+        );
+        return;
     }
-    draw_rich_glyph(
-        text,
-        font,
-        size,
-        color,
-        x,
-        y,
-        faux_bold,
-        faux_italic,
-        None,
-        None,
-        1,
-    );
+    // A few translucent copies around the offset approximate a soft text
+    // shadow without a render target.
+    let ring = blur * 0.55;
+    let mut samples: Vec<(f32, f32, f32)> = Vec::with_capacity(9);
+    for step in 0..8 {
+        let angle = step as f32 * std::f32::consts::TAU / 8.0;
+        samples.push((dx + angle.cos() * ring, dy + angle.sin() * ring, 0.14));
+    }
+    samples.push((dx, dy, 0.24));
+    for (sx, sy, weight) in samples {
+        draw_rich_glyph(
+            text,
+            glyph.font,
+            glyph.size,
+            with_opacity(color, color.a as f64 * weight as f64),
+            glyph.x + sx,
+            glyph.y + sy,
+            glyph.faux_bold,
+            glyph.faux_italic,
+            None,
+            None,
+            1,
+        );
+    }
+}
+
+fn draw_caption_outline(
+    glyph: &CaptionGlyphDraw,
+    outline: &vn_core::theme::TextOutline,
+    layout: &UiLayout,
+) {
+    let width = layout.w(outline.width).max(0.0);
+    if width <= 0.0 {
+        return;
+    }
+    let height = layout.h(outline.width).max(0.0);
+    let ratio = if width > 0.0 { height / width } else { 1.0 };
+    let color = theme_color(&outline.color);
+    let mut buf = [0u8; 4];
+    let text: &str = glyph.ch.encode_utf8(&mut buf);
+    for (ox, oy) in outline_offsets(width) {
+        draw_rich_glyph(
+            text,
+            glyph.font,
+            glyph.size,
+            color,
+            glyph.x + ox,
+            glyph.y + oy * ratio,
+            glyph.faux_bold,
+            glyph.faux_italic,
+            None,
+            None,
+            1,
+        );
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -9460,7 +9533,77 @@ fn draw_caption(
             );
         }
     }
-    let styled = letter_spacing != 0.0 || style.outline.is_some() || style.shadow.is_some();
+    let outline_width = style
+        .outline
+        .as_ref()
+        .map(|outline| layout.w(outline.width))
+        .unwrap_or(0.0);
+    let styled = letter_spacing != 0.0 || style.shadow.is_some() || outline_width > 0.0;
+    if styled {
+        // Three whole-caption passes: every shadow, then every outline, then
+        // every letter, so a later letter's outline/shadow never covers an
+        // earlier letter's fill.
+        let glyphs = collect_caption_glyphs(
+            lines,
+            dialogue,
+            fonts,
+            role,
+            base_color,
+            letter_spacing,
+            line_h,
+            total_h,
+            anchor_x,
+            anchor_y,
+            block_w,
+            style.align,
+        );
+        if let Some(shadow) = &style.shadow {
+            for glyph in &glyphs {
+                draw_caption_shadow(glyph, shadow, layout);
+            }
+        }
+        if let Some(outline) = &style.outline {
+            for glyph in &glyphs {
+                draw_caption_outline(glyph, outline, layout);
+            }
+        }
+        for glyph in &glyphs {
+            let mut buf = [0u8; 4];
+            let text: &str = glyph.ch.encode_utf8(&mut buf);
+            draw_rich_glyph(
+                text,
+                glyph.font,
+                glyph.size,
+                glyph.color,
+                glyph.x,
+                glyph.y,
+                glyph.faux_bold,
+                glyph.faux_italic,
+                None,
+                None,
+                1,
+            );
+            if glyph.underline {
+                draw_rectangle(
+                    glyph.x,
+                    glyph.y + glyph.size * 0.12,
+                    measure_text(text, Some(glyph.font), glyph.size as u16, 1.0).width,
+                    (glyph.size * 0.06).max(1.0),
+                    glyph.color,
+                );
+            }
+            if glyph.strike {
+                draw_rectangle(
+                    glyph.x,
+                    glyph.y - glyph.size * 0.32,
+                    measure_text(text, Some(glyph.font), glyph.size as u16, 1.0).width,
+                    (glyph.size * 0.06).max(1.0),
+                    glyph.color,
+                );
+            }
+        }
+        return;
+    }
     let mut y = anchor_y - total_h / 2.0 + dialogue.text_size as f32;
     for line in lines {
         let revealed = dialogue.typing.revealed.floor() as usize;
@@ -9475,22 +9618,20 @@ fn draw_caption(
             if glyph.char_index >= revealed {
                 break;
             }
-            if !styled {
-                if let Some((next, advance)) = try_draw_italic_run(
-                    &line.glyphs,
-                    gi,
-                    dialogue.text_size as f32,
-                    base_color,
-                    role,
-                    fonts,
-                    x,
-                    y,
-                    revealed,
-                ) {
-                    x += advance;
-                    gi = next;
-                    continue;
-                }
+            if let Some((next, advance)) = try_draw_italic_run(
+                &line.glyphs,
+                gi,
+                dialogue.text_size as f32,
+                base_color,
+                role,
+                fonts,
+                x,
+                y,
+                revealed,
+            ) {
+                x += advance;
+                gi = next;
+                continue;
             }
             let size = dialogue.text_size as f32 * glyph.size_percent as f32 / 100.0;
             let color = glyph
@@ -9501,7 +9642,7 @@ fn draw_caption(
             let (font, faux_bold, faux_italic) = fonts.resolve_rich(role, glyph.bold, glyph.italic);
             let mut buf = [0u8; 4];
             let text: &str = glyph.ch.encode_utf8(&mut buf);
-            draw_caption_glyph(
+            draw_rich_glyph(
                 text,
                 font,
                 size,
@@ -9510,9 +9651,9 @@ fn draw_caption(
                 y,
                 faux_bold,
                 faux_italic,
-                style.outline.as_ref(),
-                style.shadow.as_ref(),
-                layout,
+                None,
+                None,
+                1,
             );
             let advance = measure_text(text, Some(font), size as u16, 1.0).width;
             if glyph.underline {
@@ -9522,9 +9663,6 @@ fn draw_caption(
                 draw_rectangle(x, y - size * 0.32, advance, (size * 0.06).max(1.0), color);
             }
             x += advance;
-            if gi + 1 < line.glyphs.len() {
-                x += letter_spacing;
-            }
             gi += 1;
         }
         y += line_h;
@@ -16095,6 +16233,34 @@ mod tests {
             "new page {new_start} must start at or before old page start {prev_start}"
         );
     }
+    #[test]
+    fn outline_offsets_cover_thick_outlines_with_inner_rings() {
+        assert!(outline_offsets(0.0).is_empty());
+        assert!(outline_offsets(-3.0).is_empty());
+        let thin = outline_offsets(2.0);
+        let thick = outline_offsets(20.0);
+        assert!(
+            thick.len() > thin.len() * 10,
+            "{} vs {}",
+            thick.len(),
+            thin.len()
+        );
+        assert!(thick.contains(&(0.0, 0.0)), "centre is covered");
+        for (x, y) in &thick {
+            let radius = (x * x + y * y).sqrt();
+            assert!(radius <= 20.0 + 0.001, "outside radius: {radius}");
+        }
+        // Thick outlines include inner rings, not only the outer circumference.
+        let inner = thick
+            .iter()
+            .filter(|(x, y)| {
+                let radius = (x * x + y * y).sqrt();
+                radius > 0.0 && radius < 5.0
+            })
+            .count();
+        assert!(inner > 10, "expected inner-ring samples, got {inner}");
+    }
+
     #[test]
     fn caption_metrics_come_from_the_caption_style_not_the_dialogue_box() {
         let theme: Theme = serde_json::from_str(

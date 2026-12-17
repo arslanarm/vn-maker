@@ -1159,7 +1159,7 @@ export const MAIN_SETTINGS: Record<string, string[]> = {
   "game.choices": [...under_("choices", "layout", "position", "width", "height", "gap"), ...under_("choices.button", "normal.color", "normal.opacity", "normal.border", "hover.color", "text.font", "text.size", "text.color")],
   "game.hotspots.overlay": ["hotspots.highlight.fill", "hotspots.highlight.opacity", "hotspots.focus.fill", "hotspots.focus.opacity", "hotspots.outline", "hotspots.hover_image", "hotspots.visited.dim", "hotspots.visited.mark", "hotspots.tooltip.style.size", "hotspots.tooltip.background", "hotspots.dialogue", "hotspots.hint_seconds"],
   "game.toast": ["toasts.positioning.anchor", ...under_("toasts", "background", "border", "radius", "padding", "font", "size", "color", "icon_size")],
-  "game.caption.*": under_("captions.styles.*", "font", "size", "color", "align", "outline", "shadow.color", "shadow.offset", "shadow.blur", "position", "max_width", "max_height", "frame.image"),
+  "game.caption.*": under_("captions.styles.*", "font", "size", "color", "align", "outline", "shadow.color", "shadow.offset", "shadow.blur", "position", "max_width", "frame.image", "frame.color"),
   "game.insert.*": under_("inserts.styles.*", "frame", "border", "background", "padding", "opacity", "shadow.color", "shadow.offset", "shadow.blur"),
   "title.background": ["title.background", "title.background_color"],
   "title.logo": ["title.logo", "title.logo_positioning.anchor", "title.logo_positioning.offset", ...under_("title.logo_reflection", "enabled", "gap", "height", "opacity")],

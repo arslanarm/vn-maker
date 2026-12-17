@@ -221,3 +221,71 @@ test("An add-element notice follows a language switch", async ({ page }) => {
   await page.getByTestId("language-switch").selectOption("ru");
   await expect(page.locator(".notice")).toContainText("Элемент добавлен — Ctrl+Z отменит это");
 });
+
+test("Caption outline color and thickness both create a full outline from null (ru, 1280)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openScreensDesign(page);
+  await page.getByTestId("language-switch").selectOption("ru");
+  const resetOutlineToNull = () =>
+    page.evaluate(() => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+      const state = store.getState();
+      const theme = structuredClone(state.snapshot.theme);
+      theme.captions = { ...(theme.captions ?? {}), styles: { ...(theme.captions?.styles ?? {}), default: {} } };
+      state.updateTheme(theme);
+      state.setVisualSelectedId("game.caption.default");
+    });
+  const outline = () =>
+    page.evaluate(() => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+      return store.getState().snapshot.theme?.captions?.styles?.default?.outline ?? null;
+    });
+  await resetOutlineToNull();
+  const inspector = page.getByTestId("v2-inspector");
+  await expect(inspector).toHaveAttribute("data-owner", "game.caption.default");
+  const outlineRow = inspector.locator(".v2-setting-row").filter({ hasText: "Обводка" }).first();
+  await expect(outlineRow).toContainText("Обводка");
+  // Thickness is always numeric, even when outline is null.
+  await expect(outlineRow.locator('input[type="range"]')).toHaveCount(1);
+  const thickness = outlineRow.locator('input[type="number"]');
+  await expect(thickness).toHaveValue("2");
+  await thickness.fill("5");
+  await thickness.press("Enter");
+  await expect.poll(outline).toEqual({ color: "#000000", width: 5 });
+  await expect(outlineRow.locator('input[type="number"]')).toHaveValue("5");
+
+  // Setting colour from null creates the full default outline too.
+  await resetOutlineToNull();
+  await expect(outlineRow.locator('input[type="number"]')).toHaveValue("2");
+  const color = outlineRow.locator('input[type="color"]');
+  await color.evaluate((input: HTMLInputElement) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    set.call(input, "#00ff00");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect.poll(outline).toEqual({ color: "#00ff00", width: 2 });
+  await expect(outlineRow.locator('input[type="number"]')).toHaveValue("2");
+
+  // Wrapped alignment buttons fit their Russian labels at 1280.
+  const align = inspector.locator('.v2-setting-row [role="radiogroup"]').filter({ hasText: "По центру" });
+  await expect(align).toBeVisible();
+  for (const label of ["Слева", "По центру", "Справа"]) {
+    const button = align.getByRole("radio", { name: label });
+    const fits = await button.evaluate((node) => node.scrollWidth <= node.clientWidth + 1);
+    expect(fits, label).toBe(true);
+  }
+
+  // settings_art switch stays compact and toggles in All settings.
+  await page.getByTestId("open-all-settings").click();
+  await expect(page.getByTestId("v2-all-settings")).toBeVisible();
+  await page.getByTestId("all-settings-search").fill("Эти картинки");
+  const artRow = page.locator(".v2-all-settings .v2-setting-row").filter({ hasText: "Эти картинки и в «Настройках»" });
+  const toggle = artRow.getByRole("switch");
+  const box = await toggle.boundingBox();
+  expect(box?.width ?? 0).toBeLessThanOrEqual(34);
+  expect(box?.height ?? 0).toBeLessThanOrEqual(20);
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+});

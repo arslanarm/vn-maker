@@ -519,6 +519,26 @@ pub fn card_layout(rect: Area, style: &CardStyle, layout: &UiLayout) -> CardLayo
     }
 }
 
+/// Source rectangle (in texture pixels) that fills `area` with "cover" fit.
+/// Used to clip framed achievement icons to their thumbnail without changing
+/// the unframed drawing of old projects.
+pub fn cover_crop_source(
+    tex_w: f32,
+    tex_h: f32,
+    area_w: f32,
+    area_h: f32,
+) -> Option<(f32, f32, f32, f32)> {
+    if tex_w <= 0.0 || tex_h <= 0.0 || area_w <= 0.0 || area_h <= 0.0 {
+        return None;
+    }
+    let fit = (area_w / tex_w).max(area_h / tex_h);
+    let w = tex_w * fit;
+    let h = tex_h * fit;
+    let src_w = (tex_w * (area_w / w).min(1.0)).max(1.0);
+    let src_h = (tex_h * (area_h / h).min(1.0)).max(1.0);
+    Some(((tex_w - src_w) * 0.5, (tex_h - src_h) * 0.5, src_w, src_h))
+}
+
 /// Grid cell rects in row-major order inside `area`; gaps are theme units.
 pub fn grid_rects(area: Area, grid: &GridSpec, count: usize, layout: &UiLayout) -> Vec<Area> {
     let cols = grid.columns.max(1) as usize;
@@ -1282,5 +1302,17 @@ mod tests {
         assert_eq!(slider_knob_image(&style, true, true, false), Some("active"));
         assert_eq!(slider_knob_image(&style, true, false, true), None);
         assert_eq!(slider_knob_image(&style, false, true, false), None);
+    }
+    #[test]
+    fn cover_crop_source_crops_a_square_icon_to_a_wide_thumbnail() {
+        let (x, y, w, h) = cover_crop_source(256.0, 256.0, 160.0, 90.0).unwrap();
+        assert!((w - 256.0).abs() < 0.001);
+        assert!((h - 144.0).abs() < 0.001);
+        assert!((x).abs() < 0.001);
+        assert!((y - 56.0).abs() < 0.001);
+        // An already matching aspect ratio uses the whole source.
+        let (_, _, w, h) = cover_crop_source(160.0, 90.0, 160.0, 90.0).unwrap();
+        assert!((w - 160.0).abs() < 0.001 && (h - 90.0).abs() < 0.001);
+        assert!(cover_crop_source(0.0, 10.0, 100.0, 100.0).is_none());
     }
 }
