@@ -583,6 +583,14 @@ export function SettingRow({
   );
 }
 
+function scrollRowInContainer(node: HTMLElement, container: HTMLElement | null) {
+  if (!container) return;
+  const row = node.getBoundingClientRect();
+  const box = container.getBoundingClientRect();
+  const target = container.scrollTop + (row.top - box.top) - Math.max(0, (container.clientHeight - row.height) / 2);
+  container.scrollTop = Math.max(0, target);
+}
+
 function resetPaths({
   paths,
   setting,
@@ -655,7 +663,7 @@ export function InspectorPanel({
       (element) => element.dataset.settingPath === focusKey,
     );
     if (!node) return;
-    node.scrollIntoView({ block: "center" });
+    scrollRowInContainer(node, node.closest<HTMLElement>(".v2-inspector-scroll"));
     const control = node.querySelector<HTMLElement>("input:not([type=checkbox]), select, textarea, input, button");
     (control ?? node).focus({ preventScroll: true });
   }, [focusKey, owner]);
@@ -784,7 +792,7 @@ export function AllSettingsPanel({
       (element) => element.dataset.settingPath === focusKey,
     );
     if (!node) return;
-    node.scrollIntoView({ block: "center" });
+    scrollRowInContainer(node, node.closest<HTMLElement>(".v2-all-list"));
     const control = node.querySelector<HTMLElement>("input:not([type=checkbox]), select, textarea, input, button");
     (control ?? node).focus({ preventScroll: true });
   }, [focusKey]);

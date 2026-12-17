@@ -105,3 +105,29 @@ test("The duplicate Title screen picker is gone from the old forms and Project",
   await expect(page.getByLabel("Screen", { exact: true })).toHaveCount(0);
   await expect(page.locator(".v2-strip .v2-strip-card")).toHaveCount(10);
 });
+
+
+test("Focusing All settings fields never scrolls the app shell at 1280 or 1440", async ({ page }) => {
+  for (const [width, height] of [[1280, 720], [1440, 900]] as const) {
+    for (const field of ["title.button.hover.image", "transitions.scene.duration_ms"]) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      await page.getByRole("button", { name: "Open demo project" }).click();
+      await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
+      await page.getByRole("button", { name: "Screens", exact: true }).click();
+      await expect(page.getByTestId("v2-design-panel")).toBeVisible();
+      await page.evaluate((f) => {
+        const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+        store.getState().focusIssue({ kind: "theme_invalid", field: f, severity: "warning", message: "probe" });
+      }, field);
+      await expect(page.getByTestId("v2-all-settings")).toBeVisible();
+      await expect(page.locator(".v2-all-settings .issue-focus")).toHaveCount(1);
+      const shell = await page.evaluate(() => {
+        const app = document.querySelector<HTMLElement>(".v2-shell")!;
+        const header = document.querySelector<HTMLElement>(".v2-shell header, header")!;
+        return { scrollTop: app.scrollTop, headerTop: header.getBoundingClientRect().top };
+      });
+      expect(shell, `${width} ${field}`).toEqual({ scrollTop: 0, headerTop: 0 });
+    }
+  }
+});
