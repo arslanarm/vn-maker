@@ -111,6 +111,11 @@ test("ru: inspector, All settings and search at 1280×720 have no clipped labels
   const inspector = page.getByTestId("v2-inspector");
   await expect(inspector).toContainText("Окно диалога");
   await expect(inspector).toContainText("Каждая сцена игры");
+  const choose = inspector.locator(".asset-picker-value .small").first();
+  await expect(choose).toBeVisible();
+  await expect(choose).toHaveText("Выбрать…");
+  const chooseBox = await choose.boundingBox();
+  expect(chooseBox?.width ?? 0).toBeGreaterThanOrEqual(72);
   const width = inspector.getByTestId("inspector-setting-dialogue.box.layout.width");
   await expect(width).toBeVisible();
   await expectNotClipped(inspector.locator(".v2-row-label > span, .v2-panel-head h3, .v2-scope-note"));
@@ -456,7 +461,7 @@ test("all nine anchor points write schema values, validate and show the selected
 });
 
 
-test("two decorations: clicking the second opens its inspector and edits only the second", async ({ page }) => {
+test("two decorations: clicking the second opens its inspector and two edits in a row keep it", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
@@ -472,7 +477,7 @@ test("two decorations: clicking the second opens its inspector and edits only th
   });
   const overlay = page.getByTestId("visual-overlay");
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
-  await page.waitForTimeout(900);
+  await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
   const box = await overlay.boundingBox();
   if (!box) throw new Error("no overlay");
   const x = box.x + box.width * (0.6 + 150 / 1280 / 2);
@@ -483,18 +488,36 @@ test("two decorations: clicking the second opens its inspector and edits only th
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "title.decoration.1");
   const inspector = page.getByTestId("v2-inspector");
   await expect(inspector).toHaveAttribute("data-owner", "title.decoration.1");
+  const frame = page.locator('iframe[title="player-preview"]');
+  const waitPreviewRefresh = async (previous: string | null) => {
+    await expect.poll(() => frame.getAttribute("src")).not.toBe(previous);
+    await expect(frame).toHaveAttribute("data-preview-ready", "1");
+  };
   const width = inspector.locator('[data-setting-path="title.decorations[].width"]');
-  await expect(width).toBeVisible();
-  const input = width.locator('input[type="number"]').first();
-  await input.fill("220");
-  await input.press("Tab");
+  const widthInput = width.locator('input[type="number"]').first();
+  const src0 = await frame.getAttribute("src");
+  await widthInput.fill("220");
+  await widthInput.press("Tab");
+  await expect.poll(async () => (await theme(page)).title?.decorations?.[1]?.width).toBe(220);
+  await waitPreviewRefresh(src0);
+  await expect(inspector).toHaveAttribute("data-owner", "title.decoration.1");
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "title.decoration.1");
+
+  // Second edit right after the preview refresh: selection must survive and only the second decoration changes.
+  const height = inspector.locator('[data-setting-path="title.decorations[].height"]');
+  const heightInput = height.locator('input[type="number"]').first();
+  const src1 = await frame.getAttribute("src");
+  await heightInput.fill("170");
+  await heightInput.press("Tab");
+  await expect.poll(async () => (await theme(page)).title?.decorations?.[1]?.height).toBe(170);
+  await waitPreviewRefresh(src1);
+  await expect(inspector).toHaveAttribute("data-owner", "title.decoration.1");
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "title.decoration.1");
   await expect.poll(async () => {
     const decos = (await theme(page)).title?.decorations;
-    return [decos?.[0]?.width, decos?.[1]?.width];
-  }).toEqual([100, 220]);
+    return [decos?.[0]?.width, decos?.[0]?.height, decos?.[1]?.width, decos?.[1]?.height];
+  }).toEqual([100, 120, 220, 170]);
 });
-
-
 test("Reset all lives in All settings and asks before discarding the look", async ({ page }) => {
   await openGame(page);
   await page.getByTestId("open-all-settings").click();

@@ -1413,3 +1413,5 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .style-tryon-bar .primary { background: #f0efec !important; color: #171717 !important; border-color: #f0efec; font-weight: 600; }
 .v2-shell .v2-panel .theme-layout.v2-design-layout { display: flex; flex-direction: column; }
 .v2-shell .v2-all-settings .v2-all-list { max-height: none !important; flex: 1 1 0; min-height: 0; }
+.v2-inspector .asset-picker-value .small { flex: none; white-space: nowrap; padding: 0 4px; }
+.v2-inspector .asset-picker-value .asset-thumb { width: 28px; height: 22px; }

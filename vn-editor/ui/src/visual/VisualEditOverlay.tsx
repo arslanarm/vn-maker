@@ -208,7 +208,10 @@ export function VisualEditOverlay({
         revision = result.revision;
         setSupported(true);
         if (result.layout) setLayout(result.layout);
-        if (result.elements) setRects(result.elements);
+        if (result.elements) {
+          window.clearInterval(retry);
+          setRects(result.elements);
+        }
       });
     };
 
@@ -223,7 +226,10 @@ export function VisualEditOverlay({
       if (data.type === "vn-preview-capabilities") {
         const ok = Number(data.visual_query ?? 0) >= VISUAL_QUERY_CAPABILITY;
         if (!ok) setSupported(false);
-        else requestElements();
+        else {
+          window.clearInterval(retry);
+          requestElements();
+        }
         return;
       }
       if (data.type === "vn-preview-ready") {
@@ -246,10 +252,17 @@ export function VisualEditOverlay({
     };
 
     window.addEventListener("message", onMessage);
+    const retry = window.setInterval(() => {
+      if (cancelled) return;
+      win.postMessage({ type: "preview_capabilities_request" }, "*");
+      requestElements();
+    }, 400);
+    const stopRetry = () => window.clearInterval(retry);
     win.postMessage({ type: "preview_capabilities_request" }, "*");
     requestElements();
     return () => {
       cancelled = true;
+      stopRetry();
       window.removeEventListener("message", onMessage);
       for (const entry of pending.values()) {
         window.clearTimeout(entry.timer);
@@ -280,7 +293,11 @@ export function VisualEditOverlay({
       }
     }
     if (!selected || rects.length === 0) return;
-    if (!rects.some((hit) => hit.id === selected.hit.id)) {
+    // Preview hit lists can lag one render behind a theme edit (for example a
+    // decoration just added or resized). Keep the selection while the element
+    // still exists in the theme registry; only clear it when it is really gone.
+    const stillInTheme = registryRef.current.some((element) => element.id === selected.hit.id);
+    if (!rects.some((hit) => hit.id === selected.hit.id) && !stillInTheme) {
       setSelected(null);
       setPopoverOpen(false);
       if (visualSelectedId === selected.hit.id) setVisualSelectedId(null);
