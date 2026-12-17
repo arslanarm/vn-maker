@@ -1479,6 +1479,11 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 /* A strip with the room shows whole 16:9 frames. Its height is what the stage
    leaves, so ask the strip, not the window. */
 @media (min-width: 1361px) and (min-height: 781px) {
+  /* The strip keeps the height of its content (16:9 still, chips, music lane,
+     next scenes: 205 px with its frame) and the stage takes the rest. The
+     reserve is fixed per window, so the stage never moves when the panel or
+     the scene changes. 90 px: top bar, status bar and the gaps around. */
+  .v2-shell .v2-stage { max-width: calc((100vh - 295px) * 16 / 9); }
   .v2-shell .v2-strip:has(.v2-moments-scroll) { container: moments / size; }
   @container moments (min-height: 157px) {
     .v2-shell .v2-moments-track { gap: 4px; }
