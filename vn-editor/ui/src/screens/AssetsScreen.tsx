@@ -80,6 +80,8 @@ export function AssetsScreen() {
   const [kind, setKind] = useState<Kind>("image");
   const [files, setFiles] = useState<File[]>([]);
   const [licences, setLicences] = useState<File[]>([]);
+  const [nativeFiles, setNativeFiles] = useState<string[]>([]);
+  const [nativeLicences, setNativeLicences] = useState<string[]>([]);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorAction, setErrorAction] = useState<string | null>(null);
@@ -114,6 +116,19 @@ export function AssetsScreen() {
     if (current) useEditor.setState({ snapshot: { ...current, assets } });
   }
 
+  async function pickNativeFiles(nextKind: Kind | "licence") {
+    setError(null);
+    try {
+      const paths = await api.pickImportFiles(nextKind);
+      if (nextKind === "licence") setNativeLicences(paths);
+      else setNativeFiles(paths);
+    } catch (cause) {
+      const presented = errorPresentation(cause);
+      setError(presented?.message ?? errorMessage(cause));
+      setErrorAction(presented?.action?.label ?? null);
+    }
+  }
+
   async function runImport() {
     setError(null);
     setReport(null);
@@ -137,10 +152,20 @@ export function AssetsScreen() {
           }
         }
       } else {
-        const paths = await api.pickImportFiles(kind);
+        // Native: the modal's choose buttons store paths; Import without a
+        // prior choice opens one picker and imports exactly that selection.
+        let paths = nativeFiles;
+        if (paths.length === 0) {
+          paths = await api.pickImportFiles(kind);
+          if (paths.length > 0) setNativeFiles(paths);
+        }
         sources = paths.map((path) => ({ kind: "path" as const, path }));
         if (kind === "font") {
-          const licencePaths = await api.pickImportFiles("licence");
+          let licencePaths = nativeLicences;
+          if (licencePaths.length === 0) {
+            licencePaths = await api.pickImportFiles("licence");
+            if (licencePaths.length > 0) setNativeLicences(licencePaths);
+          }
           sources.push(...licencePaths.map((path) => ({ kind: "path" as const, path })));
         }
       }
@@ -166,6 +191,8 @@ export function AssetsScreen() {
       if (result.errors.length === 0) {
         setFiles([]);
         setLicences([]);
+        setNativeFiles([]);
+        setNativeLicences([]);
       }
     } catch (cause) {
       {
@@ -315,25 +342,51 @@ export function AssetsScreen() {
             <h2>{t("assets.importTitle")}</h2>
             <label>
               {t("assets.kind")}
-              <select value={kind} onChange={(event) => setKind(event.target.value as Kind)}>
+              <select value={kind} onChange={(event) => { setKind(event.target.value as Kind); setNativeFiles([]); setNativeLicences([]); }}>
                 {KINDS.map((item) => <option key={item.id} value={item.id}>{t(item.labelKey)}</option>)}
               </select>
             </label>
             <label>
               {t("assets.files")}
-              <input type="file" multiple onChange={(event) => setFiles(Array.from(event.target.files ?? []))} />
+              {infoMock ? (
+                <input type="file" multiple onChange={(event) => setFiles(Array.from(event.target.files ?? []))} />
+              ) : (
+                <span className="row">
+                  <button type="button" onClick={() => void pickNativeFiles(kind)}>
+                    {t("assets.chooseFiles")}
+                  </button>
+                  <span className="muted">
+                    {nativeFiles.length > 0
+                      ? nativeFiles.map((path) => path.split(/[\\/]/).pop() ?? path).join(", ")
+                      : t("assets.noFilesChosen")}
+                  </span>
+                </span>
+              )}
             </label>
             {kind === "font" && (
               <label>
                 {t("assets.licenceFiles")}
-                <input
-                  type="file"
-                  multiple
-                  accept=".txt,.md,text/plain,text/markdown"
-                  onChange={(event) =>
-                    setLicences(Array.from(event.target.files ?? []))
-                  }
-                />
+                {infoMock ? (
+                  <input
+                    type="file"
+                    multiple
+                    accept=".txt,.md,text/plain,text/markdown"
+                    onChange={(event) =>
+                      setLicences(Array.from(event.target.files ?? []))
+                    }
+                  />
+                ) : (
+                  <span className="row">
+                    <button type="button" onClick={() => void pickNativeFiles("licence")}>
+                      {t("assets.chooseFiles")}
+                    </button>
+                    <span className="muted">
+                      {nativeLicences.length > 0
+                        ? nativeLicences.map((path) => path.split(/[\\/]/).pop() ?? path).join(", ")
+                        : t("assets.noFilesChosen")}
+                    </span>
+                  </span>
+                )}
               </label>
             )}
             {error && <div className="error" role="alert">{error}{errorAction ? ` — ${errorAction}` : ""}</div>}
@@ -359,7 +412,7 @@ export function AssetsScreen() {
             )}
             <div className="row">
               <button className="primary" onClick={() => void runImport()}>{t("assets.importButton")}</button>
-              <button onClick={() => { setOpen(false); setError(null); setReport(null); }}>{t("common.close")}</button>
+              <button onClick={() => { setOpen(false); setError(null); setReport(null); setNativeFiles([]); setNativeLicences([]); }}>{t("common.close")}</button>
             </div>
           </div>
         </div>
