@@ -1,7 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 
 async function dragHandle(page: Page, fromName: string, toName: string) {
-  const from = await page.getByRole("button", { name: fromName }).boundingBox();
+  // The list can be below the fold of the panel: both ends must be in view.
+  const source = page.getByRole("button", { name: fromName });
+  await source.evaluate((node) => node.scrollIntoView({ block: "center" }));
+  const from = await source.boundingBox();
   const to = await page.getByRole("button", { name: toName }).boundingBox();
   if (!from || !to) throw new Error("drag handle not found");
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);

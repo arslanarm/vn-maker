@@ -34,6 +34,8 @@ interface StageSession {
   /** `pending` until the player answers; `still` for an old player template. */
   mode: "pending" | "live" | "still";
   characters: Record<string, StageCharacter>;
+  /** A drag in progress: the panel shows its numbers before they are written. */
+  dragged: { character: string; place: Placement } | null;
   shelfDrag: ShelfDrag | null;
   /** Set by the stage: where the dragged item would land, null outside it. */
   dropPlace: Placement | null;
@@ -43,6 +45,7 @@ export const useStage = create<StageSession>(() => ({
   client: null,
   mode: "pending",
   characters: {},
+  dragged: null,
   shelfDrag: null,
   dropPlace: null,
 }));
@@ -78,21 +81,22 @@ export function currentCharacter(character: string): StageCharacter | null {
   };
 }
 
-export function moveCharacter(character: string, place: Placement): void {
+/** Resolves once the player has drawn it: only then are its answers current. */
+export async function moveCharacter(character: string, place: Placement): Promise<void> {
   const data = project();
   const current = currentCharacter(character);
   if (!data || !current) return;
   const done = commit((sceneId, stepIndex) =>
     placeCharacter(data, sceneId, stepIndex, character, current.expression, place),
   );
-  if (done) void useStage.getState().client?.patch({ sprites: { [character]: place } });
+  if (done) await useStage.getState().client?.patch({ sprites: { [character]: place } });
 }
 
-export function moveInsert(insert: string, position: { x: number; y: number }): void {
+export async function moveInsert(insert: string, position: { x: number; y: number }): Promise<void> {
   const data = project();
   if (!data) return;
   const done = commit((sceneId, stepIndex) => placeInsert(data, sceneId, stepIndex, insert, position));
-  if (done) void useStage.getState().client?.patch({ inserts: { [insert]: position } });
+  if (done) await useStage.getState().client?.patch({ inserts: { [insert]: position } });
 }
 
 export function addFromShelf(item: ShelfItem, place: Placement): void {

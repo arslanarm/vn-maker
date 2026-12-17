@@ -362,8 +362,9 @@ test("R3 QA leftovers: add element not cut, labels do not split, Name colour wid
     const style = getComputedStyle(el);
     return { bg: style.backgroundColor, fg: style.color };
   });
-  expect(resetColors.bg).toBe("rgb(23, 23, 24)");
-  expect(resetColors.fg).toBe("rgb(255, 255, 255)");
+  // Violet: it changes every scene.
+  expect(resetColors.bg).toBe("rgb(59, 36, 80)");
+  expect(resetColors.fg).toBe("rgb(240, 217, 255)");
 });
 
 

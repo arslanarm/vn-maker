@@ -14,6 +14,10 @@ import {
   SPRITE_Y_MIN,
 } from "../scene/spriteLimits";
 import { useEditor } from "../store";
+import { InspectorPanel } from "../v2/SettingsPanels";
+import { setThemeScreen } from "../v2/stage";
+import { inspectorRows } from "../theme/inspector";
+import { themeForEditing } from "../theme/defaults";
 import { ControlRow, FreePlacePad, HintLine, ScopeNote, Segments, SliderNumber } from "../v2/controls";
 import { swallowNextClick } from "./clickGuard";
 import { addFromShelf, currentCharacter, moveCharacter, moveInsert, useStage } from "./stageSession";
@@ -30,7 +34,38 @@ export function StagePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex:
   const target = selectedId ? storyTarget({ id: selectedId, source: "scene" }) : null;
   if (target?.kind === "sprite") return <CharacterPanel character={target.character} sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "insert") return <InsertPanel insert={target.insert} sceneId={sceneId} stepIndex={stepIndex} />;
+  if (selectedId?.startsWith("game.") && !target && inspectorRows(selectedId).length > 0) return <EverySceneSettings owner={selectedId} />;
   return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
+}
+
+/** The same settings as on Screens: the dialogue box is one for all scenes. */
+function EverySceneSettings({ owner }: { owner: string }) {
+  const snapshot = useEditor((state) => state.snapshot);
+  const updateTheme = useEditor((state) => state.updateTheme);
+  const setScreens = useEditor((state) => state.setScreens);
+  const select = useEditor((state) => state.setVisualSelectedId);
+  const theme = useMemo(() => themeForEditing(snapshot?.theme ?? null), [snapshot?.theme]);
+  if (!snapshot) return null;
+  return (
+    <section className="stage-theme">
+      <button type="button" className="small" onClick={() => select(null)} data-testid="stage-back">{t("stage.back")}</button>
+      <InspectorPanel
+        theme={theme}
+        screens={snapshot.screens}
+        assets={snapshot.assets}
+        project={snapshot.project}
+        owner={owner}
+        onTheme={updateTheme}
+        onScreens={setScreens}
+        onOpenAllSettings={() => {
+          setThemeScreen("game");
+          useEditor.getState().setTab("theme");
+          // ThemeScreen listens once it is on screen.
+          window.setTimeout(() => window.dispatchEvent(new CustomEvent("vn-open-all-settings", { detail: { owner, path: null } })), 0);
+        }}
+      />
+    </section>
+  );
 }
 
 function Head({ title }: { title: string }) {
@@ -47,9 +82,10 @@ function CharacterPanel({ character, sceneId, stepIndex }: { character: string; 
   const project = useEditor((state) => state.snapshot?.project);
   // Re-read when the player reports new places.
   useStage((state) => state.characters);
+  const dragged = useStage((state) => state.dragged);
   const current = currentCharacter(character);
   if (!project || !current) return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
-  const { placement } = current.box;
+  const placement = dragged?.character === character ? dragged.place : current.box.placement;
   const name = characterName(project, character);
   const expressions = Object.entries(project.characters[character]?.expressions ?? {});
   const position = positionFor(placement);
@@ -90,10 +126,10 @@ function CharacterPanel({ character, sceneId, stepIndex }: { character: string; 
         label={t("stage.place")}
         value={column}
         options={[
-          { value: "left", label: t("scene.left") },
-          { value: "center", label: t("scene.center") },
-          { value: "right", label: t("scene.right") },
-          { value: "free", label: t("scene.custom") },
+          { value: "left", label: t("stage.column.left") },
+          { value: "center", label: t("stage.column.centre") },
+          { value: "right", label: t("stage.column.right") },
+          { value: "free", label: t("stage.column.free") },
         ]}
         onChange={(next) => {
           const index = ["left", "center", "right"].indexOf(next);

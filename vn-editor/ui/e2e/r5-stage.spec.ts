@@ -83,6 +83,8 @@ test("drag a character without selecting first, then undo in one step", async ({
   await expect(page.getByTestId("stage-selected")).toHaveAttribute("data-stage-id", "game.sprite.anna");
   await expect(page.getByTestId("stage-ghost")).toBeVisible();
   await expect(page.getByTestId("stage-readout")).toContainText("%");
+  // The panel already shows where it is going.
+  await expect(page.getByLabel("Place X")).not.toHaveValue("50");
   // The game itself follows while the button is down.
   const sprite = page.frameLocator('[data-testid="preview-frame"]').locator('[data-sprite="anna"]');
   await expect.poll(async () => (await sprite.boundingBox())!.x + (await sprite.boundingBox())!.width / 2).toBeLessThan(before.feetX - 60);
@@ -177,7 +179,7 @@ test("the dialogue box is violet, reaches every scene and can be undone from the
   await expect(selected).toHaveAttribute("data-stage-id", "game.dialogue.box");
   await expect(selected).toHaveClass(/reach-all/);
   await expect(selected).toContainText("every scene");
-  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "game.dialogue.box");
   await stage.focus();
   await page.keyboard.press("ArrowUp");
   const note = page.getByTestId("stage-note");

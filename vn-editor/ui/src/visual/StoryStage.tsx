@@ -33,7 +33,6 @@ import {
   type StageGuide,
 } from "./storyPlacement";
 import type { VisualElementHit, VisualElementInfo, VisualLayout, VisualRect } from "./types";
-import { VisualPopover } from "./VisualPopover";
 
 /** Pointer travel before a press becomes a drag. */
 const DRAG_START_PX = 3;
@@ -93,7 +92,6 @@ export function StoryStage({
   const [layout, setLayout] = useState<VisualLayout | null>(null);
   const [registry, setRegistry] = useState<VisualElementInfo[]>([]);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [popover, setPopover] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [ghost, setGhost] = useState<string | null>(null);
   const [files, setFiles] = useState(false);
@@ -110,6 +108,9 @@ export function StoryStage({
   const showDraft = (next: Draft | null) => {
     draftRef.current = next;
     setDraft(next);
+    useStage.setState({
+      dragged: next?.kind === "character" ? { character: next.character, place: next.now.placement } : null,
+    });
   };
 
   useEffect(() => {
@@ -159,7 +160,7 @@ export function StoryStage({
       window.removeEventListener("message", onMessage);
       client.dispose();
       if (useStage.getState().client === client) {
-        useStage.setState({ client: null, mode: "pending", characters: {} });
+        useStage.setState({ client: null, mode: "pending", characters: {}, dragged: null });
       }
     };
   }, [frameUrl, iframeRef]);
@@ -258,13 +259,8 @@ export function StoryStage({
   const labelOf = (hit: VisualElementHit) =>
     reachOf(hit) === "all" ? t("stage.everyScene", { name: name(hit) }) : name(hit);
 
-  function choose(hit: VisualElementHit | null) {
-    select(hit?.id ?? null);
-    setPopover(Boolean(hit && !storyTarget(hit)));
-  }
-
   function clear() {
-    choose(null);
+    select(null);
     setHoveredId(null);
     lastClick.current = null;
     // Tab now leaves the stage instead of walking through it again.
@@ -284,7 +280,7 @@ export function StoryStage({
   // ---- pointer -------------------------------------------------------------
 
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button !== 0 || (event.target as HTMLElement).closest("button, .visual-drag-root, .visual-popover")) return;
+    if (event.button !== 0 || (event.target as HTMLElement).closest("button, .visual-drag-root")) return;
     event.preventDefault();
     overlay.current?.focus({ preventScroll: true });
     const point = pointOf(event);
@@ -320,7 +316,7 @@ export function StoryStage({
       if (Math.hypot(dx, dy) < DRAG_START_PX) return;
       current.moved = true;
       setHoveredId(null);
-      choose(current.target);
+      select(current.target.id);
     }
     const stage = size();
     const delta = { x: dx / stage.w, y: dy / stage.h };
@@ -369,19 +365,17 @@ export function StoryStage({
     const done = draftRef.current;
     if (!current.moved) return;
     swallowNextClick();
-    if (done?.kind === "character") moveCharacter(done.character, done.now.placement);
-    else if (done?.kind === "insert") moveInsert(done.insert, done.at);
-    settle();
+    if (done?.kind === "character") void settle(moveCharacter(done.character, done.now.placement));
+    else if (done?.kind === "insert") void settle(moveInsert(done.insert, done.at));
   }
 
   /** Keep the draft on screen until the player reports the new places. */
-  function settle() {
-    const client = useStage.getState().client;
-    void client?.elements().then((answer) => {
-      if (answer?.elements) setHits(answer.elements);
-      if (!gesture.current) showDraft(null);
-    });
-    if (!client) showDraft(null);
+  async function settle(drawn: Promise<unknown> | undefined) {
+    await drawn;
+    const answer = await useStage.getState().client?.elements();
+    if (gesture.current) return;
+    if (answer?.elements) setHits(answer.elements);
+    showDraft(null);
   }
 
   function cancelGesture() {
@@ -392,9 +386,8 @@ export function StoryStage({
     swallowNextClick({ waitForPointerUp: true });
     const old = draftRef.current;
     const client = useStage.getState().client;
-    if (old?.kind === "character") void client?.patch({ sprites: { [old.character]: old.start.placement } });
-    if (old?.kind === "insert") void client?.patch({ inserts: { [old.insert]: old.from } });
-    settle();
+    if (old?.kind === "character") void settle(client?.patch({ sprites: { [old.character]: old.start.placement } }));
+    if (old?.kind === "insert") void settle(client?.patch({ inserts: { [old.insert]: old.from } }));
   }
 
   useEffect(() => {
@@ -410,14 +403,14 @@ export function StoryStage({
   });
 
   function onClick(event: React.MouseEvent<HTMLDivElement>) {
-    if ((event.target as HTMLElement).closest("button, .visual-popover")) return;
+    if ((event.target as HTMLElement).closest("button")) return;
     const point = pointOf(event);
     if (!point) return;
     const stage = size();
     const last = lastClick.current;
     const same = last !== null && Math.hypot((point.x - last.x) * stage.w, (point.y - last.y) * stage.h) <= SAME_PLACE_PX;
     lastClick.current = point;
-    choose(cycleHit(hitsAt(selectable, point.x, point.y), selectedId, same));
+    select(cycleHit(hitsAt(selectable, point.x, point.y), selectedId, same)?.id ?? null);
   }
 
   function loadGhost(character: string) {
@@ -444,7 +437,7 @@ export function StoryStage({
   useEffect(() => closeNudge, []);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if ((event.target as HTMLElement).closest(".visual-popover, .stage-note")) return;
+    if ((event.target as HTMLElement).closest(".stage-note")) return;
     if (event.key === "Escape") {
       if (!selected && !hovered) return;
       event.preventDefault();
@@ -461,11 +454,9 @@ export function StoryStage({
     }
     if (event.key === "Enter" && selected) {
       event.preventDefault();
-      const target = storyTarget(selected);
-      if (!target) setPopover(true);
-      else if (target.kind === "text") {
+      if (storyTarget(selected)?.kind === "text") {
         useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: "text" });
-      } else document.querySelector<HTMLElement>("[data-testid=stage-inspector] :is(button, input)")?.focus();
+      } else document.querySelector<HTMLElement>(":is([data-testid=stage-inspector], .stage-theme) :is(input, button:not([data-testid=stage-back]))")?.focus();
       return;
     }
     const target = selected && storyTarget(selected);
@@ -483,13 +474,14 @@ export function StoryStage({
     if (target.kind === "sprite") {
       const box = currentCharacter(target.character)?.box;
       const place = box && nudgePlacement(box.placement, event.key, event.shiftKey, base);
-      if (place) moveCharacter(target.character, place);
+      if (place) void moveCharacter(target.character, place).then(() => refreshRef.current());
     } else {
       const now = stateInsert(target.insert) ?? insertPosition(selected);
       const moved = nudgePlacement({ ...now, scale: 1 }, event.key, event.shiftKey, base);
-      if (moved) moveInsert(target.insert, { x: insertLimit(moved.x), y: insertLimit(moved.y) });
+      if (moved) {
+        void moveInsert(target.insert, { x: insertLimit(moved.x), y: insertLimit(moved.y) }).then(() => refreshRef.current());
+      }
     }
-    refreshRef.current();
   }
 
   function stateInsert(insert: string): { x: number; y: number } | null {
@@ -602,8 +594,8 @@ export function StoryStage({
           tabIndex={leaving ? -1 : 0}
           aria-pressed={hit.id === selectedId}
           data-stage-item={hit.id}
-          onFocus={() => { select(hit.id); setPopover(false); }}
-          onClick={() => choose(hit)}
+          onFocus={() => select(hit.id)}
+          onClick={() => select(hit.id)}
         >
           {labelOf(hit)}
         </button>
@@ -640,20 +632,6 @@ export function StoryStage({
           layout={layout}
           others={selectable.filter((hit) => hit.id !== selected.id && hit.source !== "scene").map((hit) => hit.rect)}
           iframeRef={iframeRef}
-        />
-      )}
-      {popover && selected && selectedInfo && (
-        <VisualPopover
-          element={selectedInfo}
-          hit={selected}
-          rects={selectable}
-          overlayRef={overlay}
-          onClose={() => { setPopover(false); overlay.current?.focus({ preventScroll: true }); }}
-          onAllSettings={(element) => useEditor.setState({
-            tab: "theme",
-            requestedThemeField: element.theme_paths[0] ?? null,
-            requestedScreensField: element.theme_paths[0] ? null : element.screens_paths[0] ?? null,
-          })}
         />
       )}
       {dropLabel && (
