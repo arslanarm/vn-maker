@@ -2,6 +2,7 @@ import type { CompareOp } from "../gen/CompareOp";
 import type { Comparison } from "../gen/Comparison";
 import type { Condition } from "../gen/Condition";
 import { getLocale, t } from "../i18n";
+import { variableLabel, type VariableLookup } from "../variables/variables";
 
 /// Symbols shown to the artist; kept close to maths notation so `trust ≥ 2`
 /// reads the same in a scene form and on a graph edge.
@@ -21,22 +22,35 @@ export function formatValue(value: boolean | number | string): string {
   return typeof value === "string" ? JSON.stringify(value) : String(value);
 }
 
-export function formatComparison(comparison: Comparison): string {
-  return `${comparison.variable} ${OP_SYMBOLS[comparison.op]} ${formatValue(
+export function formatComparison(
+  comparison: Comparison,
+  project?: VariableLookup,
+): string {
+  const label = variableLabel(project ?? { meta: { variables: [] } }, comparison.variable);
+  return `${label} ${OP_SYMBOLS[comparison.op]} ${formatValue(
     comparison.value,
   )}`;
 }
 
 /// Readable one-line form of a condition. `all: []` means "always true" and
 /// therefore has no text.
-export function formatCondition(condition: Condition | null | undefined): string {
+export function formatCondition(
+  condition: Condition | null | undefined,
+  project?: VariableLookup,
+): string {
   if (!condition || condition.all.length === 0) return "";
-  return condition.all.map(formatComparison).join(` ${t("graph.and")} `);
+  return condition.all
+    .map((comparison) => formatComparison(comparison, project))
+    .join(` ${t("graph.and")} `);
 }
 
 /// Label for a choice edge: option text, then the condition when there is one.
-export function choiceLabel(text: string | undefined, condition: Condition | null | undefined): string {
-  const conditionText = formatCondition(condition);
+export function choiceLabel(
+  text: string | undefined,
+  condition: Condition | null | undefined,
+  project?: VariableLookup,
+): string {
+  const conditionText = formatCondition(condition, project);
   const base = text?.trim() || t("graph.choice");
   return conditionText ? `${base} · ${conditionText}` : base;
 }
@@ -46,8 +60,9 @@ export function choiceLabel(text: string | undefined, condition: Condition | nul
 export function caseLabel(
   index: number,
   condition: Condition | null | undefined,
+  project?: VariableLookup,
 ): string {
-  const conditionText = formatCondition(condition);
+  const conditionText = formatCondition(condition, project);
   const label = t("graph.case", { number: index + 1 });
   return conditionText ? `${label}: ${conditionText}` : label;
 }

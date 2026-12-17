@@ -66,7 +66,7 @@ pub fn target_infos(templates: &Path) -> Vec<TargetInfo> {
             let check = vn_export::export::check_template(
                 templates,
                 *target,
-                vn_core::FORMAT_VERSION,
+                vn_export::player_format_version(vn_core::FORMAT_VERSION),
                 vn_core::theme::THEME_VERSION,
                 0,
                 0,

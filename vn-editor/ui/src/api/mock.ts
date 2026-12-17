@@ -339,7 +339,7 @@ async function emptySnapshot(
   const id = slug(title);
   const project: Project = {
     meta: {
-      format_version: 2,
+      format_version: 9,
       title: title.trim() || "Untitled",
       game_id: `mock_${id}`,
       start_scene: "start",
@@ -566,9 +566,9 @@ export const mockApi: EditorApi = {
         });
       }
       const found = parsed?.meta?.format_version ?? 0;
-      if (found > 8) {
-        failApp("format.unsupported_version", `project format version ${found} is newer than supported version 8`, {
-          params: { found: String(found), supported: "8" },
+      if (found > 9) {
+        failApp("format.unsupported_version", `project format version ${found} is newer than supported version 9`, {
+          params: { found: String(found), supported: "9" },
           target: projectFolderTarget(),
           details: rawDisk,
         });

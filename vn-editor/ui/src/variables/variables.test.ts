@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "../gen/Project";
 import {
+  variableLabel,
   countVariableReferences,
   isValidGameId,
   normalizeDefault,
@@ -63,6 +64,24 @@ const project = {
     },
   },
 } as unknown as Project;
+
+describe("variableLabel", () => {
+  it("uses the trimmed display name and falls back to the id", () => {
+    const project = {
+      meta: {
+        variables: [
+          { id: "met_anna", name: "  Познакомились с Анной  ", kind: "bool" as const, default: false },
+          { id: "trust", name: "   ", kind: "int" as const, default: 0 },
+          { id: "plain", kind: "text" as const, default: "" },
+        ],
+      },
+    };
+    expect(variableLabel(project, "met_anna")).toBe("Познакомились с Анной");
+    expect(variableLabel(project, "trust")).toBe("trust");
+    expect(variableLabel(project, "plain")).toBe("plain");
+    expect(variableLabel(project, "missing")).toBe("missing");
+  });
+});
 
 describe("variable references", () => {
   it("counts and renames every step/exit reference", () => {

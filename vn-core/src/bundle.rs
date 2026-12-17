@@ -653,11 +653,12 @@ impl Bundle {
         }
 
         let project = load_project(&cached)?;
-        if project.meta.format_version != manifest.format_version {
+        let raw_format = raw_project_format(&cached).unwrap_or(project.meta.format_version);
+        if raw_format != manifest.format_version {
             return Err(BundleError::InconsistentManifest {
                 message: format!(
                     "manifest format_version {} but project is {}",
-                    manifest.format_version, project.meta.format_version
+                    manifest.format_version, raw_format
                 ),
             });
         }
@@ -785,12 +786,21 @@ impl Bundle {
     }
 }
 
+fn raw_project_format(files: &BTreeMap<String, Vec<u8>>) -> Option<u32> {
+    let bytes = files.get("project.json")?;
+    let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    let version = value.get("format_version")?.as_u64()?;
+    u32::try_from(version).ok()
+}
+
 fn build_manifest(project: &Project, files: &BTreeMap<String, Vec<u8>>) -> BundleManifest {
     BundleManifest {
         bundle_version: BUNDLE_VERSION,
         project_title: project.meta.title.clone(),
         game_id: project.meta.game_id.clone().filter(|id| !id.is_empty()),
-        format_version: project.meta.format_version,
+        // The on-disk project format (not the migrated in-memory version), so
+        // an older player that supports this raw format can open the bundle.
+        format_version: raw_project_format(files).unwrap_or(project.meta.format_version),
         entries: files
             .iter()
             .map(|(path, bytes)| BundleEntry::from_bytes(path.clone(), bytes))

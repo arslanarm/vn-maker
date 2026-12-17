@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// Current on-disk format version. Bump it when `project.json` changes shape
 /// and add a migration step in [`crate::migrate`].
-pub const FORMAT_VERSION: u32 = 8;
+pub const FORMAT_VERSION: u32 = 9;
 
 /// A complete project: metadata plus characters and scenes keyed by id.
 ///
@@ -118,6 +118,10 @@ pub struct ProjectMeta {
 #[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct Variable {
     pub id: String,
+    /// Optional artist-facing display name (1-60 chars, trimmed). The id stays
+    /// the stable key used by scenes, saves and conditions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub kind: VariableKind,
     #[cfg_attr(feature = "ts", ts(type = "boolean | number | string"))]
     pub default: Value,

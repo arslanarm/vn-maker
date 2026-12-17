@@ -19,6 +19,15 @@ export function isValidGameId(id: string): boolean {
   return isValidVariableId(id) && !isWindowsReservedName(id);
 }
 
+export type VariableLookup = { meta: { variables: Variable[] } };
+
+/** Artist-facing variable label: trimmed display name, or the stable id. */
+export function variableLabel(project: VariableLookup, id: string): string {
+  const variable = project.meta.variables.find((item) => item.id === id);
+  const name = variable?.name?.trim();
+  return name ? name : id;
+}
+
 export function variableDefault(kind: VariableKind): boolean | number | string {
   if (kind === "bool") return false;
   if (kind === "int") return 0;

@@ -19,7 +19,7 @@ import {
   countVariableReferences,
   isValidGameId,
   isValidVariableId,
-} from "../project/variables";
+} from "../variables/variables";
 import { coerceValue } from "../scene/model";
 import { useEditor } from "../store";
 
@@ -45,6 +45,7 @@ export function ProjectScreen() {
     deleteVariable,
     reorderVariables,
     setVariableDefault,
+    setVariableName,
     setStartScene,
   } = useEditor();
   const [error, setError] = useState<string | null>(null);
@@ -219,6 +220,7 @@ export function ProjectScreen() {
                     <SortableVariable
                       key={variable.id}
                       variable={variable}
+                      onName={(next) => setVariableName(variable.id, next)}
                       onRename={(next) => rename(variable, next)}
                       onKind={(kind) => changeKind(variable, kind)}
                       onDefault={(value) =>
@@ -242,19 +244,23 @@ export function ProjectScreen() {
 
 function SortableVariable({
   variable,
+  onName,
   onRename,
   onKind,
   onDefault,
   onRemove,
 }: {
   variable: Variable;
+  onName: (next: string | null) => void;
   onRename: (next: string) => boolean;
   onKind: (kind: VariableKind) => void;
   onDefault: (value: boolean | number | string) => void;
   onRemove: () => void;
 }) {
-  const [name, setName] = useState(variable.id);
-  useEffect(() => setName(variable.id), [variable.id]);
+  const [displayName, setDisplayName] = useState(variable.name ?? "");
+  const [id, setId] = useState(variable.id);
+  useEffect(() => setDisplayName(variable.name ?? ""), [variable.name, variable.id]);
+  useEffect(() => setId(variable.id), [variable.id]);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
     id: variable.id,
   });
@@ -280,11 +286,28 @@ function SortableVariable({
       <label>
         {t("project.name")}
         <input
-          aria-label={t("project.variableName", { id: variable.id })}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
+          aria-label={t("project.variableDisplayName", { id: variable.id })}
+          maxLength={60}
+          value={displayName}
+          onChange={(event) => setDisplayName(event.target.value)}
           onBlur={() => {
-            if (name !== variable.id && !onRename(name)) setName(variable.id);
+            const trimmed = displayName.trim();
+            setDisplayName(trimmed);
+            if (trimmed !== (variable.name ?? "")) onName(trimmed || null);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+        />
+      </label>
+      <label>
+        {t("project.id")}
+        <input
+          aria-label={t("project.variableName", { id: variable.id })}
+          value={id}
+          onChange={(event) => setId(event.target.value)}
+          onBlur={() => {
+            if (id !== variable.id && !onRename(id)) setId(variable.id);
           }}
           onKeyDown={(event) => {
             if (event.key === "Enter") event.currentTarget.blur();

@@ -22,7 +22,12 @@ fn fixture_issues() -> Vec<Issue> {
         r#"{"format_version":5,"title":"Test","game_id":"CON","start_scene":"start","variables":[
         {"id":"Bad","kind":"bool","default":false},
         {"id":"flag","kind":"bool","default":"oops"},
-        {"id":"flag","kind":"int","default":1}
+        {"id":"flag","kind":"int","default":1},
+        {"id":"named_empty","kind":"bool","default":false,"name":"   "},
+        {"id":"named_long","kind":"bool","default":false,"name":"1234567890123456789012345678901234567890123456789012345678901"},
+        {"id":"named_one","kind":"bool","default":false,"name":"Trust"},
+        {"id":"named_two","kind":"int","default":0,"name":" Trust "},
+        {"id":"named_bad","kind":"bool","default":"oops","name":"  Trusted  "}
     ]}"#
         .to_string(),
     );
