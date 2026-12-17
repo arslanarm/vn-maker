@@ -13,8 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::issues::{default_target, issue_code, FixTarget};
 use crate::model::{
-    is_valid_game_id, is_valid_id, Condition, Effect, Exit, Hotspot, HotspotThen, Project, Scene, Step,
-    StepThen, Value, VariableKind,
+    is_valid_game_id, is_valid_id, Condition, Effect, Exit, Hotspot, HotspotThen, Project, Scene,
+    Step, StepThen, Value, VariableKind,
 };
 
 /// How serious an issue is. `Error` breaks the game; `Warning` still runs.
