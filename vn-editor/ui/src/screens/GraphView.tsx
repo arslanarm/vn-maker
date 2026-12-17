@@ -19,7 +19,6 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { buildGraph } from "../graph/model";
-import { truncateLabel } from "../graph/condition";
 import { arrangeNodes, isBackEdge, isUnplaced, layoutPositions } from "../graph/layout";
 import { connectScenesByJump, updateScene } from "../scene/model";
 import { scenePictureAsset } from "../graph/picture";
@@ -174,7 +173,7 @@ function SceneEdgeView({
             }
           }}
         >
-          {truncateLabel(data?.full ?? "", 42)}
+          {data?.full ?? ""}
           {data?.transitionLabel && (
             <span
               className={`graph-transition-badge${data.transitionOverride ? " override" : ""}${

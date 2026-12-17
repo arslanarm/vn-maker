@@ -71,7 +71,7 @@ function CharacterCard({ character, project, onOpen }: {
       <Picture path={first} />
       <strong title={character.display_name}>{character.display_name}</strong>
       <span className="muted">{t("assets.characterName")}</span>
-      <span className="muted">{t("assets.usedInScenes", { count: tp("assets.referenceCount", scenes) })}</span>
+      <span className="muted">{t("assets.usedInScenes", { count: tp("assets.sceneCount", scenes) })}</span>
     </button>
   );
 }
