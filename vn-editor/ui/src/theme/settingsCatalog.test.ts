@@ -289,6 +289,25 @@ describe("settings catalog wording", () => {
   });
 });
 
+describe("inactive flag audit", () => {
+  it("keeps settings the player actually reads active", () => {
+    for (const path of [
+      "title.decorations[].position.x",
+      "title.decorations[].position.y",
+      "menus.chrome.decorations[].position.x",
+      "menus.chrome.decorations[].position.y",
+      "menus.slider.fill_image",
+      "menus.slider.knob_hover_image",
+      "menus.slider.knob_active_image",
+    ]) {
+      expect(settingFor(path)?.inactive, path).toBeUndefined();
+    }
+    const fill = settingFor("menus.slider.fill_image")!;
+    expect(fill.hint.en).toContain("Music tab");
+    expect(fill.hint.ru).toContain("Музыка");
+  });
+});
+
 describe("main settings", () => {
   it("has 5 to 12 for every owner, or all of them when there are fewer", () => {
     const owners = new Set(SETTINGS.flatMap((entry) => entry.owner ?? []));

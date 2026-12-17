@@ -346,21 +346,22 @@ function button(root: string, owner: string | null, of: Of, o: { prefix?: Text; 
   if (o.inactive) for (const entry of ALL.slice(from)) entry.inactive = o.inactive;
 }
 
-function slider(root: string, owner: string, part: Text | undefined, o: { hoverArt: boolean }) {
+function slider(root: string, owner: string, part: Text | undefined, o: { hoverArt: boolean; artNote?: Text }) {
   const add = scope(root, owner, part);
   const unused = o.hoverArt ? {} : { inactive: NOT_YET };
   const plain = tx("Plain colour", "Простой цвет");
+  const note = o.artNote ? { en: ` ${o.artNote.en}`, ru: ` ${o.artNote.ru}` } : { en: "", ru: "" };
   add("track_color", tx("Line colour", "Цвет линии"), tx("The empty part of the slider", "Пустая часть ползунка"), color);
   add("track_height", tx("Line thickness", "Толщина линии"), tx("How thick the slider line is. It cannot be thicker than the knob", "Толщина линии ползунка. Она не может быть толще бегунка"), px(2, 60));
   add("fill_color", tx("Filled part", "Заполненная часть"), tx("The part of the line before the knob", "Часть линии до бегунка"), color);
   add("knob_color", tx("Knob colour", "Цвет бегунка"), tx("The round knob the player drags", "Круглый бегунок, который тянет игрок"), color);
   add("knob_size", tx("Knob size", "Размер бегунка"), tx("A bigger knob is easier to grab", "Крупный бегунок легче схватить"), px(6, 60));
   add("knob_image", tx("Knob picture", "Картинка бегунка"), tx("Your own drawing instead of the round knob", "Ваш рисунок вместо круглого бегунка"), picture, { whenEmpty: plain });
-  add("knob_hover_image", tx("Knob picture, pointed at", "Картинка бегунка при наведении"), tx("The knob while the slider is chosen", "Бегунок, пока ползунок выбран"), picture, { whenEmpty: tx("Same as usual", "Как обычно"), ...unused });
-  add("knob_active_image", tx("Knob picture, dragged", "Картинка бегунка при движении"), tx("The knob while the player drags it", "Бегунок, пока игрок его тянет"), picture, { whenEmpty: tx("Same as pointed at", "Как при наведении"), ...unused });
+  add("knob_hover_image", tx("Knob picture, pointed at", "Картинка бегунка при наведении"), tx(`The knob while the slider is chosen${note.en}`, `Бегунок, пока ползунок выбран${note.ru}`), picture, { whenEmpty: tx("Same as usual", "Как обычно"), ...unused });
+  add("knob_active_image", tx("Knob picture, dragged", "Картинка бегунка при движении"), tx(`The knob while the player drags it${note.en}`, `Бегунок, пока игрок его тянет${note.ru}`), picture, { whenEmpty: tx("Same as pointed at", "Как при наведении"), ...unused });
   add("track_image", tx("Line picture", "Картинка линии"), tx("Your own drawing for the empty part", "Ваш рисунок для пустой части"), picture, { whenEmpty: plain });
   pictureEdges(add, "track_slice");
-  add("fill_image", tx("Filled part picture", "Картинка заполнения"), tx("Your own drawing for the part before the knob", "Ваш рисунок для части до бегунка"), picture, { whenEmpty: plain, ...unused });
+  add("fill_image", tx("Filled part picture", "Картинка заполнения"), tx(`Your own drawing for the part before the knob${note.en}`, `Ваш рисунок для части до бегунка${note.ru}`), picture, { whenEmpty: plain, ...unused });
   add("padding", tx("Space around", "Отступ вокруг"), tx("Shortens the line at both ends and enlarges the knob", "Укорачивает линию с обоих концов и увеличивает бегунок"), px(0, 200, W.space));
 }
 
@@ -602,11 +603,10 @@ letters(version, "style", tx("the version number", "номера версии"))
 
 function decoration(root: string, owner: string) {
   const add = scope(`${root}[]`, owner);
-  const noMove = { inactive: tx("For now the picture stays at the corner or edge it sticks to.", "Пока картинка остаётся у своего угла или края.") };
   add("image", tx("Picture", "Картинка"), tx("A drawing placed on the screen as decoration", "Рисунок, который украшает экран"), picture, { whenEmpty: tx("A plain coloured box", "Простой цветной прямоугольник") });
   add("color", tx("Colour", "Цвет"), tx("The fill of the decoration when it has no picture", "Заливка украшения, если картинки нет"), color, { whenEmpty: NO_FILL });
   add("anchor", tx("Sticks to", "Где стоит"), tx("The corner, edge or centre of the screen that holds it", "Угол, край или центр экрана, у которого оно стоит"), { control: "anchor", options: PLACES, search: W.place });
-  place(add, "position", tx("the decoration", "украшение"), noMove);
+  place(add, "position", tx("the decoration", "украшение"));
   add("width", tx("Width", "Ширина"), tx("How wide the decoration is", "Ширина украшения"), px(0, 4000));
   add("height", tx("Height", "Высота"), tx("How tall the decoration is", "Высота украшения"), px(0, 4000));
   add("opacity", tx("See-through", "Прозрачность"), tx("Higher values make the decoration fainter", "Чем больше, тем слабее видно украшение"), seeThrough);
@@ -637,7 +637,10 @@ for (const [key, en, ru, hintEn, hintRu] of [
 letters(scope("menus", "menus.heading"), "heading", tx("the headings of menus", "заголовков меню"));
 letters(scope("menus", "menus.hint"), "hint", tx("the help line at the bottom of menus", "строки-подсказки внизу меню"));
 button("menus.button", "menus.buttons", tx("the menu buttons", "кнопок меню"), { sounds: "both" });
-slider("menus.slider", "menus.slider", undefined, { hoverArt: false });
+slider("menus.slider", "menus.slider", undefined, {
+  hoverArt: true,
+  artNote: tx("Used on the Music tab's volume slider; Settings sliders use plain colours.", "Работает у ползунка громкости на вкладке «Музыка»; ползунки настроек — цветами."),
+});
 const check = scope("menus.checkbox", "menus.checkbox");
 check("on_color", tx("Colour when on", "Цвет, когда включено"), tx("A switch that is turned on", "Включённый переключатель"), color);
 check("off_color", tx("Colour when off", "Цвет, когда выключено"), tx("A switch that is turned off", "Выключенный переключатель"), color);
