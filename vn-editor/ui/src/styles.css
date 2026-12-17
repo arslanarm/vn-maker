@@ -1139,7 +1139,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-font-meta b { font-weight: 500; color: var(--v2-mute); }
 .v2-font-check { font-style: normal; color: var(--v2-mute); }
 /* Strip cards and show-it-with row */
-.v2-shell .v2-strip { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 8px !important; overflow: visible; align-items: stretch; }
+.v2-shell .v2-strip:has(> .v2-strip-cards) { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 8px !important; overflow: visible; align-items: stretch; }
 .v2-shell .v2-strip-cards { display: flex; gap: 8px; align-items: stretch; overflow-x: auto; padding-bottom: 2px; min-height: 56px; }
 .v2-shell .v2-strip-with { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 0; border: 0; order: 2; }
 .v2-shell .v2-strip-with > span { font-size: 11px; color: var(--v2-mute); white-space: nowrap; }
@@ -1364,7 +1364,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   .v2-shell .v2-next { width: auto; align-self: center; }
 }
 /* R7 design QA round 2 */
-.v2-shell .v2-strip:has(.v2-strip-cards) { padding-top: 34px !important; position: relative; }
+.v2-shell .v2-strip:has(> .v2-strip-cards) { padding-top: 34px !important; position: relative; }
 .v2-shell .v2-stage .theme-preview > .row { top: calc(100% + 14px); left: 8px; }
 .v2-inspector .v2-row-label { flex: 0 1 auto; min-width: 0; max-width: 60%; overflow-wrap: normal; word-break: normal; hyphens: none; }
 .v2-inspector .v2-row-label > span { overflow-wrap: normal; word-break: normal; }

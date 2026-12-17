@@ -534,3 +534,30 @@ test("Reset all lives in All settings and asks before discarding the look", asyn
   await reset.click();
   await expect.poll(async () => (await theme(page)).dialogue?.box?.color).not.toBe("#2a1420");
 });
+
+
+test("Scenes: step preview chrome never overlaps moment cards or where-next buttons at 1440 and 1280", async ({ page }) => {
+  for (const [width, height] of [[1440, 900], [1280, 720]] as const) {
+    for (const lang of ["en", "ru"] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      await page.evaluate(() => localStorage.clear());
+      await page.goto("/");
+      await page.getByRole("button", { name: "Open demo project" }).click();
+      await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
+      if (lang === "ru") await page.getByTestId("language-switch").selectOption("ru");
+      await expect(page.locator('[data-testid="moment-strip"]')).toBeVisible();
+      await expect(page.locator(".step-preview-head")).toBeVisible();
+      const overlaps = await page.evaluate(() => {
+        const box = (el: Element) => el.getBoundingClientRect();
+        const hit = (a: DOMRect, b: DOMRect) => a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0 && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+        const previews = [...document.querySelectorAll(".step-preview-head, .step-preview-aspects")].map((el) => ({ name: el.className, rect: box(el) }));
+        const targets = [...document.querySelectorAll(".v2-moment-card, .v2-new-moment, .v2-next")].map((el) => ({ name: (el as HTMLElement).dataset.testid || el.className, rect: box(el) }));
+        const bad: string[] = [];
+        for (const p of previews) for (const t of targets) if (hit(p.rect, t.rect)) bad.push(`${p.name} × ${t.name}`);
+        return bad;
+      });
+      expect(overlaps, `${width}x${height} ${lang}`).toEqual([]);
+    }
+  }
+});
