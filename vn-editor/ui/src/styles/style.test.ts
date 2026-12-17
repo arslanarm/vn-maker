@@ -132,9 +132,11 @@ describe("style gallery helpers", () => {
     const merged = await mergeStylePreset(preset, themeForEditing(null), []);
     expect(styleMissingAssetsFromIssues(merged.issues)).toContain("assets/images/missing.png");
     setCurrentLocale("en");
-    expect(styleIssueMessages(merged.issues).join(" ")).toContain("assets/images/missing.png");
+    expect(styleIssueMessages(merged.issues).join(" ")).toContain("A theme image or sound is missing");
+    expect(styleIssueMessages(merged.issues).join(" ")).not.toContain("assets/images/missing.png");
     setCurrentLocale("ru");
-    expect(styleIssueMessages(merged.issues).join(" ")).toContain("assets/images/missing.png");
+    expect(styleIssueMessages(merged.issues).join(" ")).toContain("не хватает изображения или звука темы");
+    expect(styleIssueMessages(merged.issues).join(" ")).not.toContain("assets/images/missing.png");
   });
 
   it("applies a merged preset as exactly one undo step in the editor store", async () => {
@@ -208,12 +210,13 @@ describe("style gallery helpers", () => {
     };
     const forbidden = await mockApi.styleSave(JSON.stringify(preset)).catch((error: unknown) => error);
     setCurrentLocale("en");
-    expect(styleErrorMessage(forbidden)).toContain("structure or resolution");
+    expect(styleErrorMessage(forbidden)).toContain("resolution or structure");
     setCurrentLocale("ru");
     expect(styleErrorMessage(forbidden)).toMatch(/[А-Яа-яЁё]/);
-    expect(styleErrorMessage(forbidden)).toBe(t("visual.styleForbiddenKey"));
+    expect(styleErrorMessage(forbidden)).toContain("разрешение или структуру");
+    setCurrentLocale("en");
     const invalid = await mockApi.styleSave("{not json").catch((error: unknown) => error);
-    expect(styleErrorMessage(invalid)).toBe(t("visual.styleInvalid"));
+    expect(styleErrorMessage(invalid)).toContain("isn’t a valid VN-Maker style");
   });
 
   it("detects the active style only while every preset patch leaf matches", () => {

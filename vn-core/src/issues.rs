@@ -175,7 +175,9 @@ impl FixTarget {
 #[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct IssueCodeManifestEntry {
     pub code: String,
-    pub kind: IssueKind,
+    /// Present for validation issues; absent for host/AppError codes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<IssueKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     pub target_kind: FixTargetKind,
@@ -184,7 +186,8 @@ pub struct IssueCodeManifestEntry {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct IssueCodeSpec {
     pub code: &'static str,
-    pub kind: IssueKind,
+    /// `None` for non-issue host/AppError codes.
+    pub kind: Option<IssueKind>,
     pub reason: Option<&'static str>,
     pub target_kind: FixTargetKind,
 }
@@ -193,7 +196,7 @@ impl IssueCodeSpec {
     pub const fn kind(kind: IssueKind, code: &'static str, target_kind: FixTargetKind) -> Self {
         Self {
             code,
-            kind,
+            kind: Some(kind),
             reason: None,
             target_kind,
         }
@@ -207,8 +210,17 @@ impl IssueCodeSpec {
     ) -> Self {
         Self {
             code,
-            kind,
+            kind: Some(kind),
             reason: Some(reason),
+            target_kind,
+        }
+    }
+
+    pub const fn app(code: &'static str, target_kind: FixTargetKind) -> Self {
+        Self {
+            code,
+            kind: None,
+            reason: None,
             target_kind,
         }
     }
@@ -258,11 +270,18 @@ pub fn default_target(
     }
 }
 
-/// Documented codes whose target is intentionally `none` (runtime/global only).
-pub const NONE_TARGET_EXCEPTIONS: &[(&str, &str)] = &[(
-    "missing_asset.runtime_warning",
-    "runtime warnings are shown in Problems → Runtime and have no single form target",
-)];
+/// Documented codes whose target may fall back to `none` when the player did
+/// not report a concrete asset path (runtime/global warnings only).
+pub const NONE_TARGET_EXCEPTIONS: &[(&str, &str)] = &[
+    (
+        "missing_asset.runtime_warning",
+        "generic runtime warnings have no concrete asset path",
+    ),
+    (
+        "missing_asset.runtime_audio_missing",
+        "audio decoder warnings may have no single failed asset",
+    ),
+];
 
 /// Every stable issue code (`kind` and `kind.reason`) with its target kind.
 /// Guard tests assert uniqueness and that every code has en/ru text + a target.
@@ -318,6 +337,29 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
         IssueKind::UnknownVariable,
         "unknown_variable",
         FixTargetKind::StoryField,
+    ),
+    IssueCodeSpec::kind(
+        IssueKind::VariableName,
+        "variable_name",
+        FixTargetKind::ProjectField,
+    ),
+    IssueCodeSpec::reason(
+        IssueKind::VariableName,
+        "variable_name.empty",
+        "empty",
+        FixTargetKind::ProjectField,
+    ),
+    IssueCodeSpec::reason(
+        IssueKind::VariableName,
+        "variable_name.too_long",
+        "too_long",
+        FixTargetKind::ProjectField,
+    ),
+    IssueCodeSpec::reason(
+        IssueKind::VariableName,
+        "variable_name.duplicate",
+        "duplicate",
+        FixTargetKind::ProjectField,
     ),
     IssueCodeSpec::kind(
         IssueKind::TypeMismatch,
@@ -440,6 +482,12 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
     IssueCodeSpec::kind(
         IssueKind::RichTextUnknownTag,
         "rich_text_unknown_tag",
+        FixTargetKind::StoryField,
+    ),
+    IssueCodeSpec::reason(
+        IssueKind::RichTextUnknownTag,
+        "rich_text_unknown_tag.unknown_tag",
+        "unknown_tag",
         FixTargetKind::StoryField,
     ),
     IssueCodeSpec::kind(
@@ -1391,12 +1439,6 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
     ),
     IssueCodeSpec::reason(
         IssueKind::InsertValue,
-        "insert_value.wait",
-        "wait",
-        FixTargetKind::StoryField,
-    ),
-    IssueCodeSpec::reason(
-        IssueKind::InsertValue,
         "insert_value.scale",
         "scale",
         FixTargetKind::StoryField,
@@ -1417,12 +1459,6 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
         IssueKind::InsertValue,
         "insert_value.direction",
         "direction",
-        FixTargetKind::StoryField,
-    ),
-    IssueCodeSpec::reason(
-        IssueKind::InsertValue,
-        "insert_value.continue_transition",
-        "continue_transition",
         FixTargetKind::StoryField,
     ),
     IssueCodeSpec::reason(
@@ -1483,9 +1519,121 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
         IssueKind::MissingAsset,
         "missing_asset.runtime_warning",
         "runtime_warning",
-        FixTargetKind::None,
+        FixTargetKind::Asset,
     ),
+    IssueCodeSpec::reason(
+        IssueKind::MissingAsset,
+        "missing_asset.runtime_image_failed",
+        "runtime_image_failed",
+        FixTargetKind::Asset,
+    ),
+    IssueCodeSpec::reason(
+        IssueKind::MissingAsset,
+        "missing_asset.runtime_audio_missing",
+        "runtime_audio_missing",
+        FixTargetKind::Asset,
+    ),
+    // Host/editor error codes (no IssueKind; rendered by presentError).
+    IssueCodeSpec::app("format.missing_project", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("format.parse", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("format.serialize", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("format.unexpected_file", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("format.id_mismatch", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("format.invalid_id", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("format.unsupported_version", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("format.migration", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("io.open", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("io.save", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("io.read", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("io.write", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("io.reveal", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("style.too_large", FixTargetKind::None),
+    IssueCodeSpec::app("style.parse", FixTargetKind::None),
+    IssueCodeSpec::app("style.forbidden_key", FixTargetKind::None),
+    IssueCodeSpec::app("style.exists", FixTargetKind::None),
+    IssueCodeSpec::app("style.io", FixTargetKind::None),
+    IssueCodeSpec::app("style.missing_asset", FixTargetKind::None),
+    IssueCodeSpec::app("style.cancelled", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.not_kind", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.not_font_or_licence", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.exists", FixTargetKind::Asset),
+    IssueCodeSpec::app("asset.import.unsafe_path", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.empty", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.font_required", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.licence_required", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.invalid_name", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.unsupported_source", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.bad_frame", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.mixed_frames", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.too_many_files", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.invalid_animation", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.failed", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.source_unreadable", FixTargetKind::None),
+    IssueCodeSpec::app("asset.rename.exists", FixTargetKind::Asset),
+    IssueCodeSpec::app("asset.rename.invalid_name", FixTargetKind::Asset),
+    IssueCodeSpec::app("asset.rename.not_kind", FixTargetKind::Asset),
+    IssueCodeSpec::app("asset.rename.unsafe_path", FixTargetKind::Asset),
+    IssueCodeSpec::app("asset.delete.unsafe_path", FixTargetKind::Asset),
+    IssueCodeSpec::app("asset.delete.failed", FixTargetKind::Asset),
+    IssueCodeSpec::app("asset.read.failed", FixTargetKind::Asset),
+    IssueCodeSpec::app("recovery.too_large", FixTargetKind::None),
+    IssueCodeSpec::app("recovery.write_failed", FixTargetKind::None),
+    IssueCodeSpec::app("recovery.other_window", FixTargetKind::None),
+    IssueCodeSpec::app("recovery.invalid", FixTargetKind::None),
+    IssueCodeSpec::app("recovery.clear_failed", FixTargetKind::None),
+    IssueCodeSpec::app("project.create.exists", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("project.create.invalid_title", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("project.open_first", FixTargetKind::None),
+    IssueCodeSpec::app("preview.start", FixTargetKind::ProjectField),
+    IssueCodeSpec::app("preview.template_missing", FixTargetKind::ExportTarget),
+    IssueCodeSpec::app("preview.validation", FixTargetKind::None),
+    IssueCodeSpec::app("tutorial.missing_resource", FixTargetKind::None),
+    IssueCodeSpec::app("tutorial.io", FixTargetKind::None),
+    IssueCodeSpec::app("tutorial.validation", FixTargetKind::None),
+    IssueCodeSpec::app("example.missing_resource", FixTargetKind::None),
+    IssueCodeSpec::app("example.io", FixTargetKind::None),
+    IssueCodeSpec::app("example.validation", FixTargetKind::None),
+    IssueCodeSpec::app("preview.invalid_snapshot", FixTargetKind::None),
+    IssueCodeSpec::app("preview.invalid_generation", FixTargetKind::None),
+    IssueCodeSpec::app("preview.internal", FixTargetKind::None),
+    IssueCodeSpec::app("export.validation", FixTargetKind::None),
+    IssueCodeSpec::app("export.outdated_template", FixTargetKind::ExportTarget),
+    IssueCodeSpec::app("export.missing_templates", FixTargetKind::ExportTarget),
+    IssueCodeSpec::app("export.write", FixTargetKind::None),
+    IssueCodeSpec::app("template.build_unavailable", FixTargetKind::None),
+    IssueCodeSpec::app("template.unknown_target", FixTargetKind::None),
+    IssueCodeSpec::app("template.macos_ci", FixTargetKind::None),
+    IssueCodeSpec::app("template.build_script_missing", FixTargetKind::None),
+    IssueCodeSpec::app("export.build_busy", FixTargetKind::None),
+    IssueCodeSpec::app("export.build_start_failed", FixTargetKind::None),
+    IssueCodeSpec::app("export.build_failed", FixTargetKind::None),
+    IssueCodeSpec::app("export.unknown_target", FixTargetKind::None),
+    IssueCodeSpec::app("export.busy", FixTargetKind::None),
+    IssueCodeSpec::app("export.none_yet", FixTargetKind::None),
+    IssueCodeSpec::app("export.output_missing", FixTargetKind::None),
+    IssueCodeSpec::app("export.no_parent", FixTargetKind::None),
+    IssueCodeSpec::app("export.open_failed", FixTargetKind::None),
+    IssueCodeSpec::app("export.font_unreadable", FixTargetKind::None),
+    IssueCodeSpec::app("app.unknown", FixTargetKind::None),
 ];
+
+/// One non-issue host/editor error code in the stable manifest.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppErrorCodeManifestEntry {
+    pub code: String,
+    pub target_kind: FixTargetKind,
+}
+
+pub fn app_error_code_manifest() -> Vec<AppErrorCodeManifestEntry> {
+    ISSUE_CODE_MANIFEST
+        .iter()
+        .filter(|spec| spec.kind.is_none())
+        .map(|spec| AppErrorCodeManifestEntry {
+            code: spec.code.to_string(),
+            target_kind: spec.target_kind,
+        })
+        .collect()
+}
 
 /// Owned manifest for serialization to the editor / tests.
 pub fn issue_code_manifest() -> Vec<IssueCodeManifestEntry> {
@@ -1515,6 +1663,34 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
+    fn insert_family_does_not_claim_unreachable_transition_reasons() {
+        // Insert transitions use TransitionContext::Insert; wait/continue_transition
+        // are only emitted for scene/background/choice transitions.
+        for reason in ["wait", "continue_transition"] {
+            let code = format!("insert_value.{reason}");
+            assert!(
+                ISSUE_CODE_MANIFEST.iter().all(|entry| entry.code != code),
+                "`{code}` must not be in the manifest until insert validation can emit it"
+            );
+        }
+    }
+
+    #[test]
+    fn app_error_manifest_has_unique_codes() {
+        let mut seen = BTreeSet::new();
+        for entry in ISSUE_CODE_MANIFEST
+            .iter()
+            .filter(|entry| entry.kind.is_none())
+        {
+            assert!(
+                seen.insert(entry.code),
+                "duplicate app error code `{}`",
+                entry.code
+            );
+        }
+    }
+
+    #[test]
     fn issue_code_manifest_has_unique_codes_and_target_kinds() {
         let mut seen = BTreeSet::new();
         for entry in ISSUE_CODE_MANIFEST {
@@ -1523,20 +1699,25 @@ mod tests {
                 "duplicate issue code `{}`",
                 entry.code
             );
-            assert_eq!(
-                issue_code(entry.kind, entry.reason),
-                entry.code,
-                "manifest code must match kind/reason for {}",
-                entry.code
-            );
-            if entry.target_kind == FixTargetKind::None {
-                assert!(
-                    NONE_TARGET_EXCEPTIONS
-                        .iter()
-                        .any(|(code, reason)| *code == entry.code && !reason.is_empty()),
-                    "manifest code `{}` has no documented none-target exception",
+            if let Some(kind) = entry.kind {
+                assert_eq!(
+                    issue_code(kind, entry.reason),
+                    entry.code,
+                    "manifest code must match kind/reason for {}",
                     entry.code
                 );
+                if entry.target_kind == FixTargetKind::None {
+                    assert!(
+                        NONE_TARGET_EXCEPTIONS
+                            .iter()
+                            .any(|(code, reason)| *code == entry.code && !reason.is_empty()),
+                        "manifest code `{}` has no documented none-target exception",
+                        entry.code
+                    );
+                }
+            } else {
+                assert!(entry.reason.is_none());
+                assert!(entry.code.contains('.'));
             }
         }
         for (code, reason) in NONE_TARGET_EXCEPTIONS {
@@ -1548,14 +1729,23 @@ mod tests {
                 .iter()
                 .find(|entry| entry.code == *code)
                 .unwrap_or_else(|| panic!("none-target exception `{code}` is not in the manifest"));
-            assert_eq!(entry.target_kind, FixTargetKind::None);
+            let expected = match *code {
+                "missing_asset.runtime_warning" | "missing_asset.runtime_audio_missing" => {
+                    FixTargetKind::Asset
+                }
+                _ => FixTargetKind::None,
+            };
+            assert_eq!(
+                entry.target_kind, expected,
+                "none-target exception `{code}` has the wrong primary target kind"
+            );
         }
         for kind in ALL_ISSUE_KINDS {
             let base = kind.as_str().to_string();
             assert!(
-                ISSUE_CODE_MANIFEST
-                    .iter()
-                    .any(|entry| entry.code == base && entry.reason.is_none()),
+                ISSUE_CODE_MANIFEST.iter().any(|entry| {
+                    entry.kind == Some(kind) && entry.code == base && entry.reason.is_none()
+                }),
                 "manifest is missing base kind `{base}`"
             );
         }
@@ -1565,8 +1755,9 @@ mod tests {
     fn every_manifest_code_has_a_non_none_default_target() {
         let params = std::collections::BTreeMap::new();
         for entry in ISSUE_CODE_MANIFEST {
+            let Some(kind) = entry.kind else { continue };
             let target = default_target(
-                entry.kind,
+                kind,
                 Some("start"),
                 Some("s1".into()),
                 Some(0),
@@ -1682,7 +1873,7 @@ mod tests {
         assert_eq!(transition.severity, Severity::Error);
     }
 
-    const ALL_ISSUE_KINDS: [IssueKind; 40] = [
+    const ALL_ISSUE_KINDS: [IssueKind; 41] = [
         IssueKind::MissingStartScene,
         IssueKind::InvalidId,
         IssueKind::InvalidGameId,
@@ -1695,6 +1886,7 @@ mod tests {
         IssueKind::UnknownCharacter,
         IssueKind::UnknownExpression,
         IssueKind::UnknownVariable,
+        IssueKind::VariableName,
         IssueKind::TypeMismatch,
         IssueKind::UnrenderableCharacters,
         IssueKind::MissingCredits,

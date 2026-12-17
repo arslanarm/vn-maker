@@ -13,8 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::issues::{default_target, issue_code, FixTarget};
 use crate::model::{
-    is_valid_game_id, is_valid_id, Condition, Effect, Exit, Project, Scene, Step, StepThen, Value,
-    VariableKind,
+    is_valid_game_id, is_valid_id, Condition, Effect, Exit, Hotspot, HotspotThen, Project, Scene,
+    Step, StepThen, Value, VariableKind,
 };
 
 /// How serious an issue is. `Error` breaks the game; `Warning` still runs.
@@ -60,6 +60,8 @@ pub enum IssueKind {
     UnknownCharacter,
     UnknownExpression,
     UnknownVariable,
+    /// Variable display `name` is empty, too long or duplicated.
+    VariableName,
     TypeMismatch,
     UnrenderableCharacters,
     /// Assets exist but the project has no CREDITS.md/ASSETS.md.
@@ -129,6 +131,7 @@ impl IssueKind {
             IssueKind::UnknownCharacter => "unknown_character",
             IssueKind::UnknownExpression => "unknown_expression",
             IssueKind::UnknownVariable => "unknown_variable",
+            IssueKind::VariableName => "variable_name",
             IssueKind::TypeMismatch => "type_mismatch",
             IssueKind::UnrenderableCharacters => "unrenderable_characters",
             IssueKind::MissingCredits => "missing_credits",
@@ -600,6 +603,20 @@ impl<'a> Validator<'a> {
                 params.insert("character_name".to_string(), name);
             }
         }
+        if let Some(variable) = params.get("variable").cloned() {
+            let label = self
+                .project
+                .meta
+                .variables
+                .iter()
+                .find(|candidate| candidate.id == variable)
+                .and_then(|candidate| candidate.name.as_deref())
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .unwrap_or(variable.as_str())
+                .to_string();
+            params.insert("variable_name".to_string(), label);
+        }
         let reason = params.get("reason").cloned();
         let step_id = match (scene, step) {
             (Some(scene_id), Some(step_index)) => self
@@ -698,6 +715,8 @@ impl<'a> Validator<'a> {
         }
 
         let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let mut seen_names: std::collections::BTreeMap<&str, &str> =
+            std::collections::BTreeMap::new();
         for (index, variable) in self.project.meta.variables.iter().enumerate() {
             if !is_valid_id(&variable.id) {
                 self.push(
@@ -726,6 +745,64 @@ impl<'a> Validator<'a> {
                 &[("id", &variable.id)]);
             } else {
                 self.variables.insert(variable.id.as_str(), variable.kind);
+            }
+            if let Some(name) = variable.name.as_deref() {
+                let trimmed = name.trim();
+                let length = trimmed.chars().count();
+                if trimmed.is_empty() {
+                    self.push(
+                        Severity::Error,
+                        IssueKind::VariableName,
+                        None,
+                        None,
+                        format!("variables[{index}].name"),
+                        format!(
+                            "Variable \"{}\" has an empty name. Give it a name or remove the name.",
+                            variable.id
+                        ),
+                        &[("variable", &variable.id), ("reason", "empty")],
+                    );
+                } else if length > 60 {
+                    let length_text = length.to_string();
+                    self.push(
+                        Severity::Error,
+                        IssueKind::VariableName,
+                        None,
+                        None,
+                        format!("variables[{index}].name"),
+                        format!(
+                            "Variable \"{}\" name is {length} characters; use at most 60.",
+                            variable.id
+                        ),
+                        &[
+                            ("variable", &variable.id),
+                            ("name", trimmed),
+                            ("length", &length_text),
+                            ("max", "60"),
+                            ("reason", "too_long"),
+                        ],
+                    );
+                } else if let Some(other) = seen_names.get(trimmed).copied() {
+                    let _ = other;
+                    self.push(
+                        Severity::Warning,
+                        IssueKind::VariableName,
+                        None,
+                        None,
+                        format!("variables[{index}].name"),
+                        format!(
+                            "Variable \"{}\" uses the name \"{trimmed}\" more than once. Give each variable a unique name.",
+                            variable.id
+                        ),
+                        &[
+                            ("variable", &variable.id),
+                            ("name", trimmed),
+                            ("reason", "duplicate"),
+                        ],
+                    );
+                } else {
+                    seen_names.insert(trimmed, variable.id.as_str());
+                }
             }
             if !value_matches(&variable.default, variable.kind) {
                 self.push(
@@ -2608,18 +2685,11 @@ impl<'a> Validator<'a> {
             let Some(scene) = self.project.scene(&id) else {
                 continue;
             };
-            let jump_targets = scene.steps.iter().flat_map(|step| match step {
-                Step::Jump { to, .. } => vec![to.as_str()],
-                Step::Choice { options, .. } => options
-                    .iter()
-                    .filter_map(|option| match &option.then {
-                        StepThen::Goto { goto } => Some(goto.as_str()),
-                        StepThen::Continue(_) => None,
-                    })
-                    .collect(),
-                _ => Vec::new(),
-            });
-            for target in jump_targets.chain(all_targets(&scene.exit)) {
+            let mut step_targets = Vec::new();
+            for step in &scene.steps {
+                collect_step_targets(step, &mut step_targets);
+            }
+            for target in step_targets.into_iter().chain(all_targets(&scene.exit)) {
                 if self.project.scene(target).is_some() {
                     stack.push(target.to_string());
                 }
@@ -2747,6 +2817,43 @@ fn is_ordering(op: crate::model::CompareOp) -> bool {
 
 fn is_valid_asset_path(path: &str) -> bool {
     path.starts_with("assets/") && crate::bundle::validate_entry_path(path).is_ok()
+}
+
+/// Every scene a step can lead to, including hotspot goto (top-level, views and examine substeps).
+fn collect_step_targets<'a>(step: &'a Step, out: &mut Vec<&'a str>) {
+    match step {
+        Step::Jump { to, .. } => out.push(to.as_str()),
+        Step::Choice { options, .. } => {
+            for option in options {
+                if let StepThen::Goto { goto } = &option.then {
+                    out.push(goto.as_str());
+                }
+            }
+        }
+        Step::Hotspots {
+            hotspots, views, ..
+        } => {
+            collect_hotspot_targets(hotspots, out);
+            for view in views {
+                collect_hotspot_targets(&view.hotspots, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_hotspot_targets<'a>(hotspots: &'a [Hotspot], out: &mut Vec<&'a str>) {
+    for hotspot in hotspots {
+        match &hotspot.then {
+            Some(HotspotThen::Goto { goto }) => out.push(goto.as_str()),
+            Some(HotspotThen::Examine { examine }) => {
+                for step in &examine.steps {
+                    collect_step_targets(step, out);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Targets reachable from an exit without any player interaction.

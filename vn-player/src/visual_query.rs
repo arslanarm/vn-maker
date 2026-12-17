@@ -2753,6 +2753,141 @@ mod tests {
     }
 
     #[test]
+    fn title_decoration_query_and_hit_test_use_shared_anchor_fraction_geometry() {
+        let project = demo_project();
+        let screens = demo_screens();
+        let anchors = [
+            vn_core::theme::DecorationAnchor::TopLeft,
+            vn_core::theme::DecorationAnchor::TopCenter,
+            vn_core::theme::DecorationAnchor::TopRight,
+            vn_core::theme::DecorationAnchor::CenterLeft,
+            vn_core::theme::DecorationAnchor::Center,
+            vn_core::theme::DecorationAnchor::CenterRight,
+            vn_core::theme::DecorationAnchor::BottomLeft,
+            vn_core::theme::DecorationAnchor::BottomCenter,
+            vn_core::theme::DecorationAnchor::BottomRight,
+        ];
+        for scaling in [
+            vn_core::theme::Scaling::Native,
+            vn_core::theme::Scaling::Stretch,
+            vn_core::theme::Scaling::Fit,
+        ] {
+            for viewport in [(1280.0, 720.0), (1024.0, 768.0)] {
+                for anchor in anchors {
+                    for (px, py) in [(0.25, 0.25), (0.5, 0.5), (0.75, 0.75)] {
+                        let mut theme = Theme::default();
+                        theme.screen.scaling = scaling;
+                        theme.title.decorations.push(vn_core::theme::Decoration {
+                            color: Some("#ffffff".into()),
+                            anchor,
+                            position: vn_core::theme::Point { x: px, y: py },
+                            width: 100.0,
+                            height: 60.0,
+                            layer: vn_core::theme::DecorationLayer::Front,
+                            ..Default::default()
+                        });
+                        let layout = UiLayout::new(&theme, viewport.0, viewport.1);
+                        let expected =
+                            crate::ui_blocks::decoration_rect(&layout, &theme.title.decorations[0]);
+                        let snap = visual_query(
+                            &theme,
+                            &project,
+                            Some(&screens),
+                            "title",
+                            "title",
+                            viewport,
+                            VisualOp::Rects,
+                            None,
+                            None,
+                            None,
+                        );
+                        let rect = snap
+                            .elements
+                            .iter()
+                            .find(|e| e.id == "title.decoration.0")
+                            .expect("decoration query element")
+                            .rect;
+                        assert_eq!(rect, expected, "anchor {anchor:?} at {px},{py}");
+                        assert!(rect.x >= layout.area.x - 0.01 && rect.y >= layout.area.y - 0.01);
+                        assert!(rect.x + rect.w <= layout.area.x + layout.area.w + 0.01);
+                        assert!(rect.y + rect.h <= layout.area.y + layout.area.h + 0.01);
+                        let hit = visual_query(
+                            &theme,
+                            &project,
+                            Some(&screens),
+                            "title",
+                            "title",
+                            viewport,
+                            VisualOp::ElementAt,
+                            Some(rect.x + rect.w * 0.5),
+                            Some(rect.y + rect.h * 0.5),
+                            None,
+                        );
+                        assert_eq!(
+                            hit.at.expect("decoration hit").id,
+                            "title.decoration.0",
+                            "anchor {anchor:?} at {px},{py}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn menu_chrome_decoration_query_uses_the_same_geometry_for_all_anchors() {
+        let project = demo_project();
+        let screens = demo_screens();
+        for anchor in [
+            vn_core::theme::DecorationAnchor::TopLeft,
+            vn_core::theme::DecorationAnchor::TopCenter,
+            vn_core::theme::DecorationAnchor::TopRight,
+            vn_core::theme::DecorationAnchor::CenterLeft,
+            vn_core::theme::DecorationAnchor::Center,
+            vn_core::theme::DecorationAnchor::CenterRight,
+            vn_core::theme::DecorationAnchor::BottomLeft,
+            vn_core::theme::DecorationAnchor::BottomCenter,
+            vn_core::theme::DecorationAnchor::BottomRight,
+        ] {
+            let mut theme = Theme::default();
+            theme
+                .menus
+                .chrome
+                .decorations
+                .push(vn_core::theme::Decoration {
+                    color: Some("#ffffff".into()),
+                    anchor,
+                    position: vn_core::theme::Point { x: 0.75, y: 0.25 },
+                    width: 120.0,
+                    height: 80.0,
+                    ..Default::default()
+                });
+            let layout = UiLayout::new(&theme, 1024.0, 768.0);
+            let expected =
+                crate::ui_blocks::decoration_rect(&layout, &theme.menus.chrome.decorations[0]);
+            let snap = visual_query(
+                &theme,
+                &project,
+                Some(&screens),
+                "settings",
+                "settings",
+                (1024.0, 768.0),
+                VisualOp::Rects,
+                None,
+                None,
+                None,
+            );
+            let rect = snap
+                .elements
+                .iter()
+                .find(|e| e.id == "menus.chrome.decoration.0")
+                .expect("chrome decoration query element")
+                .rect;
+            assert_eq!(rect, expected, "menu anchor {anchor:?}");
+        }
+    }
+
+    #[test]
     fn positioned_logo_without_subtitle_positioning_keeps_subtitle_attached_and_query_matches_draw()
     {
         let project = demo_project();

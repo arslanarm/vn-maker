@@ -68,10 +68,9 @@ test("command errors are readable, not [object Object]", async ({ page }) => {
   });
   await page.getByRole("button", { name: "Play from here" }).click();
   const status = page.locator(".error[role=\"status\"]");
-  await expect(status).toContainText(/Project has problems/i);
+  await expect(status).toContainText(/preview couldn’t start/i);
+  await expect(status).toContainText(/Open Project → Start scene/);
   await expect(status).not.toContainText("[object Object]");
-  await status.getByRole("link", { name: "Open Problems" }).click();
-  await expect(page.getByRole("heading", { name: "Problems" })).toBeVisible();
 });
 
 test("font import merges multiple licence files", async ({ page }) => {
@@ -128,7 +127,7 @@ test("scene editor: edit a line, add a choice option, delete a step, flag and sa
   // A new scene is unreachable, so Problems must update after debounce.
   await page.getByRole("button", { name: "+ Scene" }).click();
   await page.getByRole("button", { name: /Problems/ }).click();
-  await expect(page.getByText(/cannot be reached/i)).toBeVisible();
+  await expect(page.getByText(/be reached from the start/i)).toBeVisible();
 
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
@@ -138,6 +137,7 @@ test("theme search and slider update the live preview", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   const search = page.getByLabel("Search theme settings");
   await search.fill("opacity");
   await expect(page.getByText("Window title", { exact: true })).toBeHidden();
@@ -169,6 +169,7 @@ test("theme tab and mock preview bridge: ended, stuck and error", async ({ page 
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   await expect(page.getByRole("heading", { name: "Theme" })).toBeVisible();
   const color = page.locator('.theme-forms input[type="color"]').first();
   await color.fill("#ff0000");
@@ -192,7 +193,8 @@ test("theme tab and mock preview bridge: ended, stuck and error", async ({ page 
   await expect(page.getByText(/got stuck in scene/i)).toBeVisible();
   await expect(page.getByText(/no OGG decoder/i)).toBeVisible();
   await player.getByRole("button", { name: "Unknown scene" }).click();
-  await expect(page.getByRole("alert")).toContainText(/Could not start the story/);
+  await expect(page.getByRole("alert")).toContainText(/preview couldn’t start/i);
+  await expect(page.getByRole("alert")).toContainText(/start scene/i);
   await page.getByRole("button", { name: "Close preview" }).click();
   // ProblemsPanel's Runtime tab reads the separate runtimeIssues list.
   await page.locator(".problems-tabs").getByRole("button", { name: /^Runtime/ }).click();

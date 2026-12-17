@@ -5,6 +5,7 @@ test("caption default style has no frame until explicitly added; theme group exp
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   const section = page.locator("details.theme-section", { hasText: "Hotspots & captions" });
   await expect(section).toBeVisible();
   const extras = page.getByTestId("hotspot-theme-extras");

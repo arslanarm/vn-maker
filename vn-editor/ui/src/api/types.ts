@@ -1,4 +1,5 @@
 import type { Issue } from "../gen/Issue";
+import type { AppError } from "../problems/present";
 import type { StylePreset } from "../gen/StylePreset";
 import type { Project } from "../gen/Project";
 import type { Screens } from "../gen/Screens";
@@ -58,6 +59,11 @@ export interface AnimationInfo {
   height: number;
 }
 
+export interface OpenedExample {
+  path: string;
+  snapshot: ProjectSnapshot;
+}
+
 export interface ProjectSnapshot {
   project: Project;
   theme: Theme | null;
@@ -78,7 +84,7 @@ export interface AssetSource {
 export interface ImportReport {
   imported: string[];
   skipped: string[];
-  errors: string[];
+  errors: AppError[];
   licences?: number;
 }
 
@@ -158,6 +164,7 @@ export interface TargetInfo {
   target: "linux" | "windows" | "web" | "macos";
   available: boolean;
   reason?: string;
+  problem?: AppError;
 }
 
 export interface FontStatus {
@@ -276,5 +283,5 @@ export interface EditorApi {
   tutorialStart(locale?: string): Promise<ProjectSnapshot>;
   tutorialReset(locale?: string): Promise<ProjectSnapshot>;
   tutorialSetProgress(completed: TutorialStepId[], styleFloor: TutorialStyleFloor): Promise<void>;
-  exampleOpen(): Promise<ProjectSnapshot>;
+  exampleOpen(): Promise<OpenedExample>;
 }

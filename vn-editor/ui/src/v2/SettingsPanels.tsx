@@ -1,0 +1,890 @@
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import type { AssetEntry, Theme } from "../api/types";
+import type { Project } from "../gen/Project";
+import type { Screens } from "../gen/Screens";
+import type { Setting, Text } from "../theme/settingsCatalog";
+import { settingFor, shownValue } from "../theme/settingsCatalog";
+import { getLocale } from "../i18n";
+import { emptyScreens } from "../project/screens";
+import { defaultAt } from "../theme/defaults";
+import { getValueAtPath } from "../theme/themeEdit";
+import {
+  allSettingsForFocus,
+  allSettingsForOwner,
+  inspectorFocusKey,
+  inspectorOwnerLabel,
+  inspectorRows,
+  materializePath,
+  ownerPatternMatches,
+  searchSettings,
+  settingChanged,
+  settingHint,
+  settingHintRange,
+  settingLabel,
+  settingOwnerText,
+  anchorVariantsForSetting,
+  padAnchorFromStored,
+  storedAnchorFromPad,
+  updateSettingDocument,
+  type InspectorRow,
+} from "../theme/inspector";
+import { fontCodepoints, missingChars } from "../theme/fontCoverage";
+import {
+  ControlRow,
+  FreePlacePad,
+  HintLine,
+  InsetSides,
+  NinePointPad,
+  NumberField,
+  Segments,
+  SliderNumber,
+  Stepper,
+  Swatch,
+  Switch,
+} from "./controls";
+import { AssetPicker } from "../components/AssetPicker";
+import { useEditor } from "../store";
+
+type Doc = Theme | Screens;
+
+function firstStoryLine(project: Project | null | undefined): string {
+  let found = "";
+  const walk = (value: unknown) => {
+    if (found || !value || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      value.forEach(walk);
+      return;
+    }
+    const record = value as Record<string, unknown>;
+    if ((record.type === "say" || record.type === "line" || record.type === "dialogue") && typeof record.text === "string" && record.text.trim()) {
+      found = record.text.replace(/\{[^}]*\}/g, "").trim();
+      return;
+    }
+    Object.values(record).forEach(walk);
+  };
+  walk(project);
+  return found || "The quick brown fox jumps over the lazy dog. 0123456789";
+}
+
+type FontInfo = { family: string; covered: Set<number> | null; missing: string[] };
+
+function roleFallbackFamily(role: string): string {
+  if (role === "ui") return "system-ui, Arial, sans-serif";
+  if (role === "name") return "Georgia, 'Times New Roman', serif";
+  return "'Noto Sans', 'DejaVu Sans', sans-serif";
+}
+
+export function FontPicker({
+  value,
+  options,
+  onChange,
+  sample,
+  theme,
+  defaultRole,
+}: {
+  value: string;
+  options: Record<string, Text>;
+  onChange: (next: string) => void;
+  sample: string;
+  theme: Theme;
+  defaultRole?: string;
+}) {
+  const ru = getLocale() === "ru";
+  const api = useEditor((state) => state.api);
+  const roles = useMemo(() => Object.keys(options), [options]);
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<CSSProperties>({});
+  const [fonts, setFonts] = useState<Record<string, FontInfo>>({});
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const active = value || defaultRole || roles[0] || "dialogue";
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const next: Record<string, FontInfo> = {};
+      for (const role of roles) {
+        const path = theme?.fonts?.[role]?.path;
+        if (typeof path !== "string" || !path) {
+          next[role] = { family: roleFallbackFamily(role), covered: null, missing: [] };
+          continue;
+        }
+        try {
+          const url = await api.assetPreview(path);
+          if (!url) throw new Error("no preview");
+          const response = await fetch(url);
+          const buffer = await response.arrayBuffer();
+          const covered = fontCodepoints(buffer);
+          const family = `v2font-${role}-${path.replace(/[^a-zA-Z0-9]+/g, "_")}`;
+          if (typeof FontFace !== "undefined") {
+            try {
+              const face = new FontFace(family, buffer);
+              await face.load();
+              document.fonts.add(face);
+            } catch {
+              // still use the parsed coverage; browser may fall back to a system face
+            }
+          }
+          next[role] = { family: `'${family}', ${roleFallbackFamily(role)}`, covered, missing: missingChars(sample, covered) };
+        } catch {
+          next[role] = { family: roleFallbackFamily(role), covered: null, missing: [] };
+        }
+      }
+      if (!cancelled) setFonts(next);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api, roles, sample, theme]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (menuRef.current?.contains(target) || buttonRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const shortLabels: Record<string, [string, string]> = {
+    dialogue: ["Dialogue", "Реплики"],
+    name: ["Name", "Имена"],
+    ui: ["Menu", "Меню"],
+  };
+  const short = shortLabels[active];
+  const selectedText = short ? (ru ? short[1] : short[0]) : options[active] ? (ru ? options[active].ru : options[active].en) : active;
+
+  function toggle() {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    const panel = buttonRef.current?.closest(".v2-panel")?.getBoundingClientRect();
+    if (rect) {
+      setPos({
+        left: Math.max(8, (panel?.left ?? rect.left) - 328),
+        top: Math.max(8, Math.min(rect.top - 80, window.innerHeight - 360)),
+      });
+    }
+    setOpen((current) => !current);
+  }
+
+  return (
+    <span className="v2-font-control">
+      <button
+        ref={buttonRef}
+        type="button"
+        className="v2-font-button"
+        data-testid="font-picker-button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={toggle}
+      >
+        <span>{selectedText}</span>
+        <i aria-hidden="true">▾</i>
+      </button>
+      {open &&
+        createPortal(
+          <div className="v2-font-menu" ref={menuRef} role="dialog" aria-label={ru ? "Выбор шрифта" : "Font picker"} data-testid="font-picker" style={pos}>
+            <header>
+              <b>{ru ? "Шрифт" : "Font"}</b>
+              <button type="button" className="v2-font-close" aria-label={ru ? "Закрыть" : "Close"} onClick={() => setOpen(false)}>×</button>
+            </header>
+            {roles.map((role) => {
+              const info = fonts[role] ?? { family: roleFallbackFamily(role), covered: null, missing: [] };
+              const label = options[role] ? (ru ? options[role].ru : options[role].en) : role;
+              return (
+                <button
+                  key={role}
+                  type="button"
+                  className={`v2-font-choice${role === active ? " active" : ""}`}
+                  aria-pressed={role === active}
+                  data-font-option={role}
+                  onClick={() => {
+                    onChange(role);
+                    setOpen(false);
+                  }}
+                >
+                  <span className="v2-font-sample" style={{ fontFamily: info.family }} data-testid={`font-sample-${role}`}>
+                    {sample}
+                  </span>
+                  <span className="v2-font-meta">
+                    <b>{label}</b>
+                    <em className="v2-font-check" data-missing-count={info.missing.length}>
+                      {info.covered === null
+                        ? (ru ? "Встроенный шрифт" : "Built-in font")
+                        : info.missing.length === 0
+                          ? (ru ? "Все буквы есть" : "All letters available")
+                          : `${ru ? "Нет букв" : "Missing letters"}: ${info.missing.join(" ")}`}
+                    </em>
+                  </span>
+                </button>
+              );
+            })}
+          </div>,
+          document.body,
+        )}
+    </span>
+  );
+}
+
+function assetKind(setting: Setting): "image" | "audio" {
+  return /sound|audio|music|click|hover/.test(setting.path) ? "audio" : "image";
+}
+
+export function SettingControl({
+  setting,
+  shown,
+  onChange,
+  assets,
+  ru,
+  sample,
+  theme,
+}: {
+  setting: Setting;
+  shown: unknown;
+  onChange: (next: unknown) => void;
+  assets: AssetEntry[];
+  ru: boolean;
+  sample: string;
+  theme: Theme;
+}) {
+  const label = settingLabel(setting, ru);
+  const control = setting.control;
+  const isObject = Boolean(shown && typeof shown === "object");
+  const [autoDraft, setAutoDraft] = useState<string | null>(null);
+  const numericControl =
+    ["slider", "number", "stepper", "time"].includes(control) ||
+    ((control === "inset" || control === "place") && !isObject);
+  const num = typeof shown === "number" ? shown : Number(shown ?? 0);
+  const min = shownValue(setting.show, setting.min ?? 0);
+  const max = shownValue(setting.show, setting.max ?? (num + 100));
+  const lo = Math.min(min, max);
+  const hi = Math.max(min, max);
+  const unit = setting.unit ? (ru ? setting.unit.ru : setting.unit.en) : setting.show === "percent" || setting.show === "see_through" ? "%" : setting.show === "seconds" ? (ru ? "с" : "s") : "";
+  const opts = setting.options ?? {};
+  const optionKeys = Object.keys(opts);
+  const nullable = Boolean(setting.whenEmpty) && numericControl;
+
+  if (nullable && (shown === null || shown === undefined || autoDraft !== null)) {
+    return (
+      <span className="v2-field-unit">
+        <input
+          className="v2-field v2-number"
+          type="number"
+          aria-label={label}
+          placeholder={ru ? "Авто" : "Auto"}
+          value={autoDraft ?? ""}
+          onFocus={() => setAutoDraft("")}
+          onChange={(event) => {
+            setAutoDraft(event.target.value);
+            if (event.target.value !== "" && Number.isFinite(Number(event.target.value))) onChange(Number(event.target.value));
+          }}
+          onBlur={() => setAutoDraft(null)}
+        />
+        {unit && <em>{unit}</em>}
+      </span>
+    );
+  }
+  if (control === "switch" || typeof shown === "boolean") {
+    return <Switch checked={Boolean(shown)} label={label} onChange={onChange} />;
+  }
+  if (numericControl) {
+    const step = control === "time" || setting.show === "seconds" ? 0.05 : control === "stepper" ? 1 : (setting.max ?? 1) <= 1 || setting.show ? 0.01 : 1;
+    if (control === "stepper") {
+      return <Stepper value={num} min={lo} max={hi} step={1} unit={unit} label={label} onChange={onChange} />;
+    }
+    if (setting.control === "number" && setting.min === undefined && setting.max === undefined) {
+      return <NumberField value={num} min={lo} max={hi} step={step} label={label} onChange={onChange} />;
+    }
+    return <SliderNumber value={num} min={lo} max={hi} step={step} unit={unit} label={label} onChange={onChange} />;
+  }
+  if (control === "border" && typeof shown === "number") {
+    return <SliderNumber value={num} min={lo} max={hi} step={Number.isInteger(num) ? 1 : 0.01} unit={unit} label={label} onChange={onChange} />;
+  }
+  if (control === "color" || control === "border") {
+    const value = typeof shown === "string" && shown ? shown : "#000000";
+    return <Swatch value={value} label={label} onChange={onChange} hideValue={control === "border"} />;
+  }
+  if (control === "segments" && optionKeys.length > 0) {
+    if (optionKeys.length <= 4) {
+      return (
+        <Segments
+          value={String(shown ?? optionKeys[0])}
+          label={label}
+          options={optionKeys.map((key) => ({ value: key, label: ru ? opts[key].ru : opts[key].en }))}
+          onChange={onChange}
+        />
+      );
+    }
+    return (
+      <select className="v2-field" aria-label={label} value={String(shown ?? "")} onChange={(e) => onChange(e.target.value)}>
+        {optionKeys.map((key) => (
+          <option key={key} value={key}>{ru ? opts[key].ru : opts[key].en}</option>
+        ))}
+      </select>
+    );
+  }
+  if ((control === "list" || control === "order" || control === "condition" || control === "pace") && optionKeys.length > 0) {
+    return (
+      <select className="v2-field" aria-label={label} value={String(shown ?? "")} onChange={(e) => onChange(e.target.value)}>
+        {!optionKeys.includes(String(shown ?? "")) && <option value={String(shown ?? "")}>{String(shown ?? "")}</option>}
+        {optionKeys.map((key) => (
+          <option key={key} value={key}>{ru ? opts[key].ru : opts[key].en}</option>
+        ))}
+      </select>
+    );
+  }
+  if (control === "anchor") {
+    const variants = anchorVariantsForSetting(setting);
+    const value = padAnchorFromStored(String(shown ?? optionKeys[0] ?? "center"), variants);
+    return <NinePointPad value={value as any} label={label} onChange={(next) => onChange(storedAnchorFromPad(next, variants))} />;
+  }
+  if (control === "font") {
+    if (optionKeys.length > 0) {
+      const defaultRole = setting.path.includes(".name") ? "name" : setting.path.startsWith("fonts.ui") ? "ui" : "dialogue";
+      return <FontPicker value={String(shown ?? "")} options={opts} sample={sample} theme={theme} defaultRole={defaultRole} onChange={onChange} />;
+    }
+    return <input className="v2-field" aria-label={label} value={String(shown ?? "")} onChange={(e) => onChange(e.target.value)} />;
+  }
+  if (control === "asset") {
+    return (
+      <AssetPicker
+        label={label}
+        kind={assetKind(setting)}
+        assets={assets}
+        value={typeof shown === "string" ? shown : null}
+        onChange={onChange}
+        hideLabel
+        allowEmpty
+      />
+    );
+  }
+  if (control === "inset" && isObject) {
+    return <InsetSides value={shown as any} label={label} onChange={onChange} />;
+  }
+  if (control === "place" && isObject) {
+    const point = shown as { x: number; y: number };
+    if (setting.show === "percent") return <FreePlacePad value={point} label={label} onChange={onChange} />;
+    return (
+      <span className="v2-field-unit">
+        <NumberField label={`${label} X`} value={point.x ?? 0} min={setting.min ?? -10000} max={setting.max ?? 10000} step={1} onChange={(x) => onChange({ ...point, x })} />
+        <NumberField label={`${label} Y`} value={point.y ?? 0} min={setting.min ?? -10000} max={setting.max ?? 10000} step={1} onChange={(y) => onChange({ ...point, y })} />
+        {unit && <em>{unit}</em>}
+      </span>
+    );
+  }
+  return <input className="v2-field" aria-label={label} value={String(shown ?? "")} onChange={(e) => onChange(e.target.value)} />;
+}
+
+const JOIN_LABELS: Record<string, [string, string]> = {
+  border: ["Border", "Рамка"],
+  outline: ["Outline", "Обводка"],
+  underline: ["Line under the words", "Линия под словами"],
+  padding: ["Space inside", "Поля внутри"],
+  position: ["Place", "Место"],
+  positioning: ["Place", "Место"],
+  button_position: ["Place", "Место"],
+  offset: ["Shift", "Сдвиг"],
+  shadow: ["Shadow", "Тень"],
+  slice: ["Edges kept", "Края картинки"],
+  frame: ["Frame", "Рамка"],
+};
+
+function rowLabel(rowSettings: Setting[], ru: boolean): string {
+  const first = rowSettings[0];
+  const joined = rowSettings.length > 1 ? first.join : undefined;
+  if (joined) {
+    const last = joined.split(".").pop() ?? "";
+    if (JOIN_LABELS[last]) return ru ? JOIN_LABELS[last][1] : JOIN_LABELS[last][0];
+    const label = settingLabel(first, ru);
+    return label.replace(/[,\s]+(left|top|right|bottom|слева|сверху|справа|снизу|color|colour|x|y|width|height).*$/i, "").trim() || label;
+  }
+  const path = first.path;
+  if (path === "dialogue.box.image") return ru ? "Картинка" : "Picture";
+  if (path.endsWith(".layer")) return ru ? "Слой" : "Layer";
+  if (path === "dialogue.name.text.color") return ru ? "Цвет имени" : "Name colour";
+  if (path === "dialogue.text.font") return ru ? "Шрифт" : "Font";
+  if (path === "dialogue.text.size") return ru ? "Размер букв" : "Letter size";
+  if (path === "dialogue.text.color") return ru ? "Цвет текста" : "Text colour";
+  const label = settingLabel(first, ru);
+  if (path.includes(".hover.")) {
+    if (/^(colour|color|цвет)$/i.test(label)) return ru ? "Цвет при наведении" : "Colour when pointed at";
+    if (/see-through|прозрачность/i.test(label)) return ru ? "Прозрачность при наведении" : "See-through when pointed at";
+  }
+  if (path.includes(".pressed.") && /^(colour|color|цвет)$/i.test(label)) return ru ? "Цвет при нажатии" : "Colour when pressed";
+  if (path.includes(".disabled.") && /^(colour|color|цвет)$/i.test(label)) return ru ? "Цвет, когда недоступно" : "Colour when unavailable";
+  return label;
+}
+
+function rowHint(rowSettings: Setting[], ru: boolean): string {
+  const first = rowSettings[0];
+  const joined = rowSettings.length > 1 ? first.join : undefined;
+  if (joined && first.control === "inset") {
+    if (joined.startsWith("dialogue.box.padding")) {
+      return ru ? "Расстояние от края окна до слов" : "Gap between the edge of the box and the words";
+    }
+    return ru ? "Расстояние от края до содержимого" : "Gap between the edge and what is inside";
+  }
+  return settingHint(first, ru);
+}
+
+function rowPart(row: InspectorRow, owner: string, ru: boolean): string {
+  if (owner === "game.dialogue.box") {
+    if (row.key === "dialogue.text.font" || row.key === "dialogue.text.size" || row.key === "dialogue.text.color" || row.key === "dialogue.name.text.color") {
+      return ru ? "Буквы" : "Letters";
+    }
+    if (row.key.startsWith("dialogue.box.layout") || row.key === "dialogue.box.padding") return ru ? "Место" : "Place";
+    return ru ? "Вид" : "Look";
+  }
+  const part = row.settings[0]?.part;
+  return part ? (ru ? part.ru : part.en) : (ru ? "Ещё" : "More");
+}
+
+export function SettingRow({
+  rowSettings,
+  document,
+  isScreens,
+  theme,
+  assets,
+  ru,
+  sample,
+  owner,
+  onChange,
+  onReset,
+  showHint,
+  onFocusPath,
+  testId,
+  highlighted,
+}: {
+  rowSettings: Setting[];
+  document: Doc;
+  isScreens: boolean;
+  theme: Theme;
+  assets: AssetEntry[];
+  ru: boolean;
+  sample: string;
+  owner?: string | null;
+  onChange: (next: Doc) => void;
+  onReset: (paths: string[]) => void;
+  showHint?: boolean;
+  onFocusPath?: (path: string | null, kind: "theme" | "screens") => void;
+  testId?: string;
+  highlighted?: boolean;
+}) {
+  const first = rowSettings[0];
+  const kind = first.file === "screens" ? "screens" : "theme";
+  const joined = rowSettings.length > 1 ? first.join : undefined;
+  const joinedPath = joined ? materializePath(joined, document, owner) : null;
+  const joinedValue = joinedPath ? getValueAtPath(document, joinedPath) : undefined;
+  const rowKey = joined ?? first.path;
+  const changed = rowSettings.some((setting) => settingChanged(document, setting, owner));
+  const focusPath = joinedPath ?? materializePath(first.path, document, owner);
+  const hint = {
+    title: rowLabel(rowSettings, ru),
+    text: rowHint(rowSettings, ru),
+    range: settingHintRange(first, ru),
+  };
+  const controls: ReactNode = (() => {
+    if (joined && joinedValue && typeof joinedValue === "object" && rowSettings.every((s) => s.control === "inset")) {
+      const setting = { ...first, control: "inset" as const, path: joinedPath!, show: undefined, unit: first.unit };
+      return (
+        <SettingControl
+          setting={setting}
+          shown={joinedValue}
+          assets={assets}
+          ru={ru}
+          sample={sample}
+          theme={theme}
+          onChange={(next) => onChange(updateSettingDocument(document, setting, next, isScreens, owner))}
+        />
+      );
+    }
+    if (joined && joinedValue && typeof joinedValue === "object" && rowSettings.every((s) => s.control === "place")) {
+      const setting = { ...first, control: "place" as const, path: joinedPath!, show: first.show, unit: first.unit, min: first.min, max: first.max };
+      const shown = first.show === "percent"
+        ? { x: shownValue("percent", (joinedValue as any).x ?? 0), y: shownValue("percent", (joinedValue as any).y ?? 0) }
+        : (joinedValue as { x: number; y: number });
+      return (
+        <SettingControl
+          setting={setting}
+          shown={shown}
+          assets={assets}
+          ru={ru}
+          sample={sample}
+          theme={theme}
+          onChange={(next) => onChange(updateSettingDocument(document, setting, next, isScreens, owner))}
+        />
+      );
+    }
+    return rowSettings.map((setting) => {
+      const actualPath = materializePath(setting.path, document, owner);
+      const current = getValueAtPath(document, actualPath);
+      const value = current === undefined ? defaultAt(actualPath) : current;
+      const resolvedShown = typeof value === "number" ? shownValue(setting.show, value) : value;
+      return (
+        <SettingControl
+          key={setting.path}
+          setting={setting}
+          shown={resolvedShown}
+          assets={assets}
+          ru={ru}
+          sample={sample}
+          theme={theme}
+          onChange={(next) => onChange(updateSettingDocument(document, setting, next, isScreens, owner))}
+        />
+      );
+    });
+  })();
+
+  return (
+    <div
+      className={`v2-setting-row${changed ? " changed" : ""}${highlighted ? " issue-focus" : ""}`}
+      data-setting-path={rowKey}
+      data-testid={testId}
+      onPointerDownCapture={() => useEditor.getState().beginHistoryGroup()}
+      onPointerUpCapture={() => useEditor.getState().endHistoryGroup()}
+      onPointerCancelCapture={() => useEditor.getState().endHistoryGroup()}
+      onPointerEnter={() => onFocusPath?.(focusPath, kind)}
+      onFocus={() => onFocusPath?.(focusPath, kind)}
+      onPointerLeave={() => onFocusPath?.(null, kind)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) useEditor.getState().endHistoryGroup();
+      }}
+    >
+      <ControlRow
+        label={rowLabel(rowSettings, ru)}
+        changed={changed}
+        scope="all"
+        onReset={() => onReset(joined && joinedPath ? [joinedPath] : rowSettings.map((setting) => materializePath(setting.path, document, owner)))}
+        resetLabel={ru ? "Сбросить" : "Reset"}
+        hint={hint}
+      >
+        {controls}
+      </ControlRow>
+      {showHint && (
+        <p className="v2-setting-hint">
+          {hint.text}
+          {hint.range && <em>{hint.range}</em>}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function scrollRowInContainer(node: HTMLElement, container: HTMLElement | null) {
+  if (!container) return;
+  const row = node.getBoundingClientRect();
+  const box = container.getBoundingClientRect();
+  const target = container.scrollTop + (row.top - box.top) - Math.max(0, (container.clientHeight - row.height) / 2);
+  container.scrollTop = Math.max(0, target);
+}
+
+function focusFirstControl(node: HTMLElement) {
+  const control = node.querySelector<HTMLElement>(
+    "input:not([type=checkbox]):not(:disabled), select:not(:disabled), textarea:not(:disabled), input:not(:disabled), button:not(:disabled)",
+  );
+  (control ?? node).focus({ preventScroll: true });
+}
+
+function resetPaths({
+  paths,
+  setting,
+  document,
+  isScreens,
+  owner,
+}: {
+  paths: string[];
+  setting: Setting;
+  document: Doc;
+  isScreens: boolean;
+  owner?: string | null;
+}): Doc {
+  let next: any = document;
+  for (const path of paths) {
+    const def = isScreens ? getValueAtPath(emptyScreens(), path) : defaultAt(path);
+    if (def === undefined) continue;
+    next = updateSettingDocument(next, { ...setting, path, show: undefined }, def, isScreens, owner);
+  }
+  return next;
+}
+
+function groupInspectorRows(owner: string, rows: InspectorRow[], ru: boolean) {
+  const groups: { label: string; rows: InspectorRow[] }[] = [];
+  for (const row of rows) {
+    const label = rowPart(row, owner, ru);
+    let last = groups[groups.length - 1];
+    if (!last || last.label !== label) {
+      last = { label, rows: [] };
+      groups.push(last);
+    }
+    last.rows.push(row);
+  }
+  return groups;
+}
+
+export function InspectorPanel({
+  theme,
+  screens,
+  assets,
+  project,
+  owner,
+  onTheme,
+  onScreens,
+  onOpenAllSettings,
+  focusPath,
+}: {
+  theme: Theme;
+  screens: Screens | null;
+  assets: AssetEntry[];
+  project: Project | null;
+  owner: string;
+  onTheme: (next: Theme) => void;
+  onScreens: (next: Screens) => void;
+  onOpenAllSettings: () => void;
+  focusPath?: string | null;
+}) {
+  const ru = getLocale() === "ru";
+  const sample = useMemo(() => firstStoryLine(project), [project]);
+  const rows = useMemo(() => inspectorRows(owner), [owner]);
+  const groups = useMemo(() => groupInspectorRows(owner, rows, ru), [owner, rows, ru]);
+  const currentScreens = screens ?? emptyScreens();
+  const focus = (path: string | null, kind: "theme" | "screens") => {
+    window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: path ? { kind, path } : null }));
+  };
+  const focusKey = useMemo(() => inspectorFocusKey(owner, focusPath ?? null, theme), [focusPath, theme, owner]);
+  useEffect(() => {
+    if (!focusKey) return;
+    const node = Array.from(document.querySelectorAll<HTMLElement>(".v2-inspector [data-setting-path]")).find(
+      (element) => element.dataset.settingPath === focusKey,
+    );
+    if (!node) return;
+    scrollRowInContainer(node, node.closest<HTMLElement>(".v2-inspector-scroll"));
+    focusFirstControl(node);
+  }, [focusKey, owner]);
+  return (
+    <section className="v2-inspector" data-testid="v2-inspector" data-owner={owner}>
+      <header className="v2-panel-head">
+        <h3>{inspectorOwnerLabel(owner, ru)}</h3>
+      </header>
+      <div className="v2-scope-band">{ru ? "Каждая сцена игры" : "Changes every scene"}</div>
+      <div className="v2-inspector-scroll">
+        {rows.length === 0 ? (
+          <p className="muted">{ru ? "У этого элемента нет основных настроек." : "This element has no main settings."}</p>
+        ) : (
+          groups.map((group, index) => (
+            <section className="v2-inspector-group" key={`${index}:${group.label}`}>
+              <h4>{group.label}</h4>
+              {group.rows.map((row) => {
+                const isScreens = row.settings[0].file === "screens";
+                return (
+                  <SettingRow
+                    key={row.key}
+                    testId={`inspector-setting-${row.key}`}
+                    rowSettings={row.settings}
+                    document={isScreens ? currentScreens : theme}
+                    isScreens={isScreens}
+                    theme={theme}
+                    assets={assets}
+                    ru={ru}
+                    sample={sample}
+                    owner={owner}
+                    onChange={(next) => (isScreens ? onScreens(next as Screens) : onTheme(next as Theme))}
+                    onReset={(paths) => {
+                      const next = resetPaths({ paths, setting: row.settings[0], document: isScreens ? currentScreens : theme, isScreens, owner });
+                      if (isScreens) onScreens(next as Screens); else onTheme(next as Theme);
+                    }}
+                    onFocusPath={focus}
+                    highlighted={row.key === focusKey}
+                  />
+                );
+              })}
+            </section>
+          ))
+        )}
+      </div>
+      <footer className="v2-inspector-foot">
+        <button type="button" className="small v2-link-button" data-testid="open-all-settings" onClick={onOpenAllSettings}>
+          {ru ? "Все настройки…" : "All settings…"}
+        </button>
+        <HintLine />
+      </footer>
+    </section>
+  );
+}
+
+export function AllSettingsPanel({
+  theme,
+  screens,
+  assets,
+  project,
+  owner,
+  onTheme,
+  onScreens,
+  onClose,
+  onResetAll,
+  search,
+  focusPath,
+}: {
+  theme: Theme;
+  screens: Screens | null;
+  assets: AssetEntry[];
+  project: Project | null;
+  owner: string;
+  onTheme: (next: Theme) => void;
+  onScreens: (next: Screens) => void;
+  onClose?: () => void;
+  onResetAll?: () => void;
+  search?: string;
+  focusPath?: string | null;
+}) {
+  const ru = getLocale() === "ru";
+  const sample = useMemo(() => firstStoryLine(project), [project]);
+  const [query, setQuery] = useState(search ?? "");
+  useEffect(() => setQuery(search ?? ""), [search]);
+  useEffect(() => {
+    if (focusPath) setQuery("");
+  }, [focusPath]);
+  const grouped = useMemo(() => {
+    const list = query.trim() ? searchSettings(query, ru, owner) : allSettingsForFocus(owner, focusPath ?? null);
+    const groups: { key: string; settings: Setting[]; part: string }[] = [];
+    const byKey = new Map<string, (typeof groups)[number]>();
+    for (const setting of list) {
+      const key = `${setting.owner ?? ""}:${setting.join ?? setting.path}`;
+      let group = byKey.get(key);
+      if (!group) {
+        group = { key, settings: [], part: setting.part ? (ru ? setting.part.ru : setting.part.en) : "" };
+        byKey.set(key, group);
+        groups.push(group);
+      }
+      group.settings.push(setting);
+    }
+    return groups;
+  }, [focusPath, query, owner, ru]);
+  const currentScreens = screens ?? emptyScreens();
+  const focus = (path: string | null, kind: "theme" | "screens") => {
+    window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: path ? { kind, path } : null }));
+  };
+  const focusKey = useMemo(() => {
+    if (!focusPath) return null;
+    const target = settingFor(focusPath);
+    for (const group of grouped) {
+      for (const setting of group.settings) {
+        if (
+          target
+            ? setting.path === target.path || (target.join && setting.join === target.join)
+            : setting.path === focusPath
+        ) {
+          return setting.join ?? setting.path;
+        }
+      }
+    }
+    return null;
+  }, [focusPath, grouped]);
+  useEffect(() => {
+    if (!focusKey) return;
+    const node = Array.from(document.querySelectorAll<HTMLElement>(".v2-all-settings [data-setting-path]")).find(
+      (element) => element.dataset.settingPath === focusKey,
+    );
+    if (!node) return;
+    scrollRowInContainer(node, node.closest<HTMLElement>(".v2-all-list"));
+    focusFirstControl(node);
+  }, [focusKey, owner]);
+  const targetSetting = focusPath && !query.trim() ? settingFor(focusPath) : undefined;
+  const focusOutsideOwner = Boolean(
+    targetSetting &&
+      !query.trim() &&
+      !allSettingsForOwner(owner).some((setting) => setting.path === targetSetting.path),
+  );
+  let lastPart = "";
+  return (
+    <section className="v2-all-settings" data-testid="v2-all-settings">
+      <header className="v2-panel-head">
+        <h3>{ru ? "Все настройки" : "All settings"}</h3>
+        <span className="v2-all-head-right">
+          {!query.trim() && !focusOutsideOwner && <span className="v2-scope-note">{ru ? "Только выбранный элемент" : "Selected element only"}</span>}
+          {onResetAll && (
+            <button
+              type="button"
+              className="small v2-all-reset"
+              data-testid="reset-all-theme"
+              onClick={() => {
+                if (window.confirm(ru ? "Вернуть всё к исходному виду?" : "Reset everything to the original look?")) onResetAll();
+              }}
+            >
+              {ru ? "Сбросить всё" : "Reset all"}
+            </button>
+          )}
+          {onClose && (
+            <button type="button" className="v2-all-close" data-testid="close-all-settings" aria-label={ru ? "Закрыть" : "Close"} title={ru ? "Закрыть" : "Close"} onClick={onClose}>×</button>
+          )}
+        </span>
+      </header>
+      <input
+        className="v2-field v2-all-search"
+        data-testid="all-settings-search"
+        type="search"
+        placeholder={ru ? "Поиск: поля, прозрачность…" : "Search: margin, transparency…"}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      {query.trim() && grouped.length === 0 && (
+        <p className="muted" data-testid="all-settings-empty">{ru ? "Ничего не найдено" : "Nothing found"}</p>
+      )}
+      <div className="v2-all-list">
+        {grouped.map((group) => {
+          const first = group.settings[0];
+          const isScreens = first.file === "screens";
+          const concreteOwner = ownerPatternMatches(first.owner, owner) ? owner : undefined;
+          const showPart = !query.trim() && group.part && group.part !== lastPart;
+          if (showPart) lastPart = group.part;
+          return (
+            <div key={`${group.key}:${first.path}`} className="v2-all-row-wrap">
+              {showPart && <h4 className="v2-all-part">{group.part}</h4>}
+              <div
+                className={`v2-all-row${first.inactive ? " v2-inactive" : ""}`}
+                data-testid={`all-setting-${first.path}`}
+                data-all-owner={first.owner ?? ""}
+              >
+                {(query.trim() || focusOutsideOwner) && <span className="v2-all-owner">{settingOwnerText(first, ru)}</span>}
+                <SettingRow
+                  rowSettings={group.settings}
+                  document={isScreens ? currentScreens : theme}
+                  isScreens={isScreens}
+                  theme={theme}
+                  assets={assets}
+                  ru={ru}
+                  sample={sample}
+                  owner={concreteOwner}
+                  showHint
+                  onChange={(next) => (isScreens ? onScreens(next as Screens) : onTheme(next as Theme))}
+                  onReset={(paths) => {
+                    const next = resetPaths({ paths, setting: first, document: isScreens ? currentScreens : theme, isScreens, owner: concreteOwner });
+                    if (isScreens) onScreens(next as Screens); else onTheme(next as Theme);
+                  }}
+                  onFocusPath={focus}
+                  highlighted={focusKey === (first.join ?? first.path)}
+                />
+                {first.inactive && <p className="v2-inactive-note">{ru ? first.inactive.ru : first.inactive.en}</p>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <footer className="v2-all-foot">
+        <HintLine />
+      </footer>
+    </section>
+  );
+}

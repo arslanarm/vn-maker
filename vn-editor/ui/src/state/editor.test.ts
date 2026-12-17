@@ -83,7 +83,7 @@ function api(): EditorApi {
     tutorialStart: vi.fn(async () => snapshot),
     tutorialReset: vi.fn(async () => snapshot),
     tutorialSetProgress: vi.fn(async () => undefined),
-    exampleOpen: vi.fn(async () => snapshot),
+    exampleOpen: vi.fn(async () => ({ path: "example", snapshot })),
     exportTargets: vi.fn(async () => []),
     buildTemplates: vi.fn(async () => undefined),
     fontStatus: vi.fn(async () => ({ source: "missing" as const })),
@@ -128,18 +128,22 @@ describe("editor store", () => {
     expect(store.getState().error).toContain("disk full");
   });
 
-  it("keeps the original project open error text instead of classifying it as preview validation", async () => {
+  it("presents a project open error instead of classifying it as preview validation", async () => {
     const client = api();
     client.projectOpen = vi.fn(async () => {
       throw {
-        code: "validation",
+        code: "format.parse",
         message: "theme.json: unknown field `foo` at line 3",
+        details: "theme.json: unknown field `foo` at line 3",
       };
     });
     const store = createEditorStore(client);
     await store.getState().openPath("/tmp/broken");
     expect(store.getState().snapshot).toBeNull();
-    expect(store.getState().error).toBe("theme.json: unknown field `foo` at line 3");
+    expect(store.getState().error).toBe(
+      "A project file couldn’t be read because it isn’t valid JSON. Restore it from a backup.",
+    );
+    expect(store.getState().error).not.toContain("theme.json");
     expect(store.getState().errorProblems).toBe(false);
     expect(store.getState().errorPreviewSource).toBeNull();
   });
@@ -458,4 +462,16 @@ describe("save before export", () => {
     expect(store.getState().requestedField).toBeNull();
   });
 
+
+  it("uses the path returned by exampleOpen instead of matching recents by title", async () => {
+    const client = api();
+    client.recentProjects = vi.fn(async () => [
+      { path: "/wrong/recent-match", title: "Test", last_opened: 1 },
+    ]);
+    client.exampleOpen = vi.fn(async () => ({ path: "/bundled/example-copy", snapshot }));
+    const store = createEditorStore(client);
+    await store.getState().openExample();
+    expect(store.getState().path).toBe("/bundled/example-copy");
+    expect(store.getState().snapshot?.project.meta.title).toBe("Test");
+  });
 });

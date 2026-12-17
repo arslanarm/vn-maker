@@ -11,6 +11,7 @@ test("Design edits do not log React update-while-rendering errors", async ({ pag
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   await expect(page.locator('[data-theme-path="screen.base_width"]')).toBeVisible();
 
   await page.locator('[data-theme-path="screen.base_width"] input[type="number"]').fill("1200");
@@ -26,29 +27,42 @@ test("generic theme field shows inline issue, focuses from Problems and clears w
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   const input = page.locator('[data-theme-path="screen.base_width"] input[type="number"]');
   await expect(input).toHaveValue("1280");
 
   await input.fill("0");
   const inline = page.locator('[data-theme-issues="screen.base_width"]');
   await expect(inline).toBeVisible({ timeout: 5000 });
-  await expect(inline).toContainText(/base_width/);
+  await expect(inline).toContainText(/between 640 and 3840/);
   await expect(inline).not.toContainText("[object Object]");
 
-  await page.locator(".rail").getByRole("button", { name: /^Problems/ }).click();
-  await page.locator(".issue-row", { hasText: "screen.base_width" }).first().click();
-  await expect(page.getByRole("heading", { name: "Theme" })).toBeVisible();
-  await expect(input).toBeFocused();
-  await expect(inline).toBeVisible();
+  await page.locator("header").getByRole("button", { name: /^Problems/ }).click();
+  await page.locator(".issue-row", { hasText: "between 640 and 3840" }).first().click();
+  await expect(page.getByTestId("v2-all-settings")).toBeVisible();
+  const allInput = page.locator('.v2-all-settings [data-setting-path="screen.base_width"] input[type="number"]');
+  await expect(allInput).toBeVisible();
+  await expect(page.locator('.v2-all-settings [data-setting-path="screen.base_width"]')).toHaveClass(/issue-focus/);
+  await expect(page.locator('.v2-all-settings [data-setting-path="screen.base_width"] input:focus')).toHaveCount(1);
+  await expect(allInput).toHaveValue("0");
 
-  await input.fill("1280");
-  await expect(page.locator('[data-theme-issues="screen.base_width"]')).toHaveCount(0, { timeout: 5000 });
+  await allInput.fill("1280");
+  await allInput.press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { issues: Array<{ field?: string }> } } } })
+          .__VN_EDITOR_STORE__.getState().snapshot.issues.some((issue) => issue.field === "screen.base_width"),
+      ),
+    )
+    .toBe(false);
 });
 
 test("linked padding writes all four sides in one tick", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   const group = page.locator('[data-theme-path="dialogue.box.padding"]');
   await expect(group).toBeVisible();
   const link = group.locator("label.checkbox input");

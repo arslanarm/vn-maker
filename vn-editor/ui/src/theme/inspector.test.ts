@@ -1,0 +1,138 @@
+import fs from "node:fs";
+import { describe, expect, it } from "vitest";
+import { initSync, settings_field_schema } from "../wasm/vn_core_wasm.js";
+import { themeForEditing } from "./defaults";
+import { SETTINGS, settingFor } from "./settingsCatalog";
+import {
+  allSettingsForFocus,
+  allSettingsForOwner,
+  inspectorFocusKey,
+  inspectorRows,
+  inspectorSettings,
+  materializePath,
+  searchSettings,
+  settingChanged,
+  anchorVariantsForSetting,
+  schemaAnchorVariantsForPath,
+  padAnchorFromStored,
+  storedAnchorFromPad,
+  shownSettingValue,
+  updateSettingDocument,
+} from "./inspector";
+import type { Theme } from "../api/types";
+
+initSync({ module: fs.readFileSync(new URL("../wasm/vn_core_wasm_bg.wasm", import.meta.url)) });
+
+describe("settings inspector", () => {
+  it("selects 5–12 main settings for the dialogue box", () => {
+    const rows = inspectorRows("game.dialogue.box");
+    expect(rows.length).toBeGreaterThanOrEqual(5);
+    expect(rows.length).toBeLessThanOrEqual(12);
+    const settings = inspectorSettings("game.dialogue.box");
+    expect(settings.map((item) => item.path)).toContain("dialogue.box.color");
+    expect(settings.some((item) => item.path.startsWith("dialogue.box.padding"))).toBe(true);
+    expect(settings.every((item) => !item.inactive)).toBe(true);
+    const all = allSettingsForOwner("game.dialogue.box");
+    expect(all.length).toBeGreaterThan(settings.length);
+  });
+
+  it("converts see-through opacity with shownValue/storedValue", () => {
+    const setting = settingFor("dialogue.box.opacity")!;
+    expect(setting.show).toBe("see_through");
+    const theme = themeForEditing(null) as Theme;
+    expect(shownSettingValue(theme, setting)).toBe(12);
+    const next = updateSettingDocument(theme, setting, 40, false) as Theme;
+    expect(next.dialogue.box.opacity).toBeCloseTo(0.6, 5);
+    expect(settingChanged(next, setting)).toBe(true);
+    expect(settingChanged(theme, setting)).toBe(false);
+  });
+
+  it("converts seconds and keeps plain numbers", () => {
+    const theme = themeForEditing(null) as Theme;
+    const width = settingFor("dialogue.box.layout.width")!;
+    const edited = updateSettingDocument(theme, width, 600, false) as Theme;
+    expect(edited.dialogue.box.layout.width).toBe(600);
+    const fade = settingFor("transitions.scene.duration_ms")!;
+    if (fade?.show === "seconds") {
+      const next = updateSettingDocument(theme, fade, 0.4, false) as Theme;
+      expect(next.transitions.scene.duration_ms).toBe(400);
+      expect(shownSettingValue(next, fade)).toBe(0.4);
+    }
+  });
+
+  it("searches everyday and technical words and names the owner", () => {
+    const margin = searchSettings("margin", false);
+    expect(margin.some((item) => /dialogue\.box\.padding/.test(item.path))).toBe(true);
+    const technical = searchSettings("see_through", false);
+    expect(technical.length).toBeGreaterThan(0);
+    expect(technical.some((item) => item.owner !== null)).toBe(true);
+  });
+
+  it("materializes list wildcards for editing", () => {
+    const theme = themeForEditing(null) as Theme;
+    expect(materializePath("fonts.player_choices[].id", theme)).toBe("fonts.player_choices[0].id");
+  });
+
+  it("writes the selected decoration or caption style, not always the first one", () => {
+    const theme = {
+      title: { decorations: [{ image: "a.png", opacity: 1 }, { image: "b.png", opacity: 1 }] },
+      captions: { styles: { one: { size: 20, font: null }, two: { size: 40, font: null } } },
+    } as unknown as Theme;
+    expect(materializePath("title.decorations[].image", theme, "title.decoration.1")).toBe("title.decorations[1].image");
+    const deco = settingFor("title.decorations[].image")!;
+    const changedDeco = updateSettingDocument(theme, deco, "second.png", false, "title.decoration.1") as any;
+    expect(changedDeco.title.decorations[1].image).toBe("second.png");
+    expect(changedDeco.title.decorations[0].image).toBe("a.png");
+
+    expect(materializePath("captions.styles.*.size", theme, "game.caption.two")).toBe("captions.styles.two.size");
+    const cap = settingFor("captions.styles.*.size")!;
+    const changedCap = updateSettingDocument(theme, cap, 55, false, "game.caption.two") as any;
+    expect(changedCap.captions.styles.two.size).toBe(55);
+    expect(changedCap.captions.styles.one.size).toBe(20);
+  });
+
+  it("dialogue box inspector combines box, text and name letters into 5–12 rows", () => {
+    const rows = inspectorRows("game.dialogue.box");
+    expect(rows.length).toBe(12);
+    const keys = rows.map((row) => row.key);
+    expect(keys).toContain("dialogue.text.font");
+    expect(keys).toContain("dialogue.text.size");
+    expect(keys).toContain("dialogue.text.color");
+    expect(keys).toContain("dialogue.name.text.color");
+  });
+  it("maps all nine pad points to schema enum values for every anchor setting", () => {
+    const schema = JSON.parse(settings_field_schema()) as { theme: { path: string; variants?: string[] }[]; screens: { path: string; variants?: string[] }[] };
+    const schemaAnchors = [...schema.theme, ...schema.screens].filter((field) => field.path.endsWith(".anchor") && field.variants?.length);
+    expect(schemaAnchors.length).toBeGreaterThan(0);
+    const settings = SETTINGS.filter((setting) => setting.control === "anchor");
+    expect(settings.length).toBeGreaterThan(0);
+    const pads = ["top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"];
+    const expected = ["top_left", "top_center", "top_right", "center_left", "center", "center_right", "bottom_left", "bottom_center", "bottom_right"];
+    for (const setting of settings) {
+      const schemaVariants = schemaAnchorVariantsForPath(setting.path);
+      expect(schemaVariants.length, `schema match for ${setting.path}`).toBeGreaterThan(0);
+      const variants = anchorVariantsForSetting(setting);
+      expect(variants, setting.path).toEqual(schemaVariants);
+      for (const variant of variants) expect(Object.keys(setting.options ?? {}), setting.path).toContain(variant);
+      for (let index = 0; index < pads.length; index += 1) {
+        const stored = storedAnchorFromPad(pads[index], variants);
+        expect(stored, `${setting.path} ${pads[index]}`).toBe(expected[index]);
+        expect(variants, `${setting.path} ${pads[index]}`).toContain(stored);
+        expect(padAnchorFromStored(stored, variants)).toBe(pads[index]);
+      }
+    }
+  });
+});
+
+describe("theme setting focus routing", () => {
+  it("every theme setting is reachable from All settings focus", () => {
+    const theme = themeForEditing(null) as Theme;
+    for (const setting of SETTINGS.filter((entry) => entry.file === "theme")) {
+      const list = allSettingsForFocus("title.background", setting.path);
+      expect(list.some((entry) => entry.path === setting.path), setting.path).toBe(true);
+    }
+    expect(inspectorFocusKey("title.buttons", "title.button.text.color", theme)).toBe("title.button.text.color");
+    expect(inspectorFocusKey("title.buttons", "title.button.hover.image", theme)).toBeNull();
+    expect(inspectorFocusKey("title.decoration.0", "title.decorations[0]", theme)).not.toBeNull();
+  });
+});

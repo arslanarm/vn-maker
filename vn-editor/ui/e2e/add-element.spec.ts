@@ -40,11 +40,12 @@ async function openScreens(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   await expect(page.getByTestId("add-element-palette")).toBeVisible();
 }
 
 async function chooseScreen(page: Page, screen: string) {
-  await page.getByLabel("Screen", { exact: true }).selectOption(screen);
+  await page.getByTestId(`strip-card-${screen}`).click();
 }
 
 async function insertAndUndo(page: Page, kind: string, expectedSelected: RegExp | string) {
@@ -59,6 +60,11 @@ async function insertAndUndo(page: Page, kind: string, expectedSelected: RegExp 
   expect(after, `${kind} should change the project`).not.toBe(before);
   await page.getByTestId("history-undo").click();
   await expect.poll(() => snapshotJson(page)).toBe(before);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { setVisualSelectedId: (id: string | null) => void } } }).__VN_EDITOR_STORE__;
+    store.getState().setVisualSelectedId(null);
+  });
+  await expect(page.getByTestId("add-element-palette")).toBeVisible();
 }
 
 test("Add element palette inserts every supported kind as one undo step and selects it", async ({ page }) => {
@@ -114,21 +120,17 @@ test("Add element palette inserts every supported kind as one undo step and sele
   await insertAndUndo(page, "menu_chrome_decoration", /^menus\.chrome\.decoration\.\d+$/);
 });
 
-test("Add element palette shows unsupported kinds disabled with the notice in en and ru", async ({ page }) => {
+test("Add element palette lists only working items in en and ru", async ({ page }) => {
   await openScreens(page);
+  await expect(page.getByTestId("add-element-palette")).toBeVisible();
+  await expect(page.getByTestId("palette-unsupported")).toHaveCount(0);
   for (const kind of ["custom_element", "new_screen", "nvl", "per_screen_element"]) {
-    const button = page.getByTestId(`palette-unsupported-${kind}`);
-    await expect(button).toBeVisible();
-    await expect(button).toBeDisabled();
-    await expect(button).toContainText("Not supported yet");
+    await expect(page.getByTestId(`palette-unsupported-${kind}`)).toHaveCount(0);
   }
+  await expect(page.getByTestId("add-element-palette")).not.toContainText("Not supported yet");
   await page.getByTestId("language-switch").selectOption("ru");
-  for (const kind of ["custom_element", "new_screen", "nvl", "per_screen_element"]) {
-    const button = page.getByTestId(`palette-unsupported-${kind}`);
-    await expect(button).toBeDisabled();
-    await expect(button).toContainText("Пока не поддерживается");
-  }
   await expect(page.getByTestId("add-element-palette")).toContainText("Добавить элемент");
+  await expect(page.getByTestId("add-element-palette")).not.toContainText("Пока не поддерживается");
 });
 
 test("a new achievement opens straight at its condition and shows the unlocks_immediately warning", async ({ page }) => {
@@ -182,21 +184,14 @@ function requestedScreensField(page: Page): Promise<string | null> {
   });
 }
 
-test("already-visible title and quick buttons are marked and choosing one shows the already-shown notice", async ({ page }) => {
+test("already-shown title and quick buttons are not offered", async ({ page }) => {
   await openScreens(page);
-
   const titleSelect = page.getByTestId("palette-action-title_button");
-  const newGame = titleSelect.locator('option[value="new_game"]');
-  await expect(newGame).toBeDisabled();
-  await expect(newGame).toContainText("already shown");
-  await expect(newGame).toHaveAttribute("title", /already shown/);
-
-  const beforeTitle = await snapshotJson(page);
-  await page.getByTestId("palette-add-title_button").click();
-  await expect.poll(() => selectedId(page)).toBe("title.button.new_game");
-  await expect(page.getByRole("status")).toContainText("This button is already shown");
-  expect(await snapshotJson(page)).toBe(beforeTitle);
-  await page.getByRole("status").getByRole("button", { name: "Dismiss" }).click();
+  await expect(titleSelect.locator('option[value="new_game"]')).toHaveCount(0);
+  await expect(titleSelect).not.toContainText("already shown");
+  await expect(titleSelect).toBeDisabled();
+  await expect(titleSelect).toContainText("All added");
+  await expect(page.getByTestId("palette-add-title_button")).toBeDisabled();
 
   await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => PaletteState } })
@@ -210,36 +205,18 @@ test("already-visible title and quick buttons are marked and choosing one shows 
       quick_bar: {
         ...(theme.quick_bar ?? {}),
         buttons: [
-          "back",
-          "backlog",
-          "skip",
-          "auto",
-          "save",
-          "load",
-          "quicksave",
-          "quickload",
-          "settings",
-          "show_hotspots",
-          "hint",
+          "back", "backlog", "skip", "auto", "save", "load", "quicksave", "quickload",
+          "settings", "show_hotspots", "hint",
         ].map((action) => ({ action, label: null, show: true })),
       },
     });
   });
   await chooseScreen(page, "game");
   const quickSelect = page.getByTestId("palette-action-quick_button");
-  const backOption = quickSelect.locator('option[value="back"]');
-  const backlogOption = quickSelect.locator('option[value="backlog"]');
-  await expect(backOption).toBeDisabled();
-  await expect(backOption).toContainText("already shown");
-  await expect(backOption).toHaveAttribute("title", /already shown/);
-  await expect(backlogOption).toBeDisabled();
-  await expect(backlogOption).toContainText("already shown");
-
-  const beforeQuick = await snapshotJson(page);
-  await page.getByTestId("palette-add-quick_button").click();
-  await expect.poll(() => selectedId(page)).toBe("game.quick.button.back");
-  await expect(page.getByRole("status")).toContainText("This button is already shown");
-  expect(await snapshotJson(page)).toBe(beforeQuick);
+  await expect(quickSelect).toBeDisabled();
+  await expect(quickSelect).not.toContainText("already shown");
+  await expect(page.getByTestId("palette-add-quick_button")).toBeDisabled();
+  await expect(quickSelect).toContainText("All added");
 });
 
 test("help rows and credit blocks go into the focused form section or the preview-selected section", async ({ page }) => {
@@ -321,7 +298,7 @@ test("F1: Content workspace -> clicking Help in the preview keeps Help screen/pa
   await chooseScreen(page, "help");
   await page.getByTestId("palette-add-help_section").click();
   await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
-  await expect(page.getByLabel("Screen", { exact: true })).toHaveValue("help");
+  await expect(page.getByTestId("strip-card-help")).toHaveClass(/active/);
   await expect.poll(() => selectedId(page)).toBe("help.section.new_help_section");
   await expect(page.locator('[data-screens-field="help[2]"]')).toHaveClass(/focused/);
   await expect.poll(() => requestedScreensField(page)).toBeNull();
@@ -333,9 +310,9 @@ test("F1: Content workspace -> clicking Help in the preview keeps Help screen/pa
   await expect.poll(() => selectedId(page)).toBe("help.rows");
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "help.rows");
 
-  // The Design form opens, but the preview and palette must stay on Help.
-  await expect(page.locator(".theme-forms")).toBeVisible();
-  await expect(page.getByLabel("Screen", { exact: true })).toHaveValue("help");
+  // The preview and palette stay on Help; no old form opens over the workspace.
+  await expect(page.locator(".theme-forms")).toHaveCount(0);
+  await expect(page.getByTestId("strip-card-help")).toHaveClass(/active/);
   await expect(page.getByTestId("palette-add-help_section")).toBeVisible();
   await expect(page.getByTestId("palette-add-help_row")).toBeVisible();
   await expect(page.getByTestId("palette-add-title_button")).toHaveCount(0);
@@ -349,7 +326,7 @@ test("F1: Content workspace -> clicking Help in the preview keeps Help screen/pa
   expect(after.help[0].rows).toBe(before.help[0].rows);
   expect(after.help[1].rows).toBe(before.help[1].rows);
   await expect.poll(() => selectedId(page)).toBe("help.section.new_help_section");
-  await expect(page.getByLabel("Screen", { exact: true })).toHaveValue("help");
+  await expect(page.getByTestId("strip-card-help")).toHaveClass(/active/);
   await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
   await expect(page.locator(`[data-screens-field="help[2].rows[${before.help[2].rows}]"]`)).toHaveClass(/focused/);
   await expect.poll(() => requestedScreensField(page)).toBeNull();
@@ -359,7 +336,6 @@ test("F1: preview clicks in Credits/Extras, Save, Load and Options keep their ow
   await openScreens(page);
   await page.getByRole("button", { name: "Content", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
-  await page.getByTestId("visual-edit-toggle").click();
 
   const cases: Array<{ screen: string; x: number; y: number; add: string }> = [
     { screen: "extras", x: 0.5, y: 0.5, add: "palette-add-credit_page" },
@@ -372,7 +348,7 @@ test("F1: preview clicks in Credits/Extras, Save, Load and Options keep their ow
     await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1");
     const point = await pointOnPreview(page, item.x, item.y);
     await page.mouse.click(point.x, point.y);
-    await expect(page.getByLabel("Screen", { exact: true })).toHaveValue(item.screen);
+    await expect(page.getByTestId(`strip-card-${item.screen}`)).toHaveClass(/active/);
     await expect(page.getByTestId(item.add)).toBeVisible();
     await expect(page.getByTestId("palette-add-title_button")).toHaveCount(0);
   }

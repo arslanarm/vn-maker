@@ -25,9 +25,13 @@ describe("historyShortcutAction", () => {
 });
 
 describe("isEditableTarget", () => {
-  it("recognizes inputs, textareas, selects and contenteditable", () => {
-    for (const tag of ["input", "textarea", "select"]) {
-      expect(isEditableTarget(document.createElement(tag))).toBe(true);
+  it("recognizes text-entry inputs, textareas and contenteditable", () => {
+    expect(isEditableTarget(document.createElement("input"))).toBe(true);
+    expect(isEditableTarget(document.createElement("textarea"))).toBe(true);
+    for (const type of ["text", "search", "email", "url", "tel", "password", "number"]) {
+      const input = document.createElement("input");
+      input.type = type;
+      expect(isEditableTarget(input)).toBe(true);
     }
     const editable = document.createElement("div");
     editable.setAttribute("contenteditable", "true");
@@ -38,5 +42,14 @@ describe("isEditableTarget", () => {
     expect(isEditableTarget(document.createElement("button"))).toBe(false);
     expect(isEditableTarget(document.body)).toBe(false);
     expect(isEditableTarget(null)).toBe(false);
+  });
+
+  it("leaves global undo active for non-text controls (select, colour, checkbox, range, file)", () => {
+    for (const type of ["color", "checkbox", "radio", "range", "file"]) {
+      const input = document.createElement("input");
+      input.type = type;
+      expect(isEditableTarget(input), type).toBe(false);
+    }
+    expect(isEditableTarget(document.createElement("select"))).toBe(false);
   });
 });

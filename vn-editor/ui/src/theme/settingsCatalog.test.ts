@@ -2,7 +2,7 @@
 // from vn-core itself: field names from its source, ranges from its validator.
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { initSync, validate_screens, validate_theme, visual_elements } from "../wasm/vn_core_wasm.js";
+import { initSync, settings_field_schema, validate_screens, validate_theme, visual_elements } from "../wasm/vn_core_wasm.js";
 import type { VisualElementInfo } from "../visual/types";
 import { EXPLICIT_OPTIONAL_PATHS } from "./blockForms";
 import { DEFAULT_THEME } from "./defaults";
@@ -32,39 +32,12 @@ interface CoreField {
   variants?: string[];
 }
 
-const snake = (name: string) => name.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
-
-function coreFields(file: string, rootType: string, atomic: string[] = []): CoreField[] {
-  const source = fs.readFileSync(new URL(`../../../../vn-core/src/${file}`, import.meta.url), "utf8");
-  const structs = new Map<string, [string, string][]>();
-  for (const [, name, body] of source.matchAll(/^pub struct (\w+) \{\n([\s\S]*?)^\}/gm)) {
-    structs.set(name, [...body.matchAll(/^    pub (?:r#)?(\w+): (.+),$/gm)].map((m) => [m[1], m[2]]));
-  }
-  const enums = new Map<string, string[]>();
-  for (const [, name, body] of source.matchAll(/^pub enum (\w+) \{\n([\s\S]*?)^\}/gm)) {
-    enums.set(name, [...body.matchAll(/^    (\w+),$/gm)].map((m) => snake(m[1])));
-  }
-  const out: CoreField[] = [];
-  const walk = (type: string, path: string, optional: boolean): void => {
-    const name = type.replace(/^(?:std::collections::)/, "");
-    const inner = name.match(/^(Option|Vec|BTreeMap)<(?:String, )?(.+)>$/);
-    if (inner?.[1] === "Option") return walk(inner[2], path, true);
-    if (inner?.[1] === "BTreeMap") return walk(inner[2], `${path}.*`, optional);
-    if (inner?.[1] === "Vec" && structs.has(inner[2])) return walk(inner[2], `${path}[]`, optional);
-    const fields = structs.get(name);
-    if (!fields) {
-      out.push({ path, type: name, optional, variants: enums.get(name) });
-      return;
-    }
-    // An optional parent does not make its fields optional.
-    for (const [field, fieldType] of fields) walk(fieldType, path ? `${path}.${field}` : field, false);
-  };
-  walk(rootType, "", false);
-  return out.filter((field) => !atomic.includes(field.path));
-}
-
-const THEME = coreFields("theme.rs", "Theme", ["theme_version"]);
-const SCREENS = coreFields("screens.rs", "Screens", ["screens_version"]);
+const schema = JSON.parse(settings_field_schema()) as {
+  theme: CoreField[];
+  screens: CoreField[];
+};
+const THEME = schema.theme;
+const SCREENS = schema.screens;
 
 const entries = (file: Setting["file"]) => SETTINGS.filter((entry) => entry.file === file);
 const missing = (wanted: Iterable<string>, file: Setting["file"] = "theme") =>
@@ -125,14 +98,6 @@ function coreRange(file: Setting["file"], field: CoreField): [number, number] | 
   return null;
 }
 
-/** Limits the catalog keeps although vn-core does not check them. Remove a line when it does. */
-const UNCHECKED_LIMITS = [
-  "options.tabs.position.x",
-  "options.tabs.position.y",
-  ...["left", "right", "up", "down"].map((side) => `hotspots.nav_arrows.${side}.hover_style.opacity`),
-];
-const UNCHECKED_LENGTHS = ["strings.quick.back", "strings.toasts.fullscreen", "strings.toasts.windowed"];
-
 const isNumber = (field: CoreField) => field.type === "f64" || field.type === "u32";
 
 // ---------------------------------------------------------------------------
@@ -181,9 +146,7 @@ describe("settings catalog matches vn-core", () => {
         const range = coreRange(file, field);
         if (range) ranges += 1;
         const own = entry?.min === undefined && entry?.max === undefined ? null : [entry.min, entry.max];
-        if (UNCHECKED_LIMITS.includes(field.path)) {
-          if (range || !own) wrong.push(`${field.path}: remove it from UNCHECKED_LIMITS`);
-        } else if (JSON.stringify(own) !== JSON.stringify(range)) wrong.push(`${field.path}: catalog ${own}, core ${range}`);
+        if (JSON.stringify(own) !== JSON.stringify(range)) wrong.push(`${field.path}: catalog ${own}, core ${range}`);
       }
     }
     expect(wrong).toEqual([]);
@@ -197,9 +160,7 @@ describe("settings catalog matches vn-core", () => {
         const entry = settingFor(field.path, file);
         const issue = issuesFor(file, field.path, "x".repeat(6000)).find((item) => /too_long/.test(item.reason ?? ""));
         const max = issue && Number(issue.params.max ?? issue.message.match(/at most (\d+)/)?.[1]);
-        if (UNCHECKED_LENGTHS.includes(field.path)) {
-          if (max || !entry?.maxLength) wrong.push(`${field.path}: remove it from UNCHECKED_LENGTHS`);
-        } else if (entry?.maxLength !== max) wrong.push(`${field.path}: catalog ${entry?.maxLength}, core ${max}`);
+        if (entry?.maxLength !== max) wrong.push(`${field.path}: catalog ${entry?.maxLength}, core ${max}`);
       }
     }
     expect(wrong).toEqual([]);
@@ -325,6 +286,25 @@ describe("settings catalog wording", () => {
       }
       expect(twins).toEqual([]);
     }
+  });
+});
+
+describe("inactive flag audit", () => {
+  it("keeps settings the player actually reads active", () => {
+    for (const path of [
+      "title.decorations[].position.x",
+      "title.decorations[].position.y",
+      "menus.chrome.decorations[].position.x",
+      "menus.chrome.decorations[].position.y",
+      "menus.slider.fill_image",
+      "menus.slider.knob_hover_image",
+      "menus.slider.knob_active_image",
+    ]) {
+      expect(settingFor(path)?.inactive, path).toBeUndefined();
+    }
+    const fill = settingFor("menus.slider.fill_image")!;
+    expect(fill.hint.en).toContain("Music tab");
+    expect(fill.hint.ru).toContain("Музыка");
   });
 });
 

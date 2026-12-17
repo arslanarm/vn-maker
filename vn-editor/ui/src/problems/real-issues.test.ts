@@ -10,9 +10,8 @@ const fixture = JSON.parse(
 
 afterEach(() => setCurrentLocale("en"));
 
-describe("Russian rendering of real validator issues", () => {
-  it("covers every kind present and interpolates concrete params", () => {
-    setCurrentLocale("ru");
+describe("plain rendering of real validator issues", () => {
+  it("renders every fixture issue in both locales without raw technical text", () => {
     const kinds = new Set(fixture.map((issue) => issue.kind));
     for (const kind of [
       "cycle", "dead_end", "duplicate_id", "font_fallback", "invalid_asset_path",
@@ -26,22 +25,18 @@ describe("Russian rendering of real validator issues", () => {
       expect(kinds.has(kind as never), kind).toBe(true);
     }
     for (const issue of fixture) {
-      const text = issueText(issue);
-      expect(text, issue.kind).not.toBe(issue.message);
-      expect(text.replace(/\{(?:w|speed)\}/g, ""), issue.kind).not.toMatch(/«»|``|\{[a-z_]+\}/);
-      expect(text, issue.kind).not.toMatch(/:\s*\.(?:\s|$)/);
-      if (issue.kind.startsWith("animation_") || issue.kind === "animated_gif_raw") {
-        const outsidePaths = text.replace(/`[^`]*`/g, "");
-        expect(outsidePaths, `${issue.kind}: ${text}`).not.toMatch(/[a-z]+_[a-z]+/);
-      }
-      const values = Object.entries(issue.params ?? {})
-        .filter(([key, value]) => value && !["field", "reason", "scene", "step"].includes(key))
-        .map(([, value]) => value);
-      if (values.length > 0) {
-        expect(
-          values.some((value) => text.includes(value)),
-          `${issue.kind}${issue.params?.reason ? `/${issue.params.reason}` : ""}: ${text}`,
-        ).toBe(true);
+      const code = issue.reason ? `${issue.kind}.${issue.reason}` : issue.kind;
+      for (const locale of ["en", "ru"] as const) {
+        setCurrentLocale(locale);
+        const text = issueText(issue);
+        expect(text.trim().length, `${code} ${locale}`).toBeGreaterThan(0);
+        expect(text, `${code} ${locale}`).not.toContain("undefined");
+        expect(text, `${code} ${locale}`).not.toMatch(/\{[a-zA-Z_]\w*\}/);
+        expect(text, `${code} ${locale}`).not.toMatch(/assets\/|serde|os error|theme\.json|screens\.json/i);
+        expect(text, `${code} ${locale}`).not.toContain(code);
+        if (/[.[/]/.test(issue.field)) {
+          expect(text, `${code} ${locale}`).not.toContain(issue.field);
+        }
       }
     }
   });

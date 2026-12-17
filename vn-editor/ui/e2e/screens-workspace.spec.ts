@@ -4,6 +4,7 @@ test("Screens workspace switches preview screens, state and reloads on theme edi
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   await expect(page.getByRole("button", { name: "Design", exact: true })).toBeVisible();
   const storageBefore = await page.evaluate(() =>
     Object.fromEntries(Object.keys(localStorage).sort().map((key) => [key, localStorage.getItem(key)])),
@@ -13,21 +14,21 @@ test("Screens workspace switches preview screens, state and reloads on theme edi
   await expect(frame).toHaveAttribute("src", /screen=title/);
   await expect(frame).toHaveAttribute("data-preview-ready", "1");
 
-  await page.getByLabel("Screen", { exact: true }).selectOption("settings");
+  await page.getByTestId("strip-card-settings").click();
   await expect(frame).toHaveAttribute("src", /screen=settings/);
-  await page.getByLabel("Screen", { exact: true }).selectOption("load");
+  await page.getByTestId("strip-card-load").click();
   await expect(frame).toHaveAttribute("src", /screen=load/);
-  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await page.getByTestId("strip-card-game").click();
   await expect(page.getByLabel("In-game state", { exact: true }).locator("option")).toHaveCount(7);
   for (const state of ["normal", "choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip", "toast"]) {
     await page.getByLabel("In-game state", { exact: true }).selectOption(state);
     await expect(frame).toHaveAttribute("src", new RegExp(`screen=game&state=${state}`));
   }
   for (const screen of ["pause", "backlog"]) {
-    await page.getByLabel("Screen", { exact: true }).selectOption(screen);
+    await page.getByTestId(`strip-card-${screen}`).click();
     await expect(frame).toHaveAttribute("src", new RegExp(`screen=${screen}`));
   }
-  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await page.getByTestId("strip-card-game").click();
   await page.getByLabel("In-game state", { exact: true }).selectOption("no_quicksave");
   await expect(frame).toHaveAttribute("src", /screen=game&state=no_quicksave/);
   await page.getByRole("button", { name: "1920×1080" }).click();
@@ -81,7 +82,8 @@ test("In-game preview shows a plain message for an unreachable state", async ({ 
     }));
   });
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await page.getByTestId("open-legacy-fields").click();
+  await page.getByTestId("strip-card-game").click();
   await page.getByLabel("In-game state", { exact: true }).selectOption("choice");
   const frame = page.locator('iframe[title="player-preview"]');
   await expect(frame).toHaveAttribute("src", /screen=game&state=choice/);

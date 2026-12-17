@@ -11,11 +11,29 @@ export function historyShortcutAction(
   return null;
 }
 
-/** Focus in a native editable control: leave Ctrl/Cmd+Z to the field itself. */
+const TEXT_ENTRY_INPUT_TYPES = new Set([
+  "text",
+  "search",
+  "email",
+  "url",
+  "tel",
+  "password",
+  "number",
+]);
+
+function isTextEntryInput(input: HTMLInputElement): boolean {
+  // Missing type defaults to text. Non-text inputs (colour, checkbox, range,
+  // file, radio, ...) never own a native text undo stack, so the editor's
+  // global Ctrl/Cmd+Z must still work while one of them has focus.
+  return TEXT_ENTRY_INPUT_TYPES.has((input.type || "text").toLowerCase());
+}
+
+/** Focus in a native text-entry control: leave Ctrl/Cmd+Z to the field itself. */
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   if (target instanceof HTMLElement && target.isContentEditable) return true;
-  const tag = target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-  return Boolean(target.closest("input, textarea, select, [contenteditable='true'], [contenteditable='']"));
+  if (target instanceof HTMLInputElement) return isTextEntryInput(target);
+  if (target instanceof HTMLTextAreaElement) return true;
+  if (target instanceof HTMLElement && target.closest("[contenteditable='true'], [contenteditable='']")) return true;
+  return Boolean(target.closest("textarea, input[type='text'], input[type='search'], input[type='email'], input[type='url'], input[type='tel'], input[type='password'], input[type='number'], input:not([type])"));
 }

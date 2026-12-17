@@ -30,16 +30,14 @@ interface ResolvedVisual {
 }
 
 export function VisualEditToggle() {
-  const active = useEditor((state) => state.visualEditMode);
-  const setVisualEditMode = useEditor((state) => state.setVisualEditMode);
   return (
     <button
       type="button"
-      className={active ? "small active" : "small"}
+      className="small active"
       data-testid="visual-edit-toggle"
-      aria-pressed={active}
+      aria-pressed={true}
       title={t("visual.editModeTitle")}
-      onClick={() => setVisualEditMode(!active)}
+      onClick={() => undefined}
     >
       {t("visual.editMode")}
     </button>
@@ -68,13 +66,11 @@ function FaceOutline({
   label,
   className,
   testId,
-  fixedLabel = false,
 }: {
   hit: VisualElementHit;
   label: string;
   className: string;
   testId: string;
-  fixedLabel?: boolean;
 }) {
   return (
     <>
@@ -85,8 +81,8 @@ function FaceOutline({
         data-visual-element-id={hit.id}
       />
       <div
-        className="visual-tag"
-        style={fixedLabel ? { left: 4, top: 4 } : labelStyle(hit)}
+        className={`visual-tag ${className}`}
+        style={labelStyle(hit)}
         data-testid={`${testId}-label`}
       >
         {label}
@@ -101,12 +97,16 @@ export function VisualEditOverlay({
   frameVersion,
   screen,
   state,
+  suppressReveal = false,
+  suppressPopover = false,
 }: {
   active: boolean;
   iframeRef: RefObject<HTMLIFrameElement>;
   frameVersion: string;
   screen: string;
   state: string;
+  suppressReveal?: boolean;
+  suppressPopover?: boolean;
 }) {
   useI18n();
   const snapshot = useEditor((store) => store.snapshot);
@@ -175,6 +175,8 @@ export function VisualEditOverlay({
     setReverse(null);
     setSupported(null);
     let cancelled = false;
+    let connected = false;
+    let retry: number | undefined;
     let seq = 0;
     let revision = -1;
     const pending = new Map<
@@ -206,9 +208,17 @@ export function VisualEditOverlay({
         if (cancelled || !result || result.op !== "elements") return;
         if (result.revision < revision) return;
         revision = result.revision;
+        connected = true;
+        if (retry !== undefined) {
+          window.clearInterval(retry);
+          retry = undefined;
+        }
         setSupported(true);
         if (result.layout) setLayout(result.layout);
-        if (result.elements) setRects(result.elements);
+        if (result.elements) {
+          window.clearInterval(retry);
+          setRects(result.elements);
+        }
       });
     };
 
@@ -221,6 +231,10 @@ export function VisualEditOverlay({
       } | null;
       if (!data) return;
       if (data.type === "vn-preview-capabilities") {
+        if (retry !== undefined) {
+          window.clearInterval(retry);
+          retry = undefined;
+        }
         const ok = Number(data.visual_query ?? 0) >= VISUAL_QUERY_CAPABILITY;
         if (!ok) setSupported(false);
         else requestElements();
@@ -246,10 +260,19 @@ export function VisualEditOverlay({
     };
 
     window.addEventListener("message", onMessage);
-    win.postMessage({ type: "preview_capabilities_request" }, "*");
+    const requestCapabilities = () => {
+      if (cancelled || connected) return;
+      iframeRef.current?.contentWindow?.postMessage({ type: "preview_capabilities_request" }, "*");
+    };
+    requestCapabilities();
     requestElements();
+    // A preview iframe can still be navigating when the first request is sent
+    // (or can reload while keeping the same window). Retry the handshake on
+    // state until the first elements response arrives; no fixed timeout.
+    retry = window.setInterval(requestCapabilities, 250);
     return () => {
       cancelled = true;
+      if (retry !== undefined) window.clearInterval(retry);
       window.removeEventListener("message", onMessage);
       for (const entry of pending.values()) {
         window.clearTimeout(entry.timer);
@@ -280,7 +303,11 @@ export function VisualEditOverlay({
       }
     }
     if (!selected || rects.length === 0) return;
-    if (!rects.some((hit) => hit.id === selected.hit.id)) {
+    // Preview hit lists can lag one render behind a theme edit (for example a
+    // decoration just added or resized). Keep the selection while the element
+    // still exists in the theme registry; only clear it when it is really gone.
+    const stillInTheme = registryRef.current.some((element) => element.id === selected.hit.id);
+    if (!rects.some((hit) => hit.id === selected.hit.id) && !stillInTheme) {
       setSelected(null);
       setPopoverOpen(false);
       if (visualSelectedId === selected.hit.id) setVisualSelectedId(null);
@@ -339,8 +366,8 @@ export function VisualEditOverlay({
   function selectResolved(resolved: ResolvedVisual | null) {
     setSelected(resolved);
     setVisualSelectedId(resolved?.hit.id ?? null);
-    setPopoverOpen(Boolean(resolved));
-    if (resolved) revealForm(resolved.element);
+    setPopoverOpen(Boolean(resolved) && !suppressPopover);
+    if (resolved && !suppressReveal) revealForm(resolved.element);
   }
 
   function closePopover() {
@@ -349,8 +376,8 @@ export function VisualEditOverlay({
   }
 
   function allSettings(element: VisualElementInfo) {
-    revealForm(element);
-    closePopover();
+    setPopoverOpen(false);
+    window.dispatchEvent(new CustomEvent("vn-open-all-settings", { detail: { owner: element.id, path: element.theme_paths[0] ?? element.screens_paths[0] ?? null } }));
   }
 
   function pointFromEvent(event: { clientX: number; clientY: number }) {
@@ -466,7 +493,6 @@ export function VisualEditOverlay({
           label={visualElementLabel(selected.element)}
           className="selected"
           testId="visual-outline-selected"
-          fixedLabel
         />
       )}
       {selected && (
@@ -479,7 +505,7 @@ export function VisualEditOverlay({
           iframeRef={iframeRef}
         />
       )}
-      {hovered && (
+      {hovered && hovered.hit.id !== selected?.hit.id && (
         <FaceOutline
           hit={hovered.hit}
           label={visualElementLabel(hovered.element)}

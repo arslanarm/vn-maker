@@ -5,9 +5,10 @@ import { invalidateAllPreviews } from "./assets/preview";
 import { MockPreview } from "./screens/MockPreview";
 import { Welcome } from "./screens/Welcome";
 import { RecoveryPrompt } from "./components/RecoveryPrompt";
-import { TutorialController, TutorialResetDialog } from "./tutorial/TutorialUI";
+import { TutorialController, TutorialResetDialog } from "./components/TutorialUI";
+import { ControlsSheet } from "./v2/ControlsSheet";
 
-export function App() {
+function AppInner() {
   const snapshot = useEditor((state) => state.snapshot);
   const preview = useEditor((state) => state.preview);
   const loadRecent = useEditor((state) => state.loadRecent);
@@ -78,10 +79,10 @@ export function App() {
         return;
       }
       unlistenStuck = stuck;
-      const error = await listen<{ message: string }>(
+      const error = await listen<Record<string, unknown>>(
         "preview://error",
         (event) => {
-          useEditor.getState().previewFailed(event.payload.message);
+          useEditor.getState().previewFailed(event.payload);
         },
       );
       if (disposed) {
@@ -90,10 +91,18 @@ export function App() {
         return;
       }
       unlistenError = error;
-      const warning = await listen<{ message: string }>(
+      const warning = await listen<{
+        message: string;
+        code?: string | null;
+        asset_path?: string | null;
+      }>(
         "preview://warning",
         (event) => {
-          useEditor.getState().previewWarning(event.payload.message);
+          useEditor.getState().previewWarning({
+            message: event.payload.message,
+            code: event.payload.code ?? undefined,
+            assetPath: event.payload.asset_path ?? undefined,
+          });
         },
       );
       if (disposed) {
@@ -121,4 +130,11 @@ export function App() {
       {preview?.mock && <MockPreview />}
     </>
   );
+}
+
+export function App() {
+  if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("v2-controls")) {
+    return <ControlsSheet />;
+  }
+  return <AppInner />;
 }

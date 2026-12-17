@@ -167,6 +167,10 @@ test("styles: save my style download, re-import the same file and apply", async 
   await expect(page.getByTestId("style-detail")).toHaveAttribute("data-style-id", "my_night_2");
   await expect(page.getByTestId("style-my-styles").locator(".style-card")).toHaveCount(2);
   await expect(page.getByTestId("style-card-my_night_2")).toContainText("My Night");
+  // Park the pointer outside the gallery: Playwright scrolls the detail into
+  // view before clicking Apply, and scrolling with the pointer over a style
+  // card would start a hover preview and transiently disable Apply.
+  await page.mouse.move(2, 2);
   await expect(page.getByTestId("style-apply")).toBeEnabled();
   await page.getByTestId("style-apply").click();
   await expect(page.getByTestId("style-status")).toContainText("Style applied");
@@ -237,7 +241,8 @@ test("styles: importing a bad file shows its issues and refuses Apply", async ({
   await importFile(page, missing);
   await expect(page.getByTestId("style-status")).toContainText("Style imported");
   await expect(page.getByTestId("style-missing-assets")).toContainText("assets/images/missing.png");
-  await expect(page.getByTestId("style-issues")).toContainText("assets/images/missing.png");
+  await expect(page.getByTestId("style-issues")).toContainText("theme image or sound is missing");
+  await expect(page.getByTestId("style-issues")).not.toContainText("assets/images/missing.png");
   await expect(page.getByTestId("style-apply")).toBeDisabled();
 
   const forbidden = testInfoPath("forbidden.vnstyle.json", {
@@ -248,7 +253,7 @@ test("styles: importing a bad file shows its issues and refuses Apply", async ({
     theme: { strings: { menu: { new_game: "Start" } } },
   });
   await importFile(page, forbidden);
-  await expect(page.getByTestId("style-error")).toContainText("structure or resolution");
+  await expect(page.getByTestId("style-error")).toContainText("resolution or structure");
   await expect(page.getByTestId("style-error")).not.toContainText("[object Object]");
 
   // Russian UI shows translated error strings and preset names.

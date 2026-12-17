@@ -26,11 +26,8 @@ test("step preview follows the selected step, edits and camera", async ({ page }
   await expect(player.locator("#still-scene")).toHaveAttribute("data-zoom", "2", { timeout: 5000 });
   await expect(page.getByTestId("preview-play")).toBeVisible();
 
-  // Aspect switcher and preview toggle are available.
+  // Aspect switcher is available and the stage always stays visible.
   await page.locator('[data-aspect="4:3"]').click();
   await expect(page.locator('[data-aspect="4:3"]')).toHaveClass(/active/);
-  await page.getByTestId("preview-toggle").click();
-  await expect(page.getByTestId("preview-frame")).toHaveCount(0);
-  await page.getByTestId("preview-toggle").click();
   await expect(page.getByTestId("preview-frame")).toBeVisible();
 });

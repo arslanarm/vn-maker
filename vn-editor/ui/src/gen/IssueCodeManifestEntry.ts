@@ -6,4 +6,8 @@ import type { IssueKind } from "./IssueKind";
  * One code in the stable manifest (en/ru text catalogs in the editor must
  * cover every entry).
  */
-export type IssueCodeManifestEntry = { code: string, kind: IssueKind, reason?: string | null, target_kind: FixTargetKind, };
+export type IssueCodeManifestEntry = { code: string, 
+/**
+ * Present for validation issues; absent for host/AppError codes.
+ */
+kind?: IssueKind | null, reason?: string | null, target_kind: FixTargetKind, };

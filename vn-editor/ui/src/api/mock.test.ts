@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { initSync } from "../wasm/vn_core_wasm.js";
 import type { Project } from "../gen/Project";
+import { presentError } from "../problems/present";
 
 initSync({
   module: fs.readFileSync(new URL("../wasm/vn_core_wasm_bg.wasm", import.meta.url)),
@@ -9,7 +10,10 @@ initSync({
 import {
   mockApi,
   mockAssetText,
+  mockFailRecoveryWrite,
   mockSavedScreens,
+  mockSetProjectDisk,
+  mockSetProjectMissing,
   projectFileList,
   resetMock,
   seedMock,
@@ -97,12 +101,16 @@ describe("mock assets", () => {
   it("requires a licence for font imports", async () => {
     resetMock();
     seedMock({ project, theme: null, screens: null, assets: [], issues: [] });
-    const report = await mockApi.assetsImport({
-      kind: "font",
-      sources: [{ kind: "bytes", name: "game.otf", bytes: [1] }],
+    await expect(
+      mockApi.assetsImport({
+        kind: "font",
+        sources: [{ kind: "bytes", name: "game.otf", bytes: [1] }],
+      }),
+    ).rejects.toMatchObject({
+      code: "asset.import.licence_required",
+      params: { name: "game.otf" },
+      target: { kind: "none", reason: "global" },
     });
-    expect(report.imported).toEqual([]);
-    expect(report.errors.join(" ")).toContain("licence");
   });
 
   it("merges multiple font licences like the host", async () => {
@@ -130,12 +138,169 @@ describe("mock assets", () => {
     await expect(
       mockApi.previewStart({ start_scene: "missing" }),
     ).rejects.toMatchObject({
-      code: "validation",
-      message: expect.stringContaining('scene "missing"'),
+      code: "preview.start",
+      target: { kind: "project_field", field: "start_scene" },
+      raw: expect.stringContaining('scene "missing"'),
     });
   });
 });
 
+
+describe("mock plain host errors", () => {
+  it("uses stable codes for missing/corrupted/unsupported projects", async () => {
+    resetMock();
+    mockSetProjectMissing("missing-folder", true);
+    await expect(mockApi.projectOpen("missing-folder")).rejects.toMatchObject({
+      code: "io.open",
+      target: { kind: "project_folder" },
+    });
+    mockSetProjectMissing("missing-folder", false);
+    mockSetProjectDisk("broken", "{ not json");
+    await expect(mockApi.projectOpen("broken")).rejects.toMatchObject({
+      code: "format.parse",
+      target: { kind: "project_folder" },
+    });
+    mockSetProjectDisk("future", JSON.stringify({ meta: { format_version: 10 } }));
+    await expect(mockApi.projectOpen("future")).rejects.toMatchObject({
+      code: "format.unsupported_version",
+      params: { found: "10", supported: "9" },
+      target: { kind: "project_folder" },
+    });
+    mockSetProjectDisk("broken", null);
+    mockSetProjectDisk("future", null);
+  });
+
+  it("reports wrong kind and duplicate asset targets like the host", async () => {
+    resetMock();
+    seedMock({
+      project,
+      theme: null,
+      screens: null,
+      assets: [
+        { path: "assets/images/a.png", kind: "image", bytes: 1 },
+        { path: "assets/images/b.png", kind: "image", bytes: 1 },
+      ],
+      issues: [],
+    });
+    const report = await mockApi.assetsImport({
+      kind: "audio",
+      sources: [{ kind: "bytes", name: "cover.png", bytes: [1] }],
+    });
+    expect(report.errors).toEqual([
+      expect.objectContaining({
+        code: "asset.import.not_kind",
+        params: { name: "cover.png", kind: "audio" },
+        target: { kind: "none", reason: "global" },
+      }),
+    ]);
+    await expect(
+      mockApi.assetsRename({ asset: "assets/images/a.png", new_name: "b.png" }),
+    ).rejects.toMatchObject({
+      code: "asset.rename.exists",
+      params: { name: "b.png" },
+      target: { kind: "asset", assetPath: "assets/images/b.png" },
+    });
+  });
+
+  it("presents every P5 mock failure in plain en and ru with a target or explicit none", async () => {
+    const capture = async (promise: Promise<unknown>) => {
+      try {
+        await promise;
+        throw new Error("expected rejection");
+      } catch (error) {
+        return error as { code: string; message: string; params?: Record<string, string>; target?: { kind: string } };
+      }
+    };
+    const check = (
+      error: unknown,
+      enPart: string,
+      ruPart: string,
+      actionEn: string | null,
+    ) => {
+      const en = presentError(error as never, "en");
+      const ru = presentError(error as never, "ru");
+      expect(en.message).toContain(enPart);
+      expect(ru.message).toContain(ruPart);
+      expect(en.message).not.toBe(ru.message);
+      if (actionEn === null) expect(en.action).toBeUndefined();
+      else {
+        expect(en.action?.label).toBe(actionEn);
+        expect(ru.action?.label).not.toBe(actionEn);
+      }
+    };
+
+    resetMock();
+    mockSetProjectMissing("missing-folder", true);
+    check(await capture(mockApi.projectOpen("missing-folder")), "project folder couldn’t be opened", "Папку проекта не удалось открыть", "Open project folder");
+    mockSetProjectMissing("missing-folder", false);
+    mockSetProjectDisk("broken", "{ not json");
+    check(await capture(mockApi.projectOpen("broken")), "isn’t valid JSON", "некорректный JSON", "Open project folder");
+    mockSetProjectDisk("future", JSON.stringify({ meta: { format_version: 10 } }));
+    check(await capture(mockApi.projectOpen("future")), "newer version of VN-Maker", "более новой версии VN-Maker", "Open project folder");
+    mockSetProjectDisk("broken", null);
+    mockSetProjectDisk("future", null);
+
+    seedMock({
+      project,
+      theme: null,
+      screens: null,
+      assets: [
+        { path: "assets/images/a.png", kind: "image", bytes: 1 },
+        { path: "assets/images/b.png", kind: "image", bytes: 1 },
+      ],
+      issues: [],
+    });
+    const report = await mockApi.assetsImport({
+      kind: "audio",
+      sources: [{ kind: "bytes", name: "cover.png", bytes: [1] }],
+    });
+    check(report.errors[0], "“cover.png” isn’t an audio file", "«cover.png» не является аудиофайлом", null);
+    check(
+      await capture(mockApi.assetsRename({ asset: "assets/images/a.png", new_name: "b.png" })),
+      "“b.png” already exists",
+      "«b.png» уже существует",
+      "Open Assets",
+    );
+    check(
+      await capture(mockApi.assetsImport({ kind: "font", sources: [{ kind: "bytes", name: "game.otf", bytes: [1] }] })),
+      "“game.otf” needs its licence file",
+      "Для «game.otf» нужен файл лицензии",
+      null,
+    );
+
+    seedMock({ project, theme: null, screens: null, assets: [], issues: [] });
+    await mockApi.projectOpen("demo");
+    mockFailRecoveryWrite("quota");
+    check(await capture(mockApi.recoveryWrite({ project, theme: null, screens: null })), "couldn’t write a recovery copy", "не смогло записать резервную копию", null);
+    mockFailRecoveryWrite(null);
+    const huge = { ...project, meta: { ...project.meta, title: "x".repeat(2 * 1024 * 1024 + 10) } };
+    check(await capture(mockApi.recoveryWrite({ project: huge, theme: null, screens: null })), "project is too large", "проект слишком большой", null);
+    const other = presentError({ code: "recovery.other_window", params: { pid: "4321" }, details: "pid 4321" }, "en");
+    expect(other.message).toContain("another VN-Maker window");
+    expect(other.message).not.toContain("4321");
+  });
+
+  it("reports recovery failures with structured codes", async () => {
+    resetMock();
+    seedMock({ project, theme: null, screens: null, assets: [], issues: [] });
+    await mockApi.projectOpen("demo");
+    mockFailRecoveryWrite("quota");
+    await expect(
+      mockApi.recoveryWrite({ project, theme: null, screens: null }),
+    ).rejects.toMatchObject({
+      code: "recovery.write_failed",
+      target: { kind: "none", reason: "global" },
+    });
+    mockFailRecoveryWrite(null);
+    const huge = { ...project, meta: { ...project.meta, title: "x".repeat(2 * 1024 * 1024 + 10) } };
+    await expect(
+      mockApi.recoveryWrite({ project: huge, theme: null, screens: null }),
+    ).rejects.toMatchObject({
+      code: "recovery.too_large",
+      target: { kind: "none", reason: "global" },
+    });
+  });
+});
 
 describe("mock screens.json", () => {
   const screens = {

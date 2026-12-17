@@ -59,6 +59,25 @@ describe("condition formatting", () => {
     }
   });
 
+  it("formats conditions with readable variable names and falls back to ids", () => {
+    const project = {
+      meta: {
+        variables: [
+          { id: "trust", name: "Trust", kind: "int" as const, default: 0 },
+          { id: "has_key", name: "   ", kind: "bool" as const, default: false },
+        ],
+      },
+    };
+    expect(formatComparison({ variable: "trust", op: "ge", value: 2 }, project)).toBe(
+      "Trust ≥ 2",
+    );
+    expect(formatCondition(trust, project)).toBe("Trust ≥ 2 and has_key = true");
+    expect(choiceLabel("Say hello", trust, project)).toBe(
+      "Say hello · Trust ≥ 2 and has_key = true",
+    );
+    expect(caseLabel(0, trust, project)).toBe("case 1: Trust ≥ 2 and has_key = true");
+  });
+
   it("labels choice and branch-case edges", () => {
     expect(choiceLabel("Say hello", trust)).toBe(
       "Say hello · trust ≥ 2 and has_key = true",

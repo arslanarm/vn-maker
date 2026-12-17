@@ -106,7 +106,7 @@ pub async fn run_web(start_scene: Option<String>) {
         Ok(bytes) => run_loaded(std::sync::Arc::new(bytes), start_scene, start_step).await,
         Err(error) => {
             eprintln!("could not load game.vnb: {error}");
-            error_screen(&format!("Could not load game.vnb: {error}")).await;
+            error_screen(crate::player_text::GAME_FILES_DAMAGED).await;
         }
     }
 }
@@ -149,7 +149,7 @@ async fn run_loaded(
         Ok(bundle) => bundle,
         Err(error) => {
             eprintln!("could not open game bundle: {error}");
-            error_screen(&format!("This game bundle is damaged: {error}")).await;
+            error_screen(crate::player_text::GAME_FILES_DAMAGED).await;
             return;
         }
     };
@@ -160,7 +160,7 @@ async fn run_loaded(
         Ok(fonts) => fonts,
         Err(error) => {
             eprintln!("{error}");
-            error_screen(&error).await;
+            error_screen(crate::player_text::GAME_CANNOT_START_FONTS).await;
             return;
         }
     };
@@ -246,7 +246,12 @@ async fn run_loaded(
         Ok(story) => story,
         Err(error) => {
             eprintln!("could not start the story: {error}");
-            error_screen(&format!("Could not start the story: {error}")).await;
+            let message = if crate::preview::preview_active() {
+                format!("Could not start the story: {error}")
+            } else {
+                crate::player_text::start_failure(&error).to_string()
+            };
+            error_screen(&message).await;
             return;
         }
     };
@@ -5953,7 +5958,9 @@ fn sprite_show(
         return;
     };
     let expr_changed = prev.expression != expression;
-    let pos_changed = prev.position != position || prev.scale != scale;
+    let (old_x, old_y) = prev.position.point();
+    let (new_x, new_y) = position.point();
+    let pos_changed = old_x != new_x || old_y != new_y || prev.scale != scale;
     LAST_SPRITES.with(|c| c.borrow_mut().insert(character.clone(), new_sprite.clone()));
     last_order_set_top(&character);
     if !expr_changed && !pos_changed {
@@ -5970,8 +5977,6 @@ fn sprite_show(
     let current = active.as_ref().map(|a| a.current()).unwrap_or_default();
 
     let primary = if pos_changed {
-        let (old_x, old_y) = prev.position.point();
-        let (new_x, new_y) = position.point();
         let old_scale = if prev.scale.is_finite() {
             prev.scale
         } else {
@@ -9413,11 +9418,8 @@ fn draw_end(
         },
     );
 
-    if let Some(scene) = stuck {
-        let message = format!(
-            "The story got stuck in scene \"{scene}\": it loops forever \
-             without any dialogue or choice. Fix this scene in the editor."
-        );
+    if let Some(_scene) = stuck {
+        let message = crate::player_text::story_stuck().to_string();
         let lines = wrap(
             &message,
             Some(font),
@@ -12945,15 +12947,30 @@ impl Textures {
                 }
                 Err(error) => {
                     eprintln!("could not decode image `{path}`: {error}");
+                    crate::preview::report_warning(
+                        "missing_asset.runtime_image_failed",
+                        Some(path),
+                        &format!("could not decode image `{path}`: {error}"),
+                    );
                     None
                 }
             },
             Ok(None) => {
                 eprintln!("missing image `{path}` in the game bundle");
+                crate::preview::report_warning(
+                    "missing_asset.runtime_image_failed",
+                    Some(path),
+                    &format!("missing image `{path}` in the game bundle"),
+                );
                 None
             }
             Err(error) => {
                 eprintln!("could not read image `{path}` from the game bundle: {error}");
+                crate::preview::report_warning(
+                    "missing_asset.runtime_image_failed",
+                    Some(path),
+                    &format!("could not read image `{path}` from the game bundle: {error}"),
+                );
                 None
             }
         };
@@ -13184,11 +13201,8 @@ fn audio_warning(failed: &[String]) -> Option<String> {
     if failed.is_empty() {
         return None;
     }
-    Some(format!(
-        "Sound is unavailable: this system has no OGG decoder (GStreamer) or audio output. \
-         The game continues without sound ({}).",
-        failed.join(", ")
-    ))
+    let _ = failed;
+    Some(crate::player_text::audio_unavailable().to_string())
 }
 
 /// What to do with the next audio file given the remaining budget.
@@ -13312,7 +13326,7 @@ async fn load_audio(bundle: &Bundle) -> HashMap<String, Sound> {
     }
     if let Some(message) = audio_warning(&failed) {
         eprintln!("{message}");
-        crate::preview::report_audio_warning(&message);
+        crate::preview::report_audio_warning(&message, failed.first().map(String::as_str));
     }
     sounds
 }
@@ -13327,7 +13341,7 @@ mod tests {
         assert_eq!(audio_warning(&[]), None);
         let warning = audio_warning(&["assets/audio/theme.ogg".to_string()]).unwrap();
         assert!(warning.contains("continues without sound"));
-        assert!(warning.contains("theme.ogg"));
+        assert!(!warning.contains("assets/audio/theme.ogg"));
 
         // The audio store simply has no entry; music/effects then log and the
         // story keeps going instead of panicking.
@@ -14663,6 +14677,37 @@ mod tests {
         sprite_anims_tick(500.0, false);
         let done = SPRITE_ANIMS.with(|c| c.borrow().contains_key("anna"));
         assert!(!done, "move transition finished");
+    }
+
+    #[test]
+    fn show_from_free_x_to_point_with_default_y_is_not_a_move() {
+        use vn_core::model::TransitionKind;
+        sprite_anims_reset();
+        LAST_SPRITES.with(|c| {
+            c.borrow_mut().insert(
+                "anna".into(),
+                visible_sprite("neutral", Position::Free { x: 0.3 }),
+            )
+        });
+        let move_tr = eres(TransitionKind::Slide, 1000.0);
+        sprite_show(
+            "anna".into(),
+            "neutral".into(),
+            Position::Point {
+                x: 0.3,
+                y: vn_core::model::DEFAULT_SPRITE_Y,
+            },
+            1.0,
+            None,
+            &eres(TransitionKind::Fade, 100.0),
+            &move_tr,
+            &eres(TransitionKind::Dissolve, 200.0),
+            false,
+        );
+        assert!(
+            !SPRITE_ANIMS.with(|c| c.borrow().contains_key("anna")),
+            "{{x}} -> {{x, y: default}} must not start a move transition"
+        );
     }
 
     #[test]

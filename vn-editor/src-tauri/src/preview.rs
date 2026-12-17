@@ -6,6 +6,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use vn_core::error::AppError;
+use vn_core::issues::FixTarget;
+
 static PREPARE_LOCK: Mutex<()> = Mutex::new(());
 
 const TEMPLATE_FILES: [&str; 7] = [
@@ -18,13 +21,69 @@ const TEMPLATE_FILES: [&str; 7] = [
     "vn_bundle.js",
 ];
 
+/// Validate the scene/step a preview asks to start at; returns a structured
+/// `preview.start` error pointing at Project → Start scene or the step.
+pub fn check_preview_target(
+    project: &vn_core::Project,
+    scene: &str,
+    step_id: Option<&str>,
+) -> Result<(), AppError> {
+    if !project.scenes.contains_key(scene) {
+        let raw = format!("unknown scene `{scene}`");
+        let message = format!("Could not start the story: {raw}");
+        return Err(AppError::new("preview.start", message)
+            .with_target(FixTarget::project_field("start_scene"))
+            .with_details(raw));
+    }
+    if let Some(step_id) = step_id {
+        let has_step = project
+            .scenes
+            .get(scene)
+            .is_some_and(|scene_ref| scene_ref.steps.iter().any(|step| step.id() == step_id));
+        if !has_step {
+            let raw = format!("unknown step `{step_id}` in scene `{scene}`");
+            let message = format!("Could not start the story: {raw}");
+            return Err(AppError::new("preview.start", message)
+                .with_target(FixTarget::story_field(
+                    scene,
+                    None,
+                    Some(step_id.to_string()),
+                    "step_id",
+                ))
+                .with_details(raw));
+        }
+    }
+    Ok(())
+}
+
 /// Pack the project and prepare `<cache>/preview` for the custom scheme.
 pub fn prepare(
     project_root: &Path,
     templates_dir: &Path,
     cache_dir: &Path,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, AppError> {
     prepare_from_snapshot(project_root, templates_dir, cache_dir, &BTreeMap::new())
+}
+
+/// Pack failure as a structured `preview.validation` error; the first issue's
+/// target lets the editor jump directly to the first problem.
+fn pack_error_app(error: vn_export::BundleError) -> AppError {
+    let (count, target) = match &error {
+        vn_export::BundleError::Invalid { issues } => (
+            Some(issues.len()),
+            issues.first().map(|issue| issue.target.clone()),
+        ),
+        _ => (None, None),
+    };
+    let raw = pack_error_message(error);
+    let mut app = AppError::new("preview.validation", raw.clone()).with_details(raw);
+    if let Some(count) = count {
+        app = app.with_param("count", count.to_string());
+    }
+    if let Some(target) = target {
+        app = app.with_target(target);
+    }
+    app
 }
 
 /// Keep the validation source in the pack failure so the editor can say
@@ -60,7 +119,7 @@ pub fn prepare_from_snapshot(
     templates_dir: &Path,
     cache_dir: &Path,
     overrides: &BTreeMap<String, Vec<u8>>,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, AppError> {
     let _guard = PREPARE_LOCK
         .lock()
         .unwrap_or_else(|poison| poison.into_inner());
@@ -68,10 +127,11 @@ pub fn prepare_from_snapshot(
         "{}.tmp",
         cache_dir.file_name().unwrap_or_default().to_string_lossy()
     ));
+    let start_error = |raw: String| AppError::new("preview.start", raw.clone()).with_details(raw);
     if tmp.exists() {
-        std::fs::remove_dir_all(&tmp).map_err(|error| error.to_string())?;
+        std::fs::remove_dir_all(&tmp).map_err(|error| start_error(error.to_string()))?;
     }
-    std::fs::create_dir_all(&tmp).map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&tmp).map_err(|error| start_error(error.to_string()))?;
 
     let options = font_options();
     let bundle = vn_export::pack_project_dir_with_overrides(
@@ -82,32 +142,45 @@ pub fn prepare_from_snapshot(
             font_license: options.font_license.as_deref(),
         },
     )
-    .map_err(pack_error_message)?;
-    std::fs::write(tmp.join("game.vnb"), bundle).map_err(|error| error.to_string())?;
+    .map_err(pack_error_app)?;
+    std::fs::write(tmp.join("game.vnb"), bundle).map_err(|error| start_error(error.to_string()))?;
 
     let web = templates_dir.join("web");
+    let template_missing = |raw: String| {
+        AppError::new("preview.template_missing", raw.clone())
+            .with_target(FixTarget::export_target(
+                "web",
+                Some(if cfg!(debug_assertions) {
+                    "build_templates"
+                } else {
+                    "reinstall"
+                }),
+            ))
+            .with_details(raw)
+    };
     if !web.join("vn-player.wasm").is_file() {
-        return Err(format!(
+        return Err(template_missing(format!(
             "Preview template is missing `{}`. Run scripts/build-player.sh web.",
             web.join("vn-player.wasm").display()
-        ));
+        )));
     }
     let index = std::fs::read_to_string(web.join("index.html"))
-        .map_err(|error| format!("cannot read the web template: {error}"))?;
-    std::fs::write(tmp.join("player.html"), index).map_err(|error| error.to_string())?;
+        .map_err(|error| template_missing(format!("cannot read the web template: {error}")))?;
+    std::fs::write(tmp.join("player.html"), index)
+        .map_err(|error| start_error(error.to_string()))?;
     for name in TEMPLATE_FILES {
         let source = web.join(name);
         if !source.is_file() {
-            return Err(format!(
+            return Err(template_missing(format!(
                 "Web template is missing `{name}`. Run scripts/build-player.sh web."
-            ));
+            )));
         }
-        std::fs::copy(&source, tmp.join(name)).map_err(|error| error.to_string())?;
+        std::fs::copy(&source, tmp.join(name)).map_err(|error| start_error(error.to_string()))?;
     }
     if cache_dir.exists() {
-        std::fs::remove_dir_all(cache_dir).map_err(|error| error.to_string())?;
+        std::fs::remove_dir_all(cache_dir).map_err(|error| start_error(error.to_string()))?;
     }
-    std::fs::rename(&tmp, cache_dir).map_err(|error| error.to_string())?;
+    std::fs::rename(&tmp, cache_dir).map_err(|error| start_error(error.to_string()))?;
     Ok(cache_dir.to_path_buf())
 }
 
@@ -333,7 +406,7 @@ window.addEventListener("message", (event) => {{
   }} else if (data.type === "vn-preview-audio-warning") {{
     show(data.message);
     if (window.__TAURI__?.core?.invoke) {{
-      window.__TAURI__.core.invoke("preview_warning", {{ message: data.message }}).catch(() => {{}});
+      window.__TAURI__.core.invoke("preview_warning", {{ message: data.message, code: data.code || null, asset_path: data.assetPath || null }}).catch(() => {{}});
     }}
   }} else if (data.type === "vn-preview-error") {{
     show("Preview error: " + data.message);
@@ -870,13 +943,50 @@ mod tests {
             params: Default::default(),
             target: vn_core::issues::FixTarget::theme_field("title.decorations[0].position.y"),
         };
-        let message = pack_error_message(vn_export::BundleError::Invalid {
+        let app = pack_error_app(vn_export::BundleError::Invalid {
             issues: vec![theme],
         });
-        assert!(
-            message.starts_with("theme has 1 blocking problem(s):"),
-            "{message}"
+        assert_eq!(app.code, "preview.validation");
+        assert_eq!(app.params.get("count").map(String::as_str), Some("1"));
+        assert_eq!(
+            app.target.as_deref(),
+            Some(&vn_core::issues::FixTarget::theme_field(
+                "title.decorations[0].position.y"
+            ))
         );
+        assert!(app
+            .details
+            .as_deref()
+            .unwrap()
+            .starts_with("theme has 1 blocking problem(s):"));
+    }
+
+    #[test]
+    fn unknown_start_scene_is_a_structured_preview_error() {
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
+        files.insert(
+            "project.json".into(),
+            r#"{"format_version":5,"title":"P","start_scene":"s","variables":[]}"#.to_string(),
+        );
+        files.insert(
+            "scenes/s.json".into(),
+            r#"{"id":"s","title":"S","graph_pos":{"x":0,"y":0},"steps":[],"exit":{"type":"end"}}"#
+                .to_string(),
+        );
+        let project = vn_core::Project::from_files(files).unwrap();
+        let error = check_preview_target(&project, "missing", None).unwrap_err();
+        assert_eq!(error.code, "preview.start");
+        assert_eq!(
+            error.target.as_deref(),
+            Some(&FixTarget::project_field("start_scene"))
+        );
+        assert!(error.details.as_deref().unwrap().contains("missing"));
+        let step = check_preview_target(&project, "s", Some("nope")).unwrap_err();
+        assert_eq!(step.code, "preview.start");
+        assert!(matches!(
+            step.target.as_deref(),
+            Some(FixTarget::StoryField { .. })
+        ));
     }
 
     #[test]
@@ -897,7 +1007,15 @@ mod tests {
         )
         .unwrap();
         let error = prepare(&project, &templates, &cache).unwrap_err();
-        assert!(error.contains("vn-player.wasm"), "{error}");
+        assert_eq!(error.code, "preview.template_missing");
+        assert!(
+            error
+                .details
+                .as_deref()
+                .unwrap_or("")
+                .contains("vn-player.wasm"),
+            "{error:?}"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 }

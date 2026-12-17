@@ -17,6 +17,7 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   const frame = page.locator('iframe[title="player-preview"]');
 
   // Button variant + explicit disabled state via the state switcher.
@@ -36,7 +37,7 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   // ADV dialogue and drawer quick bar; preview switches to In-game and shows drawer.
   await page.locator('[data-theme-path="dialogue.mode"] select').selectOption("adv");
   await page.locator('[data-theme-path="quick_bar.mode"] select').selectOption("drawer");
-  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await page.getByTestId("strip-card-game").click();
   await expect(frame).toHaveAttribute("src", /screen=game/);
   await expect(frame).toHaveAttribute("data-preview-ready", "1");
 
@@ -62,7 +63,7 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { validateNow: () => Promise<void> } } }).__VN_EDITOR_STORE__;
     await store.getState().validateNow();
   });
-  await expect(page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"] .theme-issue')).toContainText("missing-deco.png");
+  await expect(page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"] .theme-issue')).toContainText("theme image or sound is missing");
   const reported = await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { issues: Array<{ kind: string; field?: string; message: string }> } } } }).__VN_EDITOR_STORE__.getState().snapshot.issues.filter((i) => i.kind === "theme_missing_asset"));
   expect(reported.some((i) => i.field === "title.decorations[0].image" && i.message.includes("missing-deco.png"))).toBe(true);
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -93,6 +94,7 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
     await store.getState().openPath("demo");
   });
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   await expect(page.locator('[data-design-block="button-style"][data-theme-path="title.button"]')).toBeVisible();
   await expect(page.locator('[data-theme-path="dialogue.mode"] select')).toHaveValue("adv");
   await expect(page.locator('[data-theme-path="quick_bar.mode"] select')).toHaveValue("drawer");
@@ -104,6 +106,6 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { validateNow: () => Promise<void> } } }).__VN_EDITOR_STORE__;
     await store.getState().validateNow();
   });
-  await expect(page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"] .theme-issue')).toContainText("missing-deco.png");
+  await expect(page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"] .theme-issue')).toContainText("theme image or sound is missing");
 
 });

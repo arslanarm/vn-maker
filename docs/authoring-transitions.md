@@ -28,12 +28,13 @@ Allowed kinds by context:
 | --- | --- |
 | Scene change, background change | `none`, `fade`, `dissolve`, `slide`, `push`, `wipe`, `zoom` |
 | Show / hide (sprite or insert) | `none`, `fade`, `dissolve`, `slide`, `zoom`, `fade_zoom` |
-| Move (position change) | `none`, `slide` |
+| Move (position, height or size change) | `none`, `slide` |
 | Expression change | `none`, `dissolve` |
 
 Direction is a **source side**: for slide/push/wipe the new content comes from
 that side (a wipe starts at that side); for hide the element exits toward that
-side; move derives its direction from old→new position and ignores `direction`.
+side; move derives its direction from the old and new x/y position (a size
+change animates together with it) and ignores `direction`.
 
 Defaults for `zoom`/`fade_zoom`: full-frame `in` scales 0.92→1.0, `out` scales
 1.08→1.0; show 0.92→1.0; hide 1.0→0.92. Explicit `scale_from`/`scale_to` are
@@ -98,12 +99,14 @@ effects do not reset when the background changes.
 
 On a **show** step:
 
-- not visible yet → `transition` (appearance);
+- not visible yet → `transition` (appearance; the sprite starts at the new
+  position and size);
 - visible and only the expression changes → `expression_transition`
-  (`dissolve` cross-fades the old and new textures);
-- visible and only the position changes → `move_transition` (`slide`
-  interpolates the position);
-- both change → both run together;
+  (`dissolve` smoothly cross-fades the old texture into the new one);
+- visible and only the x/y position or size changes → `move_transition`
+  (`slide` interpolates x, y and size together);
+- visible and both the position/size and the expression change → both run
+  together (`move_transition` and `expression_transition`);
 - no change → no animation.
 
 A **hide** step uses `transition`; direction is the side the sprite leaves

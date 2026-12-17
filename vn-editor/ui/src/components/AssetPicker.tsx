@@ -262,7 +262,9 @@ export function AssetPicker({
       const report = await useEditor.getState().api.assetsImport({ kind, sources });
       invalidateAllPreviews();
       window.dispatchEvent(new Event("vn-assets-changed"));
-      if (report.errors.length > 0) setError(report.errors.join(" "));
+      if (report.errors.length > 0) {
+        setError(report.errors.map((item) => errorMessage(item)).join(" "));
+      }
       const current = useEditor.getState().snapshot;
       if (current) {
         const nextAssets = await useEditor.getState().api.assetsList();
@@ -322,7 +324,7 @@ export function AssetPicker({
     <>
       <label className={`asset-picker-field${hideLabel ? " compact" : ""}`} data-issue-field={field}>
         {!hideLabel && <span>{label}</span>}
-        <div className="asset-picker-value">
+        <div className="asset-picker-value" title={value ? assetFileName(value) : undefined}>
           {value && kind === "image" && <AssetThumb asset={{ path: value, kind, bytes: 0 }} />}
           {value && kind === "audio" && <span className="asset-thumb kind">♪</span>}
           <span className="asset-name">{assetFileName(value)}</span>

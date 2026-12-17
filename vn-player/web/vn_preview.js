@@ -67,8 +67,13 @@
     } catch (e) {}
   }
 
-  function notifyAudioWarning(message) {
-    var payload = { type: "vn-preview-audio-warning", message: message };
+  function notifyAudioWarning(message, code, assetPath) {
+    var payload = {
+      type: "vn-preview-audio-warning",
+      message: message,
+      code: code || "",
+      assetPath: assetPath || ""
+    };
     try {
       if (window.parent && window.parent !== window) {
         window.parent.postMessage(payload, "*");
@@ -235,7 +240,14 @@
         return window.__VN_AUDIO_FAILURE_COUNT || 0;
       };
       importObject.env.vn_preview_audio = function (messagePtr, messageLen) {
-        notifyAudioWarning(UTF8ToString(messagePtr, messageLen));
+        notifyAudioWarning(UTF8ToString(messagePtr, messageLen), "missing_asset.runtime_audio_missing", "");
+      };
+      importObject.env.vn_preview_warning = function (codePtr, codeLen, pathPtr, pathLen, messagePtr, messageLen) {
+        notifyAudioWarning(
+          UTF8ToString(messagePtr, messageLen),
+          UTF8ToString(codePtr, codeLen),
+          UTF8ToString(pathPtr, pathLen)
+        );
       };
       importObject.env.vn_preview_ready = function (screenPtr, screenLen) {
         notifyReady(UTF8ToString(screenPtr, screenLen));

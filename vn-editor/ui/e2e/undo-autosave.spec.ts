@@ -229,6 +229,7 @@ test("scenes: rename, add/delete scene, start flag, steps duplicate/reorder/dele
 test("Design forms: decorations, reset section/all and validation refresh undo cleanly", async ({ page }) => {
   await openDemo(page);
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   const titleDecos = page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"]');
   await titleDecos.getByRole("button", { name: /Add decoration/ }).click();
   expect((await state(page)).snapshot.theme.title.decorations.length).toBe(1);
@@ -278,6 +279,7 @@ test("Design forms: decorations, reset section/all and validation refresh undo c
 test("Screens content splash, jukebox, achievements and extras order undo/redo as steps", async ({ page }) => {
   await openDemo(page);
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   await page.getByRole("button", { name: "Content", exact: true }).click();
 
   await page.locator('[data-screens-add="splash"]').click();
@@ -369,7 +371,7 @@ test("non-undoable actions (tabs, selection, Save, asset import/delete, export t
 test("recovery timer writes after 2s, ru prompt/undo labels, quota + too-large notices", async ({ page }) => {
   await openDemo(page);
   // Select Russian before making the edit; header language persists in localStorage.
-  const lang = page.locator("header select");
+  const lang = page.getByTestId("language-switch");
   await lang.selectOption("ru");
   await expect(page.getByTestId("history-undo")).toHaveAttribute("title", /Отменить/);
   await expect(page.getByTestId("history-redo")).toHaveAttribute("title", /Повторить/);
@@ -411,7 +413,10 @@ test("recovery timer writes after 2s, ru prompt/undo labels, quota + too-large n
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => EditorSlice } }).__VN_EDITOR_STORE__;
     await store.getState().flushRecovery();
   });
-  await expect(page.locator('.notice[role="status"]')).toContainText("Не удалось записать файл восстановления");
+  await expect(page.locator('.notice[role="status"]')).toContainText("Автосохранение не смогло записать резервную копию");
+  const recoveryNotice = page.locator('.notice[role="status"]');
+  await page.waitForTimeout(4400);
+  await expect(recoveryNotice).toContainText("Автосохранение не смогло записать резервную копию");
   await page.evaluate(() => {
     const original = (window as unknown as { __origSetItem: typeof Storage.prototype.setItem }).__origSetItem;
     Storage.prototype.setItem = original;
@@ -437,6 +442,6 @@ test("recovery timer writes after 2s, ru prompt/undo labels, quota + too-large n
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => EditorSlice } }).__VN_EDITOR_STORE__;
     await store.getState().flushRecovery();
   });
-  await expect(page.locator('.notice[role="status"]')).toContainText("слишком велики для файла восстановления");
+  await expect(page.locator('.notice[role="status"]')).toContainText("проект слишком большой");
   expect(await page.evaluate(() => localStorage.getItem("vn-editor-recovery:demo"))).toBeNull();
 });

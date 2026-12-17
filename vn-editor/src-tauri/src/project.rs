@@ -7,10 +7,11 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use vn_core::error::{AppError, FormatError};
 use vn_core::screens::{Screens, SCREENS_FILE};
 use vn_core::theme::Theme;
 use vn_core::validate::{AssetIndex, Issue};
-use vn_core::{Character, Exit, GraphPos, Project, ProjectMeta, Scene, FORMAT_VERSION};
+use vn_core::{Character, Exit, FixTarget, GraphPos, Project, ProjectMeta, Scene, FORMAT_VERSION};
 
 /// A file under `assets/`, as exposed to the UI.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -70,54 +71,81 @@ pub struct ProjectSnapshot {
 pub type ProjectParts = (Project, Option<Theme>, Option<Screens>, Vec<AssetEntry>);
 
 /// Read a project folder plus `theme.json`, `screens.json` and the asset index.
-pub fn read_project_dir(root: &Path) -> Result<ProjectParts, String> {
+pub fn read_project_dir(root: &Path) -> Result<ProjectParts, FormatError> {
     let mut text_files: BTreeMap<String, String> = BTreeMap::new();
     let project_file = root.join("project.json");
-    let project_text = std::fs::read_to_string(&project_file)
-        .map_err(|error| format!("cannot read {}: {error}", project_file.display()))?;
+    if !project_file.is_file() {
+        return Err(FormatError::MissingProject);
+    }
+    let project_text = std::fs::read_to_string(&project_file).map_err(|error| FormatError::Io {
+        path: "project.json".into(),
+        message: error.to_string(),
+    })?;
     text_files.insert("project.json".to_string(), project_text);
     for dir in ["characters", "scenes"] {
         let path = root.join(dir);
         if path.is_dir() {
-            for entry in std::fs::read_dir(&path)
-                .map_err(|error| format!("cannot read {}: {error}", path.display()))?
-            {
-                let entry = entry.map_err(|error| error.to_string())?;
+            for entry in std::fs::read_dir(&path).map_err(|error| FormatError::Io {
+                path: dir.to_string(),
+                message: error.to_string(),
+            })? {
+                let entry = entry.map_err(|error| FormatError::Io {
+                    path: dir.to_string(),
+                    message: error.to_string(),
+                })?;
                 let file = entry.path();
                 if file.extension().and_then(|ext| ext.to_str()) == Some("json") {
-                    let relative = format!(
-                        "{dir}/{}",
+                    let name =
                         file.file_name()
                             .and_then(|name| name.to_str())
-                            .ok_or("invalid file name")?
-                    );
-                    let text = std::fs::read_to_string(&file)
-                        .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+                            .ok_or_else(|| FormatError::Io {
+                                path: dir.to_string(),
+                                message: "invalid file name".into(),
+                            })?;
+                    let relative = format!("{dir}/{name}");
+                    let text = std::fs::read_to_string(&file).map_err(|error| FormatError::Io {
+                        path: relative.clone(),
+                        message: error.to_string(),
+                    })?;
                     text_files.insert(relative, text);
                 }
             }
         }
     }
-    let project =
-        Project::from_files(text_files).map_err(|error| format!("{}: {error}", root.display()))?;
+    let project = Project::from_files(text_files)?;
 
     let theme_file = root.join("theme.json");
     let theme = if theme_file.is_file() {
-        let text = std::fs::read_to_string(&theme_file)
-            .map_err(|error| format!("cannot read {}: {error}", theme_file.display()))?;
-        Some(Theme::from_json(&text).map_err(|error| format!("theme.json: {error}"))?)
+        let text = std::fs::read_to_string(&theme_file).map_err(|error| FormatError::Io {
+            path: "theme.json".into(),
+            message: error.to_string(),
+        })?;
+        Some(Theme::from_json(&text).map_err(|error| FormatError::Parse {
+            path: "theme.json".into(),
+            message: error.to_string(),
+        })?)
     } else {
         None
     };
     let screens_file = root.join(SCREENS_FILE);
     let screens = if screens_file.is_file() {
-        let text = std::fs::read_to_string(&screens_file)
-            .map_err(|error| format!("cannot read {}: {error}", screens_file.display()))?;
-        Some(Screens::from_json(&text).map_err(|error| format!("screens.json: {error}"))?)
+        let text = std::fs::read_to_string(&screens_file).map_err(|error| FormatError::Io {
+            path: SCREENS_FILE.into(),
+            message: error.to_string(),
+        })?;
+        Some(
+            Screens::from_json(&text).map_err(|error| FormatError::Parse {
+                path: SCREENS_FILE.into(),
+                message: error.to_string(),
+            })?,
+        )
     } else {
         None
     };
-    let assets = list_assets(root)?;
+    let assets = list_assets(root).map_err(|message| FormatError::Io {
+        path: "assets".into(),
+        message,
+    })?;
     Ok((project, theme, screens, assets))
 }
 
@@ -307,30 +335,70 @@ fn slug(title: &str) -> String {
 }
 
 /// Create a minimal v2 project in `<parent>/<slug(title)>`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CreateProjectError {
+    InvalidTitle,
+    ParentMissing(String),
+    AlreadyExists(String),
+    Io(String),
+}
+
+impl std::fmt::Display for CreateProjectError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CreateProjectError::InvalidTitle => write!(formatter, "Give the project a title."),
+            CreateProjectError::ParentMissing(message) | CreateProjectError::Io(message) => {
+                write!(formatter, "{message}")
+            }
+            CreateProjectError::AlreadyExists(message) => write!(formatter, "{message}"),
+        }
+    }
+}
+
+impl CreateProjectError {
+    pub fn to_app_error(&self) -> AppError {
+        let raw = self.to_string();
+        let code = match self {
+            CreateProjectError::InvalidTitle => "project.create.invalid_title",
+            CreateProjectError::ParentMissing(_) => "io.open",
+            CreateProjectError::AlreadyExists(_) => "project.create.exists",
+            CreateProjectError::Io(_) => "io.save",
+        };
+        AppError::new(code, &raw)
+            .with_target(FixTarget::ProjectFolder)
+            .with_details(&raw)
+    }
+}
+
 pub fn create_project(
     parent: &Path,
     title: &str,
     base_width: u32,
     base_height: u32,
-) -> Result<(PathBuf, ProjectSnapshot), String> {
+) -> Result<(PathBuf, ProjectSnapshot), CreateProjectError> {
     if title.trim().is_empty() {
-        return Err("Give the project a title.".into());
+        return Err(CreateProjectError::InvalidTitle);
     }
     if !parent.is_dir() {
-        return Err(format!("`{}` is not a folder.", parent.display()));
+        return Err(CreateProjectError::ParentMissing(format!(
+            "`{}` is not a folder.",
+            parent.display()
+        )));
     }
     let root = parent.join(slug(title));
     if root.exists() {
-        return Err(format!(
+        return Err(CreateProjectError::AlreadyExists(format!(
             "`{}` already exists; choose another title or folder.",
             root.display()
-        ));
+        )));
     }
-    std::fs::create_dir_all(root.join("characters")).map_err(|error| error.to_string())?;
-    std::fs::create_dir_all(root.join("scenes")).map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(root.join("characters"))
+        .map_err(|error| CreateProjectError::Io(error.to_string()))?;
+    std::fs::create_dir_all(root.join("scenes"))
+        .map_err(|error| CreateProjectError::Io(error.to_string()))?;
     for dir in ["images", "audio", "fonts"] {
         std::fs::create_dir_all(root.join("assets").join(dir))
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| CreateProjectError::Io(error.to_string()))?;
     }
 
     let seed = std::time::SystemTime::now()
@@ -368,9 +436,9 @@ pub fn create_project(
     } else {
         None
     };
-    write_project(&root, &project, &theme, &None)?;
-    let assets = list_assets(&root)?;
-    let snapshot = snapshot(&root, project, theme, None, assets)?;
+    write_project(&root, &project, &theme, &None).map_err(CreateProjectError::Io)?;
+    let assets = list_assets(&root).map_err(CreateProjectError::Io)?;
+    let snapshot = snapshot(&root, project, theme, None, assets).map_err(CreateProjectError::Io)?;
     Ok((root, snapshot))
 }
 
@@ -572,7 +640,25 @@ mod tests {
         let parent = temp_dir("exists");
         std::fs::create_dir_all(parent.join("taken")).unwrap();
         let error = create_project(&parent, "Taken", 1280, 720).unwrap_err();
-        assert!(error.contains("already exists"), "{error}");
+        assert_eq!(
+            error,
+            CreateProjectError::AlreadyExists(format!(
+                "`{}` already exists; choose another title or folder.",
+                std::fs::canonicalize(&parent)
+                    .unwrap_or(parent.clone())
+                    .join("taken")
+                    .display()
+            ))
+        );
+        assert!(error.to_string().contains("already exists"), "{error}");
+        assert_eq!(error.to_app_error().code, "project.create.exists");
+        assert_eq!(
+            create_project(&parent, "  ", 1280, 720)
+                .unwrap_err()
+                .to_app_error()
+                .code,
+            "project.create.invalid_title"
+        );
         std::fs::remove_dir_all(&parent).ok();
     }
 
@@ -631,7 +717,7 @@ mod tests {
         std::fs::write(root.join("assets/keep.txt"), b"keep").unwrap();
         std::fs::write(root.join("screens.json"), b"{ not json").unwrap();
         let error = read_project_dir(&root).unwrap_err();
-        assert!(error.contains("screens.json"), "{error}");
+        assert!(error.to_string().contains("screens.json"), "{error}");
         assert!(root.join("assets/keep.txt").is_file());
         assert!(root.join("project.json").is_file());
 
@@ -694,6 +780,34 @@ mod tests {
                 .any(|i| i.kind == vn_core::IssueKind::AnimationInvalid),
             "{:?}",
             report.issues
+        );
+        std::fs::remove_dir_all(&parent).ok();
+    }
+    #[test]
+    fn corrupted_project_and_newer_version_map_to_plain_error_codes() {
+        let parent = temp_dir("format-errors");
+        std::fs::create_dir_all(&parent).unwrap();
+        let (root, _) = create_project(&parent, "Broken", 1280, 720).unwrap();
+        std::fs::write(root.join("project.json"), "{ not json").unwrap();
+        let error = read_project_dir(&root).unwrap_err().to_app_error();
+        assert_eq!(error.code, "format.parse");
+        assert_eq!(
+            error.target.as_deref(),
+            Some(&vn_core::FixTarget::ProjectFolder)
+        );
+        assert!(error.details.unwrap_or_default().contains("project.json"));
+
+        std::fs::write(
+            root.join("project.json"),
+            r#"{"format_version":10,"title":"Future","start_scene":"start","variables":[]}"#,
+        )
+        .unwrap();
+        let error = read_project_dir(&root).unwrap_err().to_app_error();
+        assert_eq!(error.code, "format.unsupported_version");
+        assert_eq!(error.params.get("found").map(String::as_str), Some("10"));
+        assert_eq!(
+            error.target.as_deref(),
+            Some(&vn_core::FixTarget::ProjectFolder)
         );
         std::fs::remove_dir_all(&parent).ok();
     }

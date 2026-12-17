@@ -12,6 +12,8 @@ import init, {
 import { t } from "../i18n";
 import { screensHaveContent } from "../project/screens";
 import type { Issue } from "../gen/Issue";
+import type { AppError } from "../problems/present";
+import type { FixTarget } from "../gen/FixTarget";
 import type { Project } from "../gen/Project";
 import type { Screens } from "../gen/Screens";
 import type {
@@ -46,7 +48,6 @@ import type {
   TutorialStyleFloor,
 } from "./types";
 import { localizeStyleError, MAX_STYLE_IMPORT_BYTES } from "./style";
-import { localizeTutorialError } from "./tutorial";
 
 const DEMO_PATH = "demo";
 const TUTORIAL_PATH = "tutorial";
@@ -80,6 +81,13 @@ let savedScreens: string | null = null;
 let diskHash = "";
 let editorInstanceId = newInstanceId();
 let lastStyleDownload: { file_name: string; text: string } | null = null;
+const mockDiskProjects = new Map<string, string>();
+const mockMissingProjects = new Set<string>();
+let mockRecoveryWriteFailure: string | null = null;
+
+export function mockFailRecoveryWrite(message: string | null) {
+  mockRecoveryWriteFailure = message;
+}
 
 function newInstanceId(): string {
   const cryptoApi = globalThis.crypto as { randomUUID?: () => string } | undefined;
@@ -168,8 +176,48 @@ export function mockSnapshotHash(
   return `fnv1a64:${fnv1a64Hex(payload)}`;
 }
 
+function failTutorial(code: string, message: string): never {
+  throw { code, message, target: { kind: "none", reason: "global" }, details: message };
+}
+
 function fail(code: string, message: string): never {
   throw { code, message };
+}
+
+function appError(
+  code: string,
+  message: string,
+  extra: Partial<Pick<AppError, "params" | "target" | "details">> = {},
+): AppError {
+  return {
+    code,
+    message,
+    details: extra.details ?? message,
+    ...(extra.params ? { params: extra.params } : {}),
+    ...(extra.target ? { target: extra.target } : {}),
+  };
+}
+
+function failApp(
+  code: string,
+  message: string,
+  extra: Partial<Pick<AppError, "params" | "target" | "details">> = {},
+): never {
+  throw appError(code, message, extra);
+}
+
+const noneTarget = (): FixTarget => ({ kind: "none", reason: "global" });
+const assetTarget = (assetPath: string): FixTarget => ({ kind: "asset", assetPath });
+const projectFolderTarget = (): FixTarget => ({ kind: "project_folder" });
+
+export function mockSetProjectDisk(path: string, text: string | null) {
+  if (text === null) mockDiskProjects.delete(path);
+  else mockDiskProjects.set(path, text);
+}
+
+export function mockSetProjectMissing(path: string, missing: boolean) {
+  if (missing) mockMissingProjects.add(path);
+  else mockMissingProjects.delete(path);
 }
 
 async function ensureWasm() {
@@ -291,7 +339,7 @@ async function emptySnapshot(
   const id = slug(title);
   const project: Project = {
     meta: {
-      format_version: 2,
+      format_version: 9,
       title: title.trim() || "Untitled",
       game_id: `mock_${id}`,
       start_scene: "start",
@@ -501,7 +549,32 @@ export const mockApi: EditorApi = {
   },
   async projectOpen(path) {
     if (path === TUTORIAL_PATH) return mockApi.tutorialStart();
-    lastPath = path || DEMO_PATH;
+    const requested = path || DEMO_PATH;
+    if (mockMissingProjects.has(requested)) {
+      const raw = `Cannot open \`${requested}\`: not found`;
+      failApp("io.open", raw, { target: projectFolderTarget(), details: raw });
+    }
+    const rawDisk = mockDiskProjects.get(requested);
+    if (rawDisk !== undefined) {
+      let parsed: { meta?: { format_version?: number } } | null = null;
+      try {
+        parsed = JSON.parse(rawDisk) as { meta?: { format_version?: number } };
+      } catch {
+        failApp("format.parse", "project.json: invalid JSON", {
+          target: projectFolderTarget(),
+          details: rawDisk,
+        });
+      }
+      const found = parsed?.meta?.format_version ?? 0;
+      if (found > 9) {
+        failApp("format.unsupported_version", `project format version ${found} is newer than supported version 9`, {
+          params: { found: String(found), supported: "9" },
+          target: projectFolderTarget(),
+          details: rawDisk,
+        });
+      }
+    }
+    lastPath = requested;
     const override = storageGet(diskOverrideKey(lastPath));
     if (override) {
       try {
@@ -542,7 +615,7 @@ export const mockApi: EditorApi = {
     return snapshot;
   },
   async projectSave(req) {
-    if (!snapshot) fail("not_found", t("error.openFirst"));
+    if (!snapshot) failApp("project.open_first", "Open or create a project first.", { target: noneTarget() });
     savedProject = req.project;
     const hasScreens = screensHaveContent(req.screens);
     if (hasScreens && req.screens) {
@@ -637,7 +710,7 @@ export const mockApi: EditorApi = {
     return result;
   },
   async recoveryWrite(req: RecoverySlices) {
-    if (!lastPath || !snapshot) fail("not_found", t("error.openFirst"));
+    if (!lastPath || !snapshot) failApp("project.open_first", "Open or create a project first.", { target: noneTarget() });
     const recovery: RecoverySnapshot = {
       recovery_version: 1,
       project_path: lastPath,
@@ -654,14 +727,26 @@ export const mockApi: EditorApi = {
     };
     const text = JSON.stringify(recovery, null, 2) + "\n";
     if (new TextEncoder().encode(text).length > MAX_RECOVERY_BYTES) {
-      fail("too_large", t("recovery.tooLarge"));
+      failApp("recovery.too_large", "The recovery copy is larger than 2 MiB.", {
+        target: noneTarget(),
+        details: `recovery copy is ${new TextEncoder().encode(text).length} bytes`,
+      });
     }
     try {
+      if (mockRecoveryWriteFailure !== null) throw new Error(mockRecoveryWriteFailure);
       storageSet(recoveryKey(lastPath), text);
     } catch (error) {
-      const code = (error as { code?: string })?.code ?? "io";
-      if (code === "too_large") fail("too_large", t("recovery.tooLarge"));
-      fail("io", t("recovery.writeFailed"));
+      const textError = errorMessageText(error);
+      if ((error as { code?: string })?.code === "too_large") {
+        failApp("recovery.too_large", "The recovery copy is larger than 2 MiB.", {
+          target: noneTarget(),
+          details: textError,
+        });
+      }
+      failApp("recovery.write_failed", "Could not write the crash-recovery copy.", {
+        target: noneTarget(),
+        details: textError,
+      });
     }
     return {
       saved_at_ms: recovery.saved_at_ms,
@@ -680,7 +765,7 @@ export const mockApi: EditorApi = {
     return snapshot?.assets ?? [];
   },
   async assetsImport(req) {
-    if (!snapshot) fail("not_found", t("error.openFirst"));
+    if (!snapshot) failApp("project.open_first", "Open or create a project first.", { target: noneTarget() });
     const report: ImportReport = { imported: [], skipped: [], errors: [], licences: 0 };
     const folder =
       req.kind === "image"
@@ -698,25 +783,46 @@ export const mockApi: EditorApi = {
     const licences: AssetSource[] = [];
     for (const source of req.sources) {
       if (source.kind !== "bytes" || !source.name || !source.bytes) {
-        report.errors.push(t("error.mockBrowserFiles"));
+        const raw = "The browser mock imports files from the browser only.";
+        report.errors.push(appError("asset.import.source_unreadable", raw, { target: noneTarget() }));
         continue;
       }
       const ext = source.name.split(".").pop()?.toLowerCase() ?? "";
       if (req.kind === "font") {
         if (["ttf", "otf"].includes(ext)) fonts.push(source);
         else if (["txt", "md"].includes(ext)) licences.push(source);
-        else report.errors.push(t("error.notFontOrLicence", { name: source.name }));
+        else {
+          const raw = `\`${source.name}\` is not a font or licence file`;
+          report.errors.push(appError("asset.import.not_font_or_licence", raw, {
+            params: { name: source.name },
+            target: noneTarget(),
+          }));
+        }
         continue;
       }
       if (!accepted.includes(ext)) {
-        report.errors.push(t("error.notFileKind", { name: source.name, kind: req.kind }));
+        const raw = `\`${source.name}\` is not a ${req.kind} file`;
+        report.errors.push(appError("asset.import.not_kind", raw, {
+          params: { name: source.name, kind: req.kind },
+          target: noneTarget(),
+        }));
         continue;
       }
       addMockAsset(folder, source.name, source.bytes, report);
     }
     if (req.kind === "font") {
-      if (fonts.length === 0) return { ...report, errors: [...report.errors, t("error.fontFileNeeded")] };
-      if (licences.length === 0) return { ...report, errors: [...report.errors, t("error.fontLicenceNeeded")] };
+      if (fonts.length === 0) {
+        failApp("asset.import.font_required", "A font import needs a .ttf/.otf file.", {
+          target: noneTarget(),
+        });
+      }
+      if (licences.length === 0) {
+        const name = fonts[0].name ?? "font";
+        failApp("asset.import.licence_required", `A font import needs its licence file for \`${name}\`.`, {
+          params: { name },
+          target: noneTarget(),
+        });
+      }
       report.licences = licences.length;
       const merged = mergeLicences(licences);
       for (const font of fonts) {
@@ -730,18 +836,26 @@ export const mockApi: EditorApi = {
     return report;
   },
   async animationImport(req: AnimationImportRequest) {
-    if (!snapshot) fail("not_found", t("error.openFirst"));
+    if (!snapshot) failApp("project.open_first", "Open or create a project first.", { target: noneTarget() });
     const name = req.name.trim();
     if (!name || name.includes(".") || name.includes("/") || name.includes("\\")) {
-      fail("validation", "Animation name must be a bare name without dots or folders.");
+      failApp("asset.import.invalid_name", "Animation name must be a bare name without dots or folders.", {
+        target: noneTarget(),
+      });
     }
     const asset = `assets/images/${name}.anim.json`;
     if (snapshot.assets.some((item) => item.path === asset)) {
-      fail("conflict", t("error.alreadyExists", { path: asset }));
+      failApp("asset.import.exists", `Animation \`${name}\` already exists.`, {
+        params: { name: `${name}.anim.json` },
+        target: assetTarget(asset),
+      });
     }
     const isFile = req.kind === "file";
-    if (req.sources.length === 0 || (isFile && req.sources.length !== 1)) {
-      fail("validation", isFile ? "Animated file import needs one file." : "Choose frame files.");
+    if (req.sources.length === 0) {
+      failApp("asset.import.empty", "Choose an animation file or frame sequence.", { target: noneTarget() });
+    }
+    if (isFile && req.sources.length !== 1) {
+      failApp("asset.import.too_many_files", "An animated file import needs exactly one file.", { target: noneTarget() });
     }
     const frames: string[] = [];
     const added: AssetEntry[] = [];
@@ -750,12 +864,17 @@ export const mockApi: EditorApi = {
     for (let index = 0; index < req.sources.length; index += 1) {
       const source = req.sources[index];
       if (source.kind !== "bytes" || !source.name || !source.bytes) {
-        fail("validation", t("error.mockBrowserFiles"));
+        failApp("asset.import.source_unreadable", "The browser mock imports files from the browser only.", {
+          target: noneTarget(),
+        });
       }
       const ext = source.name.split(".").pop()?.toLowerCase() ?? "";
       if (isFile) {
         if (!["gif", "png", "apng", "webp"].includes(ext)) {
-          fail("validation", `Unsupported animation source \`${source.name}\`: use GIF/APNG/WebP or a PNG/WebP frame sequence.`);
+          failApp("asset.import.unsupported_source", `Unsupported animation source \`${source.name}\`.`, {
+            params: { name: source.name },
+            target: noneTarget(),
+          });
         }
         let storedName = source.name;
         let n = 2;
@@ -769,7 +888,10 @@ export const mockApi: EditorApi = {
         bytesByPath.set(sourceFile, source.bytes);
       } else {
         if (!["png", "webp"].includes(ext)) {
-          fail("validation", `Frame \`${source.name}\` must be PNG or WebP.`);
+          failApp("asset.import.bad_frame", `Frame \`${source.name}\` must be PNG or WebP.`, {
+            params: { name: source.name },
+            target: noneTarget(),
+          });
         }
         const framePath = `assets/images/${name}/${String(index + 1).padStart(4, "0")}.${ext}`;
         contents.set(framePath, source.bytes);
@@ -801,7 +923,7 @@ export const mockApi: EditorApi = {
       for (const path of [...frames]) {
         contents.delete(path);
       }
-      fail("validation", error.message);
+      failApp("asset.import.invalid_animation", error.message, { target: noneTarget() });
     }
     const encoder = new TextEncoder();
     const sidecarBytes = Array.from(encoder.encode(json));
@@ -837,11 +959,15 @@ export const mockApi: EditorApi = {
     } satisfies AnimationImportResult;
   },
   async animationInfo(asset) {
-    if (!snapshot) fail("not_found", t("error.openFirst"));
+    if (!snapshot) failApp("project.open_first", "Open or create a project first.", { target: noneTarget() });
     const cached = animationMeta.get(asset);
     if (cached) return cached;
     const sidecar = contents.get(asset);
-    if (!sidecar) fail("not_found", t("error.notFound", { path: asset }));
+    if (!sidecar) {
+      failApp("asset.read.failed", `\`${asset}\` was not found.`, {
+        target: assetTarget(asset),
+      });
+    }
     const parsed = JSON.parse(new TextDecoder().decode(new Uint8Array(sidecar)));
     const frames = parsed.source?.kind === "file" ? [parsed.source.path] : (parsed.source?.frames ?? []);
     const info: AnimationInfo = {
@@ -862,7 +988,7 @@ export const mockApi: EditorApi = {
     return info;
   },
   async animationFrame(asset, frame) {
-    if (!snapshot) fail("not_found", t("error.openFirst"));
+    if (!snapshot) failApp("project.open_first", "Open or create a project first.", { target: noneTarget() });
     const sidecarBytes = contents.get(asset);
     if (!sidecarBytes) return null;
     const sidecar = JSON.parse(new TextDecoder().decode(new Uint8Array(sidecarBytes)));
@@ -899,7 +1025,7 @@ export const mockApi: EditorApi = {
     }
   },
   async assetsDelete(req) {
-    if (!snapshot) fail("not_found", t("error.openFirst"));
+    if (!snapshot) failApp("project.open_first", "Open or create a project first.", { target: noneTarget() });
     const references = mockReferences(snapshot.project, req.asset);
     if (references.length > 0 && !req.force) return { removed: false, references };
     const url = previews.get(req.asset);
@@ -922,16 +1048,21 @@ export const mockApi: EditorApi = {
     return { removed: true, references };
   },
   async assetsRename(req) {
-    if (!snapshot) fail("not_found", t("error.openFirst"));
+    if (!snapshot) failApp("project.open_first", "Open or create a project first.", { target: noneTarget() });
     const references = mockReferences(snapshot.project, req.asset);
     const folder = req.asset.split("/").slice(0, -1).join("/");
     const newPath = `${folder}/${req.new_name}`;
     if (req.asset.endsWith(".anim.json")) {
       if (!req.new_name.endsWith(".anim.json")) {
-        fail("validation", "Animation names must be bare names ending in .anim.json.");
+        failApp("asset.rename.invalid_name", "Animation names must be bare names ending in .anim.json.", {
+          target: assetTarget(req.asset),
+        });
       }
       if (snapshot.assets.some((item) => item.path === newPath)) {
-        fail("conflict", t("error.alreadyExists", { path: newPath }));
+        failApp("asset.rename.exists", `\`${newPath}\` already exists`, {
+          params: { name: req.new_name },
+          target: assetTarget(newPath),
+        });
       }
       const meta = animationMeta.get(req.asset);
       if (meta) {
@@ -986,10 +1117,17 @@ export const mockApi: EditorApi = {
       }
     }
     if (snapshot.assets.some((asset) => asset.path === newPath)) {
-      fail("conflict", t("error.alreadyExists", { path: newPath }));
+      failApp("asset.rename.exists", `\`${newPath}\` already exists`, {
+        params: { name: req.new_name },
+        target: assetTarget(newPath),
+      });
     }
     const asset = snapshot.assets.find((item) => item.path === req.asset);
-    if (!asset) fail("not_found", t("error.notFound", { path: req.asset }));
+    if (!asset) {
+      failApp("asset.read.failed", `\`${req.asset}\` was not found.`, {
+        target: assetTarget(req.asset),
+      });
+    }
     asset.path = newPath;
     const url = previews.get(req.asset);
     if (url) {
@@ -1018,7 +1156,7 @@ export const mockApi: EditorApi = {
   async styleSave(styleJson) {
     await ensureWasm();
     if (new TextEncoder().encode(styleJson).length > MAX_STYLE_IMPORT_BYTES) {
-      throw localizeStyleError({ code: "too_large" });
+      throw localizeStyleError({ code: "style.too_large" });
     }
     const canonical = wasmParseStyle(styleJson);
     const parsed = parseStyleJson<StylePreset>(canonical);
@@ -1069,11 +1207,11 @@ export const mockApi: EditorApi = {
         void (async () => {
           try {
             if (typeof file.size === "number" && file.size > MAX_STYLE_IMPORT_BYTES) {
-              throw { code: "too_large" };
+              throw { code: "style.too_large" };
             }
             const text = await readStyleFileText(file);
             if (new TextEncoder().encode(text).length > MAX_STYLE_IMPORT_BYTES) {
-              throw { code: "too_large" };
+              throw { code: "style.too_large" };
             }
             const preset = parseStyleJson<StylePreset>(wasmParseStyle(text));
             const canonical = JSON.stringify(preset);
@@ -1123,8 +1261,20 @@ export const mockApi: EditorApi = {
     return { source: "placeholder", path: "/mock/assets-cache/fonts/NotoSansCJKsc-subset.otf" } satisfies FontStatus;
   },
   async exportProject(req, onProgress) {
-    if (!snapshot) fail("not_found", t("error.openFirst"));
+    if (!snapshot) failApp("project.open_first", "Open or create a project first.", { target: noneTarget() });
     onProgress?.(t("progress.validating"));
+    const report = await validate(snapshot.project, snapshot.theme, snapshot.screens, snapshot.assets ?? []);
+    const errors = [...report.issues, ...report.theme_issues, ...report.screens_issues].filter(
+      (issue) => issue.severity === "error",
+    );
+    if (errors.length > 0) {
+      throw {
+        code: "export.validation",
+        params: { count: String(errors.length) },
+        target: errors[0].target,
+        raw: errors.map((issue) => issue.message).join("\n"),
+      };
+    }
     onProgress?.(t("progress.writingWeb"));
     return {
       target: req.target,
@@ -1145,18 +1295,18 @@ export const mockApi: EditorApi = {
     try {
       if (req.project_json) project = JSON.parse(req.project_json) as Project;
     } catch {
-      fail("validation", "invalid project snapshot");
+      failApp("preview.invalid_snapshot", "invalid project snapshot", { target: noneTarget() });
     }
-    if (!project) fail("validation", "invalid project snapshot");
+    if (!project) failApp("preview.invalid_snapshot", "invalid project snapshot", { target: noneTarget() });
     try {
       if (req.theme_json && req.theme_json !== "null") theme = JSON.parse(req.theme_json) as Theme;
     } catch {
-      fail("validation", "invalid theme snapshot");
+      failApp("preview.invalid_snapshot", "invalid theme snapshot", { target: noneTarget() });
     }
     try {
       if (req.screens_json && req.screens_json !== "null") screens = JSON.parse(req.screens_json) as Screens;
     } catch {
-      fail("validation", "invalid screens snapshot");
+      failApp("preview.invalid_snapshot", "invalid screens snapshot", { target: noneTarget() });
     }
     const report = await validate(project, theme, screens, snapshot?.assets ?? []);
     const errors = [...report.issues, ...report.theme_issues, ...report.screens_issues].filter(
@@ -1167,6 +1317,14 @@ export const mockApi: EditorApi = {
         code: "validation",
         message: "preview validation failed",
         issues: errors,
+      };
+    }
+    if (!project?.scenes?.[req.scene]) {
+      throw {
+        code: "preview.start",
+        target: { kind: "project_field", field: "start_scene" },
+        raw: `unknown scene "${req.scene}"`,
+        message: `Cannot start preview: scene "${req.scene}" was not found in the project.`,
       };
     }
     const typedProject = project as unknown as { scenes?: Record<string, { steps?: Array<{ type?: string }>; exit?: { type?: string } }> };
@@ -1222,14 +1380,16 @@ export const mockApi: EditorApi = {
       try {
         project = JSON.parse(req.project_json) as Project;
       } catch {
-        fail("validation", "invalid project snapshot");
+        failApp("preview.invalid_snapshot", "invalid project snapshot", { target: noneTarget() });
       }
     }
     if (!project || !project.scenes[req.start_scene]) {
-      fail(
-        "validation",
-        `Cannot start preview: scene "${req.start_scene}" was not found in the project.`,
-      );
+      throw {
+        code: "preview.start",
+        target: { kind: "project_field", field: "start_scene" },
+        raw: `unknown scene "${req.start_scene}"`,
+        message: `Cannot start preview: scene "${req.start_scene}" was not found in the project.`,
+      };
     }
     const scene = encodeURIComponent(req.start_scene);
     const step = req.start_step ? `&step=${encodeURIComponent(req.start_step)}` : "";
@@ -1281,7 +1441,7 @@ export const mockApi: EditorApi = {
     try {
       source = await loadSnapshotFrom(`/mock-tutorial/${variant}`);
     } catch {
-      throw localizeTutorialError({ code: "not_found" });
+      failTutorial("tutorial.missing_resource", "The tutorial files are missing from this installation.");
     }
     const nextState: MockTutorialState = {
       tutorial_state_version: 1,
@@ -1304,7 +1464,7 @@ export const mockApi: EditorApi = {
     try {
       source = await loadSnapshotFrom(`/mock-tutorial/${variant}`);
     } catch {
-      throw localizeTutorialError({ code: "not_found" });
+      failTutorial("tutorial.missing_resource", "The tutorial files are missing from this installation.");
     }
     storageRemove(diskOverrideKey(TUTORIAL_PATH));
     storageRemove(TUTORIAL_COPY_KEY);
@@ -1324,18 +1484,29 @@ export const mockApi: EditorApi = {
     return snapshot;
   },
   async tutorialSetProgress(completed: TutorialStepId[], styleFloor: TutorialStyleFloor) {
-    if (!Array.isArray(completed)) fail("validation", "Tutorial progress must be a list of step ids.");
-    for (const id of completed) {
-      if (!TUTORIAL_STEPS.includes(id)) throw localizeTutorialError({ code: "validation" });
+    if (!Array.isArray(completed)) {
+      failTutorial("tutorial.validation", "Tutorial progress must be a list of step ids.");
     }
-    if (new Set(completed).size !== completed.length) throw localizeTutorialError({ code: "validation" });
-    if (!styleFloor || typeof styleFloor !== "object") throw localizeTutorialError({ code: "validation" });
+    for (const id of completed) {
+      if (!TUTORIAL_STEPS.includes(id)) {
+        failTutorial("tutorial.validation", "Tutorial progress contains an unknown step.");
+      }
+    }
+    if (new Set(completed).size !== completed.length) {
+      failTutorial("tutorial.validation", "Tutorial progress contains duplicate steps.");
+    }
+    if (!styleFloor || typeof styleFloor !== "object") {
+      failTutorial("tutorial.validation", "Tutorial style floor is invalid.");
+    }
     const state = readTutorialState();
-    if (!state) throw localizeTutorialError({ code: "validation" });
+    if (!state) {
+      failTutorial("tutorial.validation", "Start the tutorial before saving progress.");
+    }
     writeTutorialState({ ...state, completed: [...completed], style_floor: styleFloor });
   },
   async exampleOpen() {
-    return mockApi.projectOpen(DEMO_PATH);
+    const opened = await mockApi.projectOpen(DEMO_PATH);
+    return { path: DEMO_PATH, snapshot: opened };
   },
 };
 
@@ -1365,6 +1536,9 @@ export function resetMock() {
   contents.clear();
   animationMeta.clear();
   lastStyleDownload = null;
+  mockDiskProjects.clear();
+  mockMissingProjects.clear();
+  mockRecoveryWriteFailure = null;
   recoveryMemory.clear();
   try {
     if (typeof localStorage !== "undefined") {
@@ -1486,7 +1660,11 @@ function addMockAsset(
 ): string | null {
   if (!snapshot) return null;
   if (!name || name.includes("/") || name.includes("\\") || name.includes(":")) {
-    report.errors.push(`${name} is not a bare file name.`);
+    report.errors.push(
+      appError("asset.import.unsafe_path", `${name} is not a bare file name.`, {
+        target: noneTarget(),
+      }),
+    );
     return null;
   }
   const stem = name.replace(/\.[^.]+$/, "");

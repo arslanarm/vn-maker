@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { SPRITE_DEFAULT_Y, SPRITE_SCALE_MAX, SPRITE_SCALE_MIN, SPRITE_X_MAX, SPRITE_X_MIN, SPRITE_Y_MAX, SPRITE_Y_MIN, spritePercentToScale } from "./spriteLimits";
 import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
 import {
@@ -15,6 +17,8 @@ import {
   customPosition,
   positionY,
   showStepWith,
+  showPositionForPreset,
+  withShowPositionY,
   paginationEstimate,
   positionMode,
   positionX,
@@ -77,6 +81,27 @@ describe("scene model", () => {
     if (show.type === "show") expect(show.character).toBe("anna");
     expect(show.id).not.toBe(first.id);
     expect(stepSummary(first)).toBe("empty line");
+  });
+
+  it("uses variable display names in set-step summaries with id fallback", () => {
+    const named = {
+      ...project,
+      meta: {
+        ...project.meta,
+        variables: project.meta.variables.map((variable) =>
+          variable.id === "flag" ? { ...variable, name: "Познакомились с Анной" } : variable,
+        ),
+      },
+    };
+    const set = createStep("set", named, scene);
+    if (set.type === "set") {
+      set.variable = "flag";
+      set.value = true;
+      expect(stepSummary(set, named.meta.variables)).toBe("Познакомились с Анной = Yes");
+      set.variable = "score";
+      set.value = 3;
+      expect(stepSummary(set, named.meta.variables)).toBe("score = 3");
+    }
   });
 
   it("duplicates and reorders steps without losing content", () => {
@@ -179,8 +204,8 @@ describe("scene model", () => {
     expect(positionMode({ x: 0.23 })).toBe("custom");
     expect(positionX({ x: 0.23 })).toBeCloseTo(0.23);
     expect(customPosition(0.23)).toEqual({ x: 0.23 });
-    expect(customPosition(2)).toEqual({ x: 1 });
-    expect(customPosition(-1)).toEqual({ x: 0 });
+    expect(customPosition(2)).toEqual({ x: 1.5 });
+    expect(customPosition(-1)).toEqual({ x: -0.5 });
     expect(positionY({ x: 0.3 })).toBe(0.92);
     expect(positionY({ x: 0.3, y: 1.4 })).toBe(1.4);
     // v8 `position.y` and `scale` survive edits to other fields in the current
@@ -255,5 +280,67 @@ describe("scene model", () => {
     expect(stepSummary(step.steps[0])).toBe("? 2 options");
     const withChoice: Project = { ...project, scenes: { ...project.scenes, start: step } };
     expect(sceneReferences(withChoice, "next")).toContain("Start → step 1, option 2");
+  });
+});
+
+describe("v8 sprite placement semantics", () => {
+  it("edits y without rewriting x or flipping a preset to Custom", () => {
+    expect(positionMode("center")).toBe("center");
+    const shown = withShowPositionY("center", 1.25);
+    expect(shown).toEqual({ x: 0.5, y: 1.25 });
+    expect(positionMode(shown)).toBe("center");
+    expect(positionX(shown)).toBe(0.5);
+    expect(positionY(shown)).toBe(1.25);
+    expect(withShowPositionY(shown, 0.92)).toBe("center");
+    expect(withShowPositionY({ x: 0.5, y: 1.25 }, 0.9)).toEqual({ x: 0.5, y: 0.9 });
+    expect(positionMode(withShowPositionY({ x: 0.5, y: 1.25 }, 0.9))).toBe("center");
+    expect(withShowPositionY({ x: 0.5, y: 0.9 }, 0.92)).toBe("center");
+    expect(withShowPositionY({ x: 0.18, y: 1.4 }, 0.92)).toBe("left");
+    expect(withShowPositionY({ x: 0.35, y: 1.4 }, 0.92)).toEqual({ x: 0.35 });
+    expect(withShowPositionY("left", 0.92)).toBe("left");
+    expect(withShowPositionY("right", 2.5)).toEqual({ x: 0.82, y: 2.5 });
+    expect(withShowPositionY({ x: 0.35, y: 1.4 }, 1.5)).toEqual({ x: 0.35, y: 1.5 });
+    expect(positionMode({ x: 0.35, y: 1.4 })).toBe("custom");
+    expect(showPositionForPreset("left", 1.25)).toEqual({ x: 0.18, y: 1.25 });
+    expect(showPositionForPreset("center", 0.92)).toBe("center");
+  });
+
+  it("keeps a valid x outside 0..1 and edits the custom x within the core range", () => {
+    const existing = { x: 1.2 } as const;
+    expect(positionMode(existing)).toBe("custom");
+    expect(positionX(existing)).toBe(1.2);
+    expect(positionY(existing)).toBe(0.92);
+    const moved = customPosition(1.4, positionY(existing));
+    expect(moved).toEqual({ x: 1.4 });
+    expect(positionMode(moved)).toBe("custom");
+    expect(customPosition(9)).toEqual({ x: SPRITE_X_MAX });
+    expect(customPosition(-9)).toEqual({ x: SPRITE_X_MIN });
+    expect(customPosition(1.2, 1.5)).toEqual({ x: 1.2, y: 1.5 });
+    expect(withShowPositionY(existing, 0.92)).toEqual({ x: 1.2 });
+    const sliderOnCustomY = customPosition(1.2, 1.4);
+    expect(positionX(sliderOnCustomY)).toBe(1.2);
+    expect(positionY(sliderOnCustomY)).toBe(1.4);
+  });
+
+  it("clamps y and converts size percent to the stored 0.1..4 scale", () => {
+    expect(withShowPositionY("center", 9)).toEqual({ x: 0.5, y: SPRITE_Y_MAX });
+    expect(withShowPositionY("center", -1)).toEqual({ x: 0.5, y: SPRITE_Y_MIN });
+    expect(spritePercentToScale(150)).toBeCloseTo(1.5);
+    expect(spritePercentToScale(10)).toBe(SPRITE_SCALE_MIN);
+    expect(spritePercentToScale(400)).toBe(SPRITE_SCALE_MAX);
+    expect(spritePercentToScale(900)).toBe(SPRITE_SCALE_MAX);
+    expect(spritePercentToScale(1)).toBe(SPRITE_SCALE_MIN);
+  });
+
+  it("keeps sprite limits in sync with vn-core/src/model.rs", () => {
+    const source = readFileSync(new URL("../../../../vn-core/src/model.rs", import.meta.url), "utf8");
+    const number = (name: string) => Number(new RegExp(`pub const ${name}: f64 = (-?[0-9.]+);`).exec(source)?.[1]);
+    expect(SPRITE_Y_MIN).toBe(number("SPRITE_Y_MIN"));
+    expect(SPRITE_X_MIN).toBe(number("SPRITE_X_MIN"));
+    expect(SPRITE_X_MAX).toBe(number("SPRITE_X_MAX"));
+    expect(SPRITE_Y_MAX).toBe(number("SPRITE_Y_MAX"));
+    expect(SPRITE_DEFAULT_Y).toBe(number("DEFAULT_SPRITE_Y"));
+    expect(SPRITE_SCALE_MIN).toBe(number("SPRITE_SCALE_MIN"));
+    expect(SPRITE_SCALE_MAX).toBe(number("SPRITE_SCALE_MAX"));
   });
 });

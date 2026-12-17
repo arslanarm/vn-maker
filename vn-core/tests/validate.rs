@@ -1081,3 +1081,26 @@ fn v5_projects_do_not_get_rich_text_validation_but_v6_does() {
         "{rich:?}"
     );
 }
+
+#[test]
+fn scene_reachable_only_by_hotspot_goto_is_not_unreachable() {
+    let mut files = base_files();
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{
+            "id": "start", "title": "Start", "graph_pos": {"x": 0.0, "y": 0.0},
+            "steps": [{
+                "type": "hotspots", "complete": "all_required",
+                "hotspots": [{"id": "h1", "cursor": "pointer", "once": false, "required": false, "then": {"goto": "end"}}]
+            }],
+            "exit": {"type": "end"}
+        }"#
+        .into(),
+    );
+    let project = Project::from_files(files).unwrap();
+    let issues = validate(&project, &base_assets());
+    assert!(
+        !issues.iter().any(|i| i.kind == IssueKind::UnreachableScene),
+        "hotspot goto must make the target reachable: {issues:#?}"
+    );
+}

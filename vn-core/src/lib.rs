@@ -19,6 +19,7 @@ pub mod palette;
 pub mod rich;
 pub mod save;
 pub mod screens;
+pub mod settings_schema;
 pub mod story;
 pub mod style;
 pub mod theme;
@@ -27,7 +28,7 @@ pub mod validate;
 pub mod visual_elements;
 
 pub use bundle::*;
-pub use error::{FormatError, Result};
+pub use error::{AppError, FormatError, Result};
 pub use files::{from_files, to_files};
 pub use issues::*;
 pub use model::*;
