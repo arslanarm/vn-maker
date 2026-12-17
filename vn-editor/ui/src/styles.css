@@ -1239,10 +1239,21 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-strip-with { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 0; border: 0; order: 2; }
 .v2-shell .v2-strip-with > span { font-size: 11px; color: var(--v2-mute); white-space: nowrap; }
 .v2-shell .v2-strip-with .v2-strip-card { width: auto; min-height: 26px; display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 13px; }
-.v2-shell .v2-strip-card[data-testid^="strip-card-"] { display: flex; flex-direction: column; width: 118px; align-items: flex-start; gap: 3px; padding: 5px; }
-.v2-shell .v2-screen-thumb { display: block; width: 100%; height: 26px; border-radius: 3px; background: rgb(255 255 255 / .06); border: 1px dashed rgb(255 255 255 / .16); }
+.v2-shell .v2-strip-card.v2-screen-card { display: flex; flex-direction: column; width: 118px; align-items: stretch; gap: 3px; padding: 4px; }
+.v2-shell .v2-strip-card.v2-screen-card .v2-screen-thumb { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 3px; overflow: hidden; background: rgb(255 255 255 / .06); }
+.v2-shell .v2-screen-thumb .v2-still { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* A low strip: the picture fills the card and the name lies on its lower edge. */
+@media (max-width: 1360px), (max-height: 780px) {
+  .v2-shell .v2-strip-card.v2-screen-card { position: relative; width: 102px; height: 56px; min-height: 0; padding: 0; }
+  .v2-shell .v2-strip-card.v2-screen-card .v2-screen-thumb { position: absolute; inset: 0; height: 100%; border-radius: 0; }
+  .v2-shell .v2-strip-card.v2-screen-card b { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 5px; background: rgb(0 0 0 / .72); color: #fff; font-size: 10.5px; line-height: 13px; display: block; white-space: nowrap; }
+}
+.v2-screen-hover { position: fixed; z-index: 90; pointer-events: none; padding: 4px; box-sizing: border-box; border: 1px solid #4a4a50; border-radius: 8px; background: #18181a; box-shadow: 0 14px 40px #000c; }
+.v2-screen-hover img { display: block; width: 100%; border-radius: 5px; }
 /* Style card mini window and stage try-on bar */
-.style-card-thumb { position: relative; display: flex; align-items: flex-end; justify-content: center; height: 78px; border-radius: 6px; overflow: hidden; border: 1px solid #3a3a40; padding: 6px; }
+.style-card-thumb { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; border: 1px solid #3a3a40; }
+.style-card-thumb .v2-still { display: block; width: 100%; height: 100%; object-fit: cover; }
+.style-thumb-drawn { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding: 6px; }
 .style-thumb-title { position: absolute; top: 12px; left: 0; right: 0; text-align: center; font-size: 22px; font-weight: 600; line-height: 1; }
 .style-thumb-window { position: relative; width: 86%; min-height: 24px; border: 1px solid; border-radius: 3px; padding: 3px 6px; font-size: 10px; line-height: 1.25; display: flex; align-items: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .style-tryon-bar { position: absolute; z-index: 80; left: 50%; top: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 8px; background: #171718ee; border: 1px solid #55555c; color: #f0efec; font-size: 12px; box-shadow: 0 8px 24px #000a; white-space: nowrap; }
@@ -1419,6 +1430,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-moment-card.active { border-color: var(--v2-here); box-shadow: inset 0 0 0 1px var(--v2-here); color: var(--v2-ink); }
 .v2-shell .v2-moment-pic { height: 48px; flex: none; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; border-radius: 4px; background: #2b2e33; color: var(--v2-mute); font-size: 10.5px; padding: 4px; text-overflow: ellipsis; white-space: nowrap; }
 .v2-shell .v2-moment-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.82; }
+.v2-shell .v2-moment-pic img.v2-still { opacity: 1; }
+.v2-shell .v2-moment-still { position: absolute; inset: 0; padding: 4px; display: flex; align-items: center; justify-content: center; overflow: hidden; text-overflow: ellipsis; }
 .v2-shell .v2-moment-tx { font-size: 11px; line-height: 1.25; color: var(--v2-ink); overflow: hidden; display: block; white-space: nowrap; text-overflow: ellipsis; flex: none; }
 .v2-shell .v2-moment-tx b { font-weight: 600; }
 .v2-shell .v2-moment-chips { display: flex; flex-wrap: nowrap; gap: 2px; height: 16px; flex: none; overflow: hidden; }

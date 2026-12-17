@@ -45,7 +45,7 @@ Anna speaks" is one moment.
 
 The strip shows one card per moment:
 
-- the number and the picture behind it;
+- the number and a small picture of the moment, drawn by the game itself;
 - what is said, and who says it;
 - small marks for what changes in that moment: a new background, a character who
   enters (**+** and the name) or leaves (**−** and the name), music, a sound, a

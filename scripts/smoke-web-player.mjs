@@ -550,10 +550,24 @@ async function runStageSmoke(browser) {
         const first = await still({});
         const again = await still({ have: first.key });
         const unknown = await still({ step: "no-such-step" });
+        // Whole screens and a theme of the still's own (moment_stills 2).
+        const screen = (id, extra) => ask({ type: "vn-preview-moment-still", screen: id, large: true, ...extra });
+        const screens = [];
+        for (const id of ["title", "settings", "save", "load", "extras", "help", "splash", "game", "pause", "backlog"]) {
+          const answer = await screen(id);
+          screens.push({ id, key: answer.key, error: answer.error, size: answer.bytes?.byteLength ?? 0 });
+        }
+        const blurred = { menus: { chrome: { backdrop: { game_frame_blur: 12 } } } };
+        const themed = [await screen("pause", { theme: null }), await screen("pause", { theme: blurred })];
+        const themedKeys = themed.map((answer) => (answer.bytes ? answer.key : answer.error));
+        const badScreens = [
+          (await screen("nope")).error,
+          (await screen("title", { theme: { title: { background: "assets/no-such.png" } } })).error,
+        ];
         const hidden = (await ask({ type: "vn-preview-visual", op: "text" })).text.hidden;
         const find = (list) => list.find((element) => element.id === id);
         return {
-          caps, moved, refused, text, hidden, unknown, again,
+          caps, moved, refused, text, hidden, unknown, again, screens, themedKeys, badScreens,
           sprite: [find(before), find(after), find(unchanged)],
           font: font.bytes?.byteLength ?? 0,
           sameFont: sameFont.unchanged === true && !sameFont.bytes,
@@ -568,7 +582,7 @@ async function runStageSmoke(browser) {
       if (!ok) throw new Error(`stage: ${what}: ${JSON.stringify(result).slice(0, 2000)}`);
     };
     const { caps } = result;
-    check(caps.text_overlay && caps.live_patch && caps.story_elements && caps.moment_stills, "capabilities");
+    check(caps.text_overlay && caps.live_patch && caps.story_elements && caps.moment_stills === 2, "capabilities");
     const [before, after, unchanged] = result.sprite;
     check(before?.source === "scene" && before.scene_id === start && before.step_id === scene.steps[show].id, "mapping");
     check(before.visible_rect, "visible_rect");
@@ -635,6 +649,11 @@ async function runStageSmoke(browser) {
       `elements after show_state: ${JSON.stringify(jumped)}`,
     );
     check(result.again.unchanged === true && result.unknown.error, "still answers");
+    check(result.screens.every(({ size }) => size > 1000 && size <= 120 * 1024), "screen stills");
+    check(new Set(result.screens.map(({ key }) => key)).size === 10, "screen stills have keys of their own");
+    const pause = result.screens.find(({ id }) => id === "pause").key;
+    check(new Set([pause, ...result.themedKeys]).size === 3, "a still's own theme");
+    check(result.badScreens.every(Boolean), "refused stills");
     check(result.hidden === true, "a still must keep the stage's hidden text");
   } finally {
     await context.close();

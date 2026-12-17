@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseStageCapabilities, stageMode, StageClient } from "./stageProtocol";
+import { parseStageCapabilities, stageMode, StageClient, stillVersion } from "./stageProtocol";
 
 type Sent = Record<string, unknown> & { seq: number };
 
@@ -75,7 +75,7 @@ describe("stage client", () => {
     expect(await text).toBeNull();
   });
 
-  it("returns font bytes and stills, and null for their errors", async () => {
+  it("returns font bytes and stills, and tells a refusal from no answer", async () => {
     const { sent, client } = setup();
     const bytes = new ArrayBuffer(3);
     const font = (answer: object) => {
@@ -95,7 +95,7 @@ describe("stage client", () => {
     };
     expect(await still({ key: "n", bytes })).toEqual({ key: "n", bytes });
     expect(await still({ key: "k", unchanged: true })).toEqual({ key: "k", bytes: null });
-    expect(await still({ error: "unknown scene" })).toBeNull();
+    expect(await still({ error: "unknown scene" })).toBe("refused");
   });
 
   it("answers everything when the preview goes away", async () => {
@@ -103,5 +103,11 @@ describe("stage client", () => {
     const text = client.text(false);
     client.dispose();
     expect(await text).toBeNull();
+  });
+
+  it("needs version 2 of the player's stills for screens and for a theme of their own", () => {
+    expect(stillVersion({ scene: "s", step: "a" })).toBe(1);
+    expect(stillVersion({ screen: "title" })).toBe(2);
+    expect(stillVersion({ scene: "s", step: "a", theme: null })).toBe(2);
   });
 });

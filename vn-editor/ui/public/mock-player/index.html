@@ -521,7 +521,7 @@
       function postCapabilities() {
         try {
           if (window.parent && window.parent !== window) {
-            window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0 }, "*");
+            window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, moment_stills: params.get("visual_edit") === "1" ? 2 : 0 }, "*");
           }
         } catch (e) {}
       }
@@ -580,7 +580,60 @@
       });
       postCapabilities();
     </script>
-  
+
+    <script>
+      // Fake stills (see `moment_stills` in vn_preview.js): a flat picture in the
+      // asked theme's colours with the moment's or screen's name on it. Every
+      // request is logged on the parent window for the e2e tests.
+      (function () {
+        const params = new URLSearchParams(location.search);
+        if (params.get("visual_edit") !== "1" || !window.parent || window.parent === window) return;
+        const log = (window.parent.__vnStillLog = window.parent.__vnStillLog || []);
+        let queue = Promise.resolve();
+        function describe(data) {
+          const snapshot = window.parent.__vnMockSnapshot || {};
+          const project = lastGoodProject || snapshot.project;
+          const theme = data.theme === undefined ? lastGoodTheme || snapshot.theme : data.theme;
+          if (typeof data.screen === "string") {
+            return { name: [data.screen, data.state].filter(Boolean).join(" "), content: [project.meta.title, snapshot.screens], theme };
+          }
+          const steps = ((project.scenes[data.scene] || {}).steps || []);
+          const index = steps.findIndex((step) => step.id === data.step);
+          if (index < 0) return null;
+          return { name: steps[index].text || steps[index].type, content: steps.slice(0, index + 1), theme };
+        }
+        async function answer(data) {
+          const reply = { type: "vn-preview-moment-still-result", seq: data.seq };
+          const what = describe(data);
+          if (!what) return window.parent.postMessage(Object.assign(reply, { error: "unknown step" }), "*");
+          const text = JSON.stringify([what, Boolean(data.large)]);
+          let key = 5381;
+          for (let i = 0; i < text.length; i += 1) key = (key * 33 + text.charCodeAt(i)) >>> 0;
+          reply.key = key.toString(16);
+          const same = data.have === reply.key;
+          log.push({ name: what.name, screen: data.screen, step: data.step, title: what.theme && what.theme.title && what.theme.title.background_color, unchanged: same });
+          if (same) return window.parent.postMessage(Object.assign(reply, { unchanged: true }), "*");
+          const canvas = document.createElement("canvas");
+          canvas.width = data.large ? 320 : 160;
+          canvas.height = canvas.width * 9 / 16;
+          const context = canvas.getContext("2d");
+          context.fillStyle = (what.theme && what.theme.title && what.theme.title.background_color) || "#1b2740";
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.fillStyle = "#f6e7cf";
+          context.font = canvas.width / 12 + "px sans-serif";
+          context.fillText(what.name.slice(0, 24), canvas.width / 16, canvas.height / 2);
+          const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.8));
+          const bytes = await blob.arrayBuffer();
+          window.parent.postMessage(Object.assign(reply, { bytes }), "*", [bytes]);
+        }
+        window.addEventListener("message", function (event) {
+          const data = event.data || {};
+          if (event.source !== window.parent || data.type !== "vn-preview-moment-still" || typeof data.seq !== "number") return;
+          queue = queue.then(() => answer(data)).catch(() => {});
+        });
+      })();
+    </script>
+
     <script>
       (function () {
         const params = new URLSearchParams(location.search);

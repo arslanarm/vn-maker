@@ -10,6 +10,7 @@ import { useHotspotEdit } from "../scene/hotspot-edit";
 import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import { VisualEditOverlay } from "../visual/VisualEditOverlay";
+import { connectStills, disconnectStills, stills } from "../visual/stills";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 
 const ASPECTS = [
@@ -127,6 +128,8 @@ export function StepPreview({
     frameFor(slot)?.contentWindow?.postMessage({ type: "preview_capabilities_request" }, "*");
   }
 
+  useEffect(() => () => disconnectStills(frameA), []);
+
   useEffect(() => {
     setHotspotViewIndex(0);
   }, [scene.id, step?.id]);
@@ -154,6 +157,8 @@ export function StepPreview({
       if (data.type === "vn-preview-capabilities") {
         swapSupported.current = Boolean(data.swap_project);
         swapCapabilities.current = { max: Number(data.max_swap_bytes ?? PREVIEW_SWAP_LIMIT_BYTES) };
+        // The player on the stage also draws the stills on the moment cards.
+        connectStills(frameA, event.source as Window, slotUrlsRef.current[visibleSlotRef.current], data);
         return;
       }
       if (data.type === "vn-preview-error" && data.message) {
@@ -354,6 +359,7 @@ export function StepPreview({
               },
               "*",
             );
+            stills.refresh();
           } else if (contentChanged) {
             const info = await api.previewStill({
               scene: scene.id,

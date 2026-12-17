@@ -53,6 +53,18 @@ export type PatchAck =
   | { ok: true; revision: number; frameMs: number }
   | { ok: false; error: string };
 
+/** What a still shows: a story step, or a whole screen (`state` is for the
+ * game). With `theme` the player draws it in that look, not the running one. */
+export type StillRequest = (
+  | { scene: string; step: string }
+  | { screen: string; state?: string }
+) & { theme?: unknown; large?: boolean };
+
+/** `moment_stills` version the player must declare to draw this request. */
+export function stillVersion(request: StillRequest): number {
+  return "screen" in request || request.theme !== undefined ? 2 : 1;
+}
+
 export interface StillAnswer {
   key: string;
   /** JPEG bytes, or null when the editor already holds `key`. */
@@ -151,13 +163,10 @@ export class StageClient {
     return answer.unchanged === true ? { hash: answer.hash, bytes: null } : null;
   }
 
-  async still(request: {
-    scene: string;
-    step: string;
-    large?: boolean;
-    have?: string;
-  }): Promise<StillAnswer | null> {
+  /** Null: no answer (the player is closing). `"refused"`: it cannot draw this. */
+  async still(request: StillRequest & { have?: string }): Promise<StillAnswer | "refused" | null> {
     const answer = await this.request({ type: "vn-preview-moment-still", ...request });
+    if (typeof answer?.error === "string") return "refused";
     if (typeof answer?.key !== "string") return null;
     if (answer.bytes instanceof ArrayBuffer) return { key: answer.key, bytes: answer.bytes };
     return answer.unchanged === true ? { key: answer.key, bytes: null } : null;

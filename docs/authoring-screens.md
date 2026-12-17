@@ -234,9 +234,10 @@ Open **Screens** (Экраны) on the left. For the rest of the window, see
 
 - The **strip** lists the game's screens: Title, Settings, Save, Load, Extras,
   Help, Splash, In-game, Pause menu and Backlog (Титул, Настройки, Сохранение,
-  Загрузка, Дополнительно, Помощь, Заставка, В игре, Меню паузы, Журнал). Click
-  one to put it on the stage. **1280×720** and **1920×1080** show it in two
-  window sizes.
+  Загрузка, Дополнительно, Помощь, Заставка, В игре, Меню паузы, Журнал). Each
+  card has a small picture of the screen, drawn by the game itself. Point at a card
+  for a larger picture; click it to put the screen on the stage. **1280×720** and
+  **1920×1080** show it in two window sizes.
 - **In-game** (В игре) has one more row, **Show it with** (Показать с): Normal,
   Choice, End, No quick save, Empty backlog, Nothing to skip and Toast (Обычное,
   Выбор, Конец, Нет быстрого сохранения, Пустой журнал, Нечего пропускать,
@@ -358,8 +359,9 @@ A style is a ready-made look: colours, letters, frames and places. It never
 changes your story or the words on the screens. Open **Screens → Styles** (Экраны
 → Стили).
 
-1. Click a style. The stage shows your game in it and says **Trying on style “…”**
-   (Примеряем стиль “…”). Nothing has changed yet.
+1. Each card shows the screen on your stage in that style. Click one: the stage
+   shows your game in it and says **Trying on style “…”** (Примеряем стиль “…”).
+   Nothing has changed yet.
 2. Press **Use this style** (Взять этот стиль), or **Cancel** (Отмена) to keep
    what you had. **Undo** returns the old look later, too.
 

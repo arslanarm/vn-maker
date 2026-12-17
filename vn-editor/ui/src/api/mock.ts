@@ -1344,6 +1344,8 @@ export const mockApi: EditorApi = {
         message: `Cannot start preview: scene "${req.scene}" was not found in the project.`,
       };
     }
+    // The static mock player draws its fake stills from this snapshot.
+    (window as unknown as { __vnMockSnapshot?: unknown }).__vnMockSnapshot = { project, theme, screens };
     const typedProject = project as unknown as { scenes?: Record<string, { steps?: Array<{ type?: string }>; exit?: { type?: string } }> };
     const typedTheme = theme as unknown as {
       dialogue?: { mode?: string; box?: { positioning?: { offset?: { x?: number; y?: number } } } };

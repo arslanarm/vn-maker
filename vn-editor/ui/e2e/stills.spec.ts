@@ -1,0 +1,191 @@
+import { expect, test, type Page } from "@playwright/test";
+
+type LogEntry = { name: string; screen?: string; step?: string; title?: string; unchanged: boolean };
+
+const log = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __vnStillLog?: LogEntry[] }).__vnStillLog ?? []) as Promise<LogEntry[]>;
+const drawn = async (page: Page) => (await log(page)).filter((entry) => !entry.unchanged).length;
+
+async function openDemo(page: Page, tab?: string) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
+  if (tab) await page.getByRole("button", { name: tab, exact: true }).click();
+}
+
+const thumb = (page: Page, screen: string) => page.getByTestId(`strip-card-${screen}`).locator(".v2-screen-thumb");
+const picture = (page: Page, screen: string) => thumb(page, screen).locator("img").getAttribute("src");
+
+/** Change the saved theme the way a form does. */
+const setTitleColour = (page: Page, colour: string) =>
+  page.evaluate((value) => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    const theme = structuredClone(store.snapshot.theme ?? {});
+    theme.title = { ...theme.title, background_color: value };
+    store.updateTheme(theme);
+  }, colour);
+
+/** Wide enough for all ten cards: those out of view are not drawn. */
+const wide = { width: 1800, height: 900 };
+
+test("every Screens card shows the player's still, drawn once, and follows the theme", async ({ page }) => {
+  await page.setViewportSize(wide);
+  await openDemo(page, "Screens");
+  const thumbs = page.locator(".v2-screen-thumb");
+  await expect(thumbs).toHaveCount(10);
+  await expect(page.locator('.v2-screen-thumb[data-still="1"]')).toHaveCount(10);
+  expect((await log(page)).filter((entry) => entry.screen && !entry.unchanged)).toHaveLength(10);
+
+  // Another screen on the stage reloads the player, but no card is drawn again.
+  const before = await drawn(page);
+  const asked = (await log(page)).length;
+  await page.getByTestId("strip-card-help").click();
+  await expect.poll(async () => (await log(page)).length).toBeGreaterThanOrEqual(asked + 10);
+  expect(await drawn(page)).toBe(before);
+
+  const old = await picture(page, "title");
+  await setTitleColour(page, "#123456");
+  await expect.poll(() => picture(page, "title")).not.toBe(old);
+  expect((await log(page)).filter((entry) => entry.screen === "title").at(-1)?.title).toBe("#123456");
+});
+
+test("a burst of edits asks for each card once", async ({ page }) => {
+  await page.setViewportSize(wide);
+  await openDemo(page, "Screens");
+  await expect(page.locator('.v2-screen-thumb[data-still="1"]')).toHaveCount(10);
+  const before = await drawn(page);
+  for (let i = 0; i < 8; i += 1) await setTitleColour(page, `#10203${i}`);
+  await expect
+    .poll(async () => (await log(page)).filter((entry) => entry.screen && entry.title === "#102037").length)
+    .toBeGreaterThanOrEqual(10);
+  expect((await drawn(page)) - before).toBe(10);
+});
+
+test("hover and keyboard focus show the card's own picture larger, never over the card", async ({ page }) => {
+  await openDemo(page, "Screens");
+  const preview = page.getByTestId("screen-hover-preview");
+  for (const screen of ["title", "backlog"]) {
+    await thumb(page, screen).scrollIntoViewIfNeeded();
+    await expect(thumb(page, screen)).toHaveAttribute("data-still", "1");
+    const card = page.getByTestId(`strip-card-${screen}`);
+    await card.hover();
+    await expect(preview).toBeVisible();
+    expect(await preview.locator("img").getAttribute("src")).toBe(await picture(page, screen));
+    const [large, small] = [(await preview.boundingBox())!, (await card.boundingBox())!];
+    expect(large.width).toBeGreaterThan(small.width * 2);
+    expect(large.y + large.height).toBeLessThanOrEqual(small.y);
+    expect(large.x).toBeGreaterThanOrEqual(0);
+    expect(large.x + large.width).toBeLessThanOrEqual(1280);
+  }
+  const before = await drawn(page);
+  await page.mouse.move(640, 300);
+  await expect(preview).toHaveCount(0);
+
+  await page.getByTestId("strip-card-title").focus();
+  await page.keyboard.press("Tab");
+  await expect(preview).toHaveAttribute("data-card", "screen:settings");
+  // Tab to the last card scrolls the strip; the picture follows its card.
+  for (let i = 0; i < 8; i += 1) await page.keyboard.press("Tab");
+  await expect(preview).toHaveAttribute("data-card", "screen:backlog");
+  const last = (await page.getByTestId("strip-card-backlog").boundingBox())!;
+  await expect.poll(async () => {
+    const box = (await preview.boundingBox())!;
+    return box.y + box.height <= last.y && box.x <= last.x && box.x + box.width >= last.x + last.width;
+  }).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+  expect(await drawn(page)).toBe(before);
+});
+
+test("style cards show the stage's screen in each style without touching the project", async ({ page }) => {
+  await page.setViewportSize(wide);
+  await openDemo(page, "Screens");
+  await expect(page.locator('.v2-screen-thumb[data-still="1"]')).toHaveCount(10);
+  const strip = await picture(page, "title");
+  await page.getByRole("button", { name: "Styles", exact: true }).click();
+  const cards = page.locator(".style-card-thumb");
+  await expect(cards).toHaveCount(6);
+  for (const card of await cards.all()) {
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toHaveAttribute("data-still", "1");
+  }
+  const sources = await cards.locator("img").evaluateAll((images) => images.map((image) => (image as HTMLImageElement).src));
+  expect(new Set(sources).size).toBe(6);
+
+  // Trying a style on changes the stage, not the strip and not the project.
+  await page.getByTestId("style-card-paper").locator("button.style-card-main").click();
+  await expect(page.getByTestId("style-apply")).toBeEnabled();
+  expect(await picture(page, "title")).toBe(strip);
+  const state = await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    return { dirty: store.dirty, canUndo: store.canUndo };
+  });
+  expect(state).toEqual({ dirty: false, canUndo: false });
+});
+
+test("cards keep their stand-ins with a player that draws no stills", async ({ page }) => {
+  await page.route("**/mock-player/index.html*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace(/moment_stills: /, "no_stills: ") });
+  });
+  await openDemo(page);
+  await expect(page.getByTestId("moment-0").locator(".v2-moment-still")).toHaveAttribute("data-still", "0");
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByRole("button", { name: "Styles", exact: true }).click();
+  await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
+  await expect(page.getByTestId("style-card-paper").locator(".style-thumb-window")).toBeVisible();
+  await expect(page.locator('[data-still="1"]')).toHaveCount(0);
+  expect(await log(page)).toEqual([]);
+});
+
+test("moment cards show stills and an edited line redraws only its own card", async ({ page }) => {
+  await openDemo(page);
+  const pictures = page.locator(".v2-moment-still");
+  await expect(page.getByTestId("moment-0").locator(".v2-moment-still")).toHaveAttribute("data-still", "1");
+  await expect(pictures.locator('xpath=self::*[@data-still="0"]')).toHaveCount(0);
+  const first = await pictures.first().locator("img").getAttribute("src");
+  const before = (await log(page)).length;
+  const edited = await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    const lines = store.snapshot.project.scenes[store.sceneId].steps.filter((step: any) => step.type === "line");
+    const last = lines.at(-1).id;
+    store.mutateProject((project: any) => {
+      const scene = project.scenes[store.sceneId];
+      const steps = scene.steps.map((step: any) => (step.id === last ? { ...step, text: "A new last line" } : step));
+      return { ...project, scenes: { ...project.scenes, [scene.id]: { ...scene, steps } } };
+    });
+    return last;
+  });
+  await expect.poll(async () => (await log(page)).slice(before).some((entry) => entry.step === edited && !entry.unchanged)).toBe(true);
+  expect(await pictures.first().locator("img").getAttribute("src")).toBe(first);
+  const steps = (await log(page)).slice(before).filter((entry) => !entry.unchanged).map((entry) => entry.step);
+  expect(steps.filter((step) => step === edited)).toHaveLength(1);
+});
+
+test("the music label stays in view when the strip is scrolled to its end at 1440", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openDemo(page);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    store.mutateProject((project: any) => {
+      const scene = project.scenes[store.sceneId];
+      const extra = Array.from({ length: 14 }, (_, i) => ({ id: `extra_${i}`, type: "line", text: `Extra line ${i}` }));
+      return { ...project, scenes: { ...project.scenes, [scene.id]: { ...scene, steps: [...scene.steps, ...extra] } } };
+    });
+  });
+  const strip = page.getByTestId("strip-moments");
+  await expect(page.locator(".v2-moment-card").nth(14)).toBeAttached();
+  await expect(page.locator(".v2-music-label")).toHaveCount(1);
+  const scrolled = await strip.evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+    return element.scrollLeft;
+  });
+  expect(scrolled).toBeGreaterThan(500);
+  await expect(page.locator(".v2-music-label")).toBeInViewport({ ratio: 0.99 });
+  // Painted, not clipped away by its bar.
+  const painted = await page.locator(".v2-music-label").evaluate((label) => {
+    const rect = label.getBoundingClientRect();
+    return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === label;
+  });
+  expect(painted).toBe(true);
+});
