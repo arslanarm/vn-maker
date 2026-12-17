@@ -208,10 +208,32 @@ export function Shell() {
   const [themeScreen, setThemeScreen] = useThemeScreen<PreviewScreenId>();
   useEffect(() => {
     if (tab !== "theme") return;
-    const frame = window.requestAnimationFrame(() => {
-      document.querySelector<HTMLElement>(`[data-testid="strip-card-${themeScreen}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    });
-    return () => window.cancelAnimationFrame(frame);
+    const card = document.querySelector<HTMLElement>(`[data-testid="strip-card-${themeScreen}"]`);
+    if (!card) return;
+    const scroller = card.closest<HTMLElement>(".v2-strip-cards") ?? card.parentElement;
+    const ensureVisible = () => {
+      if (!scroller) return;
+      const cardRect = card.getBoundingClientRect();
+      const box = scroller.getBoundingClientRect();
+      if (cardRect.left < box.left) scroller.scrollLeft -= box.left - cardRect.left;
+      else if (cardRect.right > box.right) scroller.scrollLeft += cardRect.right - box.right;
+      if (cardRect.top < box.top) scroller.scrollTop -= box.top - cardRect.top;
+      else if (cardRect.bottom > box.bottom) scroller.scrollTop += cardRect.bottom - box.bottom;
+    };
+    const frame = window.requestAnimationFrame(ensureVisible);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(ensureVisible);
+    if (observer) {
+      if (scroller) observer.observe(scroller);
+      const strip = card.closest<HTMLElement>(".v2-strip");
+      if (strip) observer.observe(strip);
+      observer.observe(card);
+    }
+    window.addEventListener("resize", ensureVisible);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener("resize", ensureVisible);
+    };
   }, [tab, themeScreen]);
   const [themeGameState, setThemeGameState] = useThemeGameState<PreviewGameState>();
 

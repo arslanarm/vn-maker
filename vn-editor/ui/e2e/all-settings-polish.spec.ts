@@ -1,0 +1,99 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function openScreensDesign(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await expect(page.getByTestId("v2-design-panel")).toBeVisible();
+}
+
+async function openAllSettingsFor(page: Page, owner: string) {
+  await page.evaluate((id) => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    store.getState().setVisualSelectedId(id);
+  }, owner);
+  await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", owner);
+  await page.getByTestId("open-all-settings").click();
+  await expect(page.getByTestId("v2-all-settings")).toBeVisible();
+}
+
+test("inactive rows fold into one line in the hotspot group; search still finds them with reasons", async ({ page }) => {
+  await openScreensDesign(page);
+  await openAllSettingsFor(page, "game.hotspots.overlay");
+  const folded = page.getByTestId("all-settings-inactive");
+  await expect(folded).toHaveCount(1);
+  await expect(folded.locator("summary")).toContainText("Not used by the game yet:");
+  const hiddenRow = page.getByTestId("all-setting-hotspots.hint_button.style.hover.color");
+  await expect(hiddenRow).not.toBeVisible();
+  await folded.locator("summary").click();
+  await expect(hiddenRow).toBeVisible();
+  await expect(hiddenRow).toHaveClass(/v2-inactive/);
+  await expect(hiddenRow.locator(".v2-inactive-note")).toContainText("does not use this setting yet");
+
+  await page.getByTestId("all-settings-search").fill("hotspots.hint_button.style.hover.color");
+  await expect(page.getByTestId("all-settings-inactive")).toHaveCount(0);
+  const searched = page.locator('.v2-all-settings [data-setting-path="hotspots.hint_button.style.hover.color"]');
+  await expect(searched).toBeVisible();
+  await expect(page.locator(".v2-all-settings .v2-inactive-note")).toContainText("does not use this setting yet");
+});
+
+test("a missing image shows our picture placeholder, not a broken image", async ({ page }) => {
+  await openScreensDesign(page);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    const state = store.getState();
+    const theme = structuredClone(state.snapshot.theme);
+    theme.hotspots = { ...(theme.hotspots ?? {}), hover_image: "assets/images/does_not_exist_hover.png" };
+    state.updateTheme(theme);
+  });
+  await openAllSettingsFor(page, "game.hotspots.overlay");
+  const row = page.getByTestId("all-setting-hotspots.hover_image");
+  await expect(row.getByTestId("asset-image-placeholder")).toBeVisible();
+  await expect(row.locator("img")).toHaveCount(0);
+});
+
+test("an unset optional colour shows None and is not written until a colour is picked", async ({ page }) => {
+  await openScreensDesign(page);
+  const background = () =>
+    page.evaluate(() => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+      return store.getState().snapshot.theme?.hotspots?.progress?.background ?? null;
+    });
+  expect(await background()).toBeNull();
+  await openAllSettingsFor(page, "game.hotspots.overlay");
+  const row = page.getByTestId("all-setting-hotspots.progress.background");
+  await expect(row.locator(".v2-swatch-empty")).toContainText("None");
+  await expect(row.locator(".v2-swatch-empty")).toBeVisible();
+  await row.locator(".v2-swatch-empty").click();
+  expect(await background()).toBeNull();
+  const input = row.locator('input[type="color"]');
+  await input.evaluate((node: HTMLInputElement) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    set.call(node, "#123456");
+    node.dispatchEvent(new Event("input", { bubbles: true }));
+    node.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect.poll(background).toBe("#123456");
+  await expect(row.locator(".v2-swatch-empty")).toHaveCount(0);
+  await expect(row).toContainText("#123456");
+});
+
+test("the selected screen card stays visible when All settings opens at 1280", async ({ page }) => {
+  await openScreensDesign(page);
+  await page.getByTestId("strip-card-backlog").click();
+  await expect(page.getByTestId("strip-card-backlog")).toHaveClass(/active/);
+  await page.getByTestId("open-all-settings").click();
+  await expect(page.getByTestId("v2-all-settings")).toBeVisible();
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const card = document.querySelector<HTMLElement>('[data-testid="strip-card-backlog"]')!;
+        const scroller = card.closest<HTMLElement>(".v2-strip-cards")!;
+        const a = card.getBoundingClientRect();
+        const b = scroller.getBoundingClientRect();
+        return a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
+      }),
+    )
+    .toBe(true);
+});

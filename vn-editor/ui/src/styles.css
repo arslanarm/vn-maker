@@ -1130,6 +1130,13 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-setting-hint { margin: 2px 0 0; font-size: 11px; color: var(--v2-mute); display: flex; gap: 6px; flex-wrap: wrap; }
 .v2-setting-hint em { color: #b79cff; font-style: normal; }
 .v2-inactive { opacity: 0.55; }
+.v2-all-inactive-group { margin: 8px 0 4px; border-top: 1px solid var(--v2-line); padding-top: 4px; }
+.v2-all-inactive-group > summary { cursor: pointer; color: var(--v2-mute); font-size: 12px; padding: 4px 2px; list-style-position: inside; }
+.v2-all-inactive-group > summary:hover { color: var(--v2-ink); }
+.v2-swatch-empty { border-style: dashed; }
+.v2-swatch-none { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px dashed var(--v2-mute); background: transparent; }
+.asset-thumb-missing { color: var(--v2-mute); }
+.asset-thumb-missing svg { display: block; }
 .v2-inactive-note { margin: 2px 0 0; font-size: 11px; color: var(--v2-mute); }
 .v2-all-search { width: 100%; box-sizing: border-box; }
 .v2-all-list { display: flex; flex-direction: column; gap: 2px; max-height: 55vh; overflow: auto; }

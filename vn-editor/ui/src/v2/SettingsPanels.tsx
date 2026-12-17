@@ -12,6 +12,7 @@ import { getValueAtPath, removeThemePaths } from "../theme/themeEdit";
 import {
   allSettingsForFocus,
   allSettingsForOwner,
+  foldInactiveSettingRows,
   inspectorFocusKey,
   inspectorOwnerLabel,
   inspectorRows,
@@ -239,6 +240,42 @@ export function FontPicker({
   );
 }
 
+export function OptionalColor({
+  label,
+  ru,
+  onChange,
+}: {
+  label: string;
+  ru: boolean;
+  onChange: (value: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <span className="v2-field-unit">
+      <button
+        type="button"
+        className="v2-swatch v2-swatch-empty"
+        aria-label={`${label}: ${ru ? "Нет" : "None"}`}
+        onClick={() => input.current?.click()}
+      >
+        <i className="v2-swatch-none" aria-hidden="true" />
+        <span>{ru ? "Нет" : "None"}</span>
+      </button>
+      <input
+        ref={input}
+        type="color"
+        aria-hidden="true"
+        tabIndex={-1}
+        value="#000000"
+        style={{ position: "absolute", opacity: 0, width: 0, height: 0 }}
+        onChange={(event) => {
+          if (event.target.value) onChange(event.target.value);
+        }}
+      />
+    </span>
+  );
+}
+
 export function assetKind(setting: Pick<Setting, "path">): "image" | "audio" {
   if (/(?:^|[._])(?:image|icon|picture|background)$/.test(setting.path)) return "image";
   return /sound|audio|music|click|hover|\.asset$/.test(setting.path) ? "audio" : "image";
@@ -317,6 +354,13 @@ export function SettingControl({
     return <SliderNumber value={num} min={lo} max={hi} step={step} unit={unit} label={label} onChange={onChange} />;
   }
   if (control === "color" || control === "border") {
+    if (
+      control === "color" &&
+      (shown === null || shown === undefined) &&
+      setting.whenEmpty
+    ) {
+      return <OptionalColor label={label} ru={ru} onChange={onChange} />;
+    }
     const value = typeof shown === "string" && shown ? shown : "#000000";
     return <Swatch value={value} label={label} onChange={onChange} hideValue={control === "border"} />;
   }
@@ -905,6 +949,27 @@ export function AllSettingsPanel({
     }
     return null;
   }, [focusPath, grouped]);
+  const splitRows = useMemo(
+    () => foldInactiveSettingRows(grouped, Boolean(query.trim())),
+    [grouped, query],
+  );
+  const inactiveKeys = useMemo(
+    () =>
+      new Set(
+        splitRows.inactive.map(
+          (group) => group.settings[0]?.join ?? group.settings[0]?.path ?? "",
+        ),
+      ),
+    [splitRows.inactive],
+  );
+  const focusInInactive = Boolean(focusKey && inactiveKeys.has(focusKey));
+  const [inactiveOpen, setInactiveOpen] = useState(false);
+  useEffect(() => {
+    setInactiveOpen(false);
+  }, [owner]);
+  useEffect(() => {
+    if (focusInInactive) setInactiveOpen(true);
+  }, [focusInInactive]);
   useEffect(() => {
     if (!focusKey) return;
     const node = Array.from(document.querySelectorAll<HTMLElement>(".v2-all-settings [data-setting-path]")).find(
@@ -913,7 +978,7 @@ export function AllSettingsPanel({
     if (!node) return;
     scrollRowInContainer(node, node.closest<HTMLElement>(".v2-all-list"));
     focusFirstControl(node);
-  }, [focusKey, owner]);
+  }, [focusKey, owner, inactiveOpen]);
   const targetSetting =
     focusPath && !query.trim()
       ? settingFor(focusPath) ?? settingFor(focusPath, "screens")
@@ -923,7 +988,52 @@ export function AllSettingsPanel({
       !query.trim() &&
       !allSettingsForOwner(owner).some((setting) => setting.path === targetSetting.path),
   );
-  let lastPart = "";
+  const renderGroups = (list: typeof grouped) => {
+    let lastPart = "";
+    return list.map((group) => {
+      const first = group.settings[0];
+      const isScreens = first.file === "screens";
+      const concreteOwner = ownerPatternMatches(first.owner, owner) ? owner : undefined;
+      const selectedScreensOwner = /^(splash\.text|help\.section|extras\.credits|extras\.achievement|extras\.jukebox\.track)\./.test(owner)
+        ? owner
+        : undefined;
+      const materialOwner = concreteOwner ?? (isScreens ? selectedScreensOwner : undefined);
+      const showPart = !query.trim() && group.part && group.part !== lastPart;
+      if (showPart) lastPart = group.part;
+      return (
+        <div key={`${group.key}:${first.path}`} className="v2-all-row-wrap">
+          {showPart && <h4 className="v2-all-part">{group.part}</h4>}
+          <div
+            className={`v2-all-row${first.inactive ? " v2-inactive" : ""}`}
+            data-testid={`all-setting-${first.path}`}
+            data-all-owner={first.owner ?? ""}
+          >
+            {(query.trim() || focusOutsideOwner) && <span className="v2-all-owner">{settingOwnerText(first, ru)}</span>}
+            <SettingRow
+              rowSettings={group.settings}
+              document={isScreens ? currentScreens : theme}
+              isScreens={isScreens}
+              theme={theme}
+              assets={assets}
+              ru={ru}
+              sample={sample}
+              owner={materialOwner}
+              pathHint={focusPath ?? null}
+              showHint
+              onChange={(next) => (isScreens ? onScreens(next as Screens) : onTheme(next as Theme))}
+              onReset={(paths) => {
+                const next = resetPaths({ paths, setting: first, document: isScreens ? currentScreens : theme, isScreens, owner: materialOwner });
+                if (isScreens) onScreens(next as Screens); else onTheme(next as Theme);
+              }}
+              onFocusPath={focus}
+              highlighted={focusKey === (first.join ?? first.path)}
+            />
+            {first.inactive && <p className="v2-inactive-note">{ru ? first.inactive.ru : first.inactive.en}</p>}
+          </div>
+        </div>
+      );
+    });
+  };
   return (
     <section className="v2-all-settings" data-testid="v2-all-settings">
       <header className="v2-panel-head">
@@ -959,49 +1069,22 @@ export function AllSettingsPanel({
         <p className="muted" data-testid="all-settings-empty">{ru ? "Ничего не найдено" : "Nothing found"}</p>
       )}
       <div className="v2-all-list">
-        {grouped.map((group) => {
-          const first = group.settings[0];
-          const isScreens = first.file === "screens";
-          const concreteOwner = ownerPatternMatches(first.owner, owner) ? owner : undefined;
-          const selectedScreensOwner = /^(splash\.text|help\.section|extras\.credits|extras\.achievement|extras\.jukebox\.track)\./.test(owner)
-            ? owner
-            : undefined;
-          const materialOwner = concreteOwner ?? (isScreens ? selectedScreensOwner : undefined);
-          const showPart = !query.trim() && group.part && group.part !== lastPart;
-          if (showPart) lastPart = group.part;
-          return (
-            <div key={`${group.key}:${first.path}`} className="v2-all-row-wrap">
-              {showPart && <h4 className="v2-all-part">{group.part}</h4>}
-              <div
-                className={`v2-all-row${first.inactive ? " v2-inactive" : ""}`}
-                data-testid={`all-setting-${first.path}`}
-                data-all-owner={first.owner ?? ""}
-              >
-                {(query.trim() || focusOutsideOwner) && <span className="v2-all-owner">{settingOwnerText(first, ru)}</span>}
-                <SettingRow
-                  rowSettings={group.settings}
-                  document={isScreens ? currentScreens : theme}
-                  isScreens={isScreens}
-                  theme={theme}
-                  assets={assets}
-                  ru={ru}
-                  sample={sample}
-                  owner={materialOwner}
-                  pathHint={focusPath ?? null}
-                  showHint
-                  onChange={(next) => (isScreens ? onScreens(next as Screens) : onTheme(next as Theme))}
-                  onReset={(paths) => {
-                    const next = resetPaths({ paths, setting: first, document: isScreens ? currentScreens : theme, isScreens, owner: materialOwner });
-                    if (isScreens) onScreens(next as Screens); else onTheme(next as Theme);
-                  }}
-                  onFocusPath={focus}
-                  highlighted={focusKey === (first.join ?? first.path)}
-                />
-                {first.inactive && <p className="v2-inactive-note">{ru ? first.inactive.ru : first.inactive.en}</p>}
-              </div>
-            </div>
-          );
-        })}
+        {renderGroups(splitRows.active)}
+        {!query.trim() && splitRows.inactive.length > 0 && (
+          <details
+            className="v2-all-inactive-group"
+            data-testid="all-settings-inactive"
+            open={inactiveOpen}
+            onToggle={(event) => setInactiveOpen(event.currentTarget.open)}
+          >
+            <summary>
+              {ru
+                ? `Пока не работает в игре: ${splitRows.inactive.length}`
+                : `Not used by the game yet: ${splitRows.inactive.length}`}
+            </summary>
+            {renderGroups(splitRows.inactive)}
+          </details>
+        )}
       </div>
       <footer className="v2-all-foot">
         <HintLine />
