@@ -165,7 +165,7 @@ export function ThemeScreen() {
           setWorkspaceMode("design");
           setVisualSelectedId(element.id);
           setPreviewScreen(previewScreenForElement(element, previewScreen));
-          if (inspectorFocusKey(element.id, field, themeRef.current)) {
+          if (inspectorFocusKey(element.id, field, themeRef.current) || !settingFor(field)) {
             allForSelectedRef.current = null;
             setShowAllSettings(false);
             setAllFocusPath(null);
