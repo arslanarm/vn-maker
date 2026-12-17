@@ -18,6 +18,23 @@ export const stillCard = {
     `style:${style}:${stillCard.screen(screen, state)}`,
 };
 
+/** How long the pointer rests on a card before its large picture opens. */
+export const HOVER_DELAY_MS = 250;
+
+/**
+ * Wait before a card's large picture opens, or null for none: the selected
+ * screen is on the stage already. The pointer waits, so crossing the strip
+ * shows nothing; a neighbour of an open (or just left) picture does not, and
+ * neither does the keyboard.
+ */
+export function hoverPreviewDelay(
+  by: "pointer" | "keyboard",
+  card: { selected: boolean; sinceOpen: number },
+): number | null {
+  if (card.selected) return null;
+  return by === "keyboard" || card.sinceOpen < HOVER_DELAY_MS ? 0 : HOVER_DELAY_MS;
+}
+
 /** Place the large picture above its card, inside the window and never over it. */
 export function hoverPreviewPlace(
   card: { left: number; top: number; width: number },

@@ -829,7 +829,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-strip-card span { grid-row: 1 / 3; width: 18px; height: 18px; border-radius: 4px; background: var(--v2-raise2); color: var(--v2-ink); display: grid; place-items: center; font-size: 10px; }
 .v2-shell .v2-strip-card b { color: var(--v2-ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v2-shell .v2-strip-card em { font-style: normal; color: var(--v2-faint); }
-.v2-shell .v2-strip-card:hover, .v2-shell .v2-strip-card.active { border-color: var(--v2-here); box-shadow: inset 0 0 0 1px var(--v2-here); }
+.v2-shell .v2-strip-card:hover { border-color: #77777e; }
+.v2-shell .v2-strip-card.active { border-color: var(--v2-here); box-shadow: inset 0 0 0 1px var(--v2-here); }
 .v2-shell .v2-panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--v2-chrome); border-left: 1px solid #000; overflow: hidden; }
 .v2-shell .v2-panel .content { flex: 1; min-height: 0; min-width: 0; overflow: auto; padding: 8px; margin: 0; width: auto; display: block; }
 .v2-shell .v2-panel .content h2 { font-size: var(--v2-page-title); }
@@ -1246,6 +1247,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 @media (max-width: 1360px), (max-height: 780px) {
   .v2-shell .v2-strip-card.v2-screen-card { position: relative; width: 102px; height: 56px; min-height: 0; padding: 0; }
   .v2-shell .v2-strip-card.v2-screen-card .v2-screen-thumb { position: absolute; inset: 0; height: 100%; border-radius: 0; }
+  /* The picture covers the inner ring, so the selected card's second pixel goes on top. */
+  .v2-shell .v2-strip-card.v2-screen-card.active::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--v2-here); border-radius: 4px; pointer-events: none; }
   .v2-shell .v2-strip-card.v2-screen-card b { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 5px; background: rgb(0 0 0 / .72); color: #fff; font-size: 10.5px; line-height: 13px; display: block; white-space: nowrap; }
 }
 .v2-screen-hover { position: fixed; z-index: 90; pointer-events: none; padding: 4px; box-sizing: border-box; border: 1px solid #4a4a50; border-radius: 8px; background: #18181a; box-shadow: 0 14px 40px #000c; }
@@ -1470,6 +1473,18 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 @media (max-width: 1360px), (max-height: 780px) {
   .v2-shell .v2-moment-card, .v2-shell .v2-new-moment { height: 52px; }
   .v2-shell .v2-next { width: auto; align-self: center; }
+}
+
+/* A strip with the room shows whole 16:9 frames. Its height is what the stage
+   leaves, so ask the strip, not the window. */
+@media (min-width: 1361px) and (min-height: 781px) {
+  .v2-shell .v2-strip:has(.v2-moments-scroll) { container: moments / size; }
+  @container moments (min-height: 157px) {
+    .v2-shell .v2-moments-track { gap: 4px; }
+    .v2-shell .v2-moment-card, .v2-shell .v2-new-moment { height: 115px; }
+    .v2-shell .v2-moment-pic { height: 65px; box-sizing: border-box; }
+    .v2-shell .v2-moment-plus { top: 47px; }
+  }
 }
 
 /* R9 library detail: stack the character editor inside the 260/284 px panel */

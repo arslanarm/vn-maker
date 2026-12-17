@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hoverPreviewPlace, STILL_REFRESH_MS, stillCard, stillDelay } from "./stillRules";
+import { HOVER_DELAY_MS, hoverPreviewDelay, hoverPreviewPlace, STILL_REFRESH_MS, stillCard, stillDelay } from "./stillRules";
 
 describe("still rules", () => {
   it("fills an empty card at once and refreshes a filled one after a pause", () => {
@@ -12,6 +12,15 @@ describe("still rules", () => {
     expect(stillCard.screen("game", "choice")).not.toBe(stillCard.screen("game", "normal"));
     expect(stillCard.style("paper", "title", "normal")).not.toBe(stillCard.screen("title", "normal"));
     expect(stillCard.moment("s", "a")).not.toBe(stillCard.moment("s", "b"));
+  });
+
+  it("opens the large picture after a pause, at once beside an open one or by keyboard, never for the screen on the stage", () => {
+    expect(hoverPreviewDelay("pointer", { selected: false, sinceOpen: Infinity })).toBe(HOVER_DELAY_MS);
+    expect(hoverPreviewDelay("pointer", { selected: false, sinceOpen: 0 })).toBe(0);
+    expect(hoverPreviewDelay("pointer", { selected: false, sinceOpen: HOVER_DELAY_MS })).toBe(HOVER_DELAY_MS);
+    expect(hoverPreviewDelay("keyboard", { selected: false, sinceOpen: Infinity })).toBe(0);
+    expect(hoverPreviewDelay("keyboard", { selected: true, sinceOpen: 0 })).toBeNull();
+    expect(hoverPreviewDelay("pointer", { selected: true, sinceOpen: 0 })).toBeNull();
   });
 
   it("puts the large picture above the card and inside the window", () => {

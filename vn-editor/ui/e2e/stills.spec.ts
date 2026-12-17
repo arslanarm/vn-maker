@@ -64,7 +64,7 @@ test("a burst of edits asks for each card once", async ({ page }) => {
 test("hover and keyboard focus show the card's own picture larger, never over the card", async ({ page }) => {
   await openDemo(page, "Screens");
   const preview = page.getByTestId("screen-hover-preview");
-  for (const screen of ["title", "backlog"]) {
+  for (const screen of ["settings", "backlog"]) {
     await thumb(page, screen).scrollIntoViewIfNeeded();
     await expect(thumb(page, screen)).toHaveAttribute("data-still", "1");
     const card = page.getByTestId(`strip-card-${screen}`);
@@ -95,6 +95,64 @@ test("hover and keyboard focus show the card's own picture larger, never over th
   await page.keyboard.press("Escape");
   await expect(preview).toHaveCount(0);
   expect(await drawn(page)).toBe(before);
+});
+
+test("a chosen screen is never covered by its large picture", async ({ page }) => {
+  await openDemo(page, "Screens");
+  const preview = page.getByTestId("screen-hover-preview");
+  const card = (screen: string) => page.getByTestId(`strip-card-${screen}`);
+  for (const screen of ["settings", "save"]) await expect(thumb(page, screen)).toHaveAttribute("data-still", "1");
+  const blue = await card("title").evaluate((element) => getComputedStyle(element).borderTopColor);
+
+  // Crossing the strip opens nothing; a pause does, and a neighbour follows at once.
+  await page.evaluate(() => {
+    const seen: number[] = [];
+    (window as unknown as { __seen: number[] }).__seen = seen;
+    new MutationObserver(() => { if (document.querySelector(".v2-screen-hover")) seen.push(performance.now()); })
+      .observe(document.body, { childList: true });
+    for (const name of ["settings", "save"]) document.querySelector(`[data-testid="strip-card-${name}"]`)!
+      .addEventListener("mouseenter", () => { (window as any).__entered = performance.now(); });
+  });
+  await card("settings").hover();
+  await expect(preview).toBeVisible();
+  const waited = await page.evaluate(() => (window as any).__seen[0] - (window as any).__entered);
+  expect(waited).toBeGreaterThanOrEqual(240);
+  // Only the selected card is blue.
+  expect(await card("settings").evaluate((element) => getComputedStyle(element).borderTopColor)).not.toBe(blue);
+
+  // The click closes it, and it stays closed while the pointer rests there.
+  await card("settings").click();
+  await expect(card("settings")).toHaveClass(/active/);
+  await expect(preview).toHaveCount(0);
+  const shown = await page.evaluate(() => (window as any).__seen.length);
+  const box = (await card("settings").boundingBox())!;
+  await page.mouse.move(box.x + 20, box.y + 20);
+  // Leaving and coming back to the screen on the stage shows nothing either.
+  await page.mouse.move(640, 300);
+  await card("settings").hover();
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 600)));
+  expect(await page.evaluate(() => (window as any).__seen.length)).toBe(shown);
+
+  // Keyboard: focus shows it at once, Enter and Space close it.
+  await page.mouse.move(640, 300);
+  await card("settings").focus();
+  for (const [screen, key] of [["save", "Enter"], ["load", "Space"]]) {
+    await page.keyboard.press("Tab");
+    await expect(preview).toHaveAttribute("data-card", `screen:${screen}`);
+    await page.keyboard.press(key);
+    await expect(card(screen)).toHaveClass(/active/);
+    await expect(preview).toHaveCount(0);
+  }
+});
+
+test("moment cards show the whole frame at 1440", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openDemo(page);
+  const box = (await page.locator(".v2-moment-pic").first().boundingBox())!;
+  expect(box.width / box.height).toBeCloseTo(16 / 9, 1);
+  // The larger cards still leave the music bar and the next scenes in the strip.
+  await expect(page.locator(".v2-music-label")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("moment-next")).toBeInViewport({ ratio: 1 });
 });
 
 test("style cards show the stage's screen in each style without touching the project", async ({ page }) => {

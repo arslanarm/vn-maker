@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import { useEditor } from "../store";
 import { StillImage } from "../visual/StillImage";
 import { stills } from "../visual/stills";
-import { hoverPreviewPlace, stillCard } from "../visual/stillRules";
+import { hoverPreviewDelay, hoverPreviewPlace, stillCard } from "../visual/stillRules";
 import { PREVIEW_SCREENS, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 
 /** Width of a large still. */
@@ -41,22 +41,44 @@ export function ScreenCards({ selected, state, label, onSelect, testIds = false 
   testIds?: boolean;
 }) {
   const [hover, setHover] = useState<{ screen: PreviewScreenId; element: HTMLElement; at: DOMRect } | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  /** When a picture was last open; a click forgets it. */
+  const openUntil = useRef(-Infinity);
+  const close = useCallback(() => {
+    window.clearTimeout(timer.current);
+    setHover(null);
+  }, []);
+  // Choosing a screen puts it on the stage: nothing may cover it.
+  const dismiss = useCallback(() => {
+    openUntil.current = -Infinity;
+    close();
+  }, [close]);
+  useEffect(() => dismiss, [selected, dismiss]);
   useEffect(() => {
     if (!hover) return;
-    const close = () => setHover(null);
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") dismiss(); };
     window.addEventListener("keydown", onKey);
-    window.addEventListener("resize", close);
+    window.addEventListener("resize", dismiss);
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("resize", close);
+      window.removeEventListener("resize", dismiss);
     };
-  }, [hover]);
-  const show = (screen: PreviewScreenId) => (event: SyntheticEvent<HTMLElement>) =>
-    setHover({ screen, element: event.currentTarget, at: event.currentTarget.getBoundingClientRect() });
+  }, [hover, dismiss]);
+  const show = (screen: PreviewScreenId, by: "pointer" | "keyboard", element: HTMLElement) => {
+    const sinceOpen = hover ? 0 : performance.now() - openUntil.current;
+    close();
+    const delay = hoverPreviewDelay(by, { selected: screen === selected, sinceOpen });
+    if (delay === null) return;
+    const open = () => setHover({ screen, element, at: element.getBoundingClientRect() });
+    if (delay) timer.current = window.setTimeout(open, delay);
+    else open();
+  };
+  const leave = () => {
+    if (hover) openUntil.current = performance.now();
+    close();
+  };
   // Tab scrolls a card into view after focusing it: the picture moves along.
   const follow = () => setHover((now) => now && { ...now, at: now.element.getBoundingClientRect() });
-  const hide = () => setHover(null);
   return (
     <div className="v2-strip-cards" onScroll={follow}>
       {PREVIEW_SCREENS.map((id) => {
@@ -68,11 +90,11 @@ export function ScreenCards({ selected, state, label, onSelect, testIds = false 
             aria-label={`${label}: ${name}`}
             className={`v2-strip-card v2-screen-card${selected === id ? " active" : ""}`}
             data-testid={testIds ? `strip-card-${id}` : undefined}
-            onClick={() => onSelect(id)}
-            onMouseEnter={show(id)}
-            onMouseLeave={hide}
-            onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) show(id)(event); }}
-            onBlur={hide}
+            onClick={() => { dismiss(); onSelect(id); }}
+            onMouseEnter={(event) => show(id, "pointer", event.currentTarget)}
+            onMouseLeave={leave}
+            onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) show(id, "keyboard", event.currentTarget); }}
+            onBlur={leave}
           >
             <ScreenThumb screen={id} state={state} />
             <b>{name}</b>
