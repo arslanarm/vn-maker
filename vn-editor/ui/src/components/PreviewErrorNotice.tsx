@@ -3,6 +3,8 @@ import { errorPresentation, previewErrorInfo } from "../errors";
 import { t } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import type { FixTarget } from "../gen/FixTarget";
+import { navigateToTarget } from "../problems/navigate";
+import { DetailsFold } from "./DetailsFold";
 import { useEditor } from "../store";
 
 /// One rendering path for preview failures: extracts a plain message from
@@ -35,38 +37,7 @@ export function PreviewErrorNotice({
     : prefixKey
       ? t(prefixKey, { message: info.message })
       : info.message;
-  function navigate(target: FixTarget) {
-    const state = useEditor.getState();
-    switch (target.kind) {
-      case "project_field":
-        setTab("project");
-        break;
-      case "export_target":
-        setTab("export");
-        break;
-      case "story_field":
-        state.selectScene(target.sceneId);
-        state.setTab("scenes");
-        state.setSceneView("editor");
-        break;
-      case "story_scene":
-        state.selectScene(target.sceneId);
-        state.setTab("scenes");
-        break;
-      case "theme_field":
-        setTab("theme");
-        break;
-      case "asset":
-        setTab("assets");
-        break;
-      case "screens_field":
-      case "screens_element":
-        setTab("theme");
-        break;
-      default:
-        break;
-    }
-  }
+  function navigate(target: FixTarget) { void navigateToTarget(target, {}); }
   const action = presented?.action;
   return (
     <div className={className} role={role} data-testid={testId}>
@@ -98,15 +69,7 @@ export function PreviewErrorNotice({
           </button>
         </>
       )}
-      {presented && presented.details.raw && (
-        <details className="error-details">
-          <summary>
-            {locale === "ru" ? "Подробности для сообщения об ошибке" : "Details for bug reports"}
-          </summary>
-          <code>{presented.details.code}</code>
-          <pre>{presented.details.raw}</pre>
-        </details>
-      )}
+      {presented && <DetailsFold details={presented.details} />}
       {children}
     </div>
   );
