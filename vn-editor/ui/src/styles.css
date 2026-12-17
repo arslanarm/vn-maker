@@ -1125,3 +1125,4 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   .v2-shell .v2-moment-card, .v2-shell .v2-new-moment { height: 52px; }
   .v2-shell .v2-next { width: auto; align-self: center; }
 }
+.v2-shell .v2-music-lane span { overflow: clip; }

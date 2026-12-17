@@ -117,6 +117,14 @@ test("many moments stay in one scrollable row, Page Down scrolls the active card
     return r.left >= strip.left - 1 && r.right <= strip.right + 1 && r.top >= strip.top && r.bottom <= strip.bottom;
   });
   expect(nextVisible).toBe(true);
+  const musicVisible = await page.evaluate(() => {
+    const strip = document.querySelector(".v2-strip")!.getBoundingClientRect();
+    const label = document.querySelector(".v2-music-label");
+    if (!label) return false;
+    const r = label.getBoundingClientRect();
+    return r.left >= strip.left - 1 && r.right <= strip.right + 1 && r.width > 20;
+  });
+  expect(musicVisible).toBe(true);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(300);
   await page.keyboard.press("PageUp");

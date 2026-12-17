@@ -1,25 +1,7 @@
 import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
-import type { Step } from "../gen/Step";
-
-export function sceneTargets(scene: Scene): string[] {
-  const out: string[] = [];
-  const add = (id: string | null | undefined) => { if (id) out.push(id); };
-  for (const step of scene.steps as Step[]) {
-    if (step.type === "jump") add(step.to);
-    else if (step.type === "choice") {
-      for (const option of step.options) { if (typeof option.then === "object" && option.then !== null && "goto" in option.then) add(option.then.goto); }
-    }
-  }
-  const exit = scene.exit;
-  if (exit.type === "goto") add(exit.scene);
-  else if (exit.type === "choice") for (const option of exit.options) add(option.target);
-  else if (exit.type === "branch") {
-    for (const c of exit.cases) add(c.target);
-    add(exit.default);
-  }
-  return out;
-}
+import { sceneTargets } from "./targets";
+export { sceneTargets } from "./targets";
 
 export function sceneStoryOrder(project: Pick<Project, "meta" | "scenes">): string[] {
   const scenes = project.scenes as Record<string, Scene>;
