@@ -117,8 +117,13 @@ test("a chosen screen is never covered by its large picture", async ({ page }) =
   await expect(preview).toBeVisible();
   const waited = await page.evaluate(() => (window as any).__seen[0] - (window as any).__entered);
   expect(waited).toBeGreaterThanOrEqual(240);
-  // Only the selected card is blue.
+  // Only the selected card is blue: the hovered one is grey, border and ground.
+  const greys = await card("settings").evaluate((element) => {
+    const style = getComputedStyle(element);
+    return [style.borderTopColor, style.backgroundColor].map((colour) => colour.match(/\d+/g)!.map(Number));
+  });
   expect(await card("settings").evaluate((element) => getComputedStyle(element).borderTopColor)).not.toBe(blue);
+  for (const [red, , blueness] of greys) expect(blueness - red).toBeLessThan(12);
 
   // The click closes it, and it stays closed while the pointer rests there.
   await card("settings").click();
