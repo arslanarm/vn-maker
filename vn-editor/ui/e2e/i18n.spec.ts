@@ -71,7 +71,7 @@ test("switch to Russian, walk the main tabs, stay Russian after reload", async (
 
   await page.locator("header").getByRole("button", { name: "Экспорт", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Экспорт", exact: true })).toBeVisible();
-  await expect(page.getByText("Папка экспорта")).toBeVisible();
+  await expect(page.getByLabel("Папка экспорта")).toBeVisible();
   await expectNoEnglishUi(page);
 
   await rail.getByRole("button", { name: "Сцены" }).click();
