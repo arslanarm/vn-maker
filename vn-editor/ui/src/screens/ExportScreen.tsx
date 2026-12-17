@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ExportReport, FontStatus, TargetInfo } from "../api/types";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
@@ -33,6 +33,7 @@ export function ExportScreen() {
   const [error, setError] = useState<unknown>(null);
   const [canBuild, setCanBuild] = useState(false);
   const [building, setBuilding] = useState(false);
+  const resultRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     void (async () => {
@@ -51,6 +52,11 @@ export function ExportScreen() {
       }
     })();
   }, [api]);
+
+  useEffect(() => {
+    if (!report) return;
+    resultRef.current?.scrollIntoView({ block: "nearest" });
+  }, [report]);
 
   if (!snapshot) return null;
   const selected = targets.find((item) => item.target === target);
@@ -233,7 +239,7 @@ export function ExportScreen() {
       )}
 
       {report && (
-        <div className="export-result" role="status">
+        <div className="export-result" role="status" ref={resultRef}>
           <strong>{t("export.finished")}</strong>
           <p>{report.output}</p>
           <p className="muted">

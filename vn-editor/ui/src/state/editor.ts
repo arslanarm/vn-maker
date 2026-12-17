@@ -103,6 +103,8 @@ export interface EditorState {
   errorProblems: boolean;
   errorPreviewSource: PreviewErrorSource | null;
   notice: string | null;
+  /// Only informational notices (Saved / tutorial reset) close by themselves.
+  noticeAutoDismiss: boolean;
   tab: Tab;
   sceneView: SceneView;
   sceneId: string | null;
@@ -388,7 +390,7 @@ export function createEditorStore(api: EditorApi) {
           recoveryNeedsEditAfterFailure = true;
           if (!recoveryNoticeShown) {
             recoveryNoticeShown = true;
-            set({ notice: errorMessage(error) });
+            set({ notice: errorMessage(error), noticeAutoDismiss: false });
           }
         }
       })();
@@ -553,6 +555,7 @@ export function createEditorStore(api: EditorApi) {
     errorProblems: false,
     errorPreviewSource: null,
     notice: null,
+    noticeAutoDismiss: false,
     tab: "scenes",
     sceneView: "editor",
     sceneId: null,
@@ -630,7 +633,7 @@ export function createEditorStore(api: EditorApi) {
         const snapshot = await api.tutorialReset(tutorialLocale());
         const info = await api.tutorialInfo(tutorialLocale());
         await adoptTutorialSnapshot(snapshot, info.working_project ?? "tutorial", info, true);
-        set({ notice: t("tutorial.resetDone"), tutorialResetConfirm: false });
+        set({ notice: t("tutorial.resetDone"), noticeAutoDismiss: true, tutorialResetConfirm: false });
         await get().loadRecent();
       } catch (error) {
         set({ saving: false, ...apiErrorFields(error), errorProblems: false, errorPreviewSource: null, tutorialResetConfirm: false });
@@ -793,6 +796,7 @@ export function createEditorStore(api: EditorApi) {
           saving: false,
           dirty: dirtyNow,
           notice: t("notice.saved"),
+          noticeAutoDismiss: true,
         });
         if (dirtyNow) scheduleRecovery(RECOVERY_FIRST_DELAY_MS);
         return true;
@@ -1439,7 +1443,7 @@ export function createEditorStore(api: EditorApi) {
       }
     },
     clearNotices() {
-      set({ error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null, noticeAutoDismiss: false });
     },
     };
   });
