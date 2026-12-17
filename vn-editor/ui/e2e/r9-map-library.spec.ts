@@ -211,7 +211,14 @@ test("R9 library: Russian labels, character fields and plain talk hint", async (
   // A new character has no own name colour: show that plainly.
   await page.getByRole("button", { name: "Импорт", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новый персонаж", exact: true }).click();
-  await expect(page.getByText("Используется цвет темы")).toBeVisible();
+  const unset = page.getByText("Используется цвет темы");
+  await expect(unset).toBeVisible();
+  const unsetBox = await unset.boundingBox();
+  const detailBox = await page.getByTestId("library-detail").boundingBox();
+  if (!unsetBox || !detailBox) throw new Error("name colour unset box missing");
+  expect(unsetBox.x + unsetBox.width, "name colour hint stays inside the panel").toBeLessThanOrEqual(detailBox.x + detailBox.width + 1);
+  const unsetSize = await unset.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(unsetSize).toBeLessThanOrEqual(12);
   await expect(page.getByRole("button", { name: "Свой цвет", exact: true })).toBeVisible();
 });
 

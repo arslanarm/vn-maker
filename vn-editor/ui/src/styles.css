@@ -1493,3 +1493,5 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 /* Edge labels paint below scene cards so tight/legacy spacing never hides or steals a click. */
 .v2-shell .react-flow__edgelabel-renderer { z-index: 0; }
 .v2-shell .react-flow__nodes { z-index: 1; }
+.library-detail-panel .name-colour-unset { display: block; min-width: 0; max-width: 100%; font-size: 11px; line-height: 1.15; white-space: normal; overflow-wrap: anywhere; }
+.library-detail-panel .character-head-fields .name-colour-field label { min-width: 0; }

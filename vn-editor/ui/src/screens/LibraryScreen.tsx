@@ -13,7 +13,7 @@ import { errorMessage, errorPresentation } from "../errors";
 import { presentError } from "../problems/present";
 import { assetReferences, formatAssetReference } from "../project/references";
 import { CharactersScreen } from "./CharactersScreen";
-import { AUDIO_UNAVAILABLE, loadAudioSupport, startAudioPreview } from "../assets/audio";
+import { loadAudioSupport, startAudioPreview } from "../assets/audio";
 
 type Section = "characters" | "backgrounds" | "pictures" | "music" | "fonts";
 
@@ -400,7 +400,7 @@ export function LibraryScreen() {
     audioStop.current = null;
     const support = await loadAudioSupport(api);
     if (!support.available) {
-      setError(support.reason ?? AUDIO_UNAVAILABLE);
+      setError(t("assets.audioUnavailable"));
       setErrorAction(null);
       return;
     }
@@ -412,7 +412,7 @@ export function LibraryScreen() {
       unavailableMessage: support.reason ?? undefined,
       onStatus: (status) => {
         if (status.state === "unavailable") {
-          setError(status.message ?? AUDIO_UNAVAILABLE);
+          setError(t("assets.audioUnavailable"));
           setErrorAction(null);
         }
       },
