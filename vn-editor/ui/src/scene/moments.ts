@@ -1,4 +1,5 @@
 import type { Step } from "../gen/Step";
+import { sceneTargets } from "./targets";
 
 export type Moment = {
   index: number;
@@ -101,7 +102,6 @@ export function momentChips(moment: Moment, steps: Step[], translate: (key: any,
     else if (step.type === "camera_shake") chips.push({ kind: "effect", label: translate("step.camera_shake") });
     else if (step.type === "hotspots") chips.push({ kind: "hotspots", label: translate("step.hotspots") });
   }
-  if (moment.exitChoice) chips.push({ kind: "choice", label: translate("strip.ways", { number: moment.exitChoice }) });
   return chips;
 }
 
@@ -148,21 +148,5 @@ export function momentMusicLane(steps: Step[], sceneId: string) {
 }
 
 export function nextSceneTargets(scene: { steps: Step[]; exit: import("../gen/Scene").Scene["exit"] }): string[] {
-  const targets: string[] = [];
-  const add = (id: string | null | undefined) => { if (id) targets.push(id); };
-  for (const step of scene.steps) {
-    if (step.type === "jump") add(step.to);
-    else if (step.type === "choice") {
-      for (const option of step.options) {
-        if (typeof option.then === "object" && option.then !== null && "goto" in option.then) add(option.then.goto);
-      }
-    }
-  }
-  if (scene.exit.type === "goto") add(scene.exit.scene);
-  else if (scene.exit.type === "choice") for (const option of scene.exit.options) add(option.target);
-  else if (scene.exit.type === "branch") {
-    for (const c of scene.exit.cases) add(c.target);
-    add(scene.exit.default);
-  }
-  return [...new Set(targets)];
+  return [...new Set(sceneTargets(scene as any))];
 }

@@ -1183,6 +1183,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   .v2-shell .v2-moment-card, .v2-shell .v2-new-moment { height: 52px; }
   .v2-shell .v2-next { width: auto; align-self: center; }
 }
+.v2-shell .v2-music-lane span { overflow: clip; }
 /* Keep shell banners (error / Saved) clear of the stage preview error bar. */
 .v2-shell:has(.v2-stage [data-testid="preview-error"], .v2-stage [data-testid="screen-preview-error"]) .v2-banners { top: 104px; }
 @media (max-width: 1360px) {
