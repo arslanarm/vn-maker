@@ -1213,3 +1213,39 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-details pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; background: #151516; border: 1px solid var(--v2-line); border-radius: 5px; padding: 6px; color: var(--v2-ink); font: 11px/1.4 ui-monospace, monospace; max-height: 120px; overflow: auto; }
 .v2-shell .v2-moment-card.warning { border-color: var(--v2-warn); }
 .v2-shell .v2-moment-warn { position: absolute; right: 5px; top: 5px; z-index: 2; width: 15px; height: 15px; border-radius: 50%; background: var(--v2-warn); color: #2b1f04; font-size: 10px; font-weight: 700; display: grid; place-items: center; }
+/* R10 Export window */
+.v2-export-backdrop { position: fixed; inset: 0; z-index: 150; background: #000a; display: grid; place-items: center; padding: 12px; }
+.v2-export-backdrop.hidden { display: none; }
+.v2-export-window { position: relative; inset: auto; width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 24px); margin: 0; display: flex; overflow: hidden; background: var(--v2-chrome); border: 1px solid #4a4a4f; border-radius: 10px; box-shadow: 0 24px 80px #000c; }
+.v2-export-body-wrap { display: flex; flex-direction: column; width: 100%; min-height: 0; max-height: calc(100vh - 26px); }
+.v2-export-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--v2-line); }
+.v2-export-head h2 { margin: 0; font-size: 17px; }
+.v2-export-close { width: 28px; height: 28px; border: 0; border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); cursor: pointer; }
+.v2-export-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; display: grid; gap: 11px; align-content: start; }
+.v2-export-foot { flex: none; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--v2-line); background: var(--v2-chrome); }
+.v2-export-foot .primary { height: 30px; padding: 0 14px; border: 0; border-radius: 5px; background: var(--v2-ink); color: #171717; font: 600 12.5px var(--v2-font); cursor: pointer; }
+.v2-export-foot .primary:disabled { opacity: 0.4; cursor: default; }
+.v2-export-reason { margin-right: auto; font-size: 12px; color: var(--v2-mute); display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.v2-export-targets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; border: 0; padding: 0; margin: 0; }
+.v2-export-targets legend { font-size: 12px; font-weight: 600; color: var(--v2-mute); margin-bottom: 4px; }
+.v2-export-target { display: flex; align-items: center; gap: 7px; padding: 9px 10px; border: 1px solid var(--v2-line); border-radius: 7px; background: #1b1b1d; cursor: pointer; min-width: 0; }
+.v2-export-target:has(input:checked) { border-color: var(--v2-here); box-shadow: inset 0 0 0 1px var(--v2-here); }
+.v2-export-target.unavailable { opacity: 0.6; cursor: default; }
+.v2-export-target-name { font-weight: 600; }
+.v2-export-target .muted { font-size: 11px; overflow-wrap: anywhere; }
+.v2-export-checks { border: 1px solid var(--v2-line); border-radius: 7px; padding: 9px 11px; display: grid; gap: 5px; }
+.v2-export-checks h3 { margin: 0; font-size: 12.5px; }
+.v2-export-checks p { margin: 0; font-size: 12px; }
+.v2-export-warning { border-left: 3px solid var(--v2-warn); background: var(--v2-raise); padding: 6px 8px; border-radius: 4px; display: grid; gap: 5px; font-size: 12px; }
+.v2-export-save { display: grid; gap: 4px; font-size: 12px; color: var(--v2-mute); }
+.v2-export-save .row { display: flex; gap: 6px; }
+.v2-export-save input { flex: 1; min-width: 0; height: 28px; background: #151516; color: var(--v2-ink); border: 1px solid var(--v2-line); border-radius: 5px; padding: 0 7px; }
+.v2-export-save button { height: 28px; padding: 0 9px; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font: 12px var(--v2-font); cursor: pointer; }
+.v2-export-body .progress { max-height: 180px; overflow: auto; }
+@media (max-width: 1360px) {
+  .v2-export-window { width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
+  .v2-export-head { padding: 8px 12px; }
+  .v2-export-body { padding: 9px 12px; gap: 8px; }
+  .v2-export-foot { padding: 8px 12px; }
+  .v2-export-target { padding: 7px 8px; }
+}

@@ -375,7 +375,6 @@ export function Shell() {
                 <div className="v2-window v2-graph-window"><div className="v2-window-head"><strong>{t("shell.branchingGraph")}</strong><button type="button" aria-label={t("common.close")} data-testid="v2-window-close" onClick={closeOverlay}>✕</button></div><GraphView /></div>
               )}
               {tab === "problems" && activeScene && <StepPreview scene={activeScene} step={activeScene.steps[sceneStep]} stepIndex={sceneStep} />}
-              {tab === "export" && <div className="v2-window" data-testid="v2-window"><div className="v2-window-head"><strong>{t("shell.tab.export")}</strong><button type="button" aria-label={t("common.close")} data-testid="v2-window-close" onClick={closeOverlay}>✕</button></div><ExportScreen /></div>}
               {!previewInTab && snapshot && (
                 <ScreenPreview
                   theme={fallbackTheme}
@@ -446,6 +445,12 @@ export function Shell() {
           </aside>
         </div>
       </StageContext.Provider>
+
+      <div className={`v2-export-backdrop${tab === "export" ? "" : " hidden"}`} data-testid="export-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeOverlay(); }}>
+        <div className="v2-window v2-export-window">
+          <ExportScreen active={tab === "export"} onClose={closeOverlay} />
+        </div>
+      </div>
 
       <footer className="status">
         <span>{tp("problems.count", allIssues.length)}</span>

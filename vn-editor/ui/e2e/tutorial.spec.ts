@@ -90,7 +90,7 @@ test("tutorial: first run, all 8 steps, style_floor, persistence, reset", async 
 
   await clickStep(page, "export_web");
   await page.getByLabel("Output folder").fill("/mock/exports");
-  await page.getByRole("button", { name: "Start export" }).click();
+  await page.getByRole("button", { name: "Export for browser" }).click();
   await expect(page.locator(".export-result[role=\"status\"]")).toContainText("Export finished", { timeout: 15000 });
   await expect(page.getByTestId("tutorial-step-export_web")).toHaveAttribute("data-done", "1");
   await expect(page.getByTestId("tutorial-progress")).toContainText("All done");

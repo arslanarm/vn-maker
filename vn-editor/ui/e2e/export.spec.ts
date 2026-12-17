@@ -10,7 +10,7 @@ test("export dialog lists targets, streams progress and reports success", async 
   await expect(page.getByRole("radio", { name: /Linux/ })).toBeDisabled();
 
   await page.getByLabel("Output folder").fill("/mock/exports");
-  await page.getByRole("button", { name: "Start export" }).click();
+  await page.getByRole("button", { name: "Export for browser" }).click();
 
   await expect(page.getByLabel("Export progress")).toContainText("Validating the story");
   await expect(page.locator(".export-result[role=\"status\"]")).toContainText("Export finished");
