@@ -9282,26 +9282,25 @@ pub(crate) fn caption_frame_rect(
     }
 }
 
-/// Maximum outline copies per glyph. Stops the count from growing with the
-/// window scale; thick outlines stay smooth enough at this budget.
-const MAX_OUTLINE_OFFSETS: usize = 160;
+/// Maximum outline copies per glyph, so the count stays bounded on huge
+/// windows. Within this budget the ring step is 1.5 px for a smooth outline.
+const MAX_OUTLINE_OFFSETS: usize = 2000;
 
-/// Offsets that cover a disk of radius `width` for a text outline. Ring points
-/// allow at most 0.25 px of chord sagitta (`step = sqrt(8*r*0.25)`); rings are
-/// spaced by the glyph stroke thickness (`stroke`, at least 1.5 px) and the
-/// total copy count is capped so it never grows with the window size.
-fn outline_offsets(width: f32, stroke: f32) -> Vec<(f32, f32)> {
+/// Offsets that cover a disk of radius `width` for a text outline: concentric
+/// rings spaced 1.5 px apart with points at most 1.5 px apart along each ring,
+/// plus the centre. The copied caption is cached in a render target, so this
+/// dense sampling is paid only when the caption changes, not every frame.
+fn outline_offsets(width: f32, _stroke: f32) -> Vec<(f32, f32)> {
     if !(width > 0.0) {
         return Vec::new();
     }
-    let base_ring_step = stroke.max(1.5);
-    let mut ring_step = base_ring_step;
+    const STEP: f32 = 1.5;
+    let mut ring_step = STEP;
     loop {
         let mut offsets = Vec::new();
         let mut ring = width;
         while ring > 0.0 {
-            let step = (8.0 * ring * 0.25).sqrt().max(0.5);
-            let count = ((std::f32::consts::TAU * ring) / step).ceil().max(1.0) as usize;
+            let count = ((std::f32::consts::TAU * ring) / STEP).ceil().max(1.0) as usize;
             for index in 0..count {
                 let angle = index as f32 * std::f32::consts::TAU / count as f32;
                 offsets.push((angle.cos() * ring, angle.sin() * ring));
@@ -9732,7 +9731,10 @@ fn draw_caption(
         );
         let faux_italic_any = glyphs.iter().any(|glyph| glyph.faux_italic);
         let key = caption_cache_key(dialogue, &style, layout, sw, sh);
-        if faux_italic_any || !draw_caption_cached(key, &glyphs, &style, layout, sw, sh) {
+        if faux_italic_any
+            || std::env::var_os("VN_NO_CAPTION_RT").is_some()
+            || !draw_caption_cached(key, &glyphs, &style, layout, sw, sh)
+        {
             draw_caption_styled_glyphs(&glyphs, &style, layout);
         }
         return;
