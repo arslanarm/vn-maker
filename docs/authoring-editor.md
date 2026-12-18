@@ -74,7 +74,7 @@ keyboard, **Tab** goes from one thing to the next.
 | **Esc** in the panel | Goes back to the selected thing on the stage. It stays selected. |
 | **Esc** on the stage | Lets go of the selected thing. While you type, the first **Esc** stops typing and the second lets go. |
 | **Esc** in the strip of moments | Lets go of the selected thing, as on the stage. |
-| **F6** / **Shift+F6** | Moves between the parts of the window: the stage, the strip of moments, the panel and the top bar. |
+| **F6** / **Shift+F6** | Moves to the next or previous part of the window: the stage, the strip of moments, the panel and the top bar (in that order). |
 | **Page Up** / **Page Down** | The previous or the next moment. |
 
 - A **blue** outline means the change belongs to this moment and lasts until
@@ -86,16 +86,20 @@ keyboard, **Tab** goes from one thing to the next.
 | To do this | Do this |
 | --- | --- |
 | Move a character | Drag them. They stick to the usual places; hold **Alt** to switch that off. Press **Esc** while dragging to put them back. |
-| Make them bigger or smaller | Drag a corner. The feet stay where they are. |
-| Move by a tiny step | Arrow keys: 1 pixel. With **Shift**: 10 pixels. |
-| Go back | **Usual place** (Обычное место) in the panel resets the place and the size. |
+| Make a character bigger or smaller | Drag a corner. The feet stay where they are. |
+| Move a picture on top | Drag it where you want it on the picture. |
+| Move by a tiny step | Select a character or a picture on top and press the arrow keys: 1 pixel. With **Shift**: 10 pixels. |
+| Go back | **Usual place** (Обычное место) in the panel resets the character to the middle and its usual size. |
 | Set exact numbers | Use the place and the size in the panel. Nothing needs dragging. |
 | Change what is said | Click the words, or select the line and press **Enter**. See below. |
-| Remove a line or an answer | Select it and press **Delete**. The editor offers **Undo** (Отменить). |
+| Change the dialogue box in every scene | Click the box where there are no words. Its violet outline means the change applies to every scene; a note offers **Undo** (Отменить). |
+| Remove a line or an answer | With the line or answer selected (press **Esc** if you are typing), press **Delete**. The editor offers **Undo** (Отменить). |
 
 When nothing is selected, the panel shows **Put on the stage** (Добавить на
-сцену): your pictures, characters and sounds. Drag one onto the stage, or click
-it to add it to this moment.
+сцену): your pictures, characters and sounds. The shelf has three tabs,
+**Pictures** (Картинки), **Characters** (Персонажи) and **Sound** (Звук), and a
+search box to filter them. Drag one onto the stage, or click it to add it to
+this moment.
 
 A picture goes on the stage as what it looks like. A picture with see-through
 edges, or one much narrower than the stage, comes in as a character where you
@@ -103,7 +107,8 @@ let it go. If no character wears that picture yet, a new one is made and named
 after the file (`anna_neutral` becomes "Anna neutral"). The panel opens on it, so
 you can type a better name. An opaque picture shaped like the stage becomes the
 background from this moment on. Hold **Shift** while dragging to use the picture
-the other way. The label on the stage always says what will happen.
+the other way (or while clicking it). The label on the stage always says what
+will happen.
 
 To make a character without leaving the stage, open **Characters** (Персонажи)
 and press **+ Character** (+ Персонаж) above the list. Pick a picture
@@ -113,9 +118,16 @@ picture from a folder onto that tab.
 
 You can also drop files from a folder onto the stage. They are copied into the
 project first. One picture or sound goes on this moment, like one from the
-panel, and **Shift** works the same. Two or more files only go into the panel,
-and nothing changes on the stage. After a sound is added, a note says which
-moment it is in, and the moment's card shows ♪.
+panel, and **Shift** works the same. Two or more files only go onto the shelf (in
+the panel), and nothing changes on the stage. After a sound is added, a note says
+which moment it is in, and the moment's card shows ♪ (♪2 when there are two
+sounds).
+
+When an action has something to report — a picture or sound dropped, a character
+made, a line or answer removed, a change in every scene — a short note appears at
+the bottom of the stage, usually with **Undo** (Отменить). The note stays at
+least 8 seconds and while the pointer or keyboard focus is on it; after that,
+doing something else closes it. Undoing the change closes its note too.
 
 If the stage says the player is older, build or install newer player templates.
 Until then the picture does not move under the pointer, but the panel still
@@ -134,9 +146,10 @@ as well.
 | **Esc** | Stops typing; the line stays selected. Press **Esc** again to let go of it. |
 | **Ctrl+Z** | Undoes typing, also inside the line. The stage and the panel share one history. |
 
-Select words to make them **bold**, *italic*, coloured, bigger or smaller, or
-written in another of the game's fonts. A small bar over the selected words
-does this. It never covers the line: it sits above the dialogue box, or under
+Select words to make them **bold**, *italic*, underlined, crossed out, coloured,
+bigger or smaller, or written in another of the game's fonts. A small bar over
+the selected words does this. It never covers the line: it sits above the
+dialogue box, or under
 it when there is no room above. **More** (Ещё) makes letters shake or wave
 (**Weak**, **Medium**, **Strong** / Слабо, Средне, Сильно), sets the typing
 speed (**Slow**, **Normal**, **Fast**, **Very fast** / Медленно, Обычно, Быстро,
@@ -149,7 +162,7 @@ whole line (**The whole line** / Вся реплика).
 
 Click the name plate to choose who says the line, or **No name (narrator)**
 (Без имени (рассказчик)) for no one. A line of narration has no name plate, so
-change its speaker with **Who speaks** in the panel.
+change its speaker with **Speaker** (Кто говорит) in the panel.
 
 Some lines are typed in the panel instead, and the stage says why:
 
@@ -170,7 +183,7 @@ over the button instead.
 | --- | --- |
 | Add the next answer | **Enter** while typing an answer. |
 | Move an answer up or down | **Alt+↑** or **Alt+↓** while typing it, or drag its **⠿** handle in the panel, or **↑** and **↓** there. |
-| Remove an answer | Delete all its words and press **Backspace** once more (or **Esc**), or select it and press **Delete**. An answer left without words goes when you stop typing; **Undo** (Отменить) brings it back. A choice keeps at least one answer. |
+| Remove an answer | Delete all its words and press **Backspace** once more (or **Esc**), or focus it with **Tab** and press **Delete**. An answer left without words goes when you stop typing; **Undo** (Отменить) brings it back. A choice keeps at least one answer. |
 | Choose where it leads | Click the tag beside the answer, then a scene, or **Continue here** (Продолжить здесь). A dashed **Where? Choose** (Куда? Выбрать) tag means the answer leads nowhere yet. |
 | Make a new scene for it | Click the tag, then **New scene** (Новая сцена). The scene gets the answer's words as its title (with **(2)** if that title is taken) and appears on the Map next to this one; **Open it** (Открыть) goes there. |
 | Show it only sometimes | **Condition** (Условие) in the panel opens the answer's condition. |
