@@ -370,3 +370,17 @@ test("F18: a moment that only changes the background is captioned with the pictu
   const last = page.getByTestId("moment-3");
   await expect(last.locator(".v2-moment-tx")).toHaveText("bg_hallway");
 });
+
+test("F2: a template without the end choice on the stage quietly shows the moment as before", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("vn-mock-no-exit", "1"));
+  await openDemo(page, "en");
+  const stage = page.getByTestId("story-stage");
+  await page.getByTestId("moment-2").click();
+  await expect(stage).toHaveAttribute("data-stage-mode", "live", { timeout: 30_000 });
+  await expect(page.getByTestId("moment-2")).toHaveClass(/active/);
+  // The moment is drawn (Anna is there), without answers, and nothing says it failed.
+  await expect(page.locator('[data-stage-item="game.sprite.anna"]')).toBeAttached({ timeout: 15_000 });
+  await expect(page.locator('[data-stage-item="game.choice.0"]')).toHaveCount(0);
+  await expect(page.getByTestId("stage-destination-0")).toHaveCount(0);
+  await expect(page.locator(".preview-error, [role=alert]")).toHaveCount(0);
+});

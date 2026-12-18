@@ -618,13 +618,16 @@
         return true;
       }
       window.addEventListener("message", function (event) {
-        const data = event.data || {};
+        let data = event.data || {};
         if (data.type === "preview_capabilities_request") {
           postCapabilities();
         } else if (data.type === "swap_project") {
           handleSwap(data);
         } else if (data.type === "show_state") {
           if (data.scene) currentSceneId = data.scene;
+          // Tests: a template from before the scene's end choice on the stage
+          // ignores `exit` and shows the moment of its step, without answers.
+          if (data.state && data.exit && localStorage.getItem("vn-mock-no-exit") === "1") data = Object.assign({}, data, { state: Object.assign({}, data.state, { choice: [] }) });
           if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
         } else if (data.type === "play_state") {
           playMotion(data);
@@ -775,8 +778,9 @@
         if (!params.get("screen")) {
           window.addEventListener("message", function (event) {
             if (event.source !== window.parent) return;
-            const data = event.data || {};
+            let data = event.data || {};
             if (data.type !== "show_state" || !data.state) return;
+            if (data.exit && localStorage.getItem("vn-mock-no-exit") === "1") data = Object.assign({}, data, { state: Object.assign({}, data.state, { choice: [] }) });
             screen = "game";
             state = Array.isArray(data.state.choice) && data.state.choice.length
               ? "choice"
