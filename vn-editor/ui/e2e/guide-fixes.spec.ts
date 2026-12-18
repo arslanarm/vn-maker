@@ -184,3 +184,36 @@ for (const locale of ["en", "ru"] as const) {
     await expect.poll(async () => (await look(anyway)).background).toBe(RED_FILL);
   });
 }
+
+for (const locale of ["en", "ru"] as const) {
+  test(`Play starts at the selected moment; the first moment and the Map start the scene (${locale})`, async ({ page }) => {
+    await openDemo(page, locale);
+    const play = page.getByRole("button", { name: locale === "ru" ? /^Играть отсюда/ : /^Play from here/ });
+    const url = () => page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().preview?.url ?? "");
+    const close = () => page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().closePreview());
+    // Moment 2 starts at its first step: the one after the first line.
+    const expected = await page.evaluate(() => {
+      const state = (window as any).__VN_EDITOR_STORE__.getState();
+      const steps = state.snapshot.project.scenes[state.sceneId].steps as Array<{ id: string; type: string }>;
+      const firstWait = steps.findIndex((step) => ["line", "choice", "hotspots"].includes(step.type));
+      return steps[firstWait + 1].id;
+    });
+    await page.getByTestId("moment-1").click();
+    await play.click();
+    await expect.poll(url).toContain(`&step=${encodeURIComponent(expected)}`);
+    await close();
+
+    await page.getByTestId("moment-0").click();
+    await play.click();
+    await expect.poll(url).toContain("scene=");
+    expect(await url()).not.toContain("step=");
+    await close();
+
+    // Elsewhere the selected moment isn't on screen, so Play starts the scene.
+    await page.getByTestId("moment-1").click();
+    await page.locator(".rail").getByRole("button", { name: locale === "ru" ? "Карта" : "Map", exact: true }).click();
+    await play.click();
+    await expect.poll(url).toContain("scene=");
+    expect(await url()).not.toContain("step=");
+  });
+}
