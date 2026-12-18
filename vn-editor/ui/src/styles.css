@@ -1347,6 +1347,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   gap: 6px;
   pointer-events: none;
 }
+.v2-shell .v2-banners button { min-height: 26px; height: 26px; padding: 0 10px; line-height: 1; white-space: nowrap; }
+.export-error-action { min-height: 26px; height: 26px; padding: 0 10px; line-height: 1; white-space: nowrap; }
 .v2-shell .v2-banners > .notice, .v2-shell .v2-banners > .error {
   position: static;
   transform: none;

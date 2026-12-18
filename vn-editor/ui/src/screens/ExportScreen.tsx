@@ -67,6 +67,10 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
   const checkScenes = !snapshot.issues.some((issue) => issue.kind === "unreachable_scene" || issue.kind === "dead_end");
   const reason = errors > 0 ? t("export.needProblems", { count: errors }) : !selected?.available ? t("export.needTarget") : outDir.trim() === "" ? t("export.needFolder") : "";
 
+  const showErrorAction = presented?.action && (presented.code === "export.validation" || presented.action.target.kind !== "none");
+  const errorActionLabel = presented?.code === "export.validation"
+    ? (locale === "ru" ? "Открыть проблемы" : "Open Problems")
+    : presented?.action ? targetActionLabel(presented.action.target, locale) : "";
   async function runErrorAction(target: FixTarget) {
     if (presented?.code === "export.validation") { navigateToTarget({ kind: "none", reason: "global" }); useEditor.getState().setTab("problems"); return; }
     if (target.kind === "export_target" && target.action === "build_templates" && canBuild) await buildTemplates();
@@ -140,7 +144,7 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
         {error !== null && (
           <div className="error" role="alert" data-testid="export-error">
             <span>{presented ? presented.message : plainError ?? t("error.unknown")}</span>
-            {presented?.action && <button type="button" className="link" onClick={() => void runErrorAction(presented.action!.target)}>{targetActionLabel(presented.action.target, locale)}</button>}
+            {showErrorAction && <button type="button" className="small export-error-action" onClick={() => void runErrorAction(presented.action!.target)}>{errorActionLabel}</button>}
             <DetailsFold details={presented ? presented.details : { code: "error.unknown", raw: plainError ?? undefined }} />
           </div>
         )}
