@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useI18n } from "../I18nProvider";
-import { t } from "../i18n";
-import { playhead, progressAt, scrubLabel, stepTime, timeAtPointer } from "./scrub";
+import { getLocale, t } from "../i18n";
+import { playhead, progressAt, scrubLabel, secondsText, stepTime, timeAtPointer } from "./scrub";
 
 /** What the bar can do for the selected chip (design frame 08):
  * - `scrub`: drag through the effect on the stage;
  * - `scene`: a scene change, only played (▶ works, the track is greyed);
  * - `noRange`: shake, blur, dim, tint: no start and end to scrub (▶ works);
- * - `old`: an older player template shows the settled still (all greyed). */
-export type ScrubMode = "scrub" | "scene" | "noRange" | "old";
+ * - `old`: an older player template shows the settled still (all greyed);
+ * - `instant`: a camera move that takes 0 s jumps at once (▶ works, the track is greyed). */
+export type ScrubMode = "scrub" | "scene" | "noRange" | "old" | "instant";
 
-const WHY: Record<Exclude<ScrubMode, "scrub">, "scrub.why.scene" | "scrub.why.noRange" | "scrub.why.old"> = {
+const WHY: Record<Exclude<ScrubMode, "scrub">, "scrub.why.scene" | "scrub.why.noRange" | "scrub.why.old" | "scrub.why.instant"> = {
   scene: "scrub.why.scene",
   noRange: "scrub.why.noRange",
   old: "scrub.why.old",
+  instant: "scrub.why.instant",
 };
 
 /** The bar at the bottom of the stage. Editor chrome: never in stills. */
@@ -119,7 +121,7 @@ export function ScrubBar({
         aria-valuemin={0}
         aria-valuemax={scrubbing ? durationMs / 1000 : 0}
         aria-valuenow={scrubbing ? timeMs / 1000 : 0}
-        aria-valuetext={scrubbing ? `${(timeMs / 1000).toFixed(2)} ${t("scrub.seconds")}` : undefined}
+        aria-valuetext={scrubbing ? `${secondsText(timeMs, getLocale())} ${t("scrub.seconds")}` : undefined}
         onKeyDown={onKey}
         onPointerDown={(event) => {
           if (!scrubbing) return;
@@ -140,7 +142,7 @@ export function ScrubBar({
         </span>
       ) : (
         <span className="scrub-time" data-testid="scrub-time">
-          {scrubLabel(timeMs, durationMs)} {t("scrub.seconds")}
+          {scrubLabel(timeMs, durationMs, getLocale())} {t("scrub.seconds")}
         </span>
       )}
     </div>

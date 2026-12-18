@@ -33,7 +33,9 @@ export function EffectStage({ sceneId, effect, revision, idle = false, knownDura
   const live = stageMode !== "pending";
   const asksPlayer = scrubModeFor(effect.kind, stageMode === "live" && playerScrubs) === "scrub";
   // A player that could not answer shows the greyed bar of an old one.
-  const mode = asksPlayer && failed ? "old" : scrubModeFor(effect.kind, asksPlayer);
+  const playerMode = asksPlayer && failed ? "old" : scrubModeFor(effect.kind, asksPlayer);
+  // A camera move of 0 s jumps at once: nothing to scrub (frame 09).
+  const mode = effect.kind === "camera" && playerMode === "scrub" && knownDurationMs === 0 ? "instant" : playerMode;
   const scrubs = asksPlayer;
 
   // Opening a chip shows the effect's start and learns how long it is.

@@ -61,6 +61,7 @@ describe("playing", () => {
 describe("labels and seconds", () => {
   it("reads like the design", () => {
     expect(scrubLabel(330, 600)).toBe("0.33 / 0.60");
+    expect(scrubLabel(330, 600, "ru")).toBe("0,33 / 0,60");
   });
   it("turns milliseconds into seconds and back, within 0..5 s", () => {
     expect(secondsOf(600)).toBe(0.6);

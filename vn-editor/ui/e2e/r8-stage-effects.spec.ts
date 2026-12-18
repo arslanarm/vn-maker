@@ -11,6 +11,7 @@ const words = {
   en: {
     open: "Open demo project",
     seconds: "s",
+    full: "0.60 / 0.60",
     wrote: "Now every character and insert appears this way",
     already: "This entrance already uses the game's usual one",
     every: "Use for every entrance",
@@ -22,6 +23,7 @@ const words = {
   ru: {
     open: "Открыть демо-проект",
     seconds: "с",
+    full: "0,60 / 0,60",
     wrote: "Теперь так появляются все персонажи и вставки",
     already: "Это появление уже как во всей игре",
     every: "Для всех появлений",
@@ -79,13 +81,13 @@ for (const lang of LANGS) {
     const track = page.getByTestId("scrub-track");
     await track.focus();
     await page.keyboard.press("End");
-    await expect(page.getByTestId("scrub-time")).toHaveText(`0.60 / 0.60 ${words[lang].seconds}`);
+    await expect(page.getByTestId("scrub-time")).toHaveText(`${words[lang].full} ${words[lang].seconds}`);
     await expect(mockScrub(page)).toHaveAttribute("data-mock-scrub", `${showId}@600`);
     await page.keyboard.press("ArrowLeft");
     await expect(mockScrub(page)).toHaveAttribute("data-mock-scrub", `${showId}@570`);
     await page.keyboard.press("Home");
     await expect(mockScrub(page)).toHaveAttribute("data-mock-scrub", `${showId}@0`);
-    await expect(track).toHaveAttribute("aria-valuetext", `0.00 ${words[lang].seconds}`);
+    await expect(track).toHaveAttribute("aria-valuetext", `${lang === "ru" ? "0,00" : "0.00"} ${words[lang].seconds}`);
 
     // Closing the chip settles the stage on the moment again.
     await chip.click();
@@ -261,5 +263,38 @@ for (const lang of LANGS) {
     await page.getByTestId("moment-effect-0-sceneIn").click();
     await expect(bar).toHaveAttribute("data-mode", "scene");
     await expect(page.getByTestId("scrub-why")).toHaveText(words[lang].scene);
+  });
+}
+
+for (const lang of LANGS) {
+  test(`${lang}: at 1280 the effect tiles keep whole words and fit their labels`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await openDemo(page, lang);
+    for (const effect of ["entrance", "background"]) {
+      const chip = page.getByTestId(`moment-effect-0-${effect}`);
+      if (!(await chip.count())) continue;
+      await chip.click();
+      await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-effect", effect);
+      const tiles = page.locator("[data-testid=effect-kinds] .effect-kind");
+      await expect(tiles.first()).toBeVisible();
+      const broken = await tiles.evaluateAll((all) =>
+        all.flatMap((tile) => {
+          const label = tile.querySelector("span") as HTMLElement;
+          const problems: string[] = [];
+          if (label.scrollWidth > label.clientWidth + 0.5 || tile.scrollWidth > tile.clientWidth + 0.5) problems.push(`${label.textContent} overflows`);
+          const text = label.firstChild as Text;
+          const words = [...(text.textContent ?? "").matchAll(/\S+/g)];
+          for (const word of words) {
+            const range = document.createRange();
+            range.setStart(text, word.index!);
+            range.setEnd(text, word.index! + word[0].length);
+            const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+            if (lines.size > 1) problems.push(`${word[0]} is split`);
+          }
+          return problems;
+        }),
+      );
+      expect(broken).toEqual([]);
+    }
   });
 }

@@ -67,6 +67,22 @@ describe("the scrub bar", () => {
     expect(get(r, "scrub-time")).toBeNull();
   });
 
+  it("uses a decimal comma in Russian", () => {
+    setCurrentLocale("ru");
+    const { r } = bar("scrub");
+    expect(get(r, "scrub-time").textContent).toBe("0,33 / 0,60 с");
+    expect(get(r, "scrub-track").getAttribute("aria-valuetext")).toBe("0,33 с");
+  });
+
+  it("greys a camera move of 0 s and says how to see it move", () => {
+    const { r, onPlay } = bar("instant", { durationMs: 0, timeMs: 0 });
+    expect(get(r, "scrub-why").textContent).toBe("The camera jumps at once. Set a time to see it move");
+    expect(get(r, "scrub-track").getAttribute("aria-disabled")).toBe("true");
+    expect(get(r, "scrub-time")).toBeNull();
+    act(() => get(r, "scrub-play").click());
+    expect(onPlay).toHaveBeenCalledTimes(1);
+  });
+
   it("says why shake and filters have no scrub", () => {
     const { r } = bar("noRange");
     expect(get(r, "scrub-why").textContent).toBe("This effect has no start and end to scrub. Use ▶");

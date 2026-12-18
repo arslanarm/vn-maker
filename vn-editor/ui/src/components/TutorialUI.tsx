@@ -72,7 +72,7 @@ function stepTitle(step: TutorialStepId): string {
 }
 
 function stepHint(step: TutorialStepId): string {
-  return t(`tutorial.hint.${step}` as Parameters<typeof t>[0]);
+  return t(`tutorial.hint.${step}` as Parameters<typeof t>[0], { button: t("visual.applyStyle") });
 }
 
 function progressLine(done: number, total: number): string {

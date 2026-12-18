@@ -73,8 +73,14 @@ export function playhead(fromMs: number, elapsedMs: number, durationMs: number, 
 }
 
 /** "0.33 / 0.60 s" (the unit is translated by the caller). */
-export function scrubLabel(timeMs: number, durationMs: number): string {
-  return `${(timeMs / 1000).toFixed(2)} / ${(durationMs / 1000).toFixed(2)}`;
+export function scrubLabel(timeMs: number, durationMs: number, locale = "en"): string {
+  return `${secondsText(timeMs, locale)} / ${secondsText(durationMs, locale)}`;
+}
+
+/** Seconds with two decimals; Russian text uses a decimal comma. */
+export function secondsText(ms: number, locale = "en"): string {
+  const text = (ms / 1000).toFixed(2);
+  return locale === "ru" ? text.replace(".", ",") : text;
 }
 
 /** The seconds slider: milliseconds in the file, seconds on screen. */
