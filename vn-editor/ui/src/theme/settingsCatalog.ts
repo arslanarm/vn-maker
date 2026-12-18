@@ -69,6 +69,9 @@ export interface Setting {
   top?: number;
   /** Path of a switch in the same file; this setting shows only while it is on. */
   onlyWhen?: string;
+  /** One of the sounds of tabs and small controls: plays only while
+   * `menus.control_sounds` is on, and setting it turns that on. */
+  controlSound?: boolean;
   /** The player accepts the value but does not use it here, and why. */
   inactive?: Text;
 }
@@ -315,11 +318,22 @@ const STATES: [string, Text, Text][] = [
   ["disabled", tx("Not available", "Когда недоступно"), tx(" when not available", ", когда нажать нельзя")],
 ];
 
+/** The switch that lets tabs and small controls play their own sounds. */
+export const CONTROL_SOUNDS = "menus.control_sounds";
+const CONTROL_SOUNDS_NAME = tx("Sounds on tabs and small buttons", "Звуки на вкладках и малых кнопках");
+const CONTROL_SOUND_NOTE = tx(
+  ` Plays only with “${CONTROL_SOUNDS_NAME.en}” on`,
+  ` Звучит, только когда включены «${CONTROL_SOUNDS_NAME.ru}»`,
+);
+const MENU_CLICK = tx("The menu buttons' sound", "Звук кнопок меню");
+
 /**
  * ButtonStyle. `prefix` keeps two button blocks of one owner apart.
- * `sounds`: which of its own sounds the player plays.
+ * `sounds`: which of its own sounds the player plays. `control`: its sounds are
+ * those of a tab or small control (see `CONTROL_SOUNDS`); `clickFallback`: an
+ * empty click sound plays the menu buttons' click, as it always did.
  */
-function button(root: string, owner: string | null, of: Of, o: { prefix?: Text; sounds?: "both" | "hover"; states?: string[]; inactive?: Text } = {}) {
+function button(root: string, owner: string | null, of: Of, o: { prefix?: Text; sounds?: "both" | "hover"; control?: "both" | "click"; clickFallback?: boolean; states?: string[]; inactive?: Text } = {}) {
   const name = (text: Text) => (o.prefix ? tx(`${o.prefix.en}: ${text.en}`, `${o.prefix.ru}: ${text.ru}`) : text);
   const from = ALL.length;
   for (const [state, title, whenState] of STATES) {
@@ -343,8 +357,13 @@ function button(root: string, owner: string | null, of: Of, o: { prefix?: Text; 
   line("color", tx("Line colour", "Цвет линии"), tx("The line under the words when pointed at. Only for “Words only”", "Линия под словами при наведении. Только для вида «Только слова»"), { ...color, control: "border", search: W.border }, { join: `${root}.underline` });
   line("width", tx("Line thickness", "Толщина линии"), tx("How thick the line under the words is. Only for “Words only”", "Толщина линии под словами. Только для вида «Только слова»"), { ...px(0, 12, W.border), control: "border" }, { join: `${root}.underline` });
   const noise = scope(`${root}.sounds`, owner, name(tx("Sounds", "Звуки")));
-  noise("hover", tx("Sound when pointed at", "Звук при наведении"), tx(`Plays when the pointer moves onto ${of.en}`, `Звук для ${of.ru} в момент наведения`), sound, { whenEmpty: NO_SOUND, ...(o.sounds ? {} : { inactive: NOT_YET }) });
-  noise("click", tx("Sound when pressed", "Звук при нажатии"), tx(`Plays when the player presses ${of.en}`, `Звук для ${of.ru} в момент нажатия`), sound, { whenEmpty: NO_SOUND, ...(o.sounds === "both" ? {} : { inactive: NOT_YET }) });
+  const note = (yes: boolean, hint: Text): Text => (yes ? tx(hint.en + "." + CONTROL_SOUND_NOTE.en, hint.ru + "." + CONTROL_SOUND_NOTE.ru) : hint);
+  const hoverControl = o.control === "both";
+  const clickControl = o.control !== undefined;
+  noise("hover", tx("Sound when pointed at", "Звук при наведении"), note(hoverControl, tx(`Plays when the pointer moves onto ${of.en}`, `Звук для ${of.ru} в момент наведения`)), sound,
+    { whenEmpty: NO_SOUND, ...(hoverControl ? { controlSound: true } : o.sounds ? {} : { inactive: NOT_YET }) });
+  noise("click", tx("Sound when pressed", "Звук при нажатии"), note(clickControl, tx(`Plays when the player presses ${of.en}`, `Звук для ${of.ru} в момент нажатия`)), sound,
+    { whenEmpty: o.clickFallback ? MENU_CLICK : NO_SOUND, ...(clickControl ? { controlSound: true } : o.sounds === "both" ? {} : { inactive: NOT_YET }) });
   if (o.inactive) for (const entry of ALL.slice(from)) entry.inactive = o.inactive;
 }
 
@@ -408,7 +427,7 @@ function tabs(root: string, owner: string, o: { items: boolean }) {
     item("id", tx("Inner name", "Внутреннее имя"), tx("Connects the tab with its groups. Players never see it", "Связывает вкладку с её группами. Игроки его не видят"), { control: "words", search: W.id });
     item("label_key", tx("Word on the tab", "Слово на вкладке"), tx("What the player reads on this tab", "Что игрок читает на этой вкладке"), typed(80));
   }
-  button(`${root}.style`, owner, tx("the tabs", "вкладок"));
+  button(`${root}.style`, owner, tx("the tabs", "вкладок"), { control: "both" });
 }
 
 interface TransitionOptions {
@@ -641,6 +660,10 @@ for (const [key, en, ru, hintEn, hintRu] of [
 letters(scope("menus", "menus.heading"), "heading", tx("the headings of menus", "заголовков меню"));
 letters(scope("menus", "menus.hint"), "hint", tx("the help line at the bottom of menus", "строки-подсказки внизу меню"));
 button("menus.button", "menus.buttons", tx("the menu buttons", "кнопок меню"), { sounds: "both" });
+scope("menus", "menus.buttons", tx("Sounds", "Звуки"))("control_sounds", CONTROL_SOUNDS_NAME,
+  tx("Tabs, the close button, side tab, page arrows, music player and menu handle play their own sounds. Choosing one turns this on",
+    "Вкладки, крестик, боковой язычок, стрелки страниц, проигрыватель и язычок меню звучат по-своему. Выбор их звука включает это"),
+  toggle, { find: ["sound sounds click hover tabs small buttons controls", "звук звуки щелчок наведение вкладки малые кнопки"] });
 slider("menus.slider", "menus.slider", undefined, { hoverArt: true, settingsArt: true });
 const check = scope("menus.checkbox", "menus.checkbox");
 check("on_color", tx("Colour when on", "Цвет, когда включено"), tx("A switch that is turned on", "Включённый переключатель"), color);
@@ -669,12 +692,12 @@ const side = scope("menus.chrome.side_tab", "menus.chrome.side_tab", tx("Place",
 side("label_key", tx("Word on the tab", "Слово на язычке"), tx("Written downwards. The first 5 letters are shown", "Пишется сверху вниз. Видны первые 5 букв"), typed(80));
 side("side", tx("Side", "Сторона"), tx("The edge of the screen that holds the tab", "У какого края экрана стоит язычок"), pick(SIDE, W.align));
 side("width", tx("Width", "Ширина"), tx("How far the tab reaches into the screen", "Насколько язычок выступает на экран"), px(8, 200));
-button("menus.chrome.side_tab.style", "menus.chrome.side_tab", tx("the side tab", "бокового язычка"), { states: ["normal"] });
+button("menus.chrome.side_tab.style", "menus.chrome.side_tab", tx("the side tab", "бокового язычка"), { states: ["normal"], control: "both" });
 const close = scope("menus.chrome.close_button", "menus.chrome.close_button", tx("Place", "Место"));
 close("icon", tx("Picture", "Картинка"), tx("Your own drawing instead of the word, such as a cross", "Ваш рисунок вместо слова, например крестик"), picture, { whenEmpty: tx("The word", "Слово"), find: ["icon cross", "значок крестик"] });
 close("label_key", tx("Word on the button", "Слово на кнопке"), tx("What the close button says when it has no picture", "Что написано на кнопке закрытия, если нет картинки"), typed(80));
 place(close, "position", tx("the close button", "кнопка закрытия"));
-button("menus.chrome.close_button.style", "menus.chrome.close_button", tx("the close button", "кнопки закрытия"));
+button("menus.chrome.close_button.style", "menus.chrome.close_button", tx("the close button", "кнопки закрытия"), { control: "both", clickFallback: true });
 
 // ---------------------------------------------------------------------------
 // Settings screen (options)
@@ -761,7 +784,7 @@ handle("label_key", tx("Word on the handle", "Слово на язычке"), tx
 handle("width", tx("Width", "Ширина"), tx("A wider handle is easier to press", "На широкий язычок легче попасть"), px(8, 200));
 handle("height", tx("Height", "Высота"), tx("How tall the handle is", "Высота язычка"), px(8, 600));
 handle("offset_y", tx("Place down the edge", "Место вдоль края"), tx("0 is the top of the screen, 100 is the bottom", "0 это верх экрана, 100 это низ"), percent(0, 1, W.place));
-button("quick_bar.drawer.handle.style", HANDLE, tx("the handle", "язычка"), { sounds: "hover" });
+button("quick_bar.drawer.handle.style", HANDLE, tx("the handle", "язычка"), { sounds: "hover", control: "click" });
 
 // ---------------------------------------------------------------------------
 // Choices and messages
@@ -807,7 +830,7 @@ pages("enabled", tx("Split into pages", "Разбить на страницы"),
 pages("manual_pages", tx("Number of pages", "Сколько страниц"), tx("At most 60 saves in all, or 16 with large pictures", "Всего не больше 60 сохранений, а с крупными картинками 16"), count(1, 10));
 pages("include", tx("Kinds of saves", "Виды сохранений"), tx("Which saves get pages, and in what order", "Каким сохранениям нужны страницы и в каком порядке"), { control: "order", options: { auto: tx("Automatic", "Автоматические"), quick: tx("Quick", "Быстрые"), manual: tx("By the player", "Сделанные игроком") }, search: W.mode });
 pages("show_page_labels", tx("Show page numbers", "Показывать номера страниц"), tx("Page numbers stand between the two arrows", "Номера страниц стоят между стрелками"), toggle);
-button("save_slots.pages.page_arrows", "save.pages", tx("the page arrows", "стрелок страниц"));
+button("save_slots.pages.page_arrows", "save.pages", tx("the page arrows", "стрелок страниц"), { control: "both" });
 
 // ---------------------------------------------------------------------------
 // Transitions
@@ -832,7 +855,7 @@ divider("image", tx("Picture", "Картинка"), tx("Your own drawing between
 divider("width", tx("Width", "Ширина"), tx("How wide your picture is. The game draws it no wider than 120 px", "Ширина вашей картинки. Игра рисует её не шире 120 px"), px(0, 2000));
 divider("opacity", tx("See-through", "Прозрачность"), tx("Higher values make the divider fainter", "Чем больше, тем бледнее разделитель"), seeThrough);
 const JUKEBOX = "extras.jukebox";
-button("extras.jukebox.transport_style", JUKEBOX, tx("the player buttons", "кнопок проигрывателя"), { prefix: tx("Buttons", "Кнопки") });
+button("extras.jukebox.transport_style", JUKEBOX, tx("the player buttons", "кнопок проигрывателя"), { prefix: tx("Buttons", "Кнопки"), control: "both", clickFallback: true });
 slider("extras.jukebox.progress", JUKEBOX, tx("Track progress", "Ход трека"), { hoverArt: true });
 letters(scope("extras.jukebox", JUKEBOX, tx("Track name", "Название трека")), "now_playing_style", tx("the name of the playing track", "названия трека"));
 const AWARDS = "extras.achievements";
@@ -1178,7 +1201,7 @@ export const MAIN_SETTINGS: Record<string, string[]> = {
   "menus.background": ["menus.background_color", "menus.background_opacity", ...under_("menus.background_images", "pause", "save", "load", "settings", "backlog")],
   "menus.heading": [...under_("menus.heading", "font", "size", "color"), "strings.headings.pause", "strings.headings.settings"],
   "menus.hint": [...under_("menus.hint", "font", "size", "color"), "strings.hints.save", "strings.hints.settings"],
-  "menus.buttons": [...under_("menus.button", ...BUTTON_TOP), "menus.button.sounds.hover", "menus.button.sounds.click"],
+  "menus.buttons": [...under_("menus.button", ...BUTTON_TOP), "menus.button.sounds.hover", "menus.button.sounds.click", CONTROL_SOUNDS],
   "menus.slider": under_("menus.slider", "track_color", "track_height", "fill_color", "knob_color", "knob_size", "knob_image", "track_image"),
   "menus.checkbox": under_("menus.checkbox", "on_color", "off_color", "knob_color", "width", "height", "on_image", "off_image"),
   "menus.chrome.backdrop": under_("menus.chrome.backdrop", "game_frame_blur", "game_frame_dim"),

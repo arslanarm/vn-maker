@@ -728,7 +728,7 @@ pub fn base_elements() -> Vec<VisualElement> {
         "menus.buttons",
         "menus",
         "buttons",
-        &["menus.button"],
+        &["menus.button", "menus.control_sounds"],
         &[],
         &[
             "menus.button.normal.color",
@@ -739,6 +739,7 @@ pub fn base_elements() -> Vec<VisualElement> {
             "menus.button.text.size",
             "menus.button.sounds.hover",
             "menus.button.sounds.click",
+            "menus.control_sounds",
         ],
         vec![],
         vec![],

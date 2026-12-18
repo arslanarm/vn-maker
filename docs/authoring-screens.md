@@ -298,6 +298,10 @@ The panel shows only the main settings of an element. **All settings…** (Вс�
 - **Reset all** (Сбросить всё) returns the look of the whole game to the
   original, not only the selected element. It asks first, and **Undo** brings
   your look back.
+- Tabs, the close button, the side tab, page arrows, the music player buttons
+  and the menu handle can have their own hover and click sounds. Choosing one
+  turns on **Sounds on tabs and small buttons** (Звуки на вкладках и малых
+  кнопках, with the menu buttons' sounds); older games sound as before.
 
 ### Set condition…
 
