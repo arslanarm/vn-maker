@@ -31,6 +31,9 @@ describe("stage capabilities", () => {
     // The scrub bar: only a player with effect_scrub_version 1.
     expect(parseStageCapabilities(r2)?.effectScrub).toBe(0);
     expect(parseStageCapabilities({ ...r2, effect_scrub: 1 })?.effectScrub).toBe(1);
+    // Scene changes on the bar: only a player with scene_transition_scrub_version 1.
+    expect(parseStageCapabilities({ ...r2, effect_scrub: 1 })?.sceneScrub).toBe(0);
+    expect(parseStageCapabilities({ ...r2, effect_scrub: 1, scene_transition_scrub: 1 })?.sceneScrub).toBe(1);
     for (const flag of ["visual_query", "text_overlay", "live_patch", "story_elements"]) {
       expect(stageMode(parseStageCapabilities({ ...r2, [flag]: undefined })), flag).toBe("still");
     }

@@ -32,6 +32,21 @@ const click = (el: Element | null) => act(() => { (el as HTMLElement).click(); }
 const $ = (r: HTMLElement, sel: string) => r.querySelector(sel) as HTMLElement;
 
 describe("the effect panel", () => {
+  it("says a scene chip plays when the scene starts or ends, a moment chip when the moment starts (en, ru)", () => {
+    const scope = (chip: "entrance" | "sceneIn" | "sceneOut") => {
+      act(() => root?.unmount());
+      host?.remove();
+      return panel({ chip }).r.querySelector(".effect-panel")!.firstElementChild!.textContent;
+    };
+    expect([scope("entrance"), scope("sceneIn"), scope("sceneOut")]).toEqual([
+      "Plays once, when this moment starts", "Plays once, when the scene starts", "Plays once, when the scene ends",
+    ]);
+    setCurrentLocale("ru");
+    expect([scope("entrance"), scope("sceneIn"), scope("sceneOut")]).toEqual([
+      "Играет один раз, когда начинается этот момент", "Играет один раз, когда сцена начинается", "Играет один раз, когда сцена заканчивается",
+    ]);
+  });
+
   it("shows the kinds an entrance may use as named pictures and picks one", () => {
     const { r, onChange } = panel();
     const kinds = [...r.querySelectorAll("[data-testid=effect-kinds] [role=radio]")];

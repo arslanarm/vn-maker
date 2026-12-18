@@ -37,7 +37,7 @@ import { inspectorRows } from "../theme/inspector";
 import { themeForEditing } from "../theme/defaults";
 import { ControlRow, FreePlacePad, HintLine, NumberField, ScopeNote, Segments, SliderNumber, Switch, TimeSlider } from "../v2/controls";
 import { swallowNextClick } from "./clickGuard";
-import { openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage } from "./stageSession";
+import { openInScene, openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage } from "./stageSession";
 import { guessPictureUse } from "./pictureUse";
 import { shapeOfPicture } from "./pictureShape";
 import { homeOnStage } from "./StageAnswers";
@@ -47,6 +47,7 @@ import { FormatControls, type FormatEdit } from "./StageFormat";
 import { lineAt, lineTextRows, removeStep, setLineText, setSpeaker } from "./stageLines";
 import { parseLine, retype, styleIn, writeLine } from "./stageRich";
 import { sceneStoryOrder } from "../scene/storyOrder";
+import { sceneChangeLines } from "./sceneScrub";
 import type { Project } from "../gen/Project";
 import { inspectorOwnerLabel } from "../theme/inspector";
 import { getLocale } from "../i18n";
@@ -136,7 +137,38 @@ function EffectSettings({ sceneId, chip, stepId }: { sceneId: string; chip: Effe
       </div>
       <EffectPanel chip={chip} patch={patch} theme={theme} onChange={write} onUseForEvery={useEvery}
         note={note?.for === key ? { kind: note.kind, onUndo: () => { useEditor.getState().undo(); setNote(null); } } : null} />
+      {(chip === "sceneIn" || chip === "sceneOut") && <SceneChangeLinesView sceneId={sceneId} chip={chip} />}
     </section>
+  );
+}
+
+/** Under a scene chip's settings, on a player that scrubs scene changes:
+ * which scenes the bar blends, and when a setting that comes first plays
+ * instead of this one, which and where (#yyv7m7pe). */
+function SceneChangeLinesView({ sceneId, chip }: { sceneId: string; chip: "sceneIn" | "sceneOut" }) {
+  const project = useEditor((state) => state.snapshot?.project);
+  const scrubs = useStage((state) => state.mode === "live" && state.effectScrub && state.sceneScrub);
+  const lines = useMemo(() => (project ? sceneChangeLines(project as never, sceneId, chip) : null), [project, sceneId, chip]);
+  if (!project || !scrubs || !lines) return null;
+  const title = (id: string) => project.scenes[id]?.title || id;
+  const shown = lines.shown;
+  const shownText = "scene" in shown
+    ? t(`sceneScrub.shown.${shown.key}` as MessageKey, { scene: title(shown.scene), count: "count" in shown ? shown.count : 0 })
+    : t(`sceneScrub.shown.${shown.key}` as MessageKey);
+  const override = lines.override;
+  return (
+    <div className="scene-change-lines" data-testid="scene-change-lines">
+      <small className="scene-change-shown" data-testid="scene-change-shown" data-key={shown.key}>{shownText}</small>
+      {override && (
+        <div className="scene-change-override" data-testid="scene-change-override" data-kind={override.kind}>
+          <small>{t(`sceneScrub.override.${override.kind}` as MessageKey, { scene: title(override.scene) })}</small>
+          <button type="button" className="v2-button" data-testid="scene-change-open"
+            onClick={() => openInScene(override.scene, override.kind === "exit" ? "sceneOut" : "ending")}>
+            {t("sceneScrub.open")}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -75,7 +75,7 @@ export function EffectPanel({ chip, patch, theme, onChange, onUseForEvery, note 
   const pinned = value.duration_ms > EFFECT_MS_MAX;
   return (
     <section className="effect-panel" data-testid="effect-panel" data-chip={chip} aria-label={t(`effect.chip.${chip}` as MessageKey)}>
-      <ScopeNote scope="here">{t("effect.scope")}</ScopeNote>
+      <ScopeNote scope="here">{t(chip === "sceneIn" ? "effect.scope.sceneIn" : chip === "sceneOut" ? "effect.scope.sceneOut" : "effect.scope")}</ScopeNote>
       <div className="effect-kind-row">
         <span className="effect-kind-label" aria-hidden="true">{t("effect.kind")}</span>
         <span className="effect-kinds" role="radiogroup" aria-label={t("effect.kind")} data-testid="effect-kinds">

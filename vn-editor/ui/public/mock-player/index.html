@@ -576,7 +576,7 @@
       function postCapabilities() {
         try {
           if (window.parent && window.parent !== window) {
-            window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" ? {} : { effect_scrub: 1 }) } : {}) }, "*");
+            window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" ? {} : { effect_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" || localStorage.getItem("vn-mock-no-scene-scrub") === "1" ? {} : { scene_transition_scrub: 1 }) } : {}) }, "*");
           }
         } catch (e) {}
       }
@@ -667,6 +667,10 @@
       // theme's) and marks the stage with the time. Every request is
       // logged on the parent window for the e2e tests. `vn-mock-no-scrub=1`
       // acts like a template from before it: no capability, no answer.
+      // A request with `to_scene` is a scene change
+      // (scene_transition_scrub_version 1): the length resolves as in play
+      // (the answer's own > the source's exit > the target's enter > theme);
+      // `vn-mock-no-scene-scrub=1` is a template from R8, without it.
       (function () {
         const params = new URLSearchParams(location.search);
         if (params.get("visual_edit") !== "1" || !window.parent || window.parent === window) return;
@@ -704,8 +708,36 @@
           const data = event.data || {};
           if (event.source !== window.parent || data.type !== "vn-preview-scrub" || typeof data.seq !== "number") return;
           if (localStorage.getItem("vn-mock-no-scrub") === "1") return;
-          log.push({ scene: data.scene, step: data.step, t_ms: data.t_ms });
           const snapshot = window.parent.__vnMockSnapshot || {};
+          if (typeof data.to_scene === "string") {
+            if (localStorage.getItem("vn-mock-no-scene-scrub") === "1") return;
+            log.push({ from_scene: data.from_scene, from_step: data.from_step, to_scene: data.to_scene, to_step: data.to_step, option: data.option, t_ms: data.t_ms });
+            const store = window.parent.__VN_EDITOR_STORE__;
+            const editing = store && store.getState().snapshot;
+            const scenes = (editing && editing.project && editing.project.scenes) || (lastGoodProject || snapshot.project || {}).scenes || {};
+            const from = typeof data.from_scene === "string" ? scenes[data.from_scene] : null;
+            const to = scenes[data.to_scene];
+            const answer = { type: "vn-preview-scrub-result", seq: data.seq };
+            if (!to || (typeof data.from_scene === "string" && !from)) {
+              answer.error = "unknown scene";
+            } else {
+              const options = from && from.exit && from.exit.type === "choice" ? from.exit.options : [];
+              const explicit = typeof data.option === "number" && options[data.option] ? options[data.option].transition : null;
+              const own = explicit || (from && from.exit_transition) || to.enter_transition || {};
+              const theme = editing && editing.theme ? editing.theme : lastGoodTheme || snapshot.theme;
+              const base = ((theme && theme.transitions) || {}).scene || {};
+              const kind = own.kind || base.kind || "none";
+              const duration = own.duration_ms != null ? own.duration_ms : base.duration_ms;
+              const length = kind !== "none" && Number(duration) > 0 ? Number(duration) : 0;
+              const t = length > 0 ? Math.min(length, Math.max(0, Number(data.t_ms) || 0)) : 0;
+              answer.duration_ms = length;
+              answer.t_ms = t;
+              document.body.dataset.mockScrub = (data.from_scene || "colour") + ">" + data.to_scene + "@" + t;
+            }
+            window.parent.postMessage(answer, "*");
+            return;
+          }
+          log.push({ scene: data.scene, step: data.step, t_ms: data.t_ms });
           // The last project the mock drew, or the editor's newer one while a swap is on its way.
           const stepIn = (project) => ((((project && project.scenes[data.scene]) || {}).steps) || []).find((item) => item.id === data.step);
           const store = window.parent.__VN_EDITOR_STORE__;

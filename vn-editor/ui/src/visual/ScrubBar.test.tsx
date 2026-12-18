@@ -83,6 +83,17 @@ describe("the scrub bar", () => {
     expect(onPlay).toHaveBeenCalledTimes(1);
   });
 
+  it("greys a scene change without an effect and says how to see one, in Russian too", () => {
+    const { r, onPlay } = bar("sceneInstant", { durationMs: 0, timeMs: 0 });
+    expect(get(r, "scrub-why").textContent).toBe("This scene change is instant. Pick an effect to see it");
+    expect(get(r, "scrub-track").getAttribute("aria-disabled")).toBe("true");
+    act(() => get(r, "scrub-play").click());
+    expect(onPlay).toHaveBeenCalledTimes(1);
+    setCurrentLocale("ru");
+    const ru = bar("sceneInstant", { durationMs: 0, timeMs: 0 });
+    expect(get(ru.r, "scrub-why").textContent).toBe("Сцена сменяется сразу. Выберите эффект, чтобы его увидеть");
+  });
+
   it("says why shake and filters have no scrub", () => {
     const { r } = bar("noRange");
     expect(get(r, "scrub-why").textContent).toBe("This effect has no start and end to scrub. Use ▶");

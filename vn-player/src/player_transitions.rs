@@ -304,6 +304,40 @@ pub fn transition_source(
     }
 }
 
+/// Where the outgoing and incoming frames of a scene change come from. The
+/// editor's still preview and reduce motion draw both live (settled), except
+/// while the editor scrubs the change (`scene_transition_scrub_version`): then
+/// the old scene is the frozen capture and the new one is live, as in play, so
+/// an animated background coming in keeps its own clock.
+pub fn scene_frame_sources(
+    kind: TransitionKind,
+    phase: TransitionPhase,
+    still: bool,
+    reduce_motion: bool,
+    scrubbing: bool,
+) -> (FrameSource, FrameSource) {
+    let still = still && !scrubbing;
+    let reduce_motion = reduce_motion && !scrubbing;
+    (
+        transition_source(
+            kind,
+            phase,
+            TransitionSide::Outgoing,
+            false,
+            still,
+            reduce_motion,
+        ),
+        transition_source(
+            kind,
+            phase,
+            TransitionSide::Incoming,
+            false,
+            still,
+            reduce_motion,
+        ),
+    )
+}
+
 /// Story UI (dialogue/choice/end/typewriter) is hidden while any blocking
 /// scene/background transition runs; the story advances only after it ends.
 pub fn transition_hides_story_ui(scene_active: bool, bg_active: bool) -> bool {
@@ -436,6 +470,39 @@ impl Playback {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_scrubbed_scene_change_draws_the_old_scene_frozen_and_the_new_one_live() {
+        use TransitionKind::*;
+        // The still preview and reduce motion settle a scene change: both live.
+        for (still, reduce_motion) in [(true, false), (false, true), (true, true)] {
+            assert_eq!(
+                scene_frame_sources(
+                    Dissolve,
+                    TransitionPhase::OutIn,
+                    still,
+                    reduce_motion,
+                    false
+                ),
+                (FrameSource::Live, FrameSource::Live)
+            );
+        }
+        // A scrub is asked for: old frozen, new live, whatever the settings.
+        for kind in [Fade, Dissolve, Slide, Push, Wipe, Zoom] {
+            for (still, reduce_motion) in [(true, false), (true, true), (false, false)] {
+                assert_eq!(
+                    scene_frame_sources(kind, TransitionPhase::OutIn, still, reduce_motion, true),
+                    (FrameSource::Frozen, FrameSource::Live),
+                    "{kind:?}"
+                );
+            }
+        }
+        // A fade that cuts in under the colour has no old frame, as in play.
+        assert_eq!(
+            scene_frame_sources(Fade, TransitionPhase::In, true, true, true),
+            (FrameSource::Live, FrameSource::Live)
+        );
+    }
+
     use super::*;
     use vn_core::model::TransitionKind;
 
