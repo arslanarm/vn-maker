@@ -53,6 +53,9 @@ interface StageSession {
   /** Answers of the choice on the stage whose words spill over their button,
    * as the player measured them (`choiceKey`). Null: nothing measured. */
   unfit: { choice: string; answers: number[] } | null;
+  /** The line (step id) whose words are open as text in the panel: the stage
+   * can't type it, or the author asked for it. */
+  lineText: string | null;
 }
 
 export const useStage = create<StageSession>(() => ({
@@ -66,6 +69,7 @@ export const useStage = create<StageSession>(() => ({
   textField: null,
   note: null,
   unfit: null,
+  lineText: null,
 }));
 
 /** Says what was just removed, with Undo. */

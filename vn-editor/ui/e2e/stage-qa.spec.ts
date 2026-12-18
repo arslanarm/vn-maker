@@ -179,3 +179,67 @@ for (const locale of ["en", "ru"] as const) {
     await expect(page.locator('[data-stage-item="game.dialogue.text"]')).toBeAttached({ timeout: 15_000 });
   });
 }
+
+const LONG_LINE = "The wind came up from the river and pulled at the washing on the roofs, and somewhere below a radio played a song nobody had asked for. ";
+
+/** The panel's text box is in full view, with its first words showing. */
+async function panelBoxInView(page: Page, words: string) {
+  const area = page.getByTestId("stage-line-text");
+  await expect(area).toBeFocused();
+  await expect(area).toBeInViewport({ ratio: 1 });
+  const panel = (await page.locator(".v2-panel .content").boundingBox())!;
+  const box = (await area.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(panel.y - 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(panel.y + panel.height + 1);
+  expect(await area.evaluate((node: HTMLTextAreaElement) => node.scrollTop)).toBe(0);
+  await expect(area).toHaveValue(new RegExp(`^${words}`));
+}
+
+for (const locale of ["en", "ru"] as const) {
+  test(`F5: a line longer than a page is typed in the panel, its box in full view (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openScene(page, locale);
+    await page.evaluate((text) => {
+      const { sceneId, mutateProject } = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState();
+      mutateProject((project: never) => {
+        const all = project as unknown as { scenes: Record<string, { steps: Step[] }> };
+        const steps = all.scenes[sceneId].steps.map((step) => (step.id === "one" ? { ...step, text } : step));
+        return { ...all, scenes: { ...all.scenes, [sceneId]: { ...all.scenes[sceneId], steps } } };
+      });
+    }, LONG_LINE.repeat(3));
+    await page.locator('[data-stage-item="game.dialogue.text"]').focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("stage-note")).toContainText(locale === "ru" ? "больше одной страницы" : "more than one page");
+    await expect(page.getByTestId("stage-text")).toHaveCount(0);
+    await panelBoxInView(page, "The wind came up");
+  });
+
+  test(`F5: a line typed past one page on the stage moves to the panel (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openScene(page, locale);
+    await typeInLine(page);
+    await page.keyboard.press("End");
+    // Pasted words count like typed ones.
+    await page.evaluate((text) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", text);
+      document.querySelector(".stage-text-field")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    }, ` ${LONG_LINE.repeat(2)}`);
+    await expect(page.getByTestId("stage-note")).toContainText(locale === "ru" ? "больше одной страницы" : "more than one page");
+    await expect(page.getByTestId("stage-text")).toHaveCount(0);
+    await panelBoxInView(page, "One two three The wind");
+  });
+}
+
+test("F5: Edit as text opens the line's words in the panel, Esc closes them", async ({ page }) => {
+  await openScene(page, "en");
+  await page.locator('[data-stage-item="game.dialogue.text"]').focus();
+  await page.getByTestId("stage-edit-as-text").click();
+  const area = page.getByTestId("stage-line-text");
+  await expect(area).toBeFocused();
+  await expect(area).toHaveValue("One two three");
+  await page.keyboard.type("{b}Hi{/b} ");
+  await expect.poll(async () => (await scene(page)).steps.find((step) => step.id === "one")!.text).toBe("{b}Hi{/b} One two three");
+  await page.keyboard.press("Escape");
+  await expect(area).toHaveCount(0);
+});

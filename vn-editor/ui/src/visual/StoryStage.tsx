@@ -489,13 +489,14 @@ export function StoryStage({
   function editLine(start: { x: number; y: number } | { offset: number } = { offset: Number.MAX_SAFE_INTEGER }) {
     const stepId = shownLineStep();
     if (mode === "live" && stepId) setTyping({ stepId, start, serial: Date.now(), at: typingAt(null) });
-    else useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: "text" });
+    else if (stepId) useStage.setState({ lineText: stepId });
   }
 
   function lineFallback(reason: LineFallback) {
+    const stepId = typing?.stepId ?? shownLineStep();
     setTyping(null);
-    useStage.setState({ note: { text: t(`stage.fallback.${reason}`) } });
-    useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: "text" });
+    // The panel's own text box, in full view (QA F5).
+    useStage.setState({ note: { text: t(`stage.fallback.${reason}`) }, lineText: stepId, textField: null });
   }
 
   function stopTyping() {

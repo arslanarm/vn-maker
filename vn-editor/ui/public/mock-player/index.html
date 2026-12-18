@@ -142,6 +142,22 @@
           .replace(/\u0000/g, "{");
       }
 
+      // A line longer than this is on several pages: like the player, the mock
+      // shows the first page and the player's text reply says where it ends.
+      const MOCK_PAGE_LETTERS = 240;
+      function firstPage(runs, fallbackText) {
+        const plain = Array.isArray(runs) && runs.length ? runs.map((run) => run.text).join("") : stripTags(fallbackText);
+        if (plain.length <= MOCK_PAGE_LETTERS) return { runs, text: fallbackText };
+        if (!Array.isArray(runs) || runs.length === 0) return { runs, text: plain.slice(0, MOCK_PAGE_LETTERS) };
+        const kept = [];
+        let left = MOCK_PAGE_LETTERS;
+        for (const run of runs) {
+          if (left <= 0) break;
+          kept.push({ ...run, text: run.text.slice(0, left) });
+          left -= run.text.length;
+        }
+        return { runs: kept, text: fallbackText };
+      }
       function renderRuns(parent, runs, fallbackText) {
         if (!Array.isArray(runs) || runs.length === 0) {
           parent.appendChild(document.createTextNode(stripTags(fallbackText)));
@@ -455,7 +471,8 @@
           if (caption && state.line.caption_style) line.dataset.captionStyle = state.line.caption_style;
           const text = document.createElement("span");
           text.className = "still-text";
-          renderRuns(text, state.line.runs, state.line.text);
+          const page = firstPage(state.line.runs, state.line.text);
+          renderRuns(text, page.runs, page.text);
           // Tests: ADV quotes around a spoken line, as the player draws them.
           if (localStorage.getItem("vn-mock-adv-quotes") === "1" && !caption && state.line.speaker_name) {
             text.prepend(document.createTextNode("«"));
