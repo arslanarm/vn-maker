@@ -17,6 +17,7 @@ import { homeOnStage, StageAnswers } from "./StageAnswers";
 import { removeAnswer } from "./stageChoices";
 import { removeStep } from "./stageLines";
 import { currentCharacter, importOntoStage, moveCharacter, moveInsert, undoNote, useStage } from "./stageSession";
+import { scrubModeFor } from "./effectTarget";
 import { StageTyping, type LineFallback } from "./StageTyping";
 import { keepsTyping, STAGE_LEAVE_EVENT, type TypingAt } from "./stageLeave";
 import { cycleHit, hitsAt, outlineRect, reachOf, storyTarget, type Reach } from "./storyElements";
@@ -102,6 +103,11 @@ export function StoryStage({
   const select = useEditor((state) => state.setVisualSelectedId);
   const historyRevision = useEditor((state) => state.historyRevision);
   const mode = useStage((state) => state.mode);
+  // A chip that scrubs its effect shows the effect alone (no answers on the
+  // player's screen; a scene change shows the next scene): the answer labels
+  // would sit over the wrong picture.
+  const scrubbingChip = useStage((state) => state.effect != null && state.effect.kind !== "camera"
+    && scrubModeFor(state.effect.kind, state.mode === "live" && state.effectScrub, state.sceneScrub) === "scrub");
   const shelfDrag = useStage((state) => state.shelfDrag);
   const [hits, setHits] = useState<VisualElementHit[]>([]);
   const [layout, setLayout] = useState<VisualLayout | null>(null);
@@ -896,7 +902,7 @@ export function StoryStage({
           onNext={(stepId, index) => setTyping({ stepId, start: { offset: 0 }, serial: Date.now(), at: { scene: sceneId, moment: index, answer: null } })}
         />
       )}
-      {answerHome && answerButtons.length > 0 && mode === "live" && (
+      {answerHome && answerButtons.length > 0 && mode === "live" && !scrubbingChip && (
         <StageAnswers
           sceneId={sceneId}
           home={answerHome}

@@ -5977,12 +5977,12 @@ fn scene_scrub_moment<'a>(
             let index = side_index(scene, side.step, true)?;
             let at = vn_core::story::visual_state_at(project, side.scene, index)
                 .map_err(|error| error.to_string())?;
-            Some((scene, at.visual))
+            Some((scene, index, at.visual))
         }
         None => None,
     };
     let explicit = match (&outgoing, option) {
-        (Some((scene, _)), Some(option)) => match &scene.exit {
+        (Some((scene, _, _)), Some(option)) => match &scene.exit {
             vn_core::model::Exit::Choice { options } => options
                 .get(option)
                 .ok_or_else(|| format!("scene `{}` has no answer {option}", scene.id))?
@@ -5997,11 +5997,25 @@ fn scene_scrub_moment<'a>(
         explicit,
         outgoing
             .as_ref()
-            .and_then(|(scene, _)| scene.exit_transition.as_ref()),
+            .and_then(|(scene, _, _)| scene.exit_transition.as_ref()),
         to_scene.enter_transition.as_ref(),
         Some(&defaults.scene),
     );
-    let (story, _) = settled_story_at(project, to_scene, to_index, transitions)?;
+    // The incoming moment as play reaches it: from the outgoing moment through
+    // the ending, so what stays on the stage across a scene change (the
+    // background, the characters) stays. From nothing: the scene's own start.
+    let story = match &outgoing {
+        Some((scene, index, _)) => scene_change_into(
+            project,
+            scene,
+            *index,
+            option,
+            to_scene,
+            to_index,
+            transitions,
+        )?,
+        None => settled_story_at(project, to_scene, to_index, transitions)?.0,
+    };
 
     // Settle whatever was running, then stand in the incoming moment.
     let incoming = story.visual().clone();
@@ -6027,7 +6041,7 @@ fn scene_scrub_moment<'a>(
     };
     if t < length {
         match outgoing {
-            Some((_, visual)) => SCENE_SNAPSHOT.with(|cell| {
+            Some((_, _, visual)) => SCENE_SNAPSHOT.with(|cell| {
                 *cell.borrow_mut() = Some(WorldSnapshot {
                     effects: visual.effects.clone(),
                     camera: visual.camera,
@@ -6047,6 +6061,74 @@ fn scene_scrub_moment<'a>(
     }
     SCRUB_AT.with(|cell| cell.set(Some(t)));
     Ok((story, length))
+}
+
+/// Play on from `from`'s settled moment at `from_index` through its ending
+/// (answer `option`, or the first one shown) into `to`, until `to`'s step
+/// `to_index` is applied. Falls back to `to`'s own start when the ending leads
+/// elsewhere (a branch that picks another scene with default variables).
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn scene_change_into<'a>(
+    project: &'a vn_core::Project,
+    from: &vn_core::model::Scene,
+    from_index: usize,
+    option: Option<usize>,
+    to: &vn_core::model::Scene,
+    to_index: usize,
+    transitions: &vn_core::theme::Transitions,
+) -> Result<Story<'a>, String> {
+    let (mut story, _) = settled_story_at(project, from, from_index, transitions)?;
+    let mut crossed = false;
+    for _ in 0..4096 {
+        if crossed && story.state().step > to_index {
+            break;
+        }
+        if story.is_finished() {
+            break;
+        }
+        let event = story.advance();
+        match event {
+            Event::SceneChange { to: ref target, .. } => {
+                if target != &to.id {
+                    break;
+                }
+                crossed = true;
+            }
+            Event::Choice { .. } => {
+                if crossed && story.state().step > to_index {
+                    break;
+                }
+                // Before the scene change: the answer that leads there. Inside
+                // the new scene: the first one, like the editor's stills.
+                let pick = match (crossed, option, &story.state().pending) {
+                    (false, Some(option), Some(pending)) if pending.step.is_none() => pending
+                        .options
+                        .iter()
+                        .position(|&original| original == option)
+                        .unwrap_or(0),
+                    _ => 0,
+                };
+                let _ = story.choose(pick);
+            }
+            Event::Hotspots { .. } => {
+                if crossed && story.state().step > to_index {
+                    break;
+                }
+                let _ = story.choose_hotspot(0);
+            }
+            Event::End => break,
+            _ => {}
+        }
+    }
+    if !crossed || story.current_scene() != to.id {
+        return Ok(settled_story_at(project, to, to_index, transitions)?.0);
+    }
+    let mut state = story.state().clone();
+    state.pending = None;
+    state.finished = false;
+    Ok(Story::from_state(project, state)
+        .map_err(|error| error.to_string())?
+        .with_transition_defaults(transitions))
 }
 
 /// How far a held scene change stands, in ms (tests).
@@ -18550,6 +18632,15 @@ mod tests {
                     {"id":"bg","type":"background","asset":"assets/images/test.anim.json"},
                     {"id":"say","type":"line","text":"Moving"}
                 ],
+                "exit":{"type":"goto","scene":"n"}}"#
+                .to_string(),
+        );
+        // A scene that sets no background of its own.
+        files.insert(
+            "scenes/n.json".to_string(),
+            r#"{"id":"n","title":"N","graph_pos":{"x":3.0,"y":0.0},
+                "enter_transition":{"kind":"fade","duration_ms":200,"easing":"linear"},
+                "steps":[{"id":"say","type":"line","text":"Night"}],
                 "exit":{"type":"end"}}"#
                 .to_string(),
         );
@@ -18603,15 +18694,19 @@ mod tests {
         assert!((mid.new_alpha - 0.5).abs() < 1e-6, "new {}", mid.new_alpha);
         assert!(mid.backdrop_alpha < 1e-6);
 
-        // The end is `b`'s first moment, settled, with nothing held.
+        // The end is `b`'s first moment as play reaches it, with nothing held:
+        // its own background, and Anna, who stays across the scene change.
         let (story, _) = scrub(600.0);
         assert!(held_composite().is_none());
         assert!(SCENE_SNAPSHOT.with(|cell| cell.borrow().is_none()));
-        let b_start = vn_core::story::visual_state_at(&project, "b", 1)
-            .unwrap()
-            .visual;
-        assert_eq!(story.visual(), &b_start);
+        assert_eq!(story.current_scene(), "b");
         assert_eq!(story.visual().background.as_deref(), Some("bg_b.png"));
+        assert!(story.visual().sprite("anna").is_some());
+        let mut play = Story::start_at(&project, "a").unwrap();
+        while !matches!(play.advance(), Event::Choice { .. }) {}
+        play.choose(0).unwrap();
+        while !matches!(play.advance(), Event::Line { .. }) {}
+        assert_eq!(story.visual(), play.visual(), "the same as in play");
         assert_eq!(
             CURRENT_BG.with(|cell| cell.borrow().clone()).as_deref(),
             Some("bg_b.png")
@@ -18764,6 +18859,34 @@ mod tests {
             ),
             (FrameSource::Frozen, FrameSource::Live)
         );
+        scrub_clear();
+        scene_transition_finish();
+    }
+
+    #[test]
+    fn scene_scrub_keeps_what_play_keeps_across_the_change() {
+        let project = scene_scrub_project();
+        let theme = Theme::default();
+        // `n` sets no background: as in play, the one from `c` stays.
+        let (story, length) = scene_scrub_moment(
+            &project,
+            Some(side("c", "say")),
+            side("n", "say"),
+            None,
+            100.0,
+            &theme.transitions,
+        )
+        .unwrap();
+        assert_eq!(length, 200.0);
+        assert_eq!(
+            story.visual().background.as_deref(),
+            Some("assets/images/test.anim.json")
+        );
+        // Its own still starts from nothing; the scrub does not.
+        let own = vn_core::story::visual_state_at(&project, "n", 0)
+            .unwrap()
+            .visual;
+        assert_eq!(own.background, None);
         scrub_clear();
         scene_transition_finish();
     }

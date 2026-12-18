@@ -103,8 +103,12 @@ for (const lang of LANGS) {
     // The chip is on the scene's last moment.
     const count = await page.locator('[data-testid^="moment-col-"]').count();
     await page.getByTestId(`moment-${count - 1}`).click();
+    // The end choice's answers are labelled with where they lead...
+    await expect(page.getByTestId("stage-destination-0")).toBeVisible();
     const chip = page.locator('[data-testid^="moment-effect-"][data-testid$="-sceneOut"]');
     await chip.click();
+    // ...but not over the next scene coming in.
+    await expect(page.getByTestId("stage-destination-0")).toHaveCount(0);
     const bar = page.getByTestId("scrub-bar");
     await expect(bar).toHaveAttribute("data-mode", "sceneInstant");
     await setEffect(page, "dissolve", "0.5");
