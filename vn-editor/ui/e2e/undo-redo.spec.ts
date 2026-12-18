@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { searchAllSettings } from "./design";
 import { dragSceneToFreeSpot } from "./map";
 
 type EditorState = {
@@ -119,19 +120,20 @@ test("structural edits undo across tabs, local mirrors resync, selection is not 
 
   // 3. Theme field edit; undo restores the local Design input too.
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
-  const width = page.locator('[data-theme-path="screen.base_width"] input[type="number"]');
+  // "resolution" finds both game size rows on All settings.
+  let all = await searchAllSettings(page, "resolution");
+  const width = all.getByTestId("all-setting-screen.base_width").locator('input[type="number"]').first();
   await width.fill("1200");
   await width.blur();
   await expect(width).toHaveValue("1200");
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
   await page.keyboard.press("Control+z");
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
+  all = await searchAllSettings(page, "resolution");
   await expect(width).toHaveValue("1280");
   // Editing another field after the undo must start from the restored theme,
   // not bring the undone width back.
-  const height = page.locator('[data-theme-path="screen.base_height"] input[type="number"]');
+  const height = all.getByTestId("all-setting-screen.base_height").locator('input[type="number"]').first();
   await height.fill("800");
   await height.blur();
   await expect(width).toHaveValue("1280");
@@ -159,7 +161,6 @@ test("screens content and graph drag each undo as one step", async ({ page }) =>
 
   // Screens content help edit: one undo restores it.
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
   await page.getByRole("button", { name: "Content", exact: true }).click();
   const action = page.locator('[data-screens-field="help[0].rows[0]"]').getByLabel("Action");
   const original = await action.inputValue();
@@ -168,7 +169,6 @@ test("screens content and graph drag each undo as one step", async ({ page }) =>
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
   await page.keyboard.press("Control+z");
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
   await page.getByRole("button", { name: "Content", exact: true }).click();
   await expect(action).toHaveValue(original);
 

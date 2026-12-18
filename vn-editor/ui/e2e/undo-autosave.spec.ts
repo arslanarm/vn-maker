@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openAllSettingsFor, searchAllSettings, setInvalidBaseWidth } from "./design";
 
 type EditorSlice = {
   canUndo: boolean;
@@ -234,45 +235,50 @@ test("scenes: rename, add/delete scene, start flag, steps duplicate/reorder/dele
   expect((await state(page)).snapshot.project.scenes[newId].graph_pos).toEqual(beforePos[newId].graph_pos);
 });
 
-test("Design forms: decorations, reset section/all and validation refresh undo cleanly", async ({ page }) => {
+test("Design: decorations, row reset, reset all and validation refresh undo cleanly", async ({ page }) => {
   await openDemo(page);
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
-  const titleDecos = page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"]');
-  await titleDecos.getByRole("button", { name: /Add decoration/ }).click();
-  expect((await state(page)).snapshot.theme.title.decorations.length).toBe(1);
+  await expect(page.getByTestId("v2-empty-design")).toBeVisible();
+  // v2: decorations come from the Add element palette on the title screen.
+  await page.getByTestId("palette-add-title_decoration").click();
+  await expect.poll(async () => ((await state(page)).snapshot.theme.title.decorations ?? []).length).toBe(1);
   await page.keyboard.press("Control+z");
-  expect(((await state(page)).snapshot.theme.title.decorations ?? []).length).toBe(0);
+  await expect.poll(async () => ((await state(page)).snapshot.theme.title.decorations ?? []).length).toBe(0);
   await redo(page).click();
-  expect((await state(page)).snapshot.theme.title.decorations.length).toBe(1);
+  await expect.poll(async () => ((await state(page)).snapshot.theme.title.decorations ?? []).length).toBe(1);
 
-  const bg = page.locator('[data-theme-path="title.background_color"] input.hex');
-  await bg.fill("#123456");
-  await bg.blur();
-  const titleSection = page.locator("details.theme-section").filter({ has: page.locator("summary", { hasText: "Title screen" }) });
-  await titleSection.locator(".theme-reset-section").click();
-  expect((await state(page)).snapshot.theme.title.background_color).not.toBe("#123456");
+  // A changed setting resets from its row (v2 has a reset per row, not per section).
+  const titleAll = await openAllSettingsFor(page, "title.background");
+  const bgRow = titleAll.getByTestId("all-setting-title.background_color");
+  await bgRow.locator('input[type="color"]').fill("#123456");
+  await expect.poll(async () => (await state(page)).snapshot.theme.title.background_color).toBe("#123456");
+  await bgRow.locator(".v2-reset").click();
+  await expect.poll(async () => (await state(page)).snapshot.theme.title.background_color).not.toBe("#123456");
   await undo(page).click();
-  expect((await state(page)).snapshot.theme.title.background_color).toBe("#123456");
+  await expect.poll(async () => (await state(page)).snapshot.theme.title.background_color).toBe("#123456");
 
-  const width = page.locator('[data-theme-path="screen.base_width"] input[type=number]');
+  const all = await searchAllSettings(page, "Game width");
+  const width = all.getByTestId("all-setting-screen.base_width").locator("input[type=number]").first();
   await width.fill("1200");
   await width.blur();
-  await page.getByRole("button", { name: "Reset all", exact: true }).click();
-  expect((await state(page)).snapshot.theme.screen.base_width).toBe(1280);
+  await expect.poll(async () => (await state(page)).snapshot.theme.screen.base_width).toBe(1200);
+  page.once("dialog", (dialog) => dialog.accept());
+  await all.getByTestId("reset-all-theme").click();
+  await expect.poll(async () => (await state(page)).snapshot.theme.screen?.base_width ?? 1280).toBe(1280);
   await undo(page).click();
-  expect((await state(page)).snapshot.theme.screen.base_width).toBe(1200);
+  await expect.poll(async () => (await state(page)).snapshot.theme.screen.base_width).toBe(1200);
 
   // Validation after undo: invalid width -> Problems; undo -> cleared after debounce.
-  await width.fill("0");
-  await width.blur();
+  // v2 number fields clamp to their range, so the bad value comes from the file.
+  await setInvalidBaseWidth(page, 0);
   await expect.poll(async () => {
     const current = await page.evaluate(() => {
       const s = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { issues: Array<{ field?: string; message: string }> } } } }).__VN_EDITOR_STORE__.getState();
       return s.snapshot.issues.map((i) => `${i.field}:${i.message}`);
     });
-    return current.some((item) => item.includes("screen.base_width"));
+    return current.some((item) => item.includes("screen.base_width must be"));
   }).toBe(true);
+  await expect(width).toHaveValue("0");
   await undo(page).click();
   await expect(width).toHaveValue("1200");
   await expect.poll(async () => {
@@ -287,7 +293,6 @@ test("Design forms: decorations, reset section/all and validation refresh undo c
 test("Screens content splash, jukebox, achievements and extras order undo/redo as steps", async ({ page }) => {
   await openDemo(page);
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
   await page.getByRole("button", { name: "Content", exact: true }).click();
 
   await page.locator('[data-screens-add="splash"]').click();

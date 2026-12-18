@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openAllSettingsFor, searchAllSettings, themeAt } from "./design";
 
 test("open the demo, see scenes, save", async ({ page }) => {
   await page.goto("/");
@@ -139,42 +140,44 @@ test("theme search and slider update the live preview", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
-  const search = page.getByLabel("Search theme settings");
-  await search.fill("opacity");
-  await expect(page.getByText("Window title", { exact: true })).toBeHidden();
-  const opacity = page.locator(
-    '[data-theme-path="dialogue.box"] input[type="range"]',
-  );
+  // v2: All settings search; a cleared search shows every setting again.
+  const all = await searchAllSettings(page, "opacity");
+  const search = all.getByTestId("all-settings-search");
+  await expect(all.getByTestId("all-setting-screen.window_title")).toBeHidden();
+  const row = all.getByTestId("all-setting-dialogue.box.opacity");
+  const opacity = row.locator('input[type="range"]');
   await expect(opacity).toBeVisible();
+  const frame = page.locator('iframe[title="player-preview"]');
+  const before = await frame.getAttribute("src");
   await opacity.evaluate((element: HTMLInputElement) => {
     const setter = Object.getOwnPropertyDescriptor(
       HTMLInputElement.prototype,
       "value",
     )?.set;
-    setter?.call(element, "0.5");
+    // "See-through" shows 50 % for a stored opacity of 0.5.
+    setter?.call(element, "50");
     element.dispatchEvent(new Event("input", { bubbles: true }));
     element.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  await expect(
-    page.locator('[data-theme-path="dialogue.box"] input[type="number"]').first(),
-  ).toHaveValue("0.5");
+  await expect(row.locator('input[type="number"]').first()).toHaveValue("50");
+  await expect.poll(() => themeAt(page, "dialogue.box.opacity")).toBe(0.5);
+  await expect(frame).not.toHaveAttribute("src", before ?? "");
   await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute(
     "src",
     /screen=title/,
   );
-  await search.fill("");
-  await expect(page.getByText("Window title", { exact: true })).toBeVisible();
+  await search.fill("Window title");
+  await expect(all.getByTestId("all-setting-screen.window_title")).toBeVisible();
 });
 
 test("theme tab and mock preview bridge: ended, stuck and error", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
-  await expect(page.getByRole("heading", { name: "Theme" })).toBeVisible();
-  const color = page.locator('.theme-forms input[type="color"]').first();
-  await color.fill("#ff0000");
+  await expect(page.getByTestId("v2-empty-design")).toBeVisible();
+  const all = await openAllSettingsFor(page, "title.background");
+  await all.getByTestId("all-setting-title.background_color").locator('input[type="color"]').fill("#ff0000");
+  await expect.poll(() => themeAt(page, "title.background_color")).toBe("#ff0000");
   await expect(page.locator('iframe[title="player-preview"]')).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");

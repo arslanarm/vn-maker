@@ -316,7 +316,15 @@ test("R3 QA leftovers: add element not cut, labels do not split, Name colour wid
   await expect(palette).toBeVisible();
   const cut = await palette.evaluate((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
   expect(cut).toBe(false);
-  const splitWords = await page.locator(".theme-forms .theme-field > span, .theme-forms .design-setting > span").evaluateAll((nodes) => {
+  // Labels are checked on the v2 rows (All settings for the title buttons,
+  // which has the longest labels on this screen), not on the old forms.
+  await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { setVisualSelectedId(id: string): void } } }).__VN_EDITOR_STORE__.getState().setVisualSelectedId("title.buttons"));
+  await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "title.buttons");
+  await page.getByTestId("open-all-settings").click();
+  await expect(page.getByTestId("v2-all-settings")).toBeVisible();
+  const labels = page.locator(".v2-all-settings .v2-row-label > span");
+  expect(await labels.count()).toBeGreaterThan(10);
+  const splitWords = await labels.evaluateAll((nodes) => {
     const bad: string[] = [];
     for (const node of nodes) {
       const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
