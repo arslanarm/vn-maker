@@ -9,6 +9,7 @@ import { estimateAnimationMemory } from "../assets/animation";
 import { invalidateAllPreviews } from "../assets/preview";
 import { useEditor } from "../store";
 import { DetailsFold } from "../components/DetailsFold";
+import { ErrorNotice } from "../components/ErrorNotice";
 import { t, tp, getLocale } from "../i18n";
 import { errorMessage, errorPresentation } from "../errors";
 import { presentError } from "../problems/present";
@@ -274,7 +275,7 @@ export function LibraryScreen() {
   const [nativeFiles, setNativeFiles] = useState<string[]>([]);
   const [nativeLicences, setNativeLicences] = useState<string[]>([]);
   const [report, setReport] = useState<ImportReport | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [audioError, setAudioError] = useState(false);
   const [errorAction, setErrorAction] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -423,7 +424,6 @@ export function LibraryScreen() {
     if (!support.available) {
       setError(t("assets.audioUnavailable"));
       setAudioError(true);
-      setErrorAction(null);
       return;
     }
     const url = await api.assetPreview(asset.path);
@@ -436,7 +436,6 @@ export function LibraryScreen() {
         if (status.state === "unavailable") {
           setError(t("assets.audioUnavailable"));
           setAudioError(true);
-          setErrorAction(null);
         }
       },
     });
@@ -467,9 +466,7 @@ export function LibraryScreen() {
       if (nextKind === "licence") setNativeLicences(paths);
       else setNativeFiles(paths);
     } catch (cause) {
-      const presented = errorPresentation(cause);
-      setError(presented?.message ?? errorMessage(cause));
-      setErrorAction(presented?.action?.label ?? null);
+      setError(cause);
     }
   }
 
@@ -537,9 +534,7 @@ export function LibraryScreen() {
         setNativeLicences([]);
       }
     } catch (cause) {
-      const presented = errorPresentation(cause);
-      setError(presented?.message ?? errorMessage(cause));
-      setErrorAction(presented?.action?.label ?? null);
+      setError(cause);
     }
   }
 
@@ -557,9 +552,7 @@ export function LibraryScreen() {
       setPendingDelete(null);
       await refresh();
     } catch (cause) {
-      const presented = errorPresentation(cause);
-      setError(presented?.message ?? errorMessage(cause));
-      setErrorAction(presented?.action?.label ?? null);
+      setError(cause);
     }
   }
 
@@ -579,9 +572,7 @@ export function LibraryScreen() {
       setNewName("");
       await refresh();
     } catch (cause) {
-      const presented = errorPresentation(cause);
-      setError(presented?.message ?? errorMessage(cause));
-      setErrorAction(presented?.action?.label ?? null);
+      setError(cause);
     }
   }
 
@@ -762,7 +753,8 @@ export function LibraryScreen() {
             ))}
           </ul>
         )}
-        {error && !open && <div className="error" role="alert">{error}{errorAction ? ` — ${errorAction}` : ""}{audioError && <DetailsFold details={{ code: "audio.preview.unavailable", raw: t("audio.unavailable") }} />}</div>}
+        <ErrorNotice error={error} />
+        {audioError && !open && <DetailsFold details={{ code: "audio.preview.unavailable", raw: t("audio.unavailable") }} />}
       </main>
 
       <aside className="library-detail-panel" data-testid="library-detail">
@@ -872,7 +864,8 @@ export function LibraryScreen() {
                 )}
               </label>
             )}
-            {error && <div className="error" role="alert">{error}{errorAction ? ` — ${errorAction}` : ""}{audioError && <DetailsFold details={{ code: "audio.preview.unavailable", raw: t("audio.unavailable") }} />}</div>}
+            <ErrorNotice error={error} />
+            {audioError && <DetailsFold details={{ code: "audio.preview.unavailable", raw: t("audio.unavailable") }} />}
             {report && (
               <div className="notice" role="status">
                 {t("assets.imported", { imported: report.imported.length, errors: report.errors.length, skipped: report.skipped.length })}
@@ -890,6 +883,7 @@ export function LibraryScreen() {
                     })}
                   </ul>
                 )}
+                {report.errors.length > 0 && <DetailsFold details={{ code: "asset.import", raw: report.errors.map((item) => { const p = presentError(item, getLocale()); return `${p.details.code}${p.details.path ? ` path: ${p.details.path}` : ""}${p.details.raw ? ` raw: ${p.details.raw}` : ""}`; }).join("\n") }} />}
                 {report.skipped.length > 0 && <ul>{report.skipped.map((item) => <li key={item}>{item}</li>)}</ul>}
               </div>
             )}
