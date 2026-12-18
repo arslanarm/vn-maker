@@ -106,11 +106,15 @@ const ANSWERS = new Set([
 
 type Answer = Record<string, unknown>;
 
+/** Last `seq` sent by any client. Clients share one player window (the stage
+ * and the stills): each answer goes to all of them, so their numbers must
+ * never meet, or one takes the other's answer (#mvp9fef8). The select/hover
+ * overlay numbers its own queries from 1 on the same window. */
+let lastSeq = 1_000_000;
+
 /** Sends requests to one preview player and matches its answers by `seq`. A
  * request that gets no answer in time resolves to null instead of hanging. */
 export class StageClient {
-  // The select/hover overlay numbers its own queries from 1 on the same window.
-  private seq = 1_000_000;
   private pending = new Map<number, { resolve: (answer: Answer | null) => void; timer: number }>();
   private patchInFlight = false;
   private nextPatch: { patch: StagePatch; done: Array<(ack: PatchAck | null) => void> } | null = null;
@@ -135,8 +139,8 @@ export class StageClient {
   }
 
   private request(message: object): Promise<Answer | null> {
-    this.seq += 1;
-    const seq = this.seq;
+    lastSeq += 1;
+    const seq = lastSeq;
     return new Promise((resolve) => {
       const timer = window.setTimeout(() => {
         this.pending.delete(seq);
