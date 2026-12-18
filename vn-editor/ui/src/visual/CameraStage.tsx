@@ -117,7 +117,7 @@ export function CameraStage({ camera, background, frame, revision, onChange }: {
         onPointerDown={start({ kind: "move" })}
         onKeyDown={key}
       >
-        <span className="camera-tag">{t("camera.endsHere")}</span>
+        <span className={`camera-tag${rect.y / frame.height < 0.06 ? " inside" : ""}`}>{t("camera.endsHere")}</span>
         {CORNERS.map((corner) => (
           <i key={corner} className={`camera-corner ${corner}`} data-corner={corner} data-testid={`camera-corner-${corner}`} onPointerDown={start({ kind: "corner", corner })} />
         ))}

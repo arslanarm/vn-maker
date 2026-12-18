@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aimText, cameraFrameRect, cameraFromFrameRect, cameraOfStep, clampCamera, clampToView, moveFrame, nudgeCamera, withCamera, zoomFromCorner, zoomText, USUAL_CAMERA } from "./cameraFrame";
+import { aimText, cameraFrameRect, cameraFromFrameRect, cameraOfStep, clampCamera, clampToView, moveFrame, nudgeCamera, tidyCamera, withCamera, zoomFromCorner, zoomText, USUAL_CAMERA } from "./cameraFrame";
 
 const frame = { width: 1280, height: 720 };
 
@@ -106,5 +106,29 @@ describe("camera step values", () => {
       .toEqual({ id: "c", type: "camera", duration_ms: 600, zoom: 1.75, x: 0.4, y: 0.6 });
     expect(zoomText(1.75)).toBe("×1.75");
     expect(aimText(0.405)).toBe("40.5%");
+  });
+});
+
+describe("tidy camera numbers", () => {
+  it("rounds an aim at the edge toward the middle, never past the limit (story check: 'may be clamped')", () => {
+    // Zoom 1.47 on a frame-sized picture: the limit is 0.5 / 1.47 = 0.34014.
+    const camera = tidyCamera({ zoom: 1.4699, x: 0.3401, y: 0.66 }, null, frame);
+    expect(camera.zoom).toBe(1.47);
+    expect(camera.x).toBeGreaterThanOrEqual(0.5 / 1.47);
+    expect(camera.x).toBe(0.341);
+    expect(camera.y).toBeLessThanOrEqual(1 - 0.5 / 1.47);
+    expect(tidyCamera({ zoom: 2, x: 0.25, y: 0.75 }, null, frame)).toEqual({ zoom: 2, x: 0.25, y: 0.75 });
+  });
+  it("keeps every corner drag inside the limits", () => {
+    for (const pointer of [{ x: 0, y: 0 }, { x: 300, y: 170 }, { x: 977, y: 33 }, { x: 1279, y: 719 }]) {
+      for (const corner of ["nw", "ne", "sw", "se"] as const) {
+        const camera = zoomFromCorner(USUAL_CAMERA, corner, pointer, null, frame);
+        const half = 0.5 / camera.zoom;
+        expect(camera.x).toBeGreaterThanOrEqual(half - 1e-9);
+        expect(camera.x).toBeLessThanOrEqual(1 - half + 1e-9);
+        expect(camera.y).toBeGreaterThanOrEqual(half - 1e-9);
+        expect(camera.y).toBeLessThanOrEqual(1 - half + 1e-9);
+      }
+    }
   });
 });

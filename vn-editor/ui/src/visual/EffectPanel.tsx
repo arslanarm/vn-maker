@@ -76,7 +76,8 @@ export function EffectPanel({ chip, patch, theme, onChange, onUseForEvery, note 
   return (
     <section className="effect-panel" data-testid="effect-panel" data-chip={chip} aria-label={t(`effect.chip.${chip}` as MessageKey)}>
       <ScopeNote scope="here">{t("effect.scope")}</ScopeNote>
-      <ControlRow label={t("effect.kind")} twoLine>
+      <div className="effect-kind-row">
+        <span className="effect-kind-label" aria-hidden="true">{t("effect.kind")}</span>
         <span className="effect-kinds" role="radiogroup" aria-label={t("effect.kind")} data-testid="effect-kinds">
           {kinds.map((kind, index) => (
             <button key={kind} type="button" role="radio" className="effect-kind" aria-checked={value.kind === kind} tabIndex={index === kindIndex ? 0 : -1}
@@ -87,7 +88,7 @@ export function EffectPanel({ chip, patch, theme, onChange, onUseForEvery, note 
             </button>
           ))}
         </span>
-      </ControlRow>
+      </div>
       <ControlRow label={t("effect.time")}>
         <span className="effect-time" data-testid="effect-time" data-pinned={pinned ? "true" : undefined}>
           <TimeSlider label={t("effect.time")} value={secondsOf(value.duration_ms)} max={pinned ? secondsOf(value.duration_ms) : EFFECT_MS_MAX / 1000}

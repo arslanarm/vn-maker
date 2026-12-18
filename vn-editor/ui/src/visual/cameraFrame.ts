@@ -73,7 +73,25 @@ export function cameraFromFrameRect(rect: FrameRect, background: Size | null, fr
     background,
     frame,
   );
-  return { zoom: round(camera.zoom, 2), x: round(camera.x, 3), y: round(camera.y, 3) };
+  return tidyCamera(camera, background, frame);
+}
+
+/** Round toward the middle so a rounded number never leaves the limits. */
+const inward = (value: number, places: number) => {
+  const scale = 10 ** places;
+  const scaled = value * scale;
+  // Ignore float noise (0.34 * 1000 = 340.00000000000006).
+  const near = Math.round(scaled);
+  if (Math.abs(scaled - near) < 1e-6) return near / scale;
+  return (value < 0.5 ? Math.ceil(scaled) : Math.floor(scaled)) / scale;
+};
+
+/** Tidy numbers (zoom 2 places, aim 3) that stay inside the view's limits,
+ * so the story check never warns that a drag's camera may be clamped. */
+export function tidyCamera(camera: CameraValues, background: Size | null, frame: Size): CameraValues {
+  const zoom = round(clampCamera(camera).zoom, 2);
+  const view = clampToView({ ...camera, zoom }, background, frame);
+  return { zoom, x: inward(view.x, 3), y: inward(view.y, 3) };
 }
 
 /** Dragging the frame by (dx, dy) pixels aims the camera. */
@@ -108,8 +126,7 @@ export function zoomFromCorner(
 /** Arrow keys: 1% of the picture, or 10% with Shift. */
 export function nudgeCamera(start: CameraValues, dx: number, dy: number, big: boolean, background: Size | null, frame: Size): CameraValues {
   const step = big ? 0.1 : 0.01;
-  const camera = clampToView({ zoom: start.zoom, x: start.x + dx * step, y: start.y + dy * step }, background, frame);
-  return { zoom: round(camera.zoom, 2), x: round(camera.x, 3), y: round(camera.y, 3) };
+  return tidyCamera({ zoom: start.zoom, x: start.x + dx * step, y: start.y + dy * step }, background, frame);
 }
 
 /** What a camera step aims at: its own numbers over where the camera was

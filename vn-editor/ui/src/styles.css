@@ -2252,8 +2252,10 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 /* R8 effect panel (design frame 08): selected things are blue, "Use for every" is violet. */
 .effect-panel { display: flex; flex-direction: column; gap: 6px; font: 12px var(--v2-font); color: var(--v2-ink); }
 .effect-title { margin: 0; font-size: 13px; font-weight: 600; }
+.effect-kind-row { display: flex; flex-direction: column; gap: 4px; padding: 2px 10px 4px; }
+.effect-kind-label { color: var(--v2-ink); font-size: 12px; }
 .effect-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-.effect-kind { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; padding: 4px 2px; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font-size: 11px; cursor: pointer; }
+.effect-kind { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; min-height: 44px; padding: 4px 3px; line-height: 1.15; text-align: center; overflow-wrap: anywhere; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font-size: 11px; cursor: pointer; }
 .effect-kind[aria-checked="true"] { border-color: var(--v2-here); background: var(--v2-here-bg); color: #bfe1ff; }
 .effect-kind:focus-visible, .effect-pace button:focus-visible, .effect-every-button:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 1px; }
 .effect-every { display: flex; flex-direction: column; gap: 4px; }
@@ -2288,3 +2290,11 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .camera-aim-fields .v2-field { width: 58px; }
 .camera-actions { display: flex; gap: 6px; padding: 6px 10px; }
 .camera-actions .v2-button { flex: 1; }
+/* Compact strip (≤1360 px wide or ≤780 px high): only the chosen card shows its effect chips, as icons over its picture. */
+@media (max-width: 1360px), (max-height: 780px) {
+  .v2-shell .v2-moment-col.active .v2-moment-chips.v2-chips-over { display: flex; bottom: 4px; left: 4px; right: 4px; height: 16px; }
+  .v2-shell .v2-moment-col.active .v2-chips-over i.v2-chip { display: none; }
+  .v2-shell .v2-moment-col.active .v2-chips-over button.v2-chip-effect { font-size: 0; gap: 0; padding: 0 3px; background: #1f1f21e6; box-shadow: 0 0 0 1px var(--v2-line); }
+  .v2-shell .v2-moment-col.active .v2-chips-over button.v2-chip-effect.open { background: var(--v2-here); }
+}
+.camera-tag.inside { bottom: auto; top: 2px; left: 2px; margin: 0; }
