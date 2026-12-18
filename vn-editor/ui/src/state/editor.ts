@@ -250,6 +250,18 @@ export interface EditorState {
 
 let validateTimer: ReturnType<typeof setTimeout> | null = null;
 
+/** The tutorial checklist stays folded or open per project (F25). */
+const TUTORIAL_FOLD_KEY = "vn-tutorial-open:";
+function tutorialFoldFor(path: string | null | undefined): boolean | null {
+  if (!path || typeof localStorage === "undefined") return null;
+  const value = localStorage.getItem(TUTORIAL_FOLD_KEY + path);
+  return value === "1" ? true : value === "0" ? false : null;
+}
+function rememberTutorialFold(path: string | null | undefined, open: boolean) {
+  if (!path || typeof localStorage === "undefined") return;
+  try { localStorage.setItem(TUTORIAL_FOLD_KEY + path, open ? "1" : "0"); } catch { /* full storage: the fold is not kept */ }
+}
+
 function scheduleValidation(get: () => EditorState) {
   if (validateTimer) clearTimeout(validateTimer);
   validateTimer = setTimeout(() => {
@@ -523,7 +535,7 @@ export function createEditorStore(api: EditorApi) {
         sceneView: "editor",
         graphFocus: null,
         tutorialInfo: info,
-        tutorialPanelOpen: panelOpen,
+        tutorialPanelOpen: tutorialFoldFor(path) ?? panelOpen,
         tutorialResetConfirm: false,
       });
       await checkRecoveryOnOpen(generation);
@@ -680,6 +692,7 @@ export function createEditorStore(api: EditorApi) {
       await persistTutorial(next, floor);
     },
     setTutorialPanelOpen(open) {
+      rememberTutorialFold(get().path, open);
       set({ tutorialPanelOpen: open });
     },
     setTutorialResetConfirm(open) {
