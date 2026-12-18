@@ -23,6 +23,8 @@ import { ThemeScreen } from "./ThemeScreen";
 import { ScreenPreview } from "./ScreenPreview";
 import { ScreenCards } from "./ScreenCards";
 import { stills } from "../visual/stills";
+import { escapeIn, nextRegion, panelShiftTabBack } from "../visual/keyboardRegions";
+import { focusRegion, focusStage, isFirstInPanel, presentRegions, regionOf } from "../visual/regionFocus";
 import type { PreviewGameState, PreviewScreenId } from "./preview-intent";
 import { StageContext } from "../v2/stage";
 import { setSceneStepIndex, useSceneStepIndex, useThemeGameState, useThemeScreen } from "../v2/stage";
@@ -118,6 +120,39 @@ export function Shell() {
     // history shortcuts must still work while their controls have focus.
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, []);
+
+  useEffect(() => {
+    // Keyboard paths between the stage, the strip, the panel and the top bar.
+    // Bubble phase: menus, drags and typing take their keys first.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const state = useEditor.getState();
+      const selected = state.visualSelectedId;
+      if (event.key === "F6") {
+        const to = nextRegion(regionOf(document.activeElement), presentRegions(), event.shiftKey);
+        if (to && focusRegion(to, selected)) event.preventDefault();
+        return;
+      }
+      if (state.tab !== "scenes") return;
+      const region = regionOf(event.target);
+      if (event.key === "Escape") {
+        const intent = escapeIn(region, selected !== null);
+        if (intent === "clear") {
+          event.preventDefault();
+          state.setVisualSelectedId(null);
+        } else if (intent === "back-to-stage" && focusStage(selected)) {
+          event.preventDefault();
+        }
+        return;
+      }
+      if (event.key === "Tab" && event.shiftKey && region === "panel"
+        && panelShiftTabBack(isFirstInPanel(event.target), selected !== null) && focusStage(selected)) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   useEffect(() => {

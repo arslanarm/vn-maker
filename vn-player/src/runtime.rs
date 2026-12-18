@@ -485,6 +485,7 @@ async fn run_loaded(
                 &mut story,
                 &mut layout,
                 &mut ui,
+                preview_screen.map(|(screen, _)| screen),
                 &mut swap_count,
             );
             apply_still_request(project, &mut story, &mut ui, &fonts, &theme, &layout);
@@ -4818,6 +4819,7 @@ fn apply_swap_request(
     story: &mut Story<'static>,
     layout: &mut UiLayout,
     ui: &mut Ui,
+    preview_screen: Option<crate::preview::PreviewScreen>,
     swaps_used: &mut usize,
 ) -> bool {
     let request = match crate::preview::take_swap_request() {
@@ -4859,7 +4861,11 @@ fn apply_swap_request(
     crate::italic::clear_italic_cache();
     clear_caption_cache();
     *layout = UiLayout::new(theme, screen_width(), screen_height());
-    ui.menu = None;
+    // A menu preview is drawn from `ui.menu`: rebuild it for the new theme.
+    // Story swaps keep no menu, so a closing pause never stays stale.
+    ui.menu = preview_screen.and_then(|screen| {
+        preview_menu(screen, bundle, theme, story, crate::preview::credits_tab())
+    });
     ui.auto_wait = 0.0;
     *swaps_used += 1;
     crate::visual_query::reset_text_hidden();
@@ -15961,6 +15967,67 @@ mod tests {
         assert_eq!(choice_first_baseline(button, 0, 22.0, 27.5), one);
         // Two rows: the block goes up half a row.
         assert!((choice_first_baseline(button, 2, 22.0, 27.5) - (one - 13.75)).abs() < 1e-4);
+    }
+
+    /// The editor flags an answer whose rows are taller than its button when
+    /// its first row's top (`baseline - size`) is above the button. A short
+    /// one-row answer must never be flagged, in any bundled look or example
+    /// theme, at the usual window sizes.
+    #[test]
+    fn a_short_answer_fits_its_button_in_every_preset_and_example_theme() {
+        let base = Theme::default();
+        let assets = vn_core::AssetIndex::from_paths(Vec::<&str>::new());
+        let mut themes: Vec<(String, Theme)> = vec![("default".into(), base.clone())];
+        for preset in vn_core::style::bundled_presets() {
+            let theme = preset.apply(&base, &assets).expect("preset applies").theme;
+            themes.push((preset.id.clone(), theme));
+        }
+        for (name, text) in [
+            ("demo", include_str!("../../examples/demo/theme.json")),
+            (
+                "demo adv",
+                include_str!("../../examples/demo/theme-adv.json"),
+            ),
+            (
+                "last-sunbeam",
+                include_str!("../../examples/last-sunbeam/theme.json"),
+            ),
+            (
+                "tutorial en",
+                include_str!("../../examples/tutorial/en/theme.json"),
+            ),
+            (
+                "tutorial ru",
+                include_str!("../../examples/tutorial/ru/theme.json"),
+            ),
+        ] {
+            themes.push((name.into(), Theme::from_json(text).expect("example theme")));
+        }
+        for (name, theme) in &themes {
+            for (w, h) in [
+                (1280.0, 720.0),
+                (1920.0, 1080.0),
+                (2560.0, 1440.0),
+                (1024.0, 768.0),
+            ] {
+                let layout = UiLayout::new(theme, w, h);
+                for rect in choice_rects(theme, &layout, 3) {
+                    let size = layout.font_size(theme.choices.button.text.size) as f32;
+                    let line_height = size * 1.25;
+                    let top = choice_first_baseline(rect, 1, size, line_height) - size;
+                    assert!(
+                        top >= rect.y - 0.5,
+                        "{name} at {w}x{h}: one row of {size}px stands {:.1}px above a {:.1}px button",
+                        rect.y - top,
+                        rect.h
+                    );
+                    assert!(
+                        choice_wrap_width(rect.w, &layout) > size,
+                        "{name} at {w}x{h}: no room for a word"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

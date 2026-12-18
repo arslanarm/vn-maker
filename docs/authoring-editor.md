@@ -64,6 +64,19 @@ Point at something on the stage to see its name, and click to select it. Click
 the same place again to select what lies underneath; **Esc** lets go. From the
 keyboard, **Tab** goes from one thing to the next.
 
+#### Without a mouse
+
+| Key | What it does |
+| --- | --- |
+| **Tab** / **Shift+Tab** on the stage | Selects the next or the previous thing. After the last one, **Tab** goes to its settings in the panel. |
+| **Enter** on a selected thing | Types in a line or an answer. For anything else it goes to its settings in the panel. |
+| **Shift+Tab** at the top of the panel | Goes back to the selected thing on the stage. |
+| **Esc** in the panel | Goes back to the selected thing on the stage. It stays selected. |
+| **Esc** on the stage | Lets go of the selected thing. While you type, the first **Esc** stops typing and the second lets go. |
+| **Esc** in the strip of moments | Lets go of the selected thing, as on the stage. |
+| **F6** / **Shift+F6** | Moves between the parts of the window: the stage, the strip of moments, the panel and the top bar. |
+| **Page Up** / **Page Down** | The previous or the next moment. |
+
 - A **blue** outline means the change belongs to this moment and lasts until
   something changes it again. Earlier moments keep their look.
 - A **violet** outline means the thing is the same in every scene, like the
@@ -82,8 +95,27 @@ keyboard, **Tab** goes from one thing to the next.
 
 When nothing is selected, the panel shows **Put on the stage** (Добавить на
 сцену): your pictures, characters and sounds. Drag one onto the stage, or click
-it to add it to this moment. You can also drop pictures and sounds from a folder
-onto the stage: they are copied into the project first.
+it to add it to this moment.
+
+A picture goes on the stage as what it looks like. A picture with see-through
+edges, or one much narrower than the stage, comes in as a character where you
+let it go. If no character wears that picture yet, a new one is made and named
+after the file (`anna_neutral` becomes "Anna neutral"). The panel opens on it, so
+you can type a better name. An opaque picture shaped like the stage becomes the
+background from this moment on. Hold **Shift** while dragging to use the picture
+the other way. The label on the stage always says what will happen.
+
+To make a character without leaving the stage, open **Characters** (Персонажи)
+and press **+ Character** (+ Персонаж) above the list. Pick a picture
+or import one. The character comes into this moment and the panel opens on it.
+One **Undo** takes back both the character and its entrance. You can also drop a
+picture from a folder onto that tab.
+
+You can also drop files from a folder onto the stage. They are copied into the
+project first. One picture or sound goes on this moment, like one from the
+panel, and **Shift** works the same. Two or more files only go into the panel,
+and nothing changes on the stage. After a sound is added, a note says which
+moment it is in, and the moment's card shows ♪.
 
 If the stage says the player is older, build or install newer player templates.
 Until then the picture does not move under the pointer, but the panel still
@@ -145,6 +177,14 @@ over the button instead.
 
 The tags beside the answers belong to the editor: players never see them. A
 small **if** (если) on a tag means the answer has a condition.
+
+An answer whose words don't fit on its button (too many lines for its height,
+or wider than it) gets an amber **⚠** at the start of its tag and the line
+**Doesn't fit on the button** (Не помещается на кнопке) under it in the panel.
+Shorten the answer, or follow **Answer buttons in All settings** (Кнопки
+ответов во Всех настройках) to make the buttons wider or taller. The editor
+checks what the player actually draws, so with an older player template (one
+that still types answers in a dark box) it says nothing.
 
 ### Adding to a scene
 

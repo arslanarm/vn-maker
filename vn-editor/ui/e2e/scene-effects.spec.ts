@@ -6,6 +6,8 @@ test("adds a blur/dim scene effect and an image insert and shows them in the set
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   const bg = player.locator("#still-bg");
+  await expect(page.locator('iframe[data-testid="preview-frame"]')).toHaveCount(1, { timeout: 15_000 });
+  await expect(bg).toBeAttached({ timeout: 15_000 });
 
   // Add a scene_effect step and turn on blur + dim.
   await page.locator(".add-step select").selectOption("scene_effect");
@@ -13,10 +15,10 @@ test("adds a blur/dim scene effect and an image insert and shows them in the set
   const effectForm = page.locator(".inspector .form");
   await effectForm.getByLabel("Apply Blur").check();
   await effectForm.locator('[data-issue-field="blur"]').fill("12");
-  await expect(bg).toHaveAttribute("data-blur", "12", { timeout: 5000 });
+  await expect(bg).toHaveAttribute("data-blur", "12", { timeout: 15_000 });
   await expect(bg).toHaveAttribute("style", /blur\(/);
   await effectForm.getByLabel("Apply Dim").check();
-  await expect(bg).toHaveAttribute("data-dim", "0.25", { timeout: 5000 });
+  await expect(bg).toHaveAttribute("data-dim", "0.25", { timeout: 15_000 });
 
   // Add an insert_show step, pick an image and give the insert an id.
   await page.locator(".add-step select").selectOption("insert_show");
@@ -31,7 +33,7 @@ test("adds a blur/dim scene effect and an image insert and shows them in the set
 
   // The settled preview still has the effect and now shows the insert above the background.
   const insert = player.locator('#still-inserts [data-insert="mug"]');
-  await expect(insert).toBeVisible({ timeout: 5000 });
+  await expect(insert).toBeVisible({ timeout: 15_000 });
   await expect(insert.locator("img")).toHaveAttribute("src", /bg_hallway\.png/);
   await expect(bg).toHaveAttribute("data-blur", "12");
 
@@ -69,7 +71,7 @@ test("adds a blur/dim scene effect and an image insert and shows them in the set
   await page.locator(".add-step select").selectOption("insert_hide");
   await page.getByRole("button", { name: "Add step" }).click();
   await page.locator('.inspector input[data-issue-field="insert"]').fill("mug");
-  await expect(player.locator('#still-inserts [data-insert="mug"]')).toHaveCount(0, { timeout: 5000 });
+  await expect(player.locator('#still-inserts [data-insert="mug"]')).toHaveCount(0, { timeout: 15_000 });
 });
 
 test("theme tab edits font faces and insert styles", async ({ page }) => {

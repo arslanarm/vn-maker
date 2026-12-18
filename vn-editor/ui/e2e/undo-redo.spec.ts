@@ -75,8 +75,9 @@ test("typing coalesces, Ctrl+Z inside a field stays native, toolbar undo after b
   const original = await text.inputValue();
   await text.click();
   await page.keyboard.press("Control+a");
-  await text.pressSequentially("typed quickly", { delay: 5 });
+  await text.pressSequentially("typed quickly");
   await expect(text).toHaveValue("typed quickly");
+  await expect.poll(async () => (await state(page)).canUndo).toBe(true);
   // Focus is still inside the field: the app shortcut must not run, and the
   // browser's native text undo edits the field text itself.
   await page.keyboard.press("Control+z");

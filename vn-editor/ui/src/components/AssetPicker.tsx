@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AssetEntry, AssetSource } from "../api/types";
 import { filterAssets, type PickerKind } from "../assets/filter";
 import {
@@ -218,6 +218,7 @@ export function AssetPicker({
   onChange,
   allowEmpty = false,
   hideLabel = false,
+  trigger,
 }: {
   label: string;
   kind: PickerKind;
@@ -227,6 +228,8 @@ export function AssetPicker({
   onChange: (path: string | null) => void;
   allowEmpty?: boolean;
   hideLabel?: boolean;
+  /** Shown instead of the field. The dialog then closes once a file is imported. */
+  trigger?: (open: () => void) => ReactNode;
 }) {
   const infoMock = useEditor((state) => state.infoMock);
   const [open, setOpen] = useState(false);
@@ -325,7 +328,8 @@ export function AssetPicker({
       }
       if (report.imported.length > 0) {
         setSelected(report.imported[0]);
-        onChange(report.imported[0]);
+        if (trigger) choose(report.imported[0]);
+        else onChange(report.imported[0]);
       }
     } catch (cause) {
       setError(errorMessage(cause));
@@ -375,6 +379,7 @@ export function AssetPicker({
 
   return (
     <>
+      {trigger ? trigger(() => setOpen(true)) : (
       <label className={`asset-picker-field${hideLabel ? " compact" : ""}`} data-issue-field={field}>
         {!hideLabel && <span>{label}</span>}
         <div className="asset-picker-value" title={value ? assetFileName(value) : undefined}>
@@ -402,6 +407,7 @@ export function AssetPicker({
           )}
         </div>
       </label>
+      )}
 
       {open && (
         <div

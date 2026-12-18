@@ -134,7 +134,16 @@ export function ThemeScreen() {
     scroller?.scrollTo({ top: 0 });
   }, [visualSelectedId]);
   useEffect(() => {
-    const openAll = () => setShowAllSettings(true);
+    const openAll = (event: Event) => {
+      // `focus`: open on that setting with its row highlighted (the stage's
+      // "Answer buttons in All settings"). Other callers just open the list.
+      const detail = (event as CustomEvent<{ owner?: string | null; path?: string | null; focus?: boolean } | null>).detail;
+      if (detail?.focus && detail.path) {
+        if (detail.owner) allForSelectedRef.current = detail.owner;
+        setAllFocusPath(detail.path);
+      }
+      setShowAllSettings(true);
+    };
     window.addEventListener("vn-open-all-settings", openAll);
     return () => window.removeEventListener("vn-open-all-settings", openAll);
   }, []);

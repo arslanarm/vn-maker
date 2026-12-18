@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { dragSceneToFreeSpot } from "./map";
+import { dragSceneToFreeSpot, mapSettled, mapTransform } from "./map";
 
 test("branching graph: nodes, choice labels, node click selects the scene", async ({ page }) => {
   await page.goto("/");
@@ -207,24 +207,58 @@ test("Arrange fits once: later selection and drag keep the user's zoom and pan",
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
   await expect(page.getByTestId("scene-node-rooftop")).toBeVisible();
+  await mapSettled(page);
 
+  const positions = () =>
+    page.evaluate(() => {
+      const store = (window as unknown as {
+        __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { graph_pos: { x: number; y: number } }> } } } };
+      }).__VN_EDITOR_STORE__;
+      return Object.fromEntries(
+        Object.entries(store.getState().snapshot.project.scenes).map(([id, scene]) => [
+          id,
+          { x: Math.round(scene.graph_pos.x * 100) / 100, y: Math.round(scene.graph_pos.y * 100) / 100 },
+        ]),
+      );
+    });
+  const nodeTransforms = () =>
+    page.locator(".react-flow__node").evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).style.transform));
+  const nextFrames = () =>
+    page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+
+  const beforeArrange = await positions();
+  const nodesBefore = await nodeTransforms();
+  const viewport = page.locator(".react-flow__viewport");
+  const beforeArrangeViewport = await mapTransform(page);
   await page.getByRole("button", { name: "Arrange" }).click();
-  await page.waitForTimeout(450);
+  await expect.poll(async () => JSON.stringify(await positions())).not.toBe(JSON.stringify(beforeArrange));
+  const afterArrange = await positions();
+  expect(
+    Object.keys(afterArrange).some((id) => afterArrange[id].x !== beforeArrange[id]?.x || afterArrange[id].y !== beforeArrange[id]?.y),
+  ).toBe(true);
+  await expect.poll(nodeTransforms).not.toEqual(nodesBefore);
+  await mapSettled(page, beforeArrangeViewport);
+  const arrangedViewport = await mapTransform(page);
+
   for (let index = 0; index < 3; index += 1) {
     await page.getByRole("button", { name: "Zoom In" }).click();
   }
-  await page.waitForTimeout(250);
-  const viewport = page.locator(".react-flow__viewport");
+  await expect.poll(() => mapTransform(page)).not.toBe(arrangedViewport);
+  await mapSettled(page);
   const zoomed = await viewport.getAttribute("style");
   expect(zoomed).toContain("scale");
 
   // Selecting a node changes `nodes`; it must not re-run the Arrange fit.
-  await page.getByTestId("scene-node-hallway").click();
-  await page.waitForTimeout(350);
+  const hallway = page.getByTestId("scene-node-hallway");
+  await hallway.click();
+  await expect(hallway).toHaveClass(/selected/);
+  await nextFrames();
   expect(await viewport.getAttribute("style")).toBe(zoomed);
 
   // Dragging also changes `nodes`; the viewport stays exactly where it was.
   const node = page.getByTestId("scene-node-talk");
+  const beforeDrag = await positions();
+  const talkTransform = await node.evaluate((element) => (element.closest(".react-flow__node") as HTMLElement).style.transform);
   const box = await node.boundingBox();
   if (!box) throw new Error("node not visible");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -233,7 +267,13 @@ test("Arrange fits once: later selection and drag keep the user's zoom and pan",
     steps: 6,
   });
   await page.mouse.up();
-  await page.waitForTimeout(350);
+  await expect.poll(async () => JSON.stringify((await positions()).talk)).not.toBe(JSON.stringify(beforeDrag.talk));
+  const afterDrag = await positions();
+  expect(afterDrag.talk.x !== beforeDrag.talk.x || afterDrag.talk.y !== beforeDrag.talk.y).toBe(true);
+  await expect.poll(() =>
+    node.evaluate((element) => (element.closest(".react-flow__node") as HTMLElement).style.transform),
+  ).not.toBe(talkTransform);
+  await nextFrames();
   expect(await viewport.getAttribute("style")).toBe(zoomed);
 });
 

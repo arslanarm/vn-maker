@@ -75,7 +75,8 @@ export interface ProjectSnapshot {
 }
 
 export type FileDrag =
-  | { type: "over"; x: number; y: number }
+  /** `paths` comes once, when the drag enters the window. */
+  | { type: "over"; x: number; y: number; paths?: string[] }
   | { type: "drop"; x: number; y: number; paths: string[] }
   | { type: "leave" };
 

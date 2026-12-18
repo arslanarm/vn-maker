@@ -183,6 +183,8 @@
           payload.story_elements = 1;
           // 2: also whole screens, and any still with a theme of its own.
           payload.moment_stills = 2;
+          // An answer measured on its button (`op: "choice_text"`).
+          payload.choice_text = 1;
         }
         var target = VISUAL_EDIT && VISUAL_EXPECTED_ORIGIN ? VISUAL_EXPECTED_ORIGIN : "*";
         window.parent.postMessage(payload, target);

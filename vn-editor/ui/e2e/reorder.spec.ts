@@ -10,7 +10,7 @@ async function dragHandle(page: Page, fromName: string, toName: string) {
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
-  await page.waitForTimeout(150);
+  await expect(page.locator(".drop-target").filter({ has: page.getByRole("button", { name: toName }) })).toHaveCount(1);
   await page.mouse.up();
 }
 
