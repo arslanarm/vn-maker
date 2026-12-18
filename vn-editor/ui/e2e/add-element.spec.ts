@@ -93,7 +93,8 @@ async function openScreens(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
+  // The palette lives on the v2 Design panel while nothing is selected.
+  await expect(page.getByTestId("v2-empty-design")).toBeVisible();
   await expect(page.getByTestId("add-element-palette")).toBeVisible();
 }
 

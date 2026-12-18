@@ -30,17 +30,19 @@ test("Add element -> Decoration opens its inspector, not the old theme forms", a
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "title.decoration.0");
 });
 
-test("Clicking an element on stage opens its inspector even from the old forms", async ({ page }) => {
+// Replaces "…even from the old forms": the v2 panel that is not an
+// inspector is All settings; a stage click from there opens the inspector.
+test("Clicking an element on stage opens its inspector even from All settings", async ({ page }) => {
   await openScreensDesign(page);
-  await page.getByTestId("open-legacy-fields").click();
-  await expect(page.locator(".theme-forms")).toBeVisible();
+  await page.getByTestId("open-all-settings").click();
+  await expect(page.getByTestId("v2-all-settings")).toBeVisible();
   const overlay = page.getByTestId("visual-overlay");
   await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
   const point = await pointOn(overlay, 0.05, 0.9);
   await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "title.background");
-  await expect(page.locator(".theme-forms")).toHaveCount(0);
-  await expect(page.locator(".v2-inspector .issue-focus")).toHaveCount(1);
+  await expect(page.getByTestId("v2-all-settings")).toHaveCount(0);
+  await expect(page.getByTestId("inspector-setting-title.background_color")).toBeVisible();
 });
 
 test("A requested theme field with an element opens its inspector and highlights the field", async ({ page }) => {
@@ -109,10 +111,12 @@ test("A requested screens field with an element opens its inspector and highligh
   await expect(page.getByTestId("strip-card-splash")).toHaveClass(/active/);
 });
 
-test("The duplicate Title screen picker is gone from the old forms and Project", async ({ page }) => {
+test("The duplicate Title screen picker is gone from Design, All settings and Project", async ({ page }) => {
   await openScreensDesign(page);
-  await page.getByTestId("open-legacy-fields").click();
-  await expect(page.locator(".theme-forms")).toBeVisible();
+  await expect(page.getByTestId("v2-empty-design")).toBeVisible();
+  await expect(page.getByLabel("Screen", { exact: true })).toHaveCount(0);
+  await page.getByTestId("open-all-settings").click();
+  await expect(page.getByTestId("v2-all-settings")).toBeVisible();
   await expect(page.getByLabel("Screen", { exact: true })).toHaveCount(0);
   await expect(page.getByTestId("strip-card-title")).toBeVisible();
   await page.getByRole("button", { name: "Project", exact: true }).click();

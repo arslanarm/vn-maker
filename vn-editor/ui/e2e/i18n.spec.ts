@@ -65,10 +65,14 @@ test("switch to Russian, walk the main tabs, stay Russian after reload", async (
   await expectNoEnglishUi(page);
 
   await rail.getByRole("button", { name: "Экраны" }).click();
-  await page.getByTestId("open-legacy-fields").click();
-  await expect(page.getByRole("heading", { name: "Тема", exact: true })).toBeVisible();
-  await expect(page.getByLabel("Поиск настроек темы")).toBeVisible();
+  // v2 Design panel: the empty state with the palette, then All settings.
+  await expect(page.getByTestId("v2-empty-design")).toBeVisible();
+  await expect(page.getByTestId("add-element-palette")).toContainText("Добавить элемент");
   await expect(page.getByRole("button", { name: "Дизайн", exact: true })).toBeVisible();
+  await expectNoEnglishUi(page);
+  await page.getByTestId("open-all-settings").click();
+  await expect(page.getByTestId("v2-all-settings")).toBeVisible();
+  await expect(page.getByTestId("all-settings-search")).toHaveAttribute("placeholder", "Поиск: поля, прозрачность…");
   await expectNoEnglishUi(page);
 
   await page.locator(".rail").getByRole("button", { name: /Проблемы/ }).click();

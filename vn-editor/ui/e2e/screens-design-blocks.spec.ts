@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { openAllSettingsFor, searchAllSettings } from "./design";
 
 type DesignState = {
   dirty: boolean;
@@ -6,50 +7,56 @@ type DesignState = {
   snapshot: { theme: any };
 };
 
-async function pickImage(page: import("@playwright/test").Page, selector: string) {
-  const field = page.locator(selector).first();
-  await field.locator("button.small").first().click();
+async function pickImage(page: Page, row: ReturnType<Page["getByTestId"]>) {
+  await row.getByRole("button", { name: /^Choose / }).first().click();
   await page.locator(".asset-picker-tile", { hasText: "theme_panel" }).first().click();
   await page.getByRole("button", { name: "Use selected" }).click();
 }
+
+const decorationIssue = (page: Page) =>
+  page.getByTestId("v2-inspector").locator('.error-text[data-theme-issue-field="title.decorations[0].image"]');
 
 test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save/reopen and invalid asset", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
+  await expect(page.getByTestId("v2-empty-design")).toBeVisible();
   const frame = page.locator('iframe[title="player-preview"]');
 
-  // Button variant + explicit disabled state via the state switcher.
-  const titleButton = page.locator('[data-design-block="button-style"][data-theme-path="title.button"]');
-  await expect(titleButton).toBeVisible();
-  await titleButton.getByRole("tab", { name: "Disabled" }).click();
-  await titleButton.locator('label.theme-field', { hasText: "Flat colour" }).locator('input[type="color"]').fill("#ff00aa");
-  await expect(titleButton.locator('[data-implicit-disabled="1"]')).toHaveCount(0);
+  // Title decoration from the palette; its anchor on the inspector's pad.
+  await page.getByTestId("palette-add-title_decoration").click();
+  const inspector = page.getByTestId("v2-inspector");
+  await expect(inspector).toHaveAttribute("data-owner", "title.decoration.0");
+  await inspector.getByRole("button", { name: /\sleft$/ }).first().click();
 
-  // Title decoration add/remove/reorder controls and an invalid image asset.
-  const decorations = page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"]');
-  await expect(decorations).toBeVisible();
-  await decorations.getByRole("button", { name: "Add decoration" }).click();
-  const deco = decorations.locator('[data-decoration-index="0"]');
-  await expect(deco).toBeVisible();
+  // Title buttons: the "Not available" state has its own colour.
+  let all = await openAllSettingsFor(page, "title.buttons");
+  await all.getByTestId("all-setting-title.button.disabled.color").locator('input[type="color"]').fill("#ff00aa");
 
-  // ADV dialogue and drawer quick bar; preview switches to In-game and shows drawer.
-  await page.locator('[data-theme-path="dialogue.mode"] select').selectOption("adv");
-  await page.locator('[data-theme-path="quick_bar.mode"] select').selectOption("drawer");
+  // ADV dialogue and drawer quick bar; preview switches to In-game.
   await page.getByTestId("strip-card-game").click();
+  all = await openAllSettingsFor(page, "game.dialogue.box");
+  await all.getByTestId("all-setting-dialogue.mode").getByRole("radio", { name: "Full width" }).click();
+  all = await openAllSettingsFor(page, "game.quick.inline");
+  await all.getByTestId("all-setting-quick_bar.mode").getByRole("radio", { name: "Side menu" }).click();
   await expect(frame).toHaveAttribute("src", /screen=game/);
   await expect(frame).toHaveAttribute("data-preview-ready", "1");
 
-  await deco.locator('select').first().selectOption("center_left");
-  const chrome = page.locator('[data-design-block="chrome-options"]').first();
-  await chrome.getByRole("button", { name: /Add watermark/ }).click();
-  await expect(page.locator('[data-theme-path="menus.chrome.watermark.image"]').first()).toBeVisible();
-  await chrome.getByRole("button", { name: /Add close button/ }).click();
-  await expect(page.locator('[data-theme-path="menus.chrome.close_button.icon"]').first()).toBeVisible();
-  await expect(page.locator('[data-design-block="button-style"][data-theme-path="menus.chrome.close_button.style"]').first()).toBeVisible();
-  await pickImage(page, '[data-theme-path^="extras.divider.image"]');
-  await pickImage(page, '[data-theme-path="quick_bar.drawer.frame.image"]');
+  // Menu chrome: setting a watermark picture or a close-button word adds it
+  // (the old forms had "Add watermark" / "Add close button" buttons).
+  await page.getByTestId("strip-card-settings").click();
+  all = await openAllSettingsFor(page, "menus.chrome.watermark");
+  await pickImage(page, all.getByTestId("all-setting-menus.chrome.watermark.image"));
+  all = await openAllSettingsFor(page, "menus.chrome.close_button");
+  const closeWord = all.getByTestId("all-setting-menus.chrome.close_button.label_key").locator("input").first();
+  await closeWord.fill("menu.back");
+  await closeWord.press("Tab");
+  await expect(all.getByTestId("all-setting-menus.chrome.close_button.style.normal.color")).toBeVisible();
+  all = await searchAllSettings(page, "extras.divider.image");
+  await pickImage(page, all.getByTestId("all-setting-extras.divider.image"));
+  all = await searchAllSettings(page, "quick_bar.drawer.frame.image");
+  await pickImage(page, all.getByTestId("all-setting-quick_bar.drawer.frame.image"));
+
   // The decoration image picker only offers existing assets; inject a missing
   // path so the inline missing-asset issue is still exercised.
   await page.evaluate(() => {
@@ -63,7 +70,9 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { validateNow: () => Promise<void> } } }).__VN_EDITOR_STORE__;
     await store.getState().validateNow();
   });
-  await expect(page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"] .theme-issue')).toContainText("theme image or sound is missing");
+  await page.getByTestId("strip-card-title").click();
+  await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { setVisualSelectedId(id: string): void } } }).__VN_EDITOR_STORE__.getState().setVisualSelectedId("title.decoration.0"));
+  await expect(decorationIssue(page)).toContainText("theme image or sound is missing");
   const reported = await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { issues: Array<{ kind: string; field?: string; message: string }> } } } }).__VN_EDITOR_STORE__.getState().snapshot.issues.filter((i) => i.kind === "theme_missing_asset"));
   expect(reported.some((i) => i.field === "title.decorations[0].image" && i.message.includes("missing-deco.png"))).toBe(true);
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -87,6 +96,8 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   expect(saved.quick_bar.mode).toBe("drawer");
   expect(saved.extras.divider.image).toBe("assets/images/theme_panel.png");
   expect(saved.quick_bar.drawer.frame.image).toBe("assets/images/theme_panel.png");
+  expect(saved.menus.chrome.watermark.image).toBe("assets/images/theme_panel.png");
+  expect(saved.menus.chrome.close_button.label_key).toBe("menu.back");
 
   // Reopen: the edits survive and missing decoration image is reported inline.
   await page.evaluate(async () => {
@@ -94,18 +105,25 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
     await store.getState().openPath("demo");
   });
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
-  await expect(page.locator('[data-design-block="button-style"][data-theme-path="title.button"]')).toBeVisible();
-  await expect(page.locator('[data-theme-path="dialogue.mode"] select')).toHaveValue("adv");
-  await expect(page.locator('[data-theme-path="quick_bar.mode"] select')).toHaveValue("drawer");
-  await expect(page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"] [data-decoration-index="0"]')).toBeVisible();
-  await expect(page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"] select').first()).toHaveValue("center_left");
-  await expect(page.locator('[data-theme-path="extras.divider.image"]')).toBeVisible();
-  await expect(page.locator('[data-theme-path="quick_bar.drawer.frame.image"]')).toBeVisible();
+  await expect(page.getByTestId("v2-empty-design")).toBeVisible();
+  all = await openAllSettingsFor(page, "title.buttons");
+  await expect(all.getByTestId("all-setting-title.button.disabled.color").locator('input[type="color"]')).toHaveValue("#ff00aa");
+  await page.getByTestId("strip-card-game").click();
+  all = await openAllSettingsFor(page, "game.dialogue.box");
+  await expect(all.getByTestId("all-setting-dialogue.mode").getByRole("radio", { name: "Full width" })).toHaveAttribute("aria-checked", "true");
+  all = await searchAllSettings(page, "quick_bar.mode");
+  await expect(all.getByTestId("all-setting-quick_bar.mode").getByRole("radio", { name: "Side menu" })).toHaveAttribute("aria-checked", "true");
+  all = await searchAllSettings(page, "extras.divider.image");
+  await expect(all.getByTestId("all-setting-extras.divider.image")).toContainText("theme_panel.png");
+  all = await searchAllSettings(page, "quick_bar.drawer.frame.image");
+  await expect(all.getByTestId("all-setting-quick_bar.drawer.frame.image")).toContainText("theme_panel.png");
+  await page.getByTestId("strip-card-title").click();
+  await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { setVisualSelectedId(id: string): void } } }).__VN_EDITOR_STORE__.getState().setVisualSelectedId("title.decoration.0"));
+  await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "title.decoration.0");
+  await expect(page.getByTestId("v2-inspector").getByRole("button", { name: /\sleft$/ }).first()).toHaveAttribute("aria-pressed", "true");
   await page.evaluate(async () => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { validateNow: () => Promise<void> } } }).__VN_EDITOR_STORE__;
     await store.getState().validateNow();
   });
-  await expect(page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"] .theme-issue')).toContainText("theme image or sound is missing");
-
+  await expect(decorationIssue(page)).toContainText("theme image or sound is missing");
 });
