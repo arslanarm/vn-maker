@@ -6,6 +6,13 @@ async function openDemo(page: Page, lang: "en" | "ru" = "en") {
   if (lang === "ru") await page.getByTestId("language-switch").selectOption("ru");
   await page.getByRole("button", { name: lang === "ru" ? "Открыть демо-проект" : "Open demo project" }).click();
   await expect(page.getByRole("heading", { name: lang === "ru" ? "Сцены" : "Scenes", exact: true })).toBeVisible();
+  await expect.poll(() =>
+    page.evaluate(() => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__?: { getState: () => { snapshot?: unknown; sceneId?: string | null } } }).__VN_EDITOR_STORE__;
+      const state = store?.getState();
+      return Boolean(state?.snapshot && state.sceneId);
+    }),
+  ).toBe(true);
 }
 
 test("R9 map: drag a scene onto another to connect, already-connected notice, undo, and double-click opens it", async ({ page }) => {
