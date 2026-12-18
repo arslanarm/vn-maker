@@ -87,6 +87,11 @@ export function StageAnswers({
     });
   };
 
+  const remove = (index: number) => {
+    useEditor.getState().mutateProject((current) => removeAnswer(current, home, index));
+    undoNote(t("stage.answerRemoved"));
+  };
+
   return (
     <>
       {buttons.map(({ index, rect }) => {
@@ -116,8 +121,7 @@ export function StageAnswers({
                     useStage.setState({ note: { text: t("stage.lastAnswer") } });
                     return;
                   }
-                  useEditor.getState().mutateProject((current) => removeAnswer(current, home, index));
-                  undoNote(t("stage.answerRemoved"));
+                  remove(index);
                   onType(index > 0 ? index - 1 : null);
                 }}
                 onMove={(by) => {
@@ -126,7 +130,13 @@ export function StageAnswers({
                   useEditor.getState().mutateProject((current) => moveAnswer(current, home, index, to));
                   onType(to);
                 }}
-                onClose={() => onType(null)}
+                onClose={() => {
+                  // An answer left without words goes, as with Delete (Undo brings it back).
+                  const latest = useEditor.getState().snapshot?.project;
+                  const now = latest ? answers(latest, home) : [];
+                  if (now.length > 1 && now[index]?.text.trim() === "") remove(index);
+                  onType(null);
+                }}
                 onFallback={onFallback}
               />
             )}

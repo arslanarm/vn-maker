@@ -407,6 +407,37 @@ test("a new answer starts with its caret in the middle of its empty button", asy
   expect(Math.abs(at.y + at.height / 2 - (button.y + button.height / 2))).toBeLessThan(2);
 });
 
+test("an answer left empty goes when typing stops, with Undo; the last one stays", async ({ page }) => {
+  await openScene(page);
+  await openChoice(page);
+  const labels = async () => (await steps(page)).find((step) => step.id === "ask")!.options!.map((option) => option.label);
+  const first = (await page.locator('[data-stage-item="game.choice.0"]').boundingBox())!;
+  await page.mouse.click(first.x + first.width / 2, first.y + first.height / 2);
+  await expect(answerText(page)).toHaveText("Stay");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await expect.poll(labels).toEqual(["Stay", "", "Climb down"]);
+  await expect(answerText(page)).toHaveText("");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("stage-answer-text")).toHaveCount(0);
+  await expect.poll(labels).toEqual(["Stay", "Climb down"]);
+  await page.getByTestId("stage-note").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(labels).toEqual(["Stay", "", "Climb down"]);
+  // A choice with one answer keeps it, even emptied.
+  await page.keyboard.press("Escape");
+  await page.getByTestId("stage-panel-answer-1").getByRole("button", { name: "Remove answer" }).click();
+  await page.getByTestId("stage-panel-answer-1").getByRole("button", { name: "Remove answer" }).click();
+  await expect.poll(labels).toEqual(["Stay"]);
+  await page.locator('[data-stage-item="game.choice.0"]').focus();
+  await page.keyboard.press("Enter");
+  await expect(answerText(page)).toBeFocused();
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press("Backspace");
+  await expect.poll(labels).toEqual([""]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("stage-answer-text")).toHaveCount(0);
+  expect(await labels()).toEqual([""]);
+});
+
 test("a player that can't measure answers gets the editor's own box", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("vn-mock-old-choices", "1"));
   await openScene(page);
