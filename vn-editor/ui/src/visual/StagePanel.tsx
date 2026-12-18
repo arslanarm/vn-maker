@@ -15,7 +15,9 @@ import { cleanPatch, themeCategory, useForEvery, withPatch, withThemeDefault, ty
 import { effectField } from "./effectTarget";
 import { useI18n } from "../I18nProvider";
 import { assetReferences } from "../project/references";
-import { characterName, cleanAssetName } from "../scene/moments";
+import { characterName, cleanAssetName, groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
+import { StillImage } from "./StillImage";
+import { stillCard } from "./stillRules";
 import {
   SPRITE_SCALE_MIN,
   SPRITE_X_MAX,
@@ -151,6 +153,7 @@ function CameraSettings({ sceneId, stepId }: { sceneId: string; stepId: string }
         <button type="button" className="small" onClick={() => openEffect(null)} data-testid="stage-back">{t("stage.back")}</button>
       </div>
       <ScopeNote scope="here">{t("camera.scope")}</ScopeNote>
+      <PlayerWillSee sceneId={sceneId} momentStepId={cameraMomentStep(scene, index)} />
       <ControlRow label={t("camera.zoom")}>
         <span data-testid="camera-zoom">
           <SliderNumber label={t("camera.zoom")} value={camera.zoom} min={CAMERA_ZOOM_MIN} max={CAMERA_ZOOM_MAX} step={0.05} unit="×" mark={1}
@@ -181,6 +184,27 @@ function CameraSettings({ sceneId, stepId }: { sceneId: string; stepId: string }
         <button type="button" className="v2-button" data-testid="camera-full" disabled={camera.zoom === 1 && camera.x === 0.5 && camera.y === 0.5} onClick={() => setCamera({ ...USUAL_CAMERA })}>{t("camera.full")}</button>
       </div>
     </section>
+  );
+}
+
+/** The step whose still shows the camera's moment once it has stopped. */
+function cameraMomentStep(scene: { steps: { id: string }[]; exit: Parameters<typeof groupSceneMoments>[1] }, index: number): string | null {
+  const moments = groupSceneMoments(scene.steps as Parameters<typeof groupSceneMoments>[0], scene.exit);
+  const moment = momentForStep(moments, index);
+  if (moment < 0) return null;
+  return scene.steps[stepForMoment(moments, moment)]?.id ?? null;
+}
+
+/** "Player will see" (frame 09): the player's own still of the moment, with
+ * the camera where it stops. */
+function PlayerWillSee({ sceneId, momentStepId }: { sceneId: string; momentStepId: string | null }) {
+  const request = useMemo(() => (momentStepId ? { scene: sceneId, step: momentStepId } : null), [sceneId, momentStepId]);
+  if (!request) return null;
+  return (
+    <figure className="camera-player-sees" data-testid="camera-player-sees">
+      <figcaption>{t("camera.playerSees")}</figcaption>
+      <StillImage card={stillCard.moment(sceneId, momentStepId!)} request={request} className="camera-player-still" />
+    </figure>
   );
 }
 

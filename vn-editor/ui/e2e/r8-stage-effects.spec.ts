@@ -150,6 +150,8 @@ for (const lang of LANGS) {
     const frame = page.getByTestId("camera-frame");
     await expect(frame).toBeVisible();
     await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-effect", "camera");
+    // "Player will see": the player's own still of the moment.
+    await expect(page.getByTestId("camera-player-sees").locator("[data-still]")).toHaveAttribute("data-still", "1");
     // Aiming shows the whole picture.
     await expect(page.frameLocator('iframe[data-testid="preview-frame"]').locator("#still-scene")).toHaveAttribute("data-zoom", "1");
     const cameraId = await chip.getAttribute("data-step");
