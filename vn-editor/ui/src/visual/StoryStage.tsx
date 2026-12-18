@@ -137,7 +137,21 @@ export function StoryStage({
   const [answerTyping, setAnswerTypingNow] = useState<{ index: number; at: TypingAt } | null>(null);
   const sessionNote = useStage((state) => state.note);
   const typingAt = (answer: number | null): TypingAt => ({ scene: sceneId, moment: stepIndex, answer });
-  const setAnswerTyping = (index: number | null) => setAnswerTypingNow(index === null ? null : { index, at: typingAt(index) });
+  const setAnswerTyping = (index: number | null) => {
+    setAnswerTypingNow(index === null ? null : { index, at: typingAt(index) });
+    // Typing is held until the answer's own field first has the focus (QA D8).
+    setAwaitingField(index !== null);
+  };
+  const [awaitingField, setAwaitingField] = useState(false);
+  useEffect(() => {
+    if (!awaitingField) return;
+    const track = () => {
+      const inField = (document.activeElement as Element | null)?.closest('[data-testid="stage-answer-text"], [data-testid="stage-answer-field"]');
+      if (inField) setAwaitingField(false);
+    };
+    document.addEventListener("focusin", track);
+    return () => document.removeEventListener("focusin", track);
+  }, [awaitingField]);
   const answerIndex = answerTyping?.index ?? null;
   const overlay = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -794,14 +808,14 @@ export function StoryStage({
   }, [answerIndex, answerButtons]);
   // Until then the typing is held and written into the answer; if its button
   // never comes, the answer goes on in the panel. Typed letters are never lost.
-  const holding = answerIndex !== null && answerHome !== null && mode === "live" &&
-    !answerButtons.some((button) => button.index === answerIndex);
+  const answerMissing = answerIndex !== null && !answerButtons.some((button) => button.index === answerIndex);
+  const holding = awaitingField && answerIndex !== null && answerHome !== null && mode === "live";
   useEffect(() => {
-    if (!holding || answerIndex === null) return;
+    if (!holding || !answerMissing || answerIndex === null) return;
     const timer = window.setTimeout(() => answerToPanel(answerIndex), ANSWER_WAIT_MS);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [holding, answerIndex]);
+  }, [holding, answerMissing, answerIndex]);
 
   // ---- drawing -------------------------------------------------------------
 
@@ -941,7 +955,12 @@ export function StoryStage({
           className="stage-answer-holding"
           data-testid="stage-answer-holding"
           aria-label={t("stage.answer", { n: answerIndex + 1 })}
-          autoFocus
+          ref={(node) => {
+            // Typing goes on at the end of the answer, as on its button.
+            if (!node || node === document.activeElement) return;
+            node.focus({ preventScroll: true });
+            node.setSelectionRange(node.value.length, node.value.length);
+          }}
           value={snapshot ? answers(snapshot.project, answerHome)[answerIndex]?.text ?? "" : ""}
           onChange={(event) => {
             const text = event.target.value.replace(/\n/g, "");

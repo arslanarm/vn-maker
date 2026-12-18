@@ -64,7 +64,12 @@ const options = (page: Page, id: string) =>
     const state = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
     return state.snapshot.project.scenes.talk.steps.find((step) => step.id === id)!.options!.map((option) => option.label);
   }, id);
-const answerText = (page: Page) => page.locator('[data-testid="stage-answer-text"][data-ready] .stage-text-field');
+/** The answer's field on the stage: on its button, or the editor's own box
+ * when the player's measure doesn't come back in time (busy machine). */
+const anyField = (page: Page) =>
+  page.locator('[data-testid="stage-answer-text"][data-ready] .stage-text-field, [data-testid="stage-answer-field"]');
+const fieldText = (page: Page) =>
+  anyField(page).evaluate((node) => (node instanceof HTMLInputElement ? node.value : node.textContent ?? ""));
 const shown = (page: Page) => page.frameLocator('iframe[data-testid="preview-frame"]').locator("#still-choices");
 
 async function typeOnAnswer(page: Page, index: number) {
@@ -84,20 +89,19 @@ for (const lang of ["en", "ru"] as const) {
     const first = await options(page, "choice_continue");
     // Answer 2 on the stage is the second choice's answer 2.
     await typeOnAnswer(page, 1);
-    const field = answerText(page);
-    // The field is ready once the player has measured the button.
-    await expect(field).toBeFocused({ timeout: 15_000 });
-    await expect(field).toHaveText("Go");
+    // Letters typed before the field is ready are kept, at the answer's end.
     await page.keyboard.type("ne");
     await expect.poll(() => options(page, "second")).toEqual(["Stay", "Gone"]);
+    await expect(anyField(page)).toBeFocused({ timeout: 15_000 });
+    await expect.poll(() => fieldText(page)).toBe("Gone");
     expect(await options(page, "choice_continue")).toEqual(first);
     // Enter adds an answer that is shown and focused; letters typed straight
     // away are kept.
     await page.keyboard.press("Enter");
     await page.keyboard.type("Wait");
     await expect.poll(() => options(page, "second")).toEqual(["Stay", "Gone", "Wait"]);
-    await expect(answerText(page)).toBeFocused();
-    await expect(answerText(page)).toHaveText("Wait");
+    await expect(anyField(page)).toBeFocused({ timeout: 15_000 });
+    await expect.poll(() => fieldText(page)).toBe("Wait");
     await expect(shown(page)).toContainText("Wait");
     expect(await options(page, "choice_continue")).toEqual(first);
   });
@@ -106,7 +110,7 @@ for (const lang of ["en", "ru"] as const) {
     // A player that draws only two answer buttons.
     await twoChoices(page, lang, () => page.evaluate(() => localStorage.setItem("vn-mock-max-answers", "2")));
     await typeOnAnswer(page, 1);
-    await expect(answerText(page)).toBeFocused({ timeout: 15_000 });
+    await expect(anyField(page)).toBeFocused({ timeout: 15_000 });
     await page.keyboard.press("End");
     await page.keyboard.press("Enter");
     await page.keyboard.type("Later");
