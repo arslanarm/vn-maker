@@ -60,11 +60,11 @@ export function stepEffect(step: Step, before: { shown: boolean; expression?: st
   }
 }
 
-/** spec/transitions §6 as agreed for R8: scene changes are watched with ▶,
- * shake and blur/dim/tint have no start and end to scrub, and an old player
- * can't scrub at all. */
-export function scrubModeFor(kind: EffectKind, playerScrubs: boolean): ScrubMode {
-  if (kind === "sceneIn" || kind === "sceneOut") return "scene";
+/** spec/transitions §6: shake and blur/dim/tint have no start and end to
+ * scrub, and an old player can't scrub at all. Scene changes scrub on a player
+ * with `scene_transition_scrub_version`; before it they are watched with ▶. */
+export function scrubModeFor(kind: EffectKind, playerScrubs: boolean, playerScrubsScenes = false): ScrubMode {
+  if (kind === "sceneIn" || kind === "sceneOut") return playerScrubs && playerScrubsScenes ? "scrub" : "scene";
   if (kind === "shake" || kind === "sceneEffect") return "noRange";
   return playerScrubs ? "scrub" : "old";
 }

@@ -2,6 +2,7 @@
  * Everything here talks to a preview player opened with `visual_edit=1`. */
 
 import { parseVisualResult } from "./protocol";
+import type { SceneChangeScrub } from "./sceneScrub";
 import type { StageTextMetrics } from "./stageText";
 import type { VisualResultPayload } from "./types";
 
@@ -15,6 +16,9 @@ export interface StageCapabilities {
   choiceText: number;
   /** A step's effect part-way (`vn-preview-scrub`, `effect_scrub_version`). */
   effectScrub: number;
+  /** A scene change part-way (`vn-preview-scrub` with `to_scene`,
+   * `scene_transition_scrub_version`). */
+  sceneScrub: number;
 }
 
 export function parseStageCapabilities(data: unknown): StageCapabilities | null {
@@ -33,6 +37,7 @@ export function parseStageCapabilities(data: unknown): StageCapabilities | null 
     momentStills: version("moment_stills"),
     choiceText: version("choice_text"),
     effectScrub: version("effect_scrub"),
+    sceneScrub: version("scene_transition_scrub"),
   };
 }
 
@@ -169,6 +174,23 @@ export class StageClient {
   scrub(scene: string, step: string, timeMs: number): Promise<ScrubAnswer | null> {
     return new Promise((resolve) => {
       this.nextScrub = { message: { type: "vn-preview-scrub", scene, step, t_ms: timeMs }, done: [...(this.nextScrub?.done ?? []), resolve] };
+      void this.pumpScrubs();
+    });
+  }
+
+  /** Show a scene change `timeMs` in: `from`'s moment going, `to`'s coming
+   * (see `sceneChangeScrub`). Shares the newest-only queue with `scrub`. */
+  scrubScene(change: SceneChangeScrub, timeMs: number): Promise<ScrubAnswer | null> {
+    const message = {
+      type: "vn-preview-scrub",
+      ...(change.from ? { from_scene: change.from.scene, from_step: change.from.step } : {}),
+      to_scene: change.to.scene,
+      to_step: change.to.step,
+      ...(change.option != null ? { option: change.option } : {}),
+      t_ms: timeMs,
+    };
+    return new Promise((resolve) => {
+      this.nextScrub = { message, done: [...(this.nextScrub?.done ?? []), resolve] };
       void this.pumpScrubs();
     });
   }

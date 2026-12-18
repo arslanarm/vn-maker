@@ -87,6 +87,10 @@ pub struct TemplateMeta {
     /// Export never refuses a template for it.
     #[serde(default)]
     pub effect_scrub_version: u32,
+    /// Preview-only gate for scrubbing a scene change on the editor's stage.
+    /// Export never refuses a template for it.
+    #[serde(default)]
+    pub scene_transition_scrub_version: u32,
     pub player_version: String,
 }
 
@@ -109,6 +113,7 @@ impl TemplateMeta {
             credits_autoscroll_version: SUPPORTED_CREDITS_AUTOSCROLL_VERSION,
             control_sounds_version: SUPPORTED_CONTROL_SOUNDS_VERSION,
             effect_scrub_version: SUPPORTED_EFFECT_SCRUB_VERSION,
+            scene_transition_scrub_version: SUPPORTED_SCENE_TRANSITION_SCRUB_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }

@@ -3133,6 +3133,13 @@ fn effect_scrub_gate_is_preview_only_and_never_refuses_an_export() {
     assert!(!old.contains("effect_scrub_version"));
     let meta: vn_export::TemplateMeta = serde_json::from_str(&old).unwrap();
     assert_eq!(meta.effect_scrub_version, 0);
+    // The scene change scrub is the same kind of gate.
+    assert_eq!(
+        vn_export::TemplateMeta::current().scene_transition_scrub_version,
+        1
+    );
+    assert!(!old.contains("scene_transition_scrub_version"));
+    assert_eq!(meta.scene_transition_scrub_version, 0);
     // ...and exporting with it is never refused: the gate is for the
     // editor's preview only.
     for target in [ExportTarget::Linux, ExportTarget::Web] {

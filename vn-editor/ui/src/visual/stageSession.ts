@@ -3,9 +3,9 @@
 import { create } from "zustand";
 import type { AssetSource } from "../api/types";
 import { t, tp } from "../i18n";
-import { characterName, cleanAssetName, groupMoments, momentForStep } from "../scene/moments";
+import { characterName, cleanAssetName, groupMoments, groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
 import { useEditor } from "../store";
-import { getSceneStepIndex, setSceneStepIndex } from "../v2/stage";
+import { getSceneStepIndex, setScenePanel, setSceneExitSelected, setSceneStepIndex } from "../v2/stage";
 import type { StageClient } from "./stageProtocol";
 import type { EffectTarget } from "./effectTarget";
 import type { CameraValues } from "./cameraFrame";
@@ -83,6 +83,8 @@ interface StageSession {
   effect: EffectTarget | null;
   /** The player can show an effect part-way (`effect_scrub`). */
   effectScrub: boolean;
+  /** The player can show a scene change part-way (`scene_transition_scrub`). */
+  sceneScrub: boolean;
   /** A camera chip: `aim` shows the whole picture with the frame on it,
    * `watch` shows the move from the scrub bar. */
   cameraView: "aim" | "watch";
@@ -109,6 +111,7 @@ export const useStage = create<StageSession>(() => ({
   typeNew: null,
   effect: null,
   effectScrub: false,
+  sceneScrub: false,
   cameraView: "aim",
   cameraDraft: null,
 }));
@@ -117,6 +120,52 @@ export const useStage = create<StageSession>(() => ({
 export function openEffect(effect: EffectTarget | null) {
   if (effect) useEditor.getState().setVisualSelectedId(null);
   useStage.setState({ effect, cameraView: "aim", cameraDraft: null });
+}
+
+/** Where «Открыть» on a scene chip's note goes: that scene's "Scene ends"
+ * chip (on its last moment), or its ending (where an answer's own transition
+ * is set). */
+export type SceneOpen = "sceneOut" | "ending";
+
+let pendingOpen: { sceneId: string; open: SceneOpen } | null = null;
+
+function applyOpen(sceneId: string, open: SceneOpen) {
+  if (open === "ending") {
+    openEffect(null);
+    useEditor.getState().setVisualSelectedId(null);
+    setScenePanel("exit");
+    return;
+  }
+  const scene = project()?.scenes[sceneId];
+  if (!scene) return;
+  const moments = groupSceneMoments(scene.steps, scene.exit);
+  const last = moments.length - 1;
+  if (last < 0) return;
+  setSceneStepIndex(stepForMoment(moments, last));
+  setSceneExitSelected(Boolean(moments[last].exitOnly));
+  setScenePanel(null);
+  openEffect({ stepId: sceneId, kind: "sceneOut" });
+}
+
+/** Open `open` in scene `sceneId`, switching scenes first if needed. */
+export function openInScene(sceneId: string, open: SceneOpen) {
+  const editor = useEditor.getState();
+  if (editor.sceneId === sceneId) {
+    applyOpen(sceneId, open);
+    return;
+  }
+  // The scene's own selection resets once it is shown (Shell); the
+  // request waits for that.
+  pendingOpen = { sceneId, open };
+  editor.selectScene(sceneId);
+}
+
+/** Called once a scene is shown: finish an `openInScene` that waited for it. */
+export function takePendingOpen(sceneId: string | null) {
+  if (!pendingOpen || pendingOpen.sceneId !== sceneId) return;
+  const { open } = pendingOpen;
+  pendingOpen = null;
+  applyOpen(sceneId, open);
 }
 
 /** Says what was just removed, with Undo. */

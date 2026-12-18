@@ -61,3 +61,10 @@ pub const SUPPORTED_CHARACTER_PLACEMENT_VERSION: u32 = 1;
 /// requires it; an older template shows the settled still instead.
 #[allow(dead_code)]
 pub const SUPPORTED_EFFECT_SCRUB_VERSION: u32 = 1;
+
+/// Narrow gate for scrubbing a scene change on the editor's stage: the
+/// preview can show a scene enter/exit transition part-way (`vn-preview-scrub`
+/// with `to_scene`). Preview-only: export never requires it; an older
+/// template keeps the ▶-only scene chips.
+#[allow(dead_code)]
+pub const SUPPORTED_SCENE_TRANSITION_SCRUB_VERSION: u32 = 1;
