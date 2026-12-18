@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "../gen/Project";
 import type { Step } from "../gen/Step";
-import { cycleHit, dropOnMoment, hitsAt, outlineRect, placeCharacter, placeInsert, placementAt, positionFor, reachOf } from "./storyElements";
+import { cycleHit, dropOnMoment, hitsAt, outlineRect, placeCharacter, placeInsert, placementAt, positionFor, reachOf, setupEnd } from "./storyElements";
 import type { VisualElementHit } from "./types";
 
 const hits: VisualElementHit[] = [
@@ -127,6 +127,29 @@ describe("dropping from the shelf", () => {
     expect(edit.project.scenes.s!.steps.map((step) => step.type)).toEqual(["show", "sound", "line"]);
     expect(edit.stepIndex).toBe(2);
     expect(dropOnMoment(project([]), "s", 0, item, usual)!.project.scenes.s!.steps).toHaveLength(1);
+  });
+
+  it("writes new steps in the order they were dropped", () => {
+    const character = { kind: "character", character: "mars", expression: "calm", asset: "c.png" } as const;
+    const withBackground = dropOnMoment(project([line("s1")]), "s", 0, { kind: "background", asset: "day.png" }, usual)!;
+    const both = dropOnMoment(withBackground.project, "s", withBackground.stepIndex, character, usual)!;
+    expect(both.project.scenes.s!.steps.map((step) => step.type)).toEqual(["background", "show", "line"]);
+    expect(both.stepIndex).toBe(2);
+    // The other way round stays the other way round.
+    const shown = dropOnMoment(project([line("s1")]), "s", 0, character, usual)!;
+    const then = dropOnMoment(shown.project, "s", shown.stepIndex, { kind: "background", asset: "day.png" }, usual)!;
+    expect(then.project.scenes.s!.steps.map((step) => step.type)).toEqual(["show", "background", "line"]);
+    // A later moment: after its own setup, never into the earlier moment.
+    const later = dropOnMoment(project([line("s1"), show, line("s3")]), "s", 2, { kind: "background", asset: "x.png" }, usual)!;
+    expect(later.project.scenes.s!.steps.map((step) => step.type)).toEqual(["line", "show", "background", "line"]);
+    expect(later.stepIndex).toBe(3);
+  });
+
+  it("finds where a moment's setup ends", () => {
+    const steps = [line("a"), show, line("c")];
+    expect(setupEnd(steps, { start: 1, end: 2 })).toBe(2);
+    expect(setupEnd([line("a"), show], { start: 1, end: 1 })).toBe(2);
+    expect(setupEnd([], undefined)).toBe(0);
   });
 
   it("reads the place a character has at a step", () => {

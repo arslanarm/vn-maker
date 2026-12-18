@@ -127,7 +127,8 @@ function editInMoment<T extends Step>(
   const scene = project.scenes[sceneId];
   if (!scene) return null;
   const moments = groupMoments(scene.steps);
-  const start = moments[momentForStep(moments, stepIndex)]?.start ?? 0;
+  const moment = moments[momentForStep(moments, stepIndex)];
+  const start = moment?.start ?? 0;
   const last = Math.min(stepIndex, scene.steps.length - 1);
   let from = last;
   while (from >= 0 && !matches(scene.steps[from])) from -= 1;
@@ -139,13 +140,24 @@ function editInMoment<T extends Step>(
   } else {
     const step = added(freshStepId(scene), origin);
     if (!step) return null;
-    steps = [...scene.steps.slice(0, start), step, ...scene.steps.slice(start)];
-    nextIndex += 1;
+    const at = setupEnd(scene.steps, moment);
+    steps = [...scene.steps.slice(0, at), step, ...scene.steps.slice(at)];
+    if (at <= stepIndex) nextIndex += 1;
   }
   return {
     project: { ...project, scenes: { ...project.scenes, [sceneId]: { ...scene, steps } } },
     stepIndex: nextIndex,
   };
+}
+
+/** Where a new step of a moment goes: after what the moment already sets up,
+ * just before the line, choice or jump it ends on, so steps keep the order
+ * the artist made them in. */
+export function setupEnd(steps: Step[], moment: { start: number; end: number } | undefined): number {
+  if (!moment) return 0;
+  const ending = steps[moment.end];
+  const endsOnStep = ending !== undefined && (isWaitStep(ending) || ending.type === "jump");
+  return endsOnStep ? moment.end : Math.min(moment.end + 1, steps.length);
 }
 
 export function placeCharacter(
