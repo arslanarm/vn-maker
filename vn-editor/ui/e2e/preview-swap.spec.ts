@@ -39,13 +39,18 @@ test("invalid swap keeps the last good frame and reports an error", async ({ pag
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   await expect(player.locator("#still-line")).toContainText("Nice");
   const frame = previewFrame(page);
+  const slot = await page.locator('iframe[data-testid="preview-frame"]').getAttribute("data-slot");
   await frame.evaluate(() => {
     window.postMessage({ type: "swap_project", project_json: '{"meta":', theme_json: "null" }, "*");
   });
   await expect(page.getByTestId("preview-error")).toContainText(/Preview swap failed/i, { timeout: 5000 });
-  // The previous good line is still rendered (no blank frame, no reload).
+  // The previous good line is still rendered (no blank frame).
   await expect(player.locator("#still-line")).toContainText("Nice");
-  // A following edit clears the stale error and updates the frame.
+  // The failed swap reloads the preview once, into the other slot. Typing
+  // waits for it: the reload reopens the stage's text field.
+  await expect(page.locator('iframe[data-testid="preview-frame"]')).not.toHaveAttribute("data-slot", slot!);
+  await expect(page.getByTestId("story-stage")).toHaveAttribute("data-stage-mode", "live");
+  // A following edit updates the frame, with no error left.
   const field = await typeLineOnStage(page, "Initial edit");
   await field.fill("Recovered after error");
   await expect(page.getByTestId("preview-error")).toHaveCount(0, { timeout: 5000 });
