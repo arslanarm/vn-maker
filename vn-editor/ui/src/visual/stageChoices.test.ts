@@ -10,7 +10,9 @@ import {
   newSceneTitle,
   removeAnswer,
   setAnswerText,
+  setAnswerCondition,
   setDestination,
+  answerCondition,
   type ChoiceHome,
 } from "./stageChoices";
 
@@ -85,6 +87,24 @@ describe("editing answers", () => {
     expect(texts(moved, step)).toEqual(["Run {b}away{/b}", "Stay"]);
     expect(answers(moved, step)[0].conditional).toBe(true);
     expect(moveAnswer(project, step, 0, 5)).toEqual(project);
+  });
+
+  it("adds, edits and removes an answer condition, for step and exit choices", () => {
+    expect(answerCondition(project, step, 0)).toBeNull();
+    expect(answerCondition(project, step, 1)).toEqual({ all: [] });
+    const added = setAnswerCondition(project, step, 0, { all: [] });
+    expect(answerCondition(added, step, 0)).toEqual({ all: [] });
+    expect(answers(added, step)[0].conditional).toBe(true);
+    const edited = setAnswerCondition(added, step, 0, { all: [{ variable: "flag", op: "eq", value: true }] });
+    expect(answerCondition(edited, step, 0)).toEqual({ all: [{ variable: "flag", op: "eq", value: true }] });
+    const removed = setAnswerCondition(edited, step, 0, null);
+    expect(answerCondition(removed, step, 0)).toBeNull();
+    expect(answers(removed, step)[0].conditional).toBe(false);
+    // Exit answers live on the scene exit; other answers are untouched.
+    const exitAdded = setAnswerCondition(project, exit, 1, { all: [] });
+    expect(answerCondition(exitAdded, exit, 0)).toBeNull();
+    expect(answerCondition(exitAdded, exit, 1)).toEqual({ all: [] });
+    expect((setAnswerCondition(exitAdded, exit, 1, null).scenes.a.exit as { options: Record<string, unknown>[] }).options[1]).not.toHaveProperty("condition");
   });
 
   it("changes where an answer leads", () => {

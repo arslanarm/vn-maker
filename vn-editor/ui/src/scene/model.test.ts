@@ -5,6 +5,7 @@ import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
 import {
   coerceValue,
+  compareOpsForKind,
   connectScenes,
   replacedTargetTitle,
   createBranchCase,
@@ -439,5 +440,13 @@ describe("plainWords", () => {
   it("shows a line's words without its tags", async () => {
     const { plainWords } = await import("./model");
     expect(plainWords("{b}One{/b} two {{x} {w=0.5}three")).toBe("One two {x} three");
+  });
+});
+
+describe("compareOpsForKind", () => {
+  it("Yes/No variables only compare equal or not", () => {
+    expect(compareOpsForKind("bool").map((item) => item.op)).toEqual(["eq", "ne"]);
+    expect(compareOpsForKind("int").map((item) => item.op)).toEqual(["eq", "ne", "lt", "le", "gt", "ge"]);
+    expect(compareOpsForKind("text").map((item) => item.op)).toEqual(["eq", "ne", "lt", "le", "gt", "ge"]);
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { AssetPicker, AssetThumb } from "../components/AssetPicker";
 import { errorMessage } from "../errors";
 import type { AssetEntry } from "../api/types";
@@ -30,6 +30,10 @@ import { InspectorPanel } from "../v2/SettingsPanels";
 import { setScenePanel, setThemeGameState, setThemeScreen, useScenePanel } from "../v2/stage";
 import { panelKind } from "../scene/stepActions";
 import { createExit, stepKindKey } from "../scene/model";
+import { ConditionsEditor } from "../components/ConditionsEditor";
+import { presentIssue } from "../problems/present";
+import { variableLabel } from "../variables/variables";
+import { OP_SYMBOLS, formatValue } from "../graph/condition";
 import { deleteStepCard, duplicateStepCard } from "./stepCommands";
 import type { Step } from "../gen/Step";
 import type { Exit } from "../gen/Exit";
@@ -42,7 +46,7 @@ import { guessPictureUse } from "./pictureUse";
 import { shapeOfPicture } from "./pictureShape";
 import { homeOnStage } from "./StageAnswers";
 import { choiceKey } from "./answerFit";
-import { addAnswer, answers, answerToNewScene, moveAnswer, removeAnswer, setAnswerText, setDestination } from "./stageChoices";
+import { addAnswer, answerCondition, answers, answerToNewScene, moveAnswer, removeAnswer, setAnswerCondition, setAnswerText, setDestination } from "./stageChoices";
 import { FormatControls, type FormatEdit } from "./StageFormat";
 import { lineAt, lineTextRows, removeStep, setLineText, setSpeaker } from "./stageLines";
 import { parseLine, retype, styleIn, writeLine } from "./stageRich";
@@ -746,15 +750,60 @@ function openAnswerButtons() {
 
 function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
   const project = useEditor((state) => state.snapshot?.project);
+  const issues = useEditor((state) => state.snapshot?.issues ?? []);
+  const requestedField = useEditor((state) => state.requestedField);
   const dragged = useRef<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
+  const [openConditions, setOpenConditions] = useState<Record<number, boolean>>({});
   const home = project ? homeOnStage(project, sceneId, stepIndex, undefined) : null;
   const unfit = useStage((state) => (home && state.unfit?.choice === choiceKey(home) ? state.unfit.answers : null));
+  // Problems -> Fix on an answer condition opens that answer's fold before
+  // the editor's focus frame runs.
+  useLayoutEffect(() => {
+    const fieldPath = requestedField;
+    const match = fieldPath ? /^options\[(\d+)\]\.condition/.exec(fieldPath) : null;
+    if (!fieldPath || !match) return;
+    const index = Number(match[1]);
+    setOpenConditions((current) => (current[index] ? current : { ...current, [index]: true }));
+  }, [requestedField]);
+  // Once the fold is rendered, focus the field the issue points at.
+  useLayoutEffect(() => {
+    const fieldPath = requestedField;
+    const match = fieldPath ? /^options\[(\d+)\]\.condition/.exec(fieldPath) : null;
+    if (!fieldPath || !match || !openConditions[Number(match[1])]) return;
+    const field = fieldPath.replace(/^steps\[\d+\]\./, "").replace(/"/g, '\\"');
+    const target = document.querySelector<HTMLElement>(`[data-testid="stage-inspector"] [data-issue-field="${field}"]`);
+    if (!target) return;
+    target.scrollIntoView({ block: "center" });
+    target.focus();
+  }, [requestedField, openConditions]);
   if (!project || !home) return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
   const list = answers(project, home);
   const change = (edit: (current: Project) => Project) => useEditor.getState().mutateProject(edit);
   const order = sceneStoryOrder(project);
-  const field = (index: number, name: string) => (home.kind === "exit" ? `exit.options[${index}].${name}` : `options[${index}].${name}`);
+  const field = (index: number, name: string) => `options[${index}].${name}`;
+  const setOpen = (index: number, open: boolean) =>
+    setOpenConditions((current) => ({ ...current, [index]: open }));
+  const summary = (condition: { all: { variable: string; op: keyof typeof OP_SYMBOLS; value: boolean | number | string }[] }) => {
+    if (condition.all.length === 0) return t("stage.conditionAlways");
+    return condition.all
+      .map((comparison) => {
+        const variable = project.meta.variables.find((item) => item.id === comparison.variable);
+        const label = variableLabel(project, comparison.variable);
+        if (variable?.kind === "bool") {
+          const yes = comparison.op === "ne" ? !Boolean(comparison.value) : Boolean(comparison.value);
+          return `${label} — ${t(yes ? "condition.yes" : "condition.no")}`;
+        }
+        return `${label} ${OP_SYMBOLS[comparison.op]} ${formatValue(comparison.value)}`;
+      })
+      .join(` ${t("graph.and")} `);
+  };
+  const answerIssues = (index: number) =>
+    issues.filter((issue) =>
+      issue.scene === sceneId &&
+      issue.field.startsWith(`options[${index}].condition`) &&
+      (home.kind === "exit" ? issue.step == null : issue.step === stepIndex),
+    );
   return (
     <section className="stage-panel" data-testid="stage-inspector" data-choice={home.kind} data-fit-checked={unfit ? "" : undefined}>
       <Head title={t("stage.choice")} />
@@ -763,6 +812,9 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
           const doc = parseLine(answer.text);
           const unset = answer.to !== "continue" && !project.scenes[answer.to.scene];
           const to = answer.to === "continue" ? "continue" : unset ? "" : answer.to.scene;
+          const condition = answerCondition(project, home, index);
+          const open = Boolean(openConditions[index]);
+          const problems = answerIssues(index);
           return (
             <li
               key={index}
@@ -773,7 +825,7 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
                 event.preventDefault();
                 setDragOver(index);
               }}
-              onDragLeave={() => setDragOver((at) => (at === index ? null : at))}
+              onDragLeave={(event) => setDragOver((at) => (at === index ? null : at))}
               onDrop={(event) => {
                 event.preventDefault();
                 const from = dragged.current;
@@ -844,8 +896,10 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
                 <button
                   type="button"
                   className="small"
-                  aria-pressed={answer.conditional}
-                  onClick={() => useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: field(index, "condition") })}
+                  aria-expanded={open}
+                  data-testid={`stage-answer-condition-${index}`}
+                  title={t("stage.conditionalHint")}
+                  onClick={() => setOpen(index, !open)}
                 >
                   {t("stage.condition")}
                 </button>
@@ -863,6 +917,48 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
                   ✕
                 </button>
               </span>
+              {condition && !open && (
+                <button
+                  type="button"
+                  className="stage-answer-condition-summary"
+                  data-testid={`stage-answer-condition-summary-${index}`}
+                  onClick={() => setOpen(index, true)}
+                >
+                  {t("stage.conditionIf")} {summary(condition)}
+                </button>
+              )}
+              {open && (
+                <div className={`stage-answer-condition${problems.some((issue) => issue.severity === "error") ? " has-error" : problems.length ? " has-warning" : ""}`} data-testid={`stage-answer-condition-editor-${index}`}>
+                  <span className="stage-answer-condition-title">{t("stage.conditionTitle")}</span>
+                  <ConditionsEditor
+                    variables={project.meta.variables}
+                    condition={condition ?? { all: [{ variable: "", op: "eq", value: false }] }}
+                    showAllLabel={false}
+                    canAdd={Boolean(condition)}
+                    addLabel={t("scene.addAnotherCondition")}
+                    issues={problems.map((issue) => ({ field: issue.field, severity: issue.severity, message: presentIssue(issue, getLocale()).message }))}
+                    onChange={(next) => {
+                      if (condition) change((current) => setAnswerCondition(current, home, index, next));
+                      else if (next.all[0]?.variable) change((current) => setAnswerCondition(current, home, index, next));
+                    }}
+                    fieldPrefix={field(index, "condition")}
+                  />
+                  {condition && (
+                    <button
+                      type="button"
+                      className="small stage-answer-condition-remove"
+                      data-testid={`stage-answer-remove-condition-${index}`}
+                      onClick={() => {
+                        change((current) => setAnswerCondition(current, home, index, null));
+                        setOpen(index, false);
+                        undoNote(t("stage.conditionRemoved"));
+                      }}
+                    >
+                      {t("scene.removeCondition")}
+                    </button>
+                  )}
+                </div>
+              )}
             </li>
           );
         })}

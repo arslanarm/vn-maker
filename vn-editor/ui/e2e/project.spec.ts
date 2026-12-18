@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { addAnswerCondition, addStep, answerConditionEditor, answerConditionField, panel, selectStepByText } from "./v2";
 
 test("declare a variable, use it in a choice condition and rename it", async ({ page }) => {
   await page.goto("/");
@@ -14,13 +15,9 @@ test("declare a variable, use it in a choice condition and rename it", async ({ 
 
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".add-step select").selectOption("choice");
-  await page.getByRole("button", { name: "Add step" }).click();
-  const form = page.locator(".inspector div.form").first();
-  const option1 = form.locator(".nested-item", { hasText: "Option 1" });
-  await option1.getByLabel("Only show when conditions hold").check();
-  await option1.getByRole("button", { name: "+ Condition" }).click();
-  await option1.locator(".condition-row select").first().selectOption("trust");
+  await addStep(page, "choice");
+  const condition = await addAnswerCondition(page, 0);
+  await condition.locator(".condition-row select").first().selectOption("trust");
 
   await page.getByRole("button", { name: "Project", exact: true }).click();
   const renamed = page.getByLabel("Variable name trust");
@@ -30,10 +27,9 @@ test("declare a variable, use it in a choice condition and rename it", async ({ 
 
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".steps .step", { hasText: "? 1 option" }).click();
-  await expect(
-    page.locator(".inspector .condition-row select").first(),
-  ).toHaveValue("courage");
+  await selectStepByText(page, /1 option/);
+  await answerConditionEditor(page, 0);
+  await expect(answerConditionField(page, 0)).toHaveValue("courage");
 });
 
 test("project validates Save ID and keeps integer defaults integer", async ({ page }) => {
@@ -69,13 +65,9 @@ test("variable display name shows in the condition picker and survives save and 
 
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".add-step select").selectOption("choice");
-  await page.getByRole("button", { name: "Add step" }).click();
-  const form = page.locator(".inspector div.form").first();
-  const option1 = form.locator(".nested-item", { hasText: "Option 1" });
-  await option1.getByLabel("Only show when conditions hold").check();
-  await option1.getByRole("button", { name: "+ Condition" }).click();
-  const select = option1.locator(".condition-row select").first();
+  await addStep(page, "choice");
+  const condition = await addAnswerCondition(page, 0);
+  const select = condition.locator(".condition-row select").first();
   await expect(select.locator('option[value="met_anna"]')).toHaveText(/Познакомились с Анной/);
   await select.selectOption("met_anna");
   await expect(select).toHaveValue("met_anna");
@@ -94,8 +86,7 @@ test("variable display name shows in the condition picker and survives save and 
   );
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".steps .step", { hasText: "? 1 option" }).click();
-  await expect(
-    page.locator('.inspector .condition-row select').first().locator('option[value="met_anna"]'),
-  ).toHaveText(/Познакомились с Анной/);
+  await selectStepByText(page, /1 option/);
+  await answerConditionEditor(page, 0);
+  await expect(answerConditionField(page, 0).locator('option[value="met_anna"]')).toHaveText(/Познакомились с Анной/);
 });
