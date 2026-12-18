@@ -85,7 +85,7 @@ pub fn sound(theme: &Theme, control: Control, event: Event) -> Option<&str> {
         Event::Hover => own?.hover.as_deref(),
         Event::Click => own
             .and_then(|sounds| sounds.click.as_deref())
-            .or_else(|| match control {
+            .or(match control {
                 Control::CloseButton | Control::JukeboxTransport => {
                     theme.menus.button.sounds.click.as_deref()
                 }
@@ -150,7 +150,14 @@ mod tests {
             let sounds = match control {
                 Control::SideTab => &mut theme.menus.chrome.side_tab.as_mut().unwrap().style.sounds,
                 Control::CloseButton => {
-                    &mut theme.menus.chrome.close_button.as_mut().unwrap().style.sounds
+                    &mut theme
+                        .menus
+                        .chrome
+                        .close_button
+                        .as_mut()
+                        .unwrap()
+                        .style
+                        .sounds
                 }
                 Control::OptionsTab => &mut theme.options.as_mut().unwrap().tabs.base.style.sounds,
                 Control::ExtrasTab => &mut theme.extras.tabs.style.sounds,
@@ -184,7 +191,11 @@ mod tests {
             assert_eq!(sound(&theme, control, Event::Click), Some(click.as_str()));
             let hover = format!("{control:?}-hover");
             let expected = (control != Control::DrawerHandle).then_some(hover.as_str());
-            assert_eq!(sound(&theme, control, Event::Hover), expected, "{control:?}");
+            assert_eq!(
+                sound(&theme, control, Event::Hover),
+                expected,
+                "{control:?}"
+            );
         }
     }
 

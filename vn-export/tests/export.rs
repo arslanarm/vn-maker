@@ -3067,7 +3067,9 @@ fn control_sounds_gate_applies_only_when_turned_on() {
     // A template made before the switch: the key is missing.
     let mut old: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&template).unwrap()).unwrap();
-    old.as_object_mut().unwrap().remove("control_sounds_version");
+    old.as_object_mut()
+        .unwrap()
+        .remove("control_sounds_version");
     std::fs::write(&template, old.to_string()).unwrap();
 
     // Switched off (or absent), the sounds stay silent: any template will do.

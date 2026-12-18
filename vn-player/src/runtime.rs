@@ -11405,7 +11405,11 @@ fn chrome_drawn(menu: &Menu) -> bool {
 /// The side tab of the menu chrome: one rectangle for drawing and pointing.
 fn side_tab_area(theme: &Theme, layout: &UiLayout) -> Option<Area> {
     let tab = theme.menus.chrome.side_tab.as_ref()?;
-    Some(crate::ui_blocks::side_tab_rect(layout, tab, layout.h(120.0)))
+    Some(crate::ui_blocks::side_tab_rect(
+        layout,
+        tab,
+        layout.h(120.0),
+    ))
 }
 
 /// The side tab only labels the menu; a release over it is a click for its sound.
@@ -13397,9 +13401,7 @@ fn control_for_section(
         (BTN_TABS, Menu::Settings { .. }) => Some(Control::OptionsTab),
         (screens_ui::BTN_SCREEN_TABS, Menu::Help { .. }) => Some(Control::HelpTab),
         (screens_ui::BTN_SCREEN_TABS, Menu::Extras { .. }) => Some(Control::ExtrasTab),
-        (screens_ui::BTN_JUKEBOX_TRANSPORT, Menu::Extras { .. }) => {
-            Some(Control::JukeboxTransport)
-        }
+        (screens_ui::BTN_JUKEBOX_TRANSPORT, Menu::Extras { .. }) => Some(Control::JukeboxTransport),
         (BTN_PAGES, Menu::Save { .. } | Menu::Load { .. })
             if index == PAGE_HIT_PREV || index == PAGE_HIT_NEXT =>
         {
@@ -15290,19 +15292,43 @@ mod tests {
             quick_thumb: None,
             back: Back::Title,
         };
-        assert_eq!(control_for_section(&settings, BTN_TABS, 1), Some(Control::OptionsTab));
-        assert_eq!(control_for_section(&settings, BTN_CLOSE, 0), Some(Control::CloseButton));
-        assert_eq!(control_for_section(&settings, BTN_SIDE_TAB, 0), Some(Control::SideTab));
+        assert_eq!(
+            control_for_section(&settings, BTN_TABS, 1),
+            Some(Control::OptionsTab)
+        );
+        assert_eq!(
+            control_for_section(&settings, BTN_CLOSE, 0),
+            Some(Control::CloseButton)
+        );
+        assert_eq!(
+            control_for_section(&settings, BTN_SIDE_TAB, 0),
+            Some(Control::SideTab)
+        );
         assert_eq!(control_for_section(&settings, BTN_MAIN, 0), None);
         // The title has no menu chrome, though its close button is hit-tested.
         assert_eq!(control_for_section(&title, BTN_CLOSE, 0), None);
         assert_eq!(control_for_section(&title, BTN_SIDE_TAB, 0), None);
-        assert_eq!(control_for_section(&save, BTN_PAGES, PAGE_HIT_PREV), Some(Control::PageArrow));
-        assert_eq!(control_for_section(&save, BTN_PAGES, PAGE_HIT_NEXT), Some(Control::PageArrow));
+        assert_eq!(
+            control_for_section(&save, BTN_PAGES, PAGE_HIT_PREV),
+            Some(Control::PageArrow)
+        );
+        assert_eq!(
+            control_for_section(&save, BTN_PAGES, PAGE_HIT_NEXT),
+            Some(Control::PageArrow)
+        );
         // Page labels and cards are not arrows.
-        assert_eq!(control_for_section(&save, BTN_PAGES, PAGE_HIT_TAB_BASE), None);
-        assert_eq!(control_for_section(&save, BTN_PAGES, PAGE_HIT_CARD_BASE), None);
-        assert_eq!(control_for_section(&settings, screens_ui::BTN_SCREEN_TABS, 0), None);
+        assert_eq!(
+            control_for_section(&save, BTN_PAGES, PAGE_HIT_TAB_BASE),
+            None
+        );
+        assert_eq!(
+            control_for_section(&save, BTN_PAGES, PAGE_HIT_CARD_BASE),
+            None
+        );
+        assert_eq!(
+            control_for_section(&settings, screens_ui::BTN_SCREEN_TABS, 0),
+            None
+        );
     }
 
     #[test]
@@ -15316,12 +15342,28 @@ mod tests {
         let mut ui = test_ui();
         ui.menu = Some(settings_menu());
         let close = |theme: &Theme, ui: &Ui| {
-            frame_sound(&Intent::CloseMenu, ui, theme, true, Some(Control::CloseButton), None, None)
-                .map(str::to_string)
+            frame_sound(
+                &Intent::CloseMenu,
+                ui,
+                theme,
+                true,
+                Some(Control::CloseButton),
+                None,
+                None,
+            )
+            .map(str::to_string)
         };
         let tab = |theme: &Theme, ui: &Ui| {
-            frame_sound(&Intent::None, ui, theme, true, Some(Control::OptionsTab), None, None)
-                .map(str::to_string)
+            frame_sound(
+                &Intent::None,
+                ui,
+                theme,
+                true,
+                Some(Control::OptionsTab),
+                None,
+                None,
+            )
+            .map(str::to_string)
         };
         // Switch off: what older games always did.
         assert_eq!(close(&theme, &ui).as_deref(), Some("menu"));
@@ -15330,11 +15372,27 @@ mod tests {
         theme.menus.control_sounds = true;
         assert_eq!(close(&theme, &ui).as_deref(), Some("menu"));
         assert_eq!(tab(&theme, &ui).as_deref(), Some("tab"));
-        theme.menus.chrome.close_button.as_mut().unwrap().style.sounds.click = Some("close".into());
+        theme
+            .menus
+            .chrome
+            .close_button
+            .as_mut()
+            .unwrap()
+            .style
+            .sounds
+            .click = Some("close".into());
         assert_eq!(close(&theme, &ui).as_deref(), Some("close"));
         // A key that switches tabs is not a mouse or Enter press, but still clicks.
         assert_eq!(
-            frame_sound(&Intent::None, &ui, &theme, false, Some(Control::OptionsTab), None, None),
+            frame_sound(
+                &Intent::None,
+                &ui,
+                &theme,
+                false,
+                Some(Control::OptionsTab),
+                None,
+                None
+            ),
             Some("tab")
         );
     }
@@ -15358,7 +15416,10 @@ mod tests {
             frame_sound(&Intent::None, &ui, &theme, false, None, target, None),
             Some("tab-hover")
         );
-        assert_eq!(frame_sound(&Intent::None, &ui, &theme, false, None, target, target), None);
+        assert_eq!(
+            frame_sound(&Intent::None, &ui, &theme, false, None, target, target),
+            None
+        );
     }
 
     #[test]
@@ -15380,7 +15441,8 @@ mod tests {
             (Intent::NewGame, true),
             (Intent::None, false),
         ] {
-            let (sound, next) = next_hover_state(&intent, &ui, &theme, activated, None, target, last);
+            let (sound, next) =
+                next_hover_state(&intent, &ui, &theme, activated, None, target, last);
             sounds.push(sound);
             last = next;
         }
