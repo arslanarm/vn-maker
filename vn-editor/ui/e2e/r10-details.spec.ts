@@ -1,21 +1,26 @@
 import { expect, test } from "@playwright/test";
 
-test("Shell error banner has a closed Details fold with code/raw", async ({ page }) => {
+test("Shell error banner from a failing structured API call shows plain text and real code/raw in Details", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
   await page.evaluate(() => {
-    const s = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
-    s.api = s.api;
-    (window as unknown as { __VN_EDITOR_STORE__: { setState: (p: any) => void } }).__VN_EDITOR_STORE__.setState({ error: "raw backend failure", errorProblems: false, errorPreviewSource: null, errorAction: null, errorDetails: { code: "io.open", path: "project.json", raw: "raw backend failure" } });
+    const store = (window as unknown as { __VN_EDITOR_STORE__: any }).__VN_EDITOR_STORE__;
+    const s = store.getState();
+    s.mutateProject((p: any) => ({ ...p, meta: { ...p.meta, title: "Dirty title" } }));
+    const api = s.api;
+    store.setState({ api: { ...api, async projectSave() { throw { code: "io.save", params: {}, message: "raw backend failure", details: "disk full at /tmp/raw" }; } } });
   });
+  await page.locator("header").getByRole("button", { name: "Save", exact: true }).click();
   const banner = page.locator(".v2-banners .error");
-  await expect(banner).toContainText("raw backend failure");
+  await expect(banner).toBeVisible();
+  const main = await banner.evaluate((el) => { const c = el.cloneNode(true) as HTMLElement; c.querySelectorAll("details").forEach((d) => d.remove()); return c.textContent ?? ""; });
+  expect(main).not.toContain("raw backend failure");
   const fold = banner.getByTestId("details-fold");
   await expect(fold).toBeVisible();
   await expect(fold).not.toHaveAttribute("open", "");
-  await fold.locator("summary").click();
-  await expect(fold.getByTestId("details-text")).toContainText("code: io.open");
+  await expect(fold.getByTestId("details-text")).toContainText("code: io.save");
+  await expect(fold.getByTestId("details-text")).toContainText("raw backend failure");
 });
 
 test("Export failure renders plain message with a closed Details fold", async ({ page }) => {
