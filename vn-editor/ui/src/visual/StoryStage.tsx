@@ -15,8 +15,9 @@ import { loadVisualElements } from "./registry";
 import { parseStageCapabilities, StageClient, stageMode } from "./stageProtocol";
 import { homeOnStage, StageAnswers } from "./StageAnswers";
 import { removeAnswer } from "./stageChoices";
-import { removeStep } from "./stageLines";
+import { lineStep, removeStep } from "./stageLines";
 import { currentCharacter, importOntoStage, moveCharacter, moveInsert, undoNote, useStage } from "./stageSession";
+import { panelCaret } from "./stagePages";
 import { scrubModeFor } from "./effectTarget";
 import { StageTyping, type LineFallback } from "./StageTyping";
 import { keepsTyping, STAGE_LEAVE_EVENT, type TypingAt } from "./stageLeave";
@@ -537,14 +538,18 @@ export function StoryStage({
       return;
     }
     if (mode === "live" && stepId) setTyping({ stepId, start, serial: Date.now(), at: typingAt(null) });
-    else if (stepId) useStage.setState({ lineText: stepId, lineTextReason: null });
+    else if (stepId) useStage.setState({ lineText: stepId, lineTextReason: null, lineTextCaret: null });
   }
 
   function lineFallback(reason: LineFallback) {
     const stepId = typing?.stepId ?? shownLineStep();
+    // Typed past what the stage can show: the panel goes on where the caret was.
+    const letters = typing ? useStage.getState().textField?.api.caret() : undefined;
+    const current = useEditor.getState().snapshot?.project;
+    const source = (current && stepId && lineStep(current, sceneId, stepId)?.text) || "";
     setTyping(null);
     // The panel's own text box, in full view (QA F5).
-    useStage.setState({ note: { text: t(`stage.fallback.${reason}`) }, lineText: stepId, lineTextReason: reason, textField: null });
+    useStage.setState({ note: { text: t(`stage.fallback.${reason}`) }, lineText: stepId, lineTextReason: reason, lineTextCaret: panelCaret(source, letters), textField: null });
   }
 
   function stopTyping() {
