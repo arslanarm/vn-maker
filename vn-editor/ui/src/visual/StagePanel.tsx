@@ -20,7 +20,16 @@ import { inspectorRows } from "../theme/inspector";
 import { themeForEditing } from "../theme/defaults";
 import { ControlRow, FreePlacePad, HintLine, ScopeNote, Segments, SliderNumber } from "../v2/controls";
 import { swallowNextClick } from "./clickGuard";
-import { addFromShelf, currentCharacter, moveCharacter, moveInsert, useStage } from "./stageSession";
+import { addFromShelf, currentCharacter, moveCharacter, moveInsert, undoNote, useStage } from "./stageSession";
+import { homeOnStage } from "./StageAnswers";
+import { addAnswer, answers, answerToNewScene, moveAnswer, removeAnswer, setAnswerText, setDestination } from "./stageChoices";
+import { FormatControls, type FormatEdit } from "./StageFormat";
+import { lineAt, removeStep, setLineText, setSpeaker } from "./stageLines";
+import { parseLine, retype, styleIn, writeLine } from "./stageRich";
+import { sceneStoryOrder } from "../scene/storyOrder";
+import type { Project } from "../gen/Project";
+import { inspectorOwnerLabel } from "../theme/inspector";
+import { getLocale } from "../i18n";
 import { charactersAt, positionFor, storyTarget, type ShelfItem } from "./storyElements";
 import { clampPlacement, scaleKeepingFeet, STAGE_SCALE_MAX, USUAL_PLACE, USUAL_X, type Placement } from "./storyPlacement";
 
@@ -34,6 +43,8 @@ export function StagePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex:
   const target = selectedId ? storyTarget({ id: selectedId, source: "scene" }) : null;
   if (target?.kind === "sprite") return <CharacterPanel character={target.character} sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "insert") return <InsertPanel insert={target.insert} sceneId={sceneId} stepIndex={stepIndex} />;
+  if (target?.kind === "text") return <LinePanel sceneId={sceneId} stepIndex={stepIndex} />;
+  if (target?.kind === "answer") return <ChoicePanel sceneId={sceneId} stepIndex={stepIndex} />;
   if (selectedId?.startsWith("game.") && !target && inspectorRows(selectedId).length > 0) return <EverySceneSettings owner={selectedId} />;
   return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
 }
@@ -43,13 +54,13 @@ function EverySceneSettings({ owner }: { owner: string }) {
   const snapshot = useEditor((state) => state.snapshot);
   const updateTheme = useEditor((state) => state.updateTheme);
   const setScreens = useEditor((state) => state.setScreens);
-  const select = useEditor((state) => state.setVisualSelectedId);
   const theme = useMemo(() => themeForEditing(snapshot?.theme ?? null), [snapshot?.theme]);
   if (!snapshot) return null;
   return (
     <section className="stage-theme">
-      <button type="button" className="small" onClick={() => select(null)} data-testid="stage-back">{t("stage.back")}</button>
+      <Head title={inspectorOwnerLabel(owner, getLocale() === "ru")} reach="all" />
       <InspectorPanel
+        head={false}
         theme={theme}
         screens={snapshot.screens}
         assets={snapshot.assets}
@@ -68,10 +79,10 @@ function EverySceneSettings({ owner }: { owner: string }) {
   );
 }
 
-function Head({ title }: { title: string }) {
+function Head({ title, reach = "here" }: { title: string; reach?: "here" | "all" }) {
   const select = useEditor((state) => state.setVisualSelectedId);
   return (
-    <div className="stage-panel-head">
+    <div className={`stage-panel-head reach-${reach}`}>
       <h2>{title}</h2>
       <button type="button" className="small" onClick={() => select(null)} data-testid="stage-back">{t("stage.back")}</button>
     </div>
@@ -192,6 +203,181 @@ interface Tile {
   item: ShelfItem;
   name: string;
   thumb: AssetEntry | null;
+}
+
+/** The selected line: who says it and how its words look. Everything the stage
+ * does with the line also works from here (WCAG 2.5.7). */
+function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
+  const project = useEditor((state) => state.snapshot?.project);
+  const field = useStage((state) => state.textField);
+  const step = project ? lineAt(project, sceneId, stepIndex) : null;
+  if (!project || !step) return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
+  const doc = parseLine(step.text);
+  const write = (text: string) => useEditor.getState().mutateProject((current) => setLineText(current, sceneId, step.id, text));
+  const edit: FormatEdit = field
+    ? (change, options) => field.api.edit(change, options)
+    : (change) => {
+        if (doc) write(writeLine(change(doc, 0, doc.text.length)));
+      };
+  const askText = () => useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: "text" });
+  return (
+    <section className="stage-panel" data-testid="stage-inspector" data-line={step.id}>
+      <Head title={t("stage.line")} />
+      <ControlRow label={t("stage.speaker")} scope="here">
+        <select
+          className="v2-field"
+          aria-label={t("stage.speaker")}
+          value={step.speaker ?? ""}
+          data-testid="stage-panel-speaker"
+          onChange={(event) => useEditor.getState().mutateProject((current) => setSpeaker(current, sceneId, step.id, event.target.value || null))}
+        >
+          {Object.keys(project.characters ?? {}).map((id) => <option key={id} value={id}>{characterName(project, id)}</option>)}
+          <option value="">{t("stage.noName")}</option>
+        </select>
+      </ControlRow>
+      {doc ? (
+        <FormatControls state={field?.state ?? styleIn(doc, 0, doc.text.length)} edit={edit} wait={field ? field.wait : null} words={field ? field.words : true} variant="panel" />
+      ) : (
+        <p className="stage-format-hint">{t("stage.fallback.tags")}</p>
+      )}
+      <div className="stage-panel-actions">
+        <button type="button" className="small" onClick={askText} data-testid="stage-edit-as-text">{t("stage.editAsText")}</button>
+        <button
+          type="button"
+          className="small"
+          onClick={() => {
+            useEditor.getState().mutateProject((current) => removeStep(current, sceneId, step.id));
+            undoNote(t("stage.lineRemoved"));
+            useEditor.getState().setVisualSelectedId(null);
+          }}
+        >
+          {t("stage.removeLine")}
+        </button>
+      </div>
+      <HintLine />
+      <p className="stage-format-hint">{t("stage.lineKeys")}</p>
+    </section>
+  );
+}
+
+/** The answers of the choice on the stage, without typing on the buttons. */
+function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
+  const project = useEditor((state) => state.snapshot?.project);
+  const dragged = useRef<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
+  const home = project ? homeOnStage(project, sceneId, stepIndex, undefined) : null;
+  if (!project || !home) return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
+  const list = answers(project, home);
+  const change = (edit: (current: Project) => Project) => useEditor.getState().mutateProject(edit);
+  const order = sceneStoryOrder(project);
+  const field = (index: number, name: string) => (home.kind === "exit" ? `exit.options[${index}].${name}` : `options[${index}].${name}`);
+  return (
+    <section className="stage-panel" data-testid="stage-inspector" data-choice={home.kind}>
+      <Head title={t("stage.choice")} />
+      <ol className="stage-answers">
+        {list.map((answer, index) => {
+          const doc = parseLine(answer.text);
+          const unset = answer.to !== "continue" && !project.scenes[answer.to.scene];
+          const to = answer.to === "continue" ? "continue" : unset ? "" : answer.to.scene;
+          return (
+            <li
+              key={index}
+              data-testid={`stage-panel-answer-${index}`}
+              className={dragOver === index ? "drop" : undefined}
+              onDragOver={(event) => {
+                if (dragged.current === null) return;
+                event.preventDefault();
+                setDragOver(index);
+              }}
+              onDragLeave={() => setDragOver((at) => (at === index ? null : at))}
+              onDrop={(event) => {
+                event.preventDefault();
+                const from = dragged.current;
+                dragged.current = null;
+                setDragOver(null);
+                if (from !== null && from !== index) change((current) => moveAnswer(current, home, from, index));
+              }}
+            >
+              <span
+                className="stage-answer-grip"
+                draggable
+                role="img"
+                aria-label={t("stage.dragAnswer")}
+                title={t("stage.dragAnswer")}
+                data-testid={`stage-answer-grip-${index}`}
+                onDragStart={(event) => {
+                  dragged.current = index;
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData("text/plain", String(index));
+                }}
+                onDragEnd={() => {
+                  dragged.current = null;
+                  setDragOver(null);
+                }}
+              >
+                ⠿
+              </span>
+              <input
+                className="v2-field"
+                aria-label={t("stage.answer", { n: index + 1 })}
+                value={doc ? doc.text : answer.text}
+                readOnly={!doc}
+                onChange={(event) => doc && change((current) => setAnswerText(current, home, index, writeLine(retype(doc, event.target.value, event.target.selectionStart ?? undefined))))}
+              />
+              <select
+                className="v2-field"
+                aria-label={t("stage.leadsTo")}
+                value={to}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === "+new") {
+                    const made = answerToNewScene(project, home, index, t("stage.newScene"));
+                    change(() => made.project);
+                    useStage.setState({ note: { text: t("stage.sceneMade", { name: made.project.scenes[made.sceneId].title }), action: { label: t("stage.openScene"), run: () => useEditor.getState().openSceneInEditor(made.sceneId) } } });
+                  } else change((current) => setDestination(current, home, index, value === "continue" ? "continue" : { scene: value }));
+                }}
+              >
+                {unset && <option value="" disabled>{t("stage.whereTo")}</option>}
+                {home.kind === "step" && <option value="continue">{t("stage.goesOn")}</option>}
+                {order.map((id) => <option key={id} value={id}>{project.scenes[id].title || id}</option>)}
+                <option value="+new">+ {t("stage.newScene")}</option>
+              </select>
+              <span className="stage-answer-tools">
+                <button type="button" className="small" aria-label={t("stage.moveUp")} disabled={index === 0} onClick={() => change((current) => moveAnswer(current, home, index, index - 1))}>↑</button>
+                <button type="button" className="small" aria-label={t("stage.moveDown")} disabled={index === list.length - 1} onClick={() => change((current) => moveAnswer(current, home, index, index + 1))}>↓</button>
+                <button
+                  type="button"
+                  className="small"
+                  aria-pressed={answer.conditional}
+                  onClick={() => useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: field(index, "condition") })}
+                >
+                  {t("stage.condition")}
+                </button>
+                <button
+                  type="button"
+                  className="small"
+                  aria-label={t("stage.removeAnswer")}
+                  title={list.length <= 1 ? t("stage.lastAnswer") : t("stage.removeAnswer")}
+                  disabled={list.length <= 1}
+                  onClick={() => {
+                    change((current) => removeAnswer(current, home, index));
+                    undoNote(t("stage.answerRemoved"));
+                  }}
+                >
+                  ✕
+                </button>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <button type="button" className="small" onClick={() => change((current) => addAnswer(current, home, list.length - 1))} data-testid="stage-add-answer">
+        + {t("stage.addAnswer")}
+      </button>
+      {list.length <= 1 && <p className="stage-format-hint">{t("stage.lastAnswer")}</p>}
+      <p className="stage-format-hint">{t("stage.answerKeys")}</p>
+    </section>
+  );
 }
 
 function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {

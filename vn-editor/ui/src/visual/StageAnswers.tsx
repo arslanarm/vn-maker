@@ -1,0 +1,240 @@
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import type { Project } from "../gen/Project";
+import { t } from "../i18n";
+import { sceneStoryOrder } from "../scene/storyOrder";
+import { useEditor } from "../store";
+import {
+  addAnswer,
+  answers,
+  answerToNewScene,
+  choiceHome,
+  moveAnswer,
+  removeAnswer,
+  setAnswerText,
+  setDestination,
+  type ChoiceHome,
+  type Destination,
+} from "./stageChoices";
+import { parseLine, retype, writeLine } from "./stageRich";
+import { undoNote, useStage } from "./stageSession";
+import type { VisualElementHit, VisualRect } from "./types";
+
+const percent = (rect: VisualRect): CSSProperties => ({
+  left: `${rect.x * 100}%`,
+  top: `${rect.y * 100}%`,
+  width: `${rect.w * 100}%`,
+  height: `${rect.h * 100}%`,
+});
+
+/** The choice whose answers are on the stage: from the field the player
+ * reports, or else the choice step of this moment, or the scene's last choice. */
+export function homeOnStage(project: Project, sceneId: string, stepIndex: number, hit: VisualElementHit | undefined): ChoiceHome | null {
+  const reported = hit ? choiceHome(project, hit.scene_id ?? sceneId, hit.step_id, hit.field) : null;
+  if (reported) return reported;
+  const scene = project.scenes[sceneId];
+  const step = scene?.steps[stepIndex];
+  if (step?.type === "choice") return { kind: "step", sceneId, stepId: step.id };
+  return scene?.exit.type === "choice" ? { kind: "exit", sceneId } : null;
+}
+
+/** Answers typed on their buttons, and a tag beside each that says where it
+ * leads. Tags are the editor's: the game does not show them. */
+export function StageAnswers({
+  sceneId,
+  home,
+  buttons,
+  typing,
+  frameHeight,
+  onType,
+  onFallback,
+}: {
+  sceneId: string;
+  home: ChoiceHome;
+  /** The answer buttons on the stage, by answer. */
+  buttons: Array<{ index: number; rect: VisualRect }>;
+  typing: number | null;
+  frameHeight: number;
+  onType: (index: number | null) => void;
+  onFallback: () => void;
+}) {
+  const project = useEditor((state) => state.snapshot?.project);
+  const [menu, setMenu] = useState<number | null>(null);
+  if (!project) return null;
+  const list = answers(project, home);
+  const order = sceneStoryOrder(project);
+  const titleOf = (id: string) => project.scenes[id]?.title || id;
+
+  const lead = (index: number, to: Destination | "new") => {
+    setMenu(null);
+    const store = useEditor.getState();
+    if (to !== "new") {
+      store.mutateProject((current) => setDestination(current, home, index, to));
+      return;
+    }
+    const current = store.snapshot?.project;
+    if (!current) return;
+    const made = answerToNewScene(current, home, index, t("stage.newScene"));
+    store.mutateProject(() => made.project);
+    const name = made.project.scenes[made.sceneId]?.title ?? made.sceneId;
+    useStage.setState({
+      note: { text: t("stage.sceneMade", { name }), action: { label: t("stage.openScene"), run: () => useEditor.getState().openSceneInEditor(made.sceneId) } },
+    });
+  };
+
+  return (
+    <>
+      {buttons.map(({ index, rect }) => {
+        const answer = list[index];
+        if (!answer) return null;
+        const right = rect.x + rect.w < 0.8;
+        const unset = answer.to !== "continue" && !project.scenes[answer.to.scene];
+        const label = answer.to === "continue" ? t("stage.goesOn") : unset ? t("stage.whereTo") : titleOf(answer.to.scene);
+        const where = answer.to === "continue" || unset ? label : t("stage.leadsToScene", { name: label });
+        return (
+          <div key={index}>
+            {typing === index && (
+              <AnswerField
+                key={`${home.kind}-${index}`}
+                text={answer.text}
+                rect={rect}
+                frameHeight={frameHeight}
+                onText={(text) => useEditor.getState().mutateProject((current) => setAnswerText(current, home, index, text))}
+                onEnter={() => {
+                  useEditor.getState().endHistoryGroup();
+                  useEditor.getState().mutateProject((current) => addAnswer(current, home, index));
+                  onType(index + 1);
+                }}
+                onRemove={() => {
+                  if (list.length <= 1) {
+                    useStage.setState({ note: { text: t("stage.lastAnswer") } });
+                    return;
+                  }
+                  useEditor.getState().mutateProject((current) => removeAnswer(current, home, index));
+                  undoNote(t("stage.answerRemoved"));
+                  onType(index > 0 ? index - 1 : null);
+                }}
+                onMove={(by) => {
+                  const to = index + by;
+                  if (to < 0 || to >= list.length) return;
+                  useEditor.getState().mutateProject((current) => moveAnswer(current, home, index, to));
+                  onType(to);
+                }}
+                onClose={() => onType(null)}
+                onFallback={onFallback}
+              />
+            )}
+            <div
+              className={`stage-destination${right ? "" : " left"}`}
+              style={{ top: `${(rect.y + rect.h / 2) * 100}%`, ...(right ? { left: `calc(${(rect.x + rect.w) * 100}% + 8px)` } : { right: `calc(${(1 - rect.x) * 100}% + 8px)` }) }}
+              data-testid={`stage-destination-${index}`}
+            >
+              <button
+                type="button"
+                className={`stage-destination-button${answer.to === "continue" ? " here" : ""}${unset ? " unset" : ""}`}
+                aria-haspopup="menu"
+                aria-expanded={menu === index}
+                aria-label={`${t("stage.answer", { n: index + 1 })}: ${where}`}
+                onClick={() => setMenu(menu === index ? null : index)}
+              >
+                {answer.conditional && <em title={t("stage.conditionalHint")}>{t("stage.conditional")}</em>}
+                <span>{unset ? label : `→ ${label}`}</span>
+              </button>
+              {menu === index && (
+                <ul className="stage-menu" role="menu" aria-label={t("stage.leadsTo")} data-testid="stage-destination-menu">
+                  {home.kind === "step" && (
+                    <li><button type="button" role="menuitemradio" aria-checked={answer.to === "continue"} onClick={() => lead(index, "continue")}>{t("stage.goesOn")}</button></li>
+                  )}
+                  {order.filter((id) => id !== sceneId || home.kind === "exit").map((id) => (
+                    <li key={id}>
+                      <button type="button" role="menuitemradio" aria-checked={answer.to !== "continue" && answer.to.scene === id} onClick={() => lead(index, { scene: id })}>
+                        {titleOf(id)}
+                      </button>
+                    </li>
+                  ))}
+                  <li className="separated"><button type="button" role="menuitem" onClick={() => lead(index, "new")} data-testid="stage-new-scene">+ {t("stage.newScene")}</button></li>
+                </ul>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/** The words of an answer, typed over its button. Formatting stays as it is. */
+function AnswerField({
+  text,
+  rect,
+  frameHeight,
+  onText,
+  onEnter,
+  onRemove,
+  onMove,
+  onClose,
+  onFallback,
+}: {
+  text: string;
+  rect: VisualRect;
+  frameHeight: number;
+  onText: (text: string) => void;
+  onEnter: () => void;
+  onRemove: () => void;
+  onMove: (by: number) => void;
+  onClose: () => void;
+  onFallback: () => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const doc = useRef(parseLine(text));
+  const written = useRef(text);
+  if (text !== written.current) {
+    written.current = text;
+    doc.current = parseLine(text);
+  }
+  useEffect(() => {
+    if (!doc.current) onFallback();
+    else input.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (!doc.current) return null;
+  return (
+    <input
+      ref={input}
+      className="stage-answer-field"
+      style={{ ...percent(rect), fontSize: Math.max(11, Math.min(18, rect.h * frameHeight * 0.3)) }}
+      value={doc.current.text}
+      aria-label={t("stage.answer", { n: "" }).trim()}
+      aria-description={t("stage.answerKeys")}
+      data-testid="stage-answer-field"
+      spellCheck={false}
+      onChange={(event) => {
+        const next = retype(doc.current!, event.target.value, event.target.selectionStart ?? undefined);
+        doc.current = next;
+        written.current = writeLine(next);
+        onText(written.current);
+      }}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.nativeEvent.isComposing) return;
+        const key = event.key.toLowerCase();
+        if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === "z" || key === "y")) {
+          event.preventDefault();
+          if (key === "y" || event.shiftKey) useEditor.getState().redo();
+          else useEditor.getState().undo();
+        } else if (event.key === "Enter") {
+          event.preventDefault();
+          onEnter();
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          onClose();
+        } else if (event.key === "Backspace" && event.currentTarget.value === "") {
+          event.preventDefault();
+          onRemove();
+        } else if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+          event.preventDefault();
+          onMove(event.key === "ArrowUp" ? -1 : 1);
+        }
+      }}
+    />
+  );
+}

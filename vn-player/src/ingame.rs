@@ -314,6 +314,29 @@ pub fn hide_ui_visibility(hidden: bool) -> HideUiVisibility {
 
 /// ADV quotes wrap only spoken lines (speaker present); narration and captions
 /// stay unquoted, and box mode never adds quotes.
+/// The other way round: the quotes `adv_display_text` added to a shown line,
+/// and the line as written. Lines without quotes come back whole.
+pub fn split_adv_quotes(
+    shown: &str,
+    speaker_present: bool,
+    mode: DialogueMode,
+    adv: &AdvStyle,
+) -> (String, String, String) {
+    if mode == DialogueMode::Adv && speaker_present {
+        if let Some(text) = shown
+            .strip_prefix(adv.quote_open.as_str())
+            .and_then(|rest| rest.strip_suffix(adv.quote_close.as_str()))
+        {
+            return (
+                adv.quote_open.clone(),
+                adv.quote_close.clone(),
+                text.to_string(),
+            );
+        }
+    }
+    (String::new(), String::new(), shown.to_string())
+}
+
 pub fn adv_display_text(
     raw: &str,
     speaker_present: bool,
@@ -462,6 +485,25 @@ mod tests {
         let flags = quick_enabled_flags(&buttons(), no_slot_ctx);
         assert!(!flags[4], "Load disabled without slots");
         assert!(flags[5], "Settings always enabled");
+    }
+
+    #[test]
+    fn adv_quotes_split_off_the_shown_line() {
+        let adv = AdvStyle::default();
+        let shown = adv_display_text("Hi {b}you{/b}", true, false, DialogueMode::Adv, &adv);
+        assert_eq!(
+            split_adv_quotes(&shown, true, DialogueMode::Adv, &adv),
+            ("«".into(), "»".into(), "Hi {b}you{/b}".into())
+        );
+        // Narration and box mode have no quotes to take off.
+        assert_eq!(
+            split_adv_quotes("«odd»", false, DialogueMode::Adv, &adv),
+            (String::new(), String::new(), "«odd»".into())
+        );
+        assert_eq!(
+            split_adv_quotes("«odd»", true, DialogueMode::Box, &adv),
+            (String::new(), String::new(), "«odd»".into())
+        );
     }
 
     #[test]

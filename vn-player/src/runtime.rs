@@ -4944,13 +4944,25 @@ fn text_overlay(
     let StoryScreen::Line(dialogue) = screen else {
         return None;
     };
-    if dialogue.caption || theme.dialogue.mode == DialogueMode::Adv {
+    if dialogue.caption {
         return None;
     }
     let speaker = dialogue.has_speaker();
-    let geometry = DialogueGeometry::with_text_scale(theme, layout, speaker, text_scale);
-    let name_size = layout.font_size(theme.dialogue.name.text.size) as f32;
     let size = dialogue.text_size;
+    // ADV centres its block on the lines of the page: measure it the same way.
+    let (first_baseline, line_height) = if theme.dialogue.mode == DialogueMode::Adv {
+        let geometry = AdvGeometry::new(theme, layout, speaker, text_scale);
+        let lines = dialogue.pages.get(dialogue.page).map_or(1, Vec::len);
+        let block = geometry.block_for_lines(lines);
+        (geometry.first_text_baseline(block), geometry.line_height)
+    } else {
+        let geometry = DialogueGeometry::with_text_scale(theme, layout, speaker, text_scale);
+        let name_size = layout.font_size(theme.dialogue.name.text.size) as f32;
+        (
+            geometry.first_text_baseline(speaker, name_size, size as f32),
+            geometry.line_height,
+        )
+    };
     let (ascent, descent) = fonts.dialogue.line_metrics(size as f32)?;
     let mut end = dialogue.starts.get(dialogue.page).copied().unwrap_or(0);
     let lines = dialogue
@@ -5004,11 +5016,21 @@ fn text_overlay(
         let (_, faux_bold, faux_italic) = fonts.resolve_rich(role, bold, italic);
         (faux_bold, faux_italic)
     });
+    // ADV quotes are the player's, not the line's: report them apart (see
+    // `ingame::adv_display_text`, which adds them to spoken lines only).
+    let (quote_open, quote_close, text) = ingame::split_adv_quotes(
+        &dialogue.raw,
+        speaker,
+        theme.dialogue.mode,
+        &theme.dialogue.adv,
+    );
     Some(crate::visual_query::TextOverlay {
-        text: dialogue.raw.clone(),
-        first_baseline: geometry.first_text_baseline(speaker, name_size, size as f32),
+        text,
+        quote_open,
+        quote_close,
+        first_baseline,
         size,
-        line_height: geometry.line_height,
+        line_height,
         ascent,
         descent,
         lines,
@@ -9576,7 +9598,9 @@ fn draw_adv_dialogue(
     let mut text_y = geometry.first_text_baseline(block);
     let mut line_index = 0usize;
     let revealed = dialogue.typing.revealed.floor() as usize;
-    if let Some(lines) = dialogue.pages.get(dialogue.page) {
+    // The editor types over the line: its own letters, the name stays.
+    let typed_over = crate::visual_query::text_hidden();
+    if let Some(lines) = dialogue.pages.get(dialogue.page).filter(|_| !typed_over) {
         for line in lines {
             let mut x = block.x;
             let mut gi = 0usize;

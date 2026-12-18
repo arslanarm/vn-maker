@@ -2,9 +2,12 @@
  * the edits they make. One edit is one undo step. */
 import { create } from "zustand";
 import type { AssetSource } from "../api/types";
+import { t } from "../i18n";
 import { useEditor } from "../store";
 import { getSceneStepIndex, setSceneStepIndex } from "../v2/stage";
 import type { StageClient } from "./stageProtocol";
+import type { FormatState } from "./StageFormat";
+import type { TextFieldApi } from "./StageTextField";
 import {
   dropOnMoment,
   placeCharacter,
@@ -40,6 +43,10 @@ interface StageSession {
   shelfDrag: ShelfDrag | null;
   /** Set by the stage: where the dragged item would land, null outside it. */
   dropPlace: Placement | null;
+  /** The line being typed on the stage, for the panel's formatting controls. */
+  textField: { api: TextFieldApi; state: FormatState; wait: number; words: boolean; x: number } | null;
+  /** A note under the stage that offers Undo. */
+  note: { text: string; action?: { label: string; run: () => void } } | null;
 }
 
 export const useStage = create<StageSession>(() => ({
@@ -49,7 +56,14 @@ export const useStage = create<StageSession>(() => ({
   dragged: null,
   shelfDrag: null,
   dropPlace: null,
+  textField: null,
+  note: null,
 }));
+
+/** Says what was just removed, with Undo. */
+export function undoNote(text: string) {
+  useStage.setState({ note: { text, action: { label: t("shell.undo"), run: () => useEditor.getState().undo() } } });
+}
 
 function commit(make: (sceneId: string, stepIndex: number) => SceneEdit | null): boolean {
   const { sceneId, mutateProject } = useEditor.getState();

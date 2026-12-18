@@ -1,0 +1,258 @@
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { AssetThumb } from "../components/AssetPicker";
+import { t } from "../i18n";
+import { characterName } from "../scene/moments";
+import { useEditor } from "../store";
+import { setSceneStepIndex } from "../v2/stage";
+import { FormatControls } from "./StageFormat";
+import { barPlace } from "./stageFormatModel";
+import { StageFonts } from "./stageFonts";
+import { lineStep, setLineText, setSpeaker, splitLineStep } from "./stageLines";
+import { parseLine } from "./stageRich";
+import { useStage } from "./stageSession";
+import type { StageTextMetrics } from "./stageText";
+import { StageTextField } from "./StageTextField";
+import type { VisualRect } from "./types";
+
+const fonts = new StageFonts();
+
+/** Why a line is typed in the panel instead. */
+export type LineFallback = "tags" | "pages" | "font" | "place";
+
+/** How long to wait for the player to show a line that was just written. */
+const SHOWN_WAIT_MS = 3000;
+
+/** The plain letters of a source, as the player counts them. */
+const plainLength = (source: string) => parseLine(source)?.text.length ?? source.length;
+
+/** A line on several pages shows only part of it: the field would not match. */
+export function onSeveralPages(metrics: Pick<StageTextMetrics, "lines" | "source">): boolean {
+  const lines = metrics.lines;
+  if (lines.length === 0) return false;
+  return lines[0].start > 0 || lines[lines.length - 1].end < plainLength(metrics.source);
+}
+
+/** Asks the player for the line until it shows `source` (it may still be
+ * taking the last edit in). */
+async function measureShown(source: string, hide: boolean): Promise<StageTextMetrics | null> {
+  const until = Date.now() + SHOWN_WAIT_MS;
+  for (;;) {
+    const client = useStage.getState().client;
+    const metrics = client ? await client.text(hide) : null;
+    if ((metrics && metrics.source === source) || Date.now() > until) return metrics;
+    await new Promise((resolve) => window.setTimeout(resolve, 80));
+  }
+}
+
+const percent = (rect: VisualRect): CSSProperties => ({
+  left: `${rect.x * 100}%`,
+  top: `${rect.y * 100}%`,
+  width: `${rect.w * 100}%`,
+  height: `${rect.h * 100}%`,
+});
+
+/** Typing a line on the stage: the field over the player's letters, the
+ * formatting bar above the box and the speaker on the name plate. */
+export function StageTyping({
+  sceneId,
+  stepId,
+  start,
+  frame,
+  box,
+  onClose,
+  onFallback,
+  onNext,
+}: {
+  sceneId: string;
+  stepId: string;
+  start: { x: number; y: number } | { offset: number };
+  frame: { width: number; height: number };
+  /** The dialogue box on the stage, to keep the bar off the line. */
+  box: VisualRect | null;
+  onClose: () => void;
+  onFallback: (reason: LineFallback) => void;
+  /** Enter made the next line: type there. */
+  onNext: (stepId: string) => void;
+}) {
+  const client = useStage((state) => state.client);
+  const project = useEditor((state) => state.snapshot?.project);
+  const step = project ? lineStep(project, sceneId, stepId) : null;
+  const source = step?.text ?? "";
+  const [metrics, setMetrics] = useState<StageTextMetrics | null>(null);
+  const [closing, setClosing] = useState(false);
+  const textField = useStage((state) => state.textField);
+  const opened = useRef(false);
+  const bar = useRef<HTMLDivElement>(null);
+  const [below, setBelow] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (parseLine(source) === null) {
+      onFallback("tags");
+      return;
+    }
+    void measureShown(source, false).then((answer) => {
+      if (cancelled) return;
+      // An older player may show the line differently (with its ADV quotes
+      // in the source): the field would not sit on it.
+      if (!answer || answer.source !== source) onFallback("place");
+      else if (onSeveralPages(answer)) onFallback("pages");
+      else {
+        opened.current = true;
+        setMetrics(answer);
+      }
+    });
+    return () => { cancelled = true; };
+    // Measured once per line; later edits are the field's own.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepId]);
+
+  // The line was removed (undo of the Enter that made it).
+  useEffect(() => {
+    if (opened.current && !step) onClose();
+  }, [step, onClose]);
+
+  // The player may move the line after an edit: ADV centres its block on the
+  // lines, a new speaker brings a name plate. Follow it once it has redrawn.
+  const remeasure = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!metrics) return;
+    window.clearTimeout(remeasure.current);
+    remeasure.current = window.setTimeout(() => {
+      void measureShown(source, true).then((answer) => {
+        if (!answer || answer.source !== source) return;
+        const moved = (["x", "y", "w"] as const).some((key) => Math.abs(answer.rect[key] - metrics.rect[key]) > 1e-4) ||
+          answer.font.baseline !== metrics.font.baseline ||
+          JSON.stringify(answer.name_rect) !== JSON.stringify(metrics.name_rect);
+        if (moved) setMetrics(answer);
+      });
+    }, 250);
+    return () => window.clearTimeout(remeasure.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, step?.speaker]);
+
+  /** Stop typing once the player shows what was typed: no jump at the end. */
+  const close = () => {
+    if (closing) return;
+    setClosing(true);
+    const now = useEditor.getState().snapshot?.project;
+    void measureShown((now && lineStep(now, sceneId, stepId)?.text) ?? "", true).then(onClose);
+  };
+
+  const nameRect = metrics?.name_rect ?? null;
+  const lineTop = metrics ? Math.min(box?.y ?? metrics.rect.y, metrics.rect.y, nameRect?.y ?? 1) : 1;
+  const lineBottom = metrics ? Math.max(box ? box.y + box.h : 0, metrics.rect.y + metrics.rect.h) : 1;
+  const anchor = textField?.x ?? (metrics ? metrics.rect.x + metrics.rect.w / 2 : 0.5);
+  // Placed in pixels once the bar's size is known (it changes with the
+  // language and with More).
+  useLayoutEffect(() => {
+    const node = bar.current;
+    const stage = node?.parentElement;
+    if (!node || !stage) return;
+    const place = () => {
+      const spot = barPlace({
+        stage: { width: stage.clientWidth, height: stage.clientHeight },
+        bar: { width: node.offsetWidth, height: node.offsetHeight },
+        x: anchor,
+        top: lineTop,
+        bottom: lineBottom,
+      });
+      node.style.left = `${spot.left}px`;
+      node.style.top = `${spot.top}px`;
+      node.style.visibility = "visible";
+      setBelow(spot.below);
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  });
+
+  if (!client || !metrics || !step || !project) return null;
+  return (
+    <>
+      <StageTextField
+        client={client}
+        fonts={fonts}
+        metrics={metrics}
+        source={source}
+        frame={frame}
+        start={start}
+        onChange={(text) => useEditor.getState().mutateProject((current) => setLineText(current, sceneId, stepId, text))}
+        onEnter={(first, second) => {
+          const store = useEditor.getState();
+          const current = store.snapshot?.project;
+          const split = current && splitLineStep(current, sceneId, stepId, first, second);
+          if (!split) return;
+          store.endHistoryGroup();
+          store.mutateProject(() => split.project);
+          const index = split.project.scenes[sceneId].steps.findIndex((item) => item.id === split.stepId);
+          setSceneStepIndex(index);
+          onNext(split.stepId);
+        }}
+        onClose={close}
+        onFallback={onFallback}
+        onApi={(api) => useStage.setState({ textField: api ? { api, state: {}, wait: 0, words: false, x: 0.5 } : null })}
+        onSelect={({ style, wait, words, x }) => {
+          const current = useStage.getState().textField;
+          if (current) useStage.setState({ textField: { ...current, state: style, wait, words, x } });
+        }}
+      />
+      {nameRect && <SpeakerChip rect={nameRect} sceneId={sceneId} stepId={stepId} speaker={step.speaker ?? null} />}
+      {textField && (
+        <div ref={bar} className={`stage-format-place${below ? " below" : ""}`} style={{ visibility: "hidden" }}>
+          <FormatControls state={textField.state} edit={(change, options) => textField.api.edit(change, options)} wait={textField.wait} words={textField.words} variant="bar" />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** A small picture of who speaks: the character's first expression. */
+function SpeakerFace({ project, id }: { project: NonNullable<ReturnType<typeof useEditor.getState>["snapshot"]>["project"]; id: string | null }) {
+  const asset = id ? Object.values(project.characters[id]?.expressions ?? {})[0] : undefined;
+  return (
+    <span className="stage-speaker-face" aria-hidden="true">
+      {asset ? <AssetThumb asset={{ path: asset, kind: asset.endsWith(".anim.json") ? "animation" : "image", bytes: 0 }} lazy /> : null}
+    </span>
+  );
+}
+
+/** Click the name plate to change who says the line. */
+function SpeakerChip({ rect, sceneId, stepId, speaker }: { rect: VisualRect; sceneId: string; stepId: string; speaker: string | null }) {
+  const project = useEditor((state) => state.snapshot?.project);
+  const [open, setOpen] = useState(false);
+  if (!project) return null;
+  const who = speaker ? characterName(project, speaker) : t("stage.narration");
+  const choose = (next: string | null) => {
+    setOpen(false);
+    if (next !== speaker) useEditor.getState().mutateProject((current) => setSpeaker(current, sceneId, stepId, next));
+  };
+  return (
+    <div className="stage-speaker on-plate" style={percent(rect)}>
+      <button
+        type="button"
+        className="stage-speaker-button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={t("stage.speakerOf", { name: who })}
+        data-testid="stage-speaker"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+      </button>
+      {open && (
+        <ul className="stage-menu" role="listbox" aria-label={t("stage.speaker")} data-testid="stage-speaker-menu">
+          {[...Object.keys(project.characters ?? {}), null].map((id) => (
+            <li key={id ?? "-"}>
+              <button type="button" role="option" className="stage-speaker-option" aria-selected={id === speaker} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(id)}>
+                <SpeakerFace project={project} id={id} />
+                <span>{id ? characterName(project, id) : t("stage.noName")}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

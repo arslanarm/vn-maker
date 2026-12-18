@@ -747,6 +747,7 @@ export function InspectorPanel({
   onScreens,
   onOpenAllSettings,
   focusPath,
+  head = true,
 }: {
   theme: Theme;
   screens: Screens | null;
@@ -757,6 +758,8 @@ export function InspectorPanel({
   onScreens: (next: Screens) => void;
   onOpenAllSettings: () => void;
   focusPath?: string | null;
+  /** False when the stage's panel draws the header itself. */
+  head?: boolean;
 }) {
   const ru = getLocale() === "ru";
   const sample = useMemo(() => firstStoryLine(project), [project]);
@@ -790,9 +793,11 @@ export function InspectorPanel({
   }, [focusKey, owner]);
   return (
     <section className="v2-inspector" data-testid="v2-inspector" data-owner={owner}>
-      <header className="v2-panel-head">
-        <h3>{inspectorOwnerLabel(owner, ru)}</h3>
-      </header>
+      {head && (
+        <header className="v2-panel-head">
+          <h3>{inspectorOwnerLabel(owner, ru)}</h3>
+        </header>
+      )}
       <div className="v2-scope-band">{ru ? "Каждая сцена игры" : "Changes every scene"}</div>
       <div className="v2-inspector-scroll">
         {rows.length === 0 ? (

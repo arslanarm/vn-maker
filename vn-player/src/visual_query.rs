@@ -2055,15 +2055,21 @@ pub fn visual_response(
 /// The text block of the line on screen, measured by the player.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextOverlay {
-    /// Source text with its rich tags, exactly as drawn.
+    /// Source text with its rich tags, as written in the line: without the
+    /// ADV quotes the player adds around it.
     pub text: String,
+    /// ADV quotes drawn before and after `text` (empty when there are none).
+    /// The editor draws them around its field, outside the typed letters.
+    pub quote_open: String,
+    pub quote_close: String,
     /// First baseline in window pixels.
     pub first_baseline: f32,
     pub size: u16,
     pub line_height: f32,
     pub ascent: f32,
     pub descent: f32,
-    /// Plain-text character range and width of every line on the page.
+    /// Plain-text character range and width of every line on the page,
+    /// counted in the text as drawn (with the quotes).
     pub lines: Vec<(usize, usize, f32)>,
     /// Regular/bold/italic/bold-italic font files of the dialogue, name and ui
     /// roles (a run can switch role with `{font=…}`).
@@ -2080,10 +2086,26 @@ pub fn text_response(
     overlay: Option<&TextOverlay>,
 ) -> serde_json::Value {
     let find = |id: &str| snapshot.elements.iter().find(|element| element.id == id);
-    let text = find("game.dialogue.text").filter(|_| overlay.is_some());
-    let name = find("game.dialogue.name").filter(|_| overlay.is_some());
+    let adv = theme.dialogue.mode == vn_core::theme::DialogueMode::Adv;
+    let text = find(if adv {
+        "game.dialogue.adv.text"
+    } else {
+        "game.dialogue.text"
+    })
+    .filter(|_| overlay.is_some());
+    // ADV writes the name inside the text block: there is no plate to click.
+    let name = find("game.dialogue.name").filter(|_| overlay.is_some() && !adv);
     let layout = &snapshot.layout;
-    let name_style = &theme.dialogue.name.text;
+    let name_style = if adv {
+        &theme.dialogue.adv.name_style
+    } else {
+        &theme.dialogue.name.text
+    };
+    let text_style = if adv {
+        &theme.dialogue.adv.text_style
+    } else {
+        &theme.dialogue.text
+    };
     let mut value = serde_json::json!({
         "rect": text.map(|element| norm_area(element.rect, layout)),
         "name_rect": name.map(|element| norm_area(element.rect, layout)),
@@ -2103,9 +2125,11 @@ pub fn text_response(
         })
     };
     value["source"] = serde_json::json!(overlay.text);
+    value["quote_open"] = serde_json::json!(overlay.quote_open);
+    value["quote_close"] = serde_json::json!(overlay.quote_close);
     value["font"] = serde_json::json!({
-        "family": theme.dialogue.text.font,
-        "color": theme.dialogue.text.color,
+        "family": text_style.font,
+        "color": text_style.color,
         "size": overlay.size,
         "line_height": overlay.line_height,
         "ascent": overlay.ascent,
@@ -2120,10 +2144,14 @@ pub fn text_response(
         "name": faces(1),
         "ui": faces(2),
     });
+    // Lines count letters of the source: the opening quote is not one of them.
+    let quote = overlay.quote_open.chars().count();
     value["lines"] = overlay
         .lines
         .iter()
-        .map(|(start, end, width)| serde_json::json!({"start": start, "end": end, "width": width}))
+        .map(|(start, end, width)| {
+            serde_json::json!({"start": start.saturating_sub(quote), "end": end.saturating_sub(quote), "width": width})
+        })
         .collect();
     value["spans"] = serde_json::json!(overlay.spans);
     value
@@ -3518,10 +3546,14 @@ mod tests {
     }
 
     fn stage_snapshot(step: usize, at: Option<(f32, f32)>) -> VisualSnapshot {
+        stage_snapshot_with(&Theme::default(), step, at)
+    }
+
+    fn stage_snapshot_with(theme: &Theme, step: usize, at: Option<(f32, f32)>) -> VisualSnapshot {
         let project = stage_project();
         let view = stage_view_at(&project, step);
         visual_query_with_env(
-            &Theme::default(),
+            theme,
             &project,
             None,
             "game",
@@ -3750,6 +3782,8 @@ mod tests {
         let geometry = crate::layout::DialogueGeometry::new(&theme, &snap.layout, true);
         let overlay = TextOverlay {
             text: "Hi".into(),
+            quote_open: String::new(),
+            quote_close: String::new(),
             first_baseline: geometry.first_text_baseline(true, 28.0, 30.0),
             size: 30,
             line_height: geometry.line_height,
@@ -3770,6 +3804,49 @@ mod tests {
         let top = text["rect"]["y"].as_f64().unwrap() * 720.0;
         let baseline = top + text["font"]["baseline"].as_f64().unwrap();
         assert!((baseline - overlay.first_baseline as f64).abs() < 0.01);
+    }
+
+    #[test]
+    fn text_response_measures_an_adv_line_from_its_block() {
+        let mut theme = Theme::default();
+        theme.dialogue.mode = vn_core::theme::DialogueMode::Adv;
+        theme.dialogue.adv.text_style.color = "#abcdef".into();
+        let snap = stage_snapshot_with(&theme, 6, None);
+        let block = snap
+            .elements
+            .iter()
+            .find(|element| element.id == "game.dialogue.adv.text")
+            .expect("an ADV line on the stage")
+            .rect;
+        let overlay = TextOverlay {
+            text: "Hi".into(),
+            quote_open: "«".into(),
+            quote_close: "»".into(),
+            first_baseline: block.y + 40.0,
+            size: 30,
+            line_height: 36.0,
+            ascent: 26.0,
+            descent: 7.0,
+            lines: vec![(0, 4, 50.0)],
+            faces: [
+                [Some("assets/f.ttf".into()), None, None, None],
+                [None, None, None, None],
+                [None, None, None, None],
+            ],
+            spans: vec![],
+        };
+        let text = text_response(&theme, &snap, Some(&overlay));
+        assert_eq!(text["font"]["color"], "#abcdef");
+        assert!(text["name_rect"].is_null(), "the ADV name is in the block");
+        assert!((text["font"]["baseline"].as_f64().unwrap() - 40.0).abs() < 0.01);
+        assert!((text["wrap_width"].as_f64().unwrap() - block.w as f64).abs() < 0.01);
+        // The line as written, with the player's quotes beside it; lines count
+        // the line's own letters.
+        assert_eq!(text["source"], "Hi");
+        assert_eq!(text["quote_open"], "«");
+        assert_eq!(text["quote_close"], "»");
+        assert_eq!(text["lines"][0]["start"], 0);
+        assert_eq!(text["lines"][0]["end"], 3);
     }
 
     #[test]

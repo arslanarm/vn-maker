@@ -77,7 +77,8 @@ keyboard, **Tab** goes from one thing to the next.
 | Move by a tiny step | Arrow keys: 1 pixel. With **Shift**: 10 pixels. |
 | Go back | **Usual place** (Обычное место) in the panel resets the place and the size. |
 | Set exact numbers | Use the place and the size in the panel. Nothing needs dragging. |
-| Change what is said | Double-click the line, or select it and press **Enter**. |
+| Change what is said | Click the words, or select the line and press **Enter**. See below. |
+| Remove a line or an answer | Select it and press **Delete**. The editor offers **Undo** (Отменить). |
 
 When nothing is selected, the panel shows **Put on the stage** (Добавить на
 сцену): your pictures, characters and sounds. Drag one onto the stage, or click
@@ -87,6 +88,59 @@ onto the stage: they are copied into the project first.
 If the stage says the player is older, build or install newer player templates.
 Until then the picture does not move under the pointer, but the panel still
 works.
+
+### Typing on the stage
+
+Click the words of a line to put the cursor there and type, right where the
+player will read them, in the game's own font. The panel's text box still works
+as well.
+
+| Key | What it does |
+| --- | --- |
+| **Enter** | Makes the next line, said by the same person. The words after the cursor go there. |
+| **Shift+Enter** | Starts a new row inside the same line. |
+| **Esc** | Stops typing; the line stays selected. Press **Esc** again to let go of it. |
+| **Ctrl+Z** | Undoes typing, also inside the line. The stage and the panel share one history. |
+
+Select words to make them **bold**, *italic*, coloured, bigger or smaller, or
+written in another of the game's fonts. A small bar over the selected words
+does this. It never covers the line: it sits above the dialogue box, or under
+it when there is no room above. **More** (Ещё) makes letters shake or wave
+(**Weak**, **Medium**, **Strong** / Слабо, Средне, Сильно), sets the typing
+speed (**Slow**, **Normal**, **Fast**, **Very fast** / Медленно, Обычно, Быстро,
+Очень быстро; Very fast is four times the usual speed, the player's fastest), and
+adds a pause in seconds before the next word. Until you select words, only the
+pause works; it goes at the cursor. You never see tags such as `{b}`: only the
+formatting. The same settings are in the panel under **Selected words**
+(Выделенные слова). When you are not typing on the stage, the panel changes the
+whole line (**The whole line** / Вся реплика).
+
+Click the name plate to choose who says the line, or **No name (narrator)**
+(Без имени (рассказчик)) for no one. A line of narration has no name plate, so
+change its speaker with **Who speaks** in the panel.
+
+Some lines are typed in the panel instead, and the stage says why:
+
+- the line is longer than one page of the dialogue box;
+- the game's font could not be loaded here;
+- the line has tags the stage cannot show as formatting;
+- the line is a caption rather than a line in the dialogue box.
+
+### Answers of a choice
+
+When a moment shows a choice, click an answer to type it on its button.
+
+| To do this | Do this |
+| --- | --- |
+| Add the next answer | **Enter** while typing an answer. |
+| Move an answer up or down | **Alt+↑** or **Alt+↓** while typing it, or drag its **⠿** handle in the panel, or **↑** and **↓** there. |
+| Remove an answer | Delete all its words and press **Backspace** once more, or select it and press **Delete**. A choice keeps at least one answer. |
+| Choose where it leads | Click the tag beside the answer, then a scene, or **Continue here** (Продолжить здесь). A dashed **Where? Choose** (Куда? Выбрать) tag means the answer leads nowhere yet. |
+| Make a new scene for it | Click the tag, then **New scene** (Новая сцена). The scene gets the answer's words as its title (with **(2)** if that title is taken) and appears on the Map next to this one; **Open it** (Открыть) goes there. |
+| Show it only sometimes | **Condition** (Условие) in the panel opens the answer's condition. |
+
+The tags beside the answers belong to the editor: players never see them. A
+small **if** (если) on a tag means the answer has a condition.
 
 ### Adding to a scene
 
@@ -121,8 +175,6 @@ moment in another window shape: **Project ratio** (Формат проекта),
 **4:3** or **21:9**. If the step has a transition or an animation, a ▶ button
 plays it.
 
-Coming soon: typing the words and moving characters right on the stage. Today
-both are set in the panel.
 
 ## Map: how scenes connect
 
