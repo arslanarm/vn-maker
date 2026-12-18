@@ -48,3 +48,25 @@ export async function searchAllSettings(page: Page, query: string) {
   await all.getByTestId("all-settings-search").fill(query);
   return all;
 }
+
+/**
+ * Writes an out-of-range game width through the store (one history step).
+ * v2 number fields clamp to their range, so an invalid value can only come
+ * from a file or an import.
+ */
+export function setInvalidBaseWidth(page: Page, width: number) {
+  return page.evaluate(async (value) => {
+    const store = (window as unknown as {
+      __VN_EDITOR_STORE__: {
+        getState(): {
+          snapshot: { theme: { screen?: Record<string, unknown> } };
+          updateTheme(theme: unknown): void;
+          validateNow(): Promise<void>;
+        };
+      };
+    }).__VN_EDITOR_STORE__.getState();
+    const theme = store.snapshot.theme;
+    store.updateTheme({ ...theme, screen: { ...(theme.screen ?? {}), base_width: value } });
+    await store.validateNow();
+  }, width);
+}

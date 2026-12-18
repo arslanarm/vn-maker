@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openAllSettingsFor, searchAllSettings } from "./design";
+import { openAllSettingsFor, searchAllSettings, setInvalidBaseWidth } from "./design";
 
 type EditorSlice = {
   canUndo: boolean;
@@ -269,15 +269,16 @@ test("Design: decorations, row reset, reset all and validation refresh undo clea
   await expect.poll(async () => (await state(page)).snapshot.theme.screen.base_width).toBe(1200);
 
   // Validation after undo: invalid width -> Problems; undo -> cleared after debounce.
-  await width.fill("0");
-  await width.blur();
+  // v2 number fields clamp to their range, so the bad value comes from the file.
+  await setInvalidBaseWidth(page, 0);
   await expect.poll(async () => {
     const current = await page.evaluate(() => {
       const s = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { issues: Array<{ field?: string; message: string }> } } } }).__VN_EDITOR_STORE__.getState();
       return s.snapshot.issues.map((i) => `${i.field}:${i.message}`);
     });
-    return current.some((item) => item.includes("screen.base_width"));
+    return current.some((item) => item.includes("screen.base_width must be"));
   }).toBe(true);
+  await expect(width).toHaveValue("0");
   await undo(page).click();
   await expect(width).toHaveValue("1200");
   await expect.poll(async () => {
