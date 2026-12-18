@@ -12,7 +12,7 @@ test("export dialog lists targets, streams progress and reports success", async 
   await page.getByRole("button", { name: "Choose folder…" }).click();
   await page.getByRole("button", { name: "Export for browser" }).click();
 
-  await expect(page.getByLabel("Export progress")).toContainText("Validating the story");
+  await expect(page.getByLabel("Export progress")).toContainText("Checking the story");
   await expect(page.locator(".export-result[role=\"status\"]")).toContainText("Export finished");
   await expect(page.locator(".export-result[role=\"status\"]")).toContainText("web");
   await expect(page.getByRole("button", { name: "Open folder" })).toBeVisible();
@@ -68,7 +68,7 @@ test("A-32: folder, progress and result survive Export → Scenes → Export", a
   const result = page.locator('.export-result[role="status"]');
   await expect(result).toContainText("Export finished");
   const progress = await page.getByLabel("Export progress").innerText();
-  expect(progress).toContain("Validating the story");
+  expect(progress).toContain("Checking the story");
 
   await page.getByTestId("export-close").click();
   await page.locator(".rail").getByRole("button", { name: /^Scenes/ }).click();

@@ -13,6 +13,7 @@ const TEXT = {
     anyway: "Delete anyway",
     characterAnyway: "Delete character anyway",
     keep: "Keep",
+    cancel: "Cancel",
     usedBy: "Used by:",
     file: (n: number) => `This file is used in ${n} ${n === 1 ? "place" : "places"}.`,
     character: (n: number) => `This character is used in ${n} ${n === 1 ? "place" : "places"}.`,
@@ -26,6 +27,7 @@ const TEXT = {
     anyway: "Всё равно удалить",
     characterAnyway: "Всё равно удалить персонажа",
     keep: "Оставить",
+    cancel: "Отмена",
     usedBy: "Используется:",
     // 1 месте, 2 местах, 5 местах.
     file: (n: number) => `Файл используется в ${n} ${n % 10 === 1 && n % 100 !== 11 ? "месте" : "местах"}.`,
@@ -84,8 +86,8 @@ for (const locale of ["en", "ru"] as const) {
     await expect(warning.locator("li")).toHaveCount(0);
     await expect(detail.getByText(text.usedBy, { exact: true })).toHaveCount(1);
     await expect(warning.getByRole("button", { name: text.anyway, exact: true })).toBeVisible();
-    await expect(warning.getByRole("button", { name: text.keep, exact: true })).toBeVisible();
-    await warning.getByRole("button", { name: text.keep, exact: true }).click();
+    await expect(warning.getByRole("button", { name: text.cancel, exact: true })).toBeVisible();
+    await warning.getByRole("button", { name: text.cancel, exact: true }).click();
     await expect(warning).toHaveCount(0);
 
     // Three more uses: 5 places (ru «местах»), still one line.

@@ -138,11 +138,16 @@ impl AppState {
         project: Project,
         theme: Option<Theme>,
         screens: Option<Screens>,
+        credits: Option<project::CreditsText>,
     ) -> CommandResult<SaveResult> {
         let root = active_root_from(&self.active)?;
         let title = project.meta.title.clone();
-        let result = project::write_project(&root, &project, &theme, &screens)
+        let mut result = project::write_project(&root, &project, &theme, &screens)
             .map_err(|raw| CommandError::from(io_app_error("io.save", raw)))?;
+        if let Some(credits) = credits.as_ref() {
+            project::write_credits(&root, credits, &mut result)
+                .map_err(|raw| CommandError::from(io_app_error("io.save", raw)))?;
+        }
         let disk_hash = recovery::snapshot_hash(&project, theme.as_ref(), screens.as_ref())
             .map_err(|raw| CommandError::from(io_app_error("io.save", raw)))?;
         let mut active = self.active.lock().unwrap();
@@ -525,8 +530,9 @@ pub fn project_save(
     project: Project,
     theme: Option<Theme>,
     screens: Option<Screens>,
+    credits: Option<project::CreditsText>,
 ) -> CommandResult<SaveResult> {
-    state.save_project(&data_dir(), project, theme, screens)
+    state.save_project(&data_dir(), project, theme, screens, credits)
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -656,10 +662,17 @@ pub fn validate_project(
     project: Project,
     theme: Option<Theme>,
     screens: Option<Screens>,
+    credits: Option<project::CreditsText>,
 ) -> CommandResult<ValidationReport> {
     let root = active_root(&state)?;
-    project::validate_project(&root, &project, &theme, screens.as_ref())
-        .map_err(|raw| CommandError::from(io_app_error("io.read", raw)))
+    project::validate_project_with_credits(
+        &root,
+        &project,
+        &theme,
+        screens.as_ref(),
+        credits.as_ref(),
+    )
+    .map_err(|raw| CommandError::from(io_app_error("io.read", raw)))
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -1511,7 +1524,7 @@ mod recovery_command_tests {
         assert!(state.read_recovery(&data_dir).unwrap().is_some());
 
         let result = state
-            .save_project(&data_dir, edited.clone(), None, None)
+            .save_project(&data_dir, edited.clone(), None, None, None)
             .unwrap();
         assert!(result.written.contains(&"project.json".to_string()));
         assert!(!path.exists(), "successful Save removes the recovery copy");

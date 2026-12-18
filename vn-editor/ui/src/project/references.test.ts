@@ -3,7 +3,7 @@ import { setCurrentLocale } from "../i18n";
 import type { Project } from "../gen/Project";
 import type { Theme } from "../api/types";
 import type { Screens } from "../gen/Screens";
-import { assetReferences, expressionReferences, formatAssetReference, formatExpressionReference } from "./references";
+import { assetDeleteStep, assetReferences, expressionReferences, formatAssetReference, formatExpressionReference } from "./references";
 
 const project = {
   meta: { format_version: 7, title: "Test", game_id: "test", start_scene: "rooftop", variables: [] },
@@ -154,5 +154,52 @@ describe("references", () => {
     expect(formatAssetReference({ kind: "screens", path: "achievements[0].icon" })).toBe(
       "Extras › Achievements › Achievement 1 › Picture",
     );
+  });
+});
+
+describe("assetDeleteStep (C2: decided on the live store)", () => {
+  const unsavedBackground = (asset: string): Project => ({
+    ...project,
+    scenes: {
+      ...project.scenes,
+      fresh: {
+        id: "fresh",
+        title: "Fresh",
+        graph_pos: { x: 0, y: 0 },
+        steps: [{ type: "background", id: "n1", asset }],
+        exit: { type: "end" },
+      },
+    },
+  } as unknown as Project);
+
+  it("asks first when only the live (unsaved) project uses the file", () => {
+    const live = { project: unsavedBackground("assets/images/bg_new.png"), theme: null, screens: null };
+    const step = assetDeleteStep(live, "assets/images/bg_new.png", false);
+    expect(step.kind).toBe("confirm");
+    expect(step.kind === "confirm" && step.refs).toHaveLength(1);
+  });
+
+  it("deletes with force once confirmed", () => {
+    const live = { project: unsavedBackground("assets/images/bg_new.png"), theme: null, screens: null };
+    expect(assetDeleteStep(live, "assets/images/bg_new.png", true)).toEqual({ kind: "delete", force: true });
+  });
+
+  it("deletes an unused file without asking", () => {
+    const live = { project, theme, screens };
+    expect(assetDeleteStep(live, "assets/images/unused.png", false)).toEqual({ kind: "delete", force: true });
+  });
+
+  it("counts theme and screens places too", () => {
+    const live = {
+      project: { ...project, scenes: {} } as Project,
+      theme,
+      screens: { help: [{ rows: [{ image: "assets/images/bg_rooftop.png" }] }] } as unknown as Screens,
+    };
+    const step = assetDeleteStep(live, "assets/images/bg_rooftop.png", false);
+    expect(step.kind === "confirm" && step.refs.map((ref) => ref.kind)).toEqual(["theme", "screens"]);
+  });
+
+  it("leaves the decision to the host when no project is open", () => {
+    expect(assetDeleteStep(null, "assets/images/bg_rooftop.png", false)).toEqual({ kind: "delete", force: true });
   });
 });

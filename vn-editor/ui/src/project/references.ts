@@ -156,6 +156,26 @@ export function assetReferences(
   return refs;
 }
 
+export type AssetDeleteStep =
+  | { kind: "confirm"; refs: AssetReference[] }
+  | { kind: "delete"; force: true };
+
+/** What pressing Delete on an asset does, decided on the **live** editor
+ * slices (unsaved edits included), never on the saved project (C2). A used
+ * file asks first; once confirmed, or when nothing uses it, the host deletes
+ * it with `force` so its own saved-project check can't disagree. */
+export function assetDeleteStep(
+  live: { project: Project; theme: Theme | null; screens: Screens | null } | null,
+  asset: string,
+  confirmed: boolean,
+): AssetDeleteStep {
+  if (!confirmed && live) {
+    const refs = assetReferences(live.project, live.theme, live.screens, asset);
+    if (refs.length > 0) return { kind: "confirm", refs };
+  }
+  return { kind: "delete", force: true };
+}
+
 export interface RewrittenSlices<TProject, TTheme, TScreens> {
   project: TProject;
   theme: TTheme;
