@@ -18,7 +18,7 @@ async function steps(page: Page): Promise<Step[]> {
 const shown = async (page: Page) => (await steps(page)).filter((step) => step.type === "show");
 
 /** A scene with Anna in its first moment, a second moment after it. */
-async function openStage(page: Page, { locale = "en", mode = "live" } = {}) {
+async function openStage(page: Page, { locale = "en", mode = "live", waitForPictures = true } = {}) {
   await page.addInitScript((lang) => localStorage.setItem("vn-editor-locale", lang), locale);
   await page.goto("/");
   await page.getByRole("button", { name: locale === "ru" ? "Открыть демо-проект" : "Open demo project" }).click();
@@ -51,7 +51,10 @@ async function openStage(page: Page, { locale = "en", mode = "live" } = {}) {
   const stage = page.getByTestId("story-stage");
   await page.getByTestId("moment-0").click();
   await expect(stage).toHaveAttribute("data-stage-mode", mode, { timeout: 30_000 });
-  if (mode === "live") await expect(anna(page)).toBeAttached();
+  if (mode === "live") {
+    await expect(anna(page)).toBeAttached();
+    if (waitForPictures) await expect(stage).toHaveAttribute("data-pictures", "ready");
+  }
   return stage;
 }
 const anna = (page: Page) => page.locator('[data-stage-item="game.sprite.anna"]');
@@ -142,7 +145,7 @@ test("a corner resizes the character and leaves the visible feet where they are"
 
 test("the outline shrinks to the visible character once the picture has loaded", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("vn-mock-slow-pictures", "3000"));
-  await openStage(page);
+  await openStage(page, { waitForPictures: false });
   const whole = await rect(anna(page));
   await visibleAnna(page);
   expect((await rect(anna(page))).height).toBeLessThan(whole.height);
