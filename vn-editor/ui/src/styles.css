@@ -2273,3 +2273,5 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 /* The four endings fit the panel: two by two, words not cut. */
 .stage-ending-panel > .v2-segments { display: grid; grid-template-columns: 1fr 1fr; width: 100%; box-sizing: border-box; }
 .stage-ending-panel > .v2-segments .v2-segment { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+/* The transition picker's thumbnail has no picture here, only a stray "—": the kind select says it. */
+.stage-step-form .transition-thumb { display: none; }
