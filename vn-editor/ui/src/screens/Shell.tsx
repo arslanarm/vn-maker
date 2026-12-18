@@ -25,11 +25,12 @@ import { ScreenPreview } from "./ScreenPreview";
 import { ScreenCards } from "./ScreenCards";
 import { stills } from "../visual/stills";
 import { useStage } from "../visual/stageSession";
+import { deleteStepCard, duplicateStepCard, moveStepCard } from "../visual/stepCommands";
 import { escapeIn, nextRegion, panelShiftTabBack } from "../visual/keyboardRegions";
 import { focusRegion, focusStage, isFirstInPanel, presentRegions, regionOf } from "../visual/regionFocus";
 import type { PreviewGameState, PreviewScreenId } from "./preview-intent";
 import { StageContext } from "../v2/stage";
-import { setSceneStepIndex, useSceneExitSelected, useSceneStepIndex, useThemeGameState, useThemeScreen } from "../v2/stage";
+import { setScenePanel, setSceneStepIndex, useSceneExitSelected, useSceneStepIndex, useThemeGameState, useThemeScreen } from "../v2/stage";
 import { stepKindKey, stepSummary } from "../scene/model";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import { MomentStrip, type StripMode } from "../scene/MomentStrip";
@@ -163,6 +164,7 @@ export function Shell() {
 
   useEffect(() => {
     setExitSelected(false);
+    setScenePanel(null);
   }, [sceneId]);
 
   useEffect(() => {
@@ -383,6 +385,16 @@ export function Shell() {
     if (!moment) return;
     setSceneStepIndex(stepForMoment(sceneMoments, index));
     setExitSelected(Boolean(moment.exitOnly));
+    setScenePanel(null);
+  }
+  /** A step card in "Show every step" opens that step's own settings. */
+  function selectStepCard(index: number) {
+    setSceneStepIndex(index);
+    setExitSelected(false);
+    if (stripMode === "steps" && tab === "scenes") {
+      useEditor.getState().setVisualSelectedId(null);
+      setScenePanel("step");
+    }
   }
   return (
     <BannerSlotContext.Provider value={bannerSlot}>
@@ -548,8 +560,12 @@ export function Shell() {
                       selectedMoment={tab === "problems" ? undefined : selectedMoment}
                       marks={sceneMarks}
                       mode={stripMode}
-                      onSelectStep={(index) => { setSceneStepIndex(index); setExitSelected(false); }}
+                      onSelectStep={selectStepCard}
                       onSelectMoment={selectMoment}
+                      onSelectEnding={tab === "scenes" ? () => { useEditor.getState().setVisualSelectedId(null); setScenePanel("exit"); } : undefined}
+                      onMoveStep={tab === "scenes" ? (from, to) => moveStepCard(activeScene.id, from, to) : undefined}
+                      onDuplicateStep={tab === "scenes" ? (index) => duplicateStepCard(activeScene.id, index, true) : undefined}
+                      onDeleteStep={tab === "scenes" ? (index) => deleteStepCard(activeScene.id, index, true) : undefined}
                       onSelectScene={(id) => { selectScene(id); setSceneView("editor"); }}
                       onInsert={(index, type) => {
                         useEditor.getState().insertStep(activeScene.id, index, type);
@@ -559,7 +575,7 @@ export function Shell() {
                         const added = useEditor.getState().snapshot?.project.scenes[activeScene.id]?.steps[index];
                         if (added?.type === "line") useStage.setState({ typeNew: added.id });
                       }}
-                      onMode={setStripMode}
+                      onMode={(next) => { setStripMode(next); if (next === "moments") setScenePanel(null); }}
                     />
                   ) : tab === "theme" || tab === "scenes" ? (
                     <>

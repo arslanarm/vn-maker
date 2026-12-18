@@ -14,17 +14,17 @@ test("asset picker searches, previews and imports a background", async ({ page }
   await page.getByRole("button", { name: "Show every step" }).click();
   await page.getByTestId("strip-step-0").click();
 
-  await page.getByRole("button", { name: "Choose Background image" }).click();
+  await page.getByTestId("stage-inspector").getByRole("button", { name: "Choose Background image" }).click();
   const dialog = page.getByRole("dialog", { name: "Choose image" });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Search assets").fill("bg_rooftop");
   await expect(dialog.getByRole("option", { name: /bg_rooftop\.png/ })).toBeVisible();
   await dialog.getByRole("option", { name: /bg_rooftop\.png/ }).dblclick();
   await expect(dialog).toBeHidden();
-  await expect(page.locator('[data-issue-field="asset"]')).toContainText("bg_rooftop.png");
-  await expect(page.locator('[data-issue-field="asset"] img')).toBeVisible();
+  await expect(page.getByTestId("stage-inspector").locator('[data-issue-field="asset"]')).toContainText("bg_rooftop.png");
+  await expect(page.getByTestId("stage-inspector").locator('[data-issue-field="asset"] img')).toBeVisible();
 
-  await page.getByRole("button", { name: "Choose Background image" }).click();
+  await page.getByTestId("stage-inspector").getByRole("button", { name: "Choose Background image" }).click();
   const chooser = page.waitForEvent("filechooser");
   await dialog.getByRole("button", { name: "Import…" }).click();
   await (await chooser).setFiles({
@@ -34,7 +34,7 @@ test("asset picker searches, previews and imports a background", async ({ page }
   });
   await expect(dialog.getByRole("option", { name: "picked.png" })).toBeVisible();
   await dialog.locator(".asset-modal-preview").getByRole("button", { name: "Close" }).click();
-  await expect(page.locator('[data-issue-field="asset"]')).toContainText("picked.png");
+  await expect(page.getByTestId("stage-inspector").locator('[data-issue-field="asset"]')).toContainText("picked.png");
 });
 
 test("show step expression picker shows and changes thumbnails", async ({ page }) => {
@@ -45,12 +45,13 @@ test("show step expression picker shows and changes thumbnails", async ({ page }
   // A scene opens on its first moment's line: pick its background step.
   await page.getByRole("button", { name: "Show every step" }).click();
   await page.getByTestId("strip-step-0").click();
-  await page.locator(".steps li button.step").nth(2).click();
+  // The step's own panel (#z28cc3hj); the old Steps column goes in #wpt3zwa9.
+  await page.getByTestId("strip-step-2").click();
 
-  const current = page.locator(".expression-picker-current img");
+  const current = page.getByTestId("stage-inspector").locator(".expression-picker-current img");
   await expect(current).toBeVisible();
   const before = await current.getAttribute("src");
-  await page.getByRole("button", { name: "Expression smile" }).click();
+  await page.getByTestId("stage-inspector").getByRole("button", { name: "Expression smile" }).click();
   await expect
     .poll(async () => current.getAttribute("src"))
     .not.toBe(before);
@@ -67,7 +68,7 @@ test("successive imports keep earlier mock thumbnails valid", async ({ page }) =
   await page.getByTestId("strip-step-0").click();
 
   for (const name of ["first.png", "second.png"]) {
-    await page.getByRole("button", { name: "Choose Background image" }).click();
+    await page.getByTestId("stage-inspector").getByRole("button", { name: "Choose Background image" }).click();
     const dialog = page.getByRole("dialog", { name: "Choose image" });
     const chooser = page.waitForEvent("filechooser");
     await dialog.getByRole("button", { name: "Import…" }).click();
@@ -76,7 +77,7 @@ test("successive imports keep earlier mock thumbnails valid", async ({ page }) =
     await dialog.locator(".asset-modal-preview").getByRole("button", { name: "Close" }).click();
   }
 
-  await page.getByRole("button", { name: "Choose Background image" }).click();
+  await page.getByTestId("stage-inspector").getByRole("button", { name: "Choose Background image" }).click();
   const dialog = page.getByRole("dialog", { name: "Choose image" });
   for (const name of ["first.png", "second.png"]) {
     await expect
@@ -121,8 +122,8 @@ test("rendering audio fields and the Theme tab never asks for asset previews", a
     });
   });
 
-  await page.locator(".steps li button.step").nth(1).click();
-  await page.getByRole("button", { name: "Choose Music" }).click();
+  await page.getByTestId("strip-step-1").click();
+  await page.getByTestId("stage-inspector").getByRole("button", { name: "Choose Music" }).click();
   await expect(page.getByRole("dialog", { name: "Choose audio" })).toBeVisible();
   await expect(page.locator(".asset-audio-list")).toBeVisible();
   await page.getByRole("dialog", { name: "Choose audio" }).getByLabel("Close").click();
