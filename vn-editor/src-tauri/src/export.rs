@@ -35,6 +35,10 @@ pub struct ExportReportDto {
     pub output: String,
     pub game_name: String,
     pub bundle_size: usize,
+    /// Size in bytes of what was written: the archive file, or the sum of the
+    /// files in an output folder.
+    #[serde(default)]
+    pub output_size: u64,
     pub warnings: Vec<Issue>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credits: Option<String>,
@@ -129,6 +133,28 @@ pub fn font_status() -> FontStatus {
     }
 }
 
+/// Bytes on disk of an export result: a file's length, or the sum of every
+/// file under a folder. Missing paths count as 0.
+pub fn output_size(path: &Path) -> u64 {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if meta.is_file() {
+        return meta.len();
+    }
+    if !meta.is_dir() {
+        return 0;
+    }
+    std::fs::read_dir(path)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|entry| output_size(&entry.path()))
+                .sum()
+        })
+        .unwrap_or(0)
+}
+
 /// Run one export and translate the report for the UI.
 pub fn run_export(
     project_root: &Path,
@@ -150,11 +176,13 @@ pub fn run_export(
             progress,
         },
     )?;
+    let output_size = output_size(&report.output);
     Ok(ExportReportDto {
         target: report.target.as_str().to_string(),
         output: report.output.to_string_lossy().to_string(),
         game_name: report.game_name,
         bundle_size: report.bundle_size,
+        output_size,
         warnings: report.warnings,
         credits: report.credits,
     })
@@ -280,6 +308,10 @@ mod tests {
             assert_eq!(report.target, target.as_str());
             assert!(Path::new(&report.output).is_file());
             assert!(report.bundle_size > 0);
+            assert_eq!(
+                report.output_size,
+                std::fs::metadata(&report.output).unwrap().len()
+            );
             assert!(messages
                 .borrow()
                 .iter()
@@ -287,5 +319,18 @@ mod tests {
         }
         std::fs::remove_dir_all(templates).ok();
         std::fs::remove_dir_all(out).ok();
+    }
+
+    #[test]
+    fn output_size_is_the_file_length_or_the_folder_sum() {
+        let dir = temp_dir("output-size");
+        std::fs::create_dir_all(dir.join("game/sub")).unwrap();
+        std::fs::write(dir.join("game.zip"), vec![0u8; 3_200]).unwrap();
+        std::fs::write(dir.join("game/a.bin"), vec![0u8; 1_000]).unwrap();
+        std::fs::write(dir.join("game/sub/b.bin"), vec![0u8; 24]).unwrap();
+        assert_eq!(output_size(&dir.join("game.zip")), 3_200);
+        assert_eq!(output_size(&dir.join("game")), 1_024);
+        assert_eq!(output_size(&dir.join("missing")), 0);
+        std::fs::remove_dir_all(dir).ok();
     }
 }

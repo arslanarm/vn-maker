@@ -72,6 +72,15 @@ export interface ProjectSnapshot {
   issues: Issue[];
   /** Canonical hash of the disk snapshot this snapshot was opened/saved from. */
   disk_hash?: string;
+  /** The credits file the editor edits (Project → Credits and licences). */
+  credits?: CreditsText | null;
+}
+
+/** Plain text of `CREDITS.md` (or `ASSETS.md` when only that one exists).
+ * An empty text means "no file": it is created once the field has text. */
+export interface CreditsText {
+  file: "CREDITS.md" | "ASSETS.md";
+  text: string;
 }
 
 export type FileDrag =
@@ -197,6 +206,8 @@ export interface ExportReport {
   output: string;
   game_name: string;
   bundle_size: number;
+  /** Bytes of the written archive (or folder); older hosts omit it. */
+  output_size?: number;
   warnings: Issue[];
   credits?: string;
 }
@@ -261,7 +272,8 @@ export interface EditorApi {
   recentRemove(path: string): Promise<void>;
   projectCreate(req: NewProjectRequest): Promise<ProjectSnapshot>;
   projectOpen(path: string): Promise<ProjectSnapshot>;
-  projectSave(req: { project: Project; theme: Theme | null; screens: Screens | null }): Promise<SaveResult>;
+  /** `credits` is sent only when it changed since the last save. */
+  projectSave(req: { project: Project; theme: Theme | null; screens: Screens | null; credits?: CreditsText | null }): Promise<SaveResult>;
   projectReveal(): Promise<void>;
   recoveryRead(): Promise<RecoveryReadResult | null>;
   recoveryWrite(req: RecoverySlices): Promise<RecoveryWriteResult>;
@@ -277,7 +289,8 @@ export interface EditorApi {
   assetsDelete(req: { asset: string; force: boolean }): Promise<DeleteReport>;
   assetsRename(req: { asset: string; new_name: string }): Promise<RenameReport>;
   assetPreview(path: string): Promise<string | null>;
-  validateProject(req: { project: Project; theme: Theme | null; screens: Screens | null }): Promise<ValidationReport>;
+  /** `credits` is the live credits text: it decides `missing_credits` before a save. */
+  validateProject(req: { project: Project; theme: Theme | null; screens: Screens | null; credits?: CreditsText | null }): Promise<ValidationReport>;
   pickFolder(title: string): Promise<string | null>;
   pickImportFiles(kind: string): Promise<string[]>;
   pickSaveFolder(title: string): Promise<string | null>;

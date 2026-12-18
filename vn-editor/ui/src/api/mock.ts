@@ -11,6 +11,7 @@ import init, {
 } from "../wasm/vn_core_wasm.js";
 import { t } from "../i18n";
 import { screensHaveContent } from "../project/screens";
+import { creditsHaveText } from "../project/credits";
 import type { Issue } from "../gen/Issue";
 import type { AppError } from "../problems/present";
 import type { FixTarget } from "../gen/FixTarget";
@@ -24,6 +25,7 @@ import type {
   EditorApi,
   EditorInfo,
   ProjectSnapshot,
+  CreditsText,
   RecentProject,
   RecoveryReadResult,
   RecoverySlices,
@@ -74,6 +76,18 @@ let recent: RecentProject[] = [];
 let lastPath: string | null = null;
 // Root credits files for validation only (never shown in the Assets grid).
 let creditsPaths: string[] = [];
+
+const CREDITS_FILES = ["CREDITS.md", "ASSETS.md"] as const;
+/** Size the mock reports for its web zip (the real host measures the file). */
+export const MOCK_EXPORT_ZIP_BYTES = 3_200_000;
+
+/** The credits files validation sees: the live (unsaved) text decides its own
+ * file; the other name counts if it is on "disk". */
+function creditsPathsFor(live?: CreditsText | null): string[] {
+  return CREDITS_FILES.filter((file) =>
+    live && live.file === file ? creditsHaveText(live.text) : creditsPaths.includes(file),
+  );
+}
 let savedProject: Project | null = null;
 const previews = new Map<string, string>();
 const contents = new Map<string, number[]>();
@@ -249,9 +263,10 @@ async function validate(
   theme: Theme | null,
   screens: Screens | null,
   assets: AssetEntry[],
+  credits?: CreditsText | null,
 ): Promise<ValidationReport> {
   await ensureWasm();
-  const paths = [...assets.map((asset) => asset.path), ...creditsPaths];
+  const paths = [...assets.map((asset) => asset.path), ...creditsPathsFor(credits)];
   const issues = parseIssues(wasmValidateProject(JSON.stringify(project), paths));
   for (const asset of assets) {
     if (asset.kind === "animation") {
@@ -309,11 +324,16 @@ async function loadSnapshotFrom(prefix: string): Promise<ProjectSnapshot> {
     .filter((path) => path.startsWith("assets/"))
     .map((path) => ({ path, kind: fileKind(path), bytes: 0 }));
   creditsPaths = ["CREDITS.md", "ASSETS.md"].filter((path) => index.files.includes(path));
+  const creditsFile = CREDITS_FILES.find((file) => creditsPaths.includes(file));
+  const credits: CreditsText = creditsFile
+    ? { file: creditsFile, text: await read(creditsFile) }
+    : { file: "CREDITS.md", text: "" };
   const report = await validate(project, theme, screens, assets);
   return {
     project,
     theme,
     screens,
+    credits,
     assets,
     issues: [...report.issues, ...report.theme_issues, ...report.screens_issues],
     disk_hash: mockSnapshotHash(project, theme, screens),
@@ -366,6 +386,7 @@ async function emptySnapshot(
     project,
     theme,
     screens: null,
+    credits: { file: "CREDITS.md", text: "" },
     assets: [],
     issues: [...report.issues, ...report.theme_issues, ...report.screens_issues],
     disk_hash: mockSnapshotHash(project, theme, null),
@@ -662,13 +683,29 @@ export const mockApi: EditorApi = {
       savedScreens = null;
     }
     const removed: string[] = [];
+    const written: string[] = [];
     if (!hasScreens && snapshot.screens !== null) removed.push("screens.json");
+    let credits = snapshot.credits;
+    if (req.credits) {
+      const file = req.credits.file;
+      if (!CREDITS_FILES.includes(file)) failApp("io.save", `\`${file}\` is not a credits file name`, { target: projectFolderTarget() });
+      const others = creditsPaths.filter((path) => path !== file);
+      if (creditsHaveText(req.credits.text)) {
+        creditsPaths = [...others, file];
+        written.push(file);
+      } else {
+        if (creditsPaths.includes(file)) removed.push(file);
+        creditsPaths = others;
+      }
+      credits = { ...req.credits };
+    }
     diskHash = mockSnapshotHash(req.project, req.theme, req.screens);
     snapshot = {
       ...snapshot,
       project: req.project,
       theme: req.theme,
       screens: req.screens,
+      credits,
       issues: snapshot.issues,
       disk_hash: diskHash,
     };
@@ -683,7 +720,7 @@ export const mockApi: EditorApi = {
       }
     }
     return {
-      written: projectFileList(req.project, req.theme, req.screens),
+      written: [...projectFileList(req.project, req.theme, req.screens), ...written],
       removed,
     } satisfies SaveResult;
   },
@@ -1200,7 +1237,7 @@ export const mockApi: EditorApi = {
     return previews.get(path) ?? `/mock-demo/${path}`;
   },
   async validateProject(req) {
-    return validate(req.project, req.theme, req.screens ?? null, snapshot?.assets ?? []);
+    return validate(req.project, req.theme, req.screens ?? null, snapshot?.assets ?? [], req.credits);
   },
   async styleSave(styleJson) {
     await ensureWasm();
@@ -1333,7 +1370,9 @@ export const mockApi: EditorApi = {
   },
   async exportProject(req, onProgress) {
     if (!snapshot) failApp("project.open_first", "Open or create a project first.", { target: noneTarget() });
-    onProgress?.(t("progress.validating"));
+    // The same plain English lines vn-export sends; the window translates them.
+    onProgress?.("Reading the project");
+    onProgress?.("Checking the story");
     const report = await validate(snapshot.project, snapshot.theme, snapshot.screens, snapshot.assets ?? []);
     const errors = [...report.issues, ...report.theme_issues, ...report.screens_issues].filter(
       (issue) => issue.severity === "error",
@@ -1346,12 +1385,16 @@ export const mockApi: EditorApi = {
         raw: errors.map((issue) => issue.message).join("\n"),
       };
     }
-    onProgress?.(t("progress.writingWeb"));
+    onProgress?.("Packing the game bundle");
+    onProgress?.("Writing the web build");
+    onProgress?.("Export finished");
     return {
       target: req.target,
-      output: `/mock/exports/${slug(snapshot.project.meta.title)}-${req.target}`,
+      output: `/mock/exports/${slug(snapshot.project.meta.title)}-${req.target}.zip`,
       game_name: snapshot.project.meta.title,
-      bundle_size: 2_500_000,
+      bundle_size: 99_300,
+      // The browser mock writes no file; this stands for the zip the host reports.
+      output_size: MOCK_EXPORT_ZIP_BYTES,
       warnings: [],
     } satisfies ExportReport;
   },

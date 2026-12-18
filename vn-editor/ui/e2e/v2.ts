@@ -64,8 +64,9 @@ export async function lineField(page: Page) {
     await expect(page.locator('[data-stage-item="game.dialogue.text"]')).toBeAttached();
     await page.locator('[data-stage-item="game.dialogue.text"]').focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByTestId("stage-text")).toHaveAttribute("data-ready", "true");
   }
+  // Also when it was already opening: typing before it is ready races its caret.
+  await expect(page.getByTestId("stage-text")).toHaveAttribute("data-ready", "true");
   return page.locator(".stage-text-field");
 }
 
