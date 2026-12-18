@@ -499,20 +499,6 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
         onChange={setTab}
       />
       <input type="search" className="v2-field" value={query} placeholder={t("shelf.search")} aria-label={t("shelf.search")} onChange={(event) => setQuery(event.target.value)} />
-      {tab === "characters" && (
-        <AssetPicker
-          label={t("shelf.newCharacterTitle")}
-          kind="image"
-          assets={snapshot.assets}
-          value={null}
-          onChange={(asset) => { if (asset) characterFromPicture(asset); }}
-          trigger={(open) => (
-            <button type="button" className="small shelf-new-character" title={t("shelf.newCharacterTitle")} onClick={open} data-testid="shelf-new-character">
-              {t("shelf.newCharacter")}
-            </button>
-          )}
-        />
-      )}
       <div
         ref={scrollRef}
         className={`shelf-scroll${filesOver ? " files-over" : ""}`}
@@ -537,6 +523,22 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
             {group.title && group.tiles.length > 0 && <h3>{group.title}</h3>}
             <div className={`shelf-tiles of-${tab}`}>
               {group.tiles.map((tile) => <ShelfTile key={`${tile.item.kind}:${tile.item.asset}:${tile.name}`} tile={tile} />)}
+              {tab === "characters" && index === shown.length - 1 && (
+                // Last in the grid, like "+ New moment" on the strip.
+                <AssetPicker
+                  label={t("shelf.newCharacterTitle")}
+                  kind="image"
+                  assets={snapshot.assets}
+                  value={null}
+                  onChange={(asset) => { if (asset) characterFromPicture(asset); }}
+                  trigger={(open) => (
+                    <button type="button" className="shelf-tile shelf-new" title={t("shelf.newCharacterTitle")} onClick={open} data-testid="shelf-new-character">
+                      <span className="shelf-plus" aria-hidden="true">+</span>
+                      <span>{t("shelf.newCharacter")}</span>
+                    </button>
+                  )}
+                />
+              )}
             </div>
           </div>
         ))}

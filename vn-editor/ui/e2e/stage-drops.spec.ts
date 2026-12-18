@@ -32,7 +32,9 @@ const TEXT = {
     characters: "Characters",
     audio: "Sound",
     empty: "Nothing here yet.",
-    newCharacter: "+ Character",
+    newCharacter: "New character",
+    madeNote: "New character Kai wave is in moment 1.",
+    soundsBadge: "Sounds: door_close, chime",
     filePicture: "Show the picture as the background or a character, by its look · Shift — the other one",
     importTwo: "Import to the shelf: 2 files",
     imported: "Imported 2 files — they're on the shelf",
@@ -48,7 +50,9 @@ const TEXT = {
     characters: "Персонажи",
     audio: "Звук",
     empty: "Здесь пока пусто.",
-    newCharacter: "+ Персонаж",
+    newCharacter: "Новый персонаж",
+    madeNote: "Новый персонаж Kai wave — в моменте 1.",
+    soundsBadge: "Звуки: door_close, chime",
     filePicture: "Показать картинку фоном или персонажем — по её виду · Shift — наоборот",
     importTwo: "Импортировать на полку: 2 файла",
     imported: "Импортировано 2 файла — они на полке",
@@ -190,7 +194,11 @@ for (const locale of ["en", "ru"] as const) {
     await shelf.getByRole("radio", { name: text.characters }).click();
     await expect(shelf.getByText(text.empty)).toBeVisible();
 
-    await shelf.getByRole("button", { name: text.newCharacter }).click();
+    const before = await project(page);
+    // The last tile in the grid, after the (here: no) characters.
+    const add = shelf.getByRole("button", { name: text.newCharacter });
+    await expect(shelf.locator(".shelf-tiles > :last-child")).toHaveAttribute("data-testid", "shelf-new-character");
+    await add.click();
     const dialog = page.getByRole("dialog");
     await dialog.locator(".asset-picker-tile", { hasText: "kai_wave" }).dblclick();
     await expect(dialog).toHaveCount(0);
@@ -198,12 +206,15 @@ for (const locale of ["en", "ru"] as const) {
     expect((await project(page)).characters.kai_wave?.display_name).toBe("Kai wave");
     await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-character", "kai_wave");
     await expect(page.getByTestId("stage-character-name")).toBeFocused();
-    await page.keyboard.type("Kai");
-    await expect(page.getByTestId("stage-inspector").getByRole("heading", { name: "Kai" })).toBeVisible();
-    // The new character is on the shelf now.
-    await page.getByTestId("stage-back").click();
+    expect((await steps(page)).filter((step) => step.type === "show").map((step) => step.character)).toEqual(["kai_wave"]);
+    // The note says what happened; one Undo takes back the character and its step.
+    const note = page.getByTestId("stage-note");
+    await expect(note).toContainText(text.madeNote);
+    await note.getByRole("button", { name: text.undo }).click();
+    expect(await project(page)).toEqual(before);
     await shelf.getByRole("radio", { name: text.characters }).click();
-    await expect(shelf.locator('[data-shelf-item^="character:"]')).toHaveCount(1);
+    await expect(shelf.getByText(text.empty)).toBeVisible();
+    await expect(shelf.locator(".shelf-tiles > :last-child")).toHaveAttribute("data-testid", "shelf-new-character");
   });
 
   test(`a picture dropped on the empty Characters shelf becomes a character (F7, ${locale})`, async ({ page }) => {
@@ -269,7 +280,14 @@ for (const locale of ["en", "ru"] as const) {
     const card = (await page.getByTestId("moment-1").boundingBox())!;
     const mark = (await badge.boundingBox())!;
     expect(mark.x + mark.width).toBeLessThanOrEqual(card.x + card.width);
-    await note.getByRole("button", { name: text.undo }).click();
+    // Two sounds: ♪2, both named.
+    await dragTile(page, shelf.locator('[data-shelf-item="sound:assets/audio/chime.mp3"]'), stage, 0.5, 0.4);
+    await page.mouse.up();
+    await expect(badge).toHaveText("♪2");
+    await expect(badge).toHaveAccessibleName(text.soundsBadge);
+    await (await store(page)).evaluate((it) => it.getState().undo());
+    await expect(badge).toHaveText("♪");
+    await page.getByTestId("stage-note").getByRole("button", { name: text.undo }).click();
     await expect(badge).toHaveCount(0);
   });
 

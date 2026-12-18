@@ -144,10 +144,14 @@ export function addFromShelf(item: ShelfItem, place: Placement): { character: st
 
 /** A sound can't be seen on the stage, so say where it went. */
 function soundNote(asset: string) {
+  undoNote(t("stage.note.sound", { name: cleanAssetName(asset), moment: currentMoment() + 1 }));
+}
+
+/** The moment the stage shows, counted from 0. */
+function currentMoment(): number {
   const { sceneId } = useEditor.getState();
   const steps = (sceneId && project()?.scenes[sceneId]?.steps) || [];
-  const moment = momentForStep(groupMoments(steps), getSceneStepIndex());
-  undoNote(t("stage.note.sound", { name: cleanAssetName(asset), moment: moment + 1 }));
+  return momentForStep(groupMoments(steps), getSceneStepIndex());
 }
 
 export function renameCharacter(character: string, name: string) {
@@ -189,7 +193,15 @@ async function importFiles(files: Array<File | string>, kinds: Array<"image" | "
 /** A new character wearing the picture comes in at the usual place and is
  * selected, so its name can be typed in the panel. */
 export function characterFromPicture(asset: string): boolean {
-  return addFromShelf({ kind: "picture", asset, use: "character" }, USUAL_PLACE) !== null;
+  const known = project() && characterForPicture(project()!, asset).created === null;
+  const added = addFromShelf({ kind: "picture", asset, use: "character" }, USUAL_PLACE);
+  if (!added?.character) return false;
+  // One Undo takes back the character and its step together.
+  if (!known) {
+    const name = characterName(project() ?? {}, added.character);
+    undoNote(t("stage.note.newCharacter", { name, moment: currentMoment() + 1 }));
+  }
+  return true;
 }
 
 /** Pictures dropped on the Characters shelf: each one becomes a character. */

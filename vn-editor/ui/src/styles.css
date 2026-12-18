@@ -1833,7 +1833,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .shelf-tiles.of-pictures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .shelf-scroll { max-height: 250px; overflow: auto; }
 .shelf-scroll.files-over { outline: 2px dashed var(--v2-here); outline-offset: -2px; border-radius: 6px; }
-.shelf-new-character { align-self: flex-start; }
+.stage-panel .shelf-tiles .shelf-plus { height: 72px; display: grid; place-items: center; border: 1px dashed var(--v2-line); border-radius: 4px; font-size: 22px; color: var(--v2-mute); }
 .stage-name { display: grid; gap: 4px; font-size: 12px; color: var(--v2-mute); }
 .v2-shell .v2-panel .content :is(.stage-faces button, .shelf-tile) { display: grid; gap: 3px; padding: 3px; align-content: start; min-width: 0; height: auto; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--v2-ink); font-size: 11px; text-align: center; cursor: pointer; }
 .v2-shell .v2-panel .content .shelf-tile { cursor: grab; touch-action: none; position: relative; }
