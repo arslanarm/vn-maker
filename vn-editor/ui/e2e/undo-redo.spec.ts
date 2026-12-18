@@ -293,5 +293,5 @@ test("Save then undo re-dirties, new edit clears redo, opening resets history", 
   expect((await state(page)).canRedo).toBe(false);
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await selectStepByText(page, "saved edit");
-  await expect(await lineField(page)).toHaveText(saved);
+  expect(await lineText(page)).toBe(saved);
 });

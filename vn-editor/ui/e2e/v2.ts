@@ -61,8 +61,10 @@ export const panel = (page: Page) => page.locator('[data-testid="stage-inspector
 export async function lineField(page: Page) {
   if ((await page.getByTestId("stage-text").count()) === 0) {
     await expect(page.getByTestId("story-stage")).toHaveAttribute("data-stage-mode", "live", { timeout: 30_000 });
-    await expect(page.locator('[data-stage-item="game.dialogue.text"]')).toBeAttached();
-    await page.locator('[data-stage-item="game.dialogue.text"]').focus();
+    const item = page.locator('[data-stage-item="game.dialogue.text"]');
+    await expect(item).toBeAttached();
+    await item.focus();
+    await expect(item).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("Enter");
   }
   // Also when it was already opening: typing before it is ready races its caret.
