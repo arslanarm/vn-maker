@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clientPointToNormalized, normalizedRect, normalizedToPercent } from "./hotspot-geometry";
+import { clientPointToNormalized, deletePolygonVertex, insertVertex, moveArea, moveVertex, normalizedRect, normalizedToPercent, polygonBounds, polygonFromStroke, rectToPolygon, selfIntersects } from "./hotspot-geometry";
 
 describe("hotspot preview coordinate conversion", () => {
   it.each([
@@ -54,5 +54,62 @@ describe("hotspot polygon and stamp bounds", () => {
     const polygon = stampBounds({ kind: "polygon", points: [{ x: 0.1, y: 0.2 }, { x: 0.5, y: 0.6 }] });
     expect(polygon).toMatchObject({ x: 0.1, y: 0.2 });
     expect(polygon.w).toBeCloseTo(0.4, 6); expect(polygon.h).toBeCloseTo(0.4, 6);
+  });
+});
+
+describe("editing a hotspot on the stage", () => {
+  const square = [
+    { x: 0.1, y: 0.1 },
+    { x: 0.3, y: 0.1 },
+    { x: 0.3, y: 0.3 },
+    { x: 0.1, y: 0.3 },
+  ];
+
+  it("moves one point and keeps it on the picture", () => {
+    expect(moveVertex(square, 2, { x: 0.5, y: 1.4 })[2]).toEqual({ x: 0.5, y: 1 });
+    expect(moveVertex(square, 9, { x: 0.5, y: 0.5 })).toBe(square);
+  });
+
+  it("adds a point on the nearest edge", () => {
+    const added = insertVertex(square, { x: 0.31, y: 0.2 })!;
+    expect(added.index).toBe(2);
+    expect(added.points[2]).toEqual({ x: 0.31, y: 0.2 });
+    expect(added.points).toHaveLength(5);
+    const full = Array.from({ length: 64 }, (_, i) => ({ x: 0.5 + 0.4 * Math.cos(i / 10), y: 0.5 + 0.4 * Math.sin(i / 10) }));
+    expect(insertVertex(full, { x: 0.5, y: 0.5 })).toBeNull();
+  });
+
+  it("deletes a point but keeps three", () => {
+    expect(deletePolygonVertex(square, 0)).toHaveLength(3);
+    expect(deletePolygonVertex(square.slice(0, 3), 0)).toBeNull();
+  });
+
+  it("moves a whole area without changing its shape at the edges", () => {
+    expect(moveArea({ kind: "rect", x: 0.8, y: 0.1, w: 0.15, h: 0.2 }, 0.2, -0.3)).toEqual({ kind: "rect", x: 0.85, y: 0, w: 0.15, h: 0.2 });
+    const moved = moveArea({ kind: "polygon", points: square }, -0.5, 0.05);
+    expect(moved).toEqual({ kind: "polygon", points: [{ x: 0, y: 0.15 }, { x: 0.2, y: 0.15 }, { x: 0.2, y: 0.35 }, { x: 0, y: 0.35 }] });
+  });
+
+  it("turns a rectangle into four points for point editing", () => {
+    expect(rectToPolygon({ x: 0.1, y: 0.2, w: 0.3, h: 0.4 })).toEqual([{ x: 0.1, y: 0.2 }, { x: 0.4, y: 0.2 }, { x: 0.4, y: 0.6 }, { x: 0.1, y: 0.6 }]);
+  });
+
+  it("knows a bow tie from a square", () => {
+    expect(selfIntersects(square)).toBe(false);
+    expect(selfIntersects([square[0], square[2], square[1], square[3]])).toBe(true);
+  });
+
+  it("smooths a drawn stroke into at most 64 points", () => {
+    const circle = Array.from({ length: 500 }, (_, i) => ({ x: 0.5 + 0.3 * Math.cos((i / 500) * Math.PI * 2), y: 0.5 + 0.3 * Math.sin((i / 500) * Math.PI * 2) }));
+    const shape = polygonFromStroke(circle)!;
+    expect(shape.length).toBeGreaterThanOrEqual(3);
+    expect(shape.length).toBeLessThanOrEqual(64);
+    expect(selfIntersects(shape)).toBe(false);
+    const box = polygonBounds(shape)!;
+    expect(box.w).toBeGreaterThan(0.55);
+  });
+
+  it("ignores a stroke too small to click", () => {
+    expect(polygonFromStroke([{ x: 0.5, y: 0.5 }, { x: 0.505, y: 0.505 }, { x: 0.5, y: 0.51 }])).toBeNull();
   });
 });
