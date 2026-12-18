@@ -5,7 +5,9 @@ import { useEditor } from "../store";
 import { navigateToTarget, targetIsFixable } from "./navigate";
 import { targetActionLabel } from "./present";
 
-const samples: Record<string, FixTarget> = {
+// Exhaustive by type: a new `kind` in gen/FixTarget.ts fails `tsc` here until it
+// gets a sample (and so a handler and label check below).
+const samples: { [K in FixTarget["kind"]]: Extract<FixTarget, { kind: K }> } = {
   story_field: { kind: "story_field", sceneId: "s", stepIndex: 1, field: "text" },
   story_scene: { kind: "story_scene", sceneId: "s" },
   theme_field: { kind: "theme_field", path: "dialogue.box.color" },
@@ -29,8 +31,9 @@ describe("FixTarget navigator guard", () => {
       openSceneInEditor: (id: string) => { scenes.push(id); },
       selectScene: (id: string) => { scenes.push(id); },
     } as any);
-    for (const kind of Object.keys(samples)) {
-      const target = samples[kind];
+    for (const kind of Object.keys(samples) as FixTarget["kind"][]) {
+      const target: FixTarget = samples[kind];
+      expect(target.kind).toBe(kind);
       expect(targetActionLabel(target, "en").length).toBeGreaterThan(0);
       expect(targetActionLabel(target, "ru").length).toBeGreaterThan(0);
       expect(targetActionLabel(target, "en")).not.toBe(targetActionLabel(target, "ru"));

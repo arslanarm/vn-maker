@@ -201,3 +201,22 @@ test("emptying every screens collection and saving removes screens.json", async 
     ),
   ).toBeNull();
 });
+
+test("Screens Content field issue shows a plain line with a closed Details fold", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByRole("button", { name: "Content", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
+  const achievement = page.locator('[data-screens-field="achievements[0]"]');
+  await achievement.getByLabel("Title").fill("");
+  const issue = achievement.locator(".screens-issues > div").first();
+  await expect(issue.locator(".screens-issue")).toBeVisible({ timeout: 5000 });
+  await expect(issue.locator(".screens-issue")).not.toContainText("achievements[0]");
+  const fold = issue.getByTestId("details-fold");
+  await expect(fold).toBeVisible();
+  await expect(fold).not.toHaveAttribute("open", "");
+  await fold.locator("summary").click();
+  await expect(fold.getByTestId("details-text")).toContainText("code: screens_invalid");
+});

@@ -10,7 +10,7 @@ import { historyShortcutAction, isEditableTarget } from "../historyShortcuts";
 import { useEditor } from "../store";
 import { LibraryScreen } from "./LibraryScreen";
 import { ExportScreen } from "./ExportScreen";
-import { DetailsFold } from "../components/DetailsFold";
+import { StoreErrorBanner } from "../components/StoreErrorBanner";
 import { GraphView } from "./GraphView";
 import { ProblemsPanel, issueKey, missingKind, isExitIssue } from "./ProblemsPanel";
 import { StepPreview } from "./StepPreview";
@@ -67,8 +67,7 @@ export function Shell() {
     saving,
     editingBlocked,
     error,
-    errorAction,
-    errorDetails,
+    errorSource,
     errorProblems,
     errorPreviewSource,
     notice,
@@ -414,11 +413,10 @@ export function Shell() {
       {(error || notice) && (
         <div className="v2-banners">
           {error && (
-            <div className="error" role="status">
-              {errorText}
-              {errorAction && <span className="error-action"> — {errorAction}</span>}
-              {errorDetails && <DetailsFold details={errorDetails} />}
-              {errorProblems && (
+            <StoreErrorBanner
+              source={errorSource}
+              text={errorPreviewSource ? errorText : errorSource ? null : error}
+              action={errorProblems ? (
                 <>
                   {" "}
                   <a
@@ -432,9 +430,9 @@ export function Shell() {
                     {t("preview.openProblems")}
                   </a>
                 </>
-              )}{" "}
-              <button onClick={clearNotices}>{t("common.dismiss")}</button>
-            </div>
+              ) : undefined}
+              onDismiss={clearNotices}
+            />
           )}
           {notice && (
             <div className="notice" role="status">

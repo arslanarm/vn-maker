@@ -35,3 +35,31 @@ test("requested asset opens Library and the file detail panel for that file", as
   await expect(page.getByTestId("library-detail")).toContainText("anna neutral");
   expect(await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().requestedAsset)).toBeNull();
 });
+
+test("requested export target opens Export with that target selected", async ({ page }) => {
+  await page.evaluate(() => {
+    const store = (window as any).__VN_EDITOR_STORE__;
+    const api = store.getState().api;
+    store.setState({ api: {
+      ...api,
+      async exportTargets() {
+        const list = await api.exportTargets();
+        return list.map((item: any) => item.target === "windows" ? { ...item, available: true, problem: null, reason: null } : item);
+      },
+    } });
+  });
+  // Let the Export window load the target list from the API above.
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await expect(page.getByRole("radio", { name: /Windows/ })).toBeEnabled();
+  await expect(page.getByRole("radio", { name: /Browser/ })).toBeChecked();
+  await page.getByTestId("export-close").click();
+  await page.evaluate(() => {
+    const store = (window as any).__VN_EDITOR_STORE__;
+    store.setState({ requestedExportTarget: "windows" });
+    store.getState().setTab("export");
+  });
+  await expect(page.locator(".v2-export-window")).toBeVisible();
+  await expect(page.getByRole("radio", { name: /Windows/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /Browser/ })).not.toBeChecked();
+  expect(await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().requestedExportTarget)).toBeNull();
+});

@@ -9,7 +9,7 @@ test("export dialog lists targets, streams progress and reports success", async 
   await expect(page.getByRole("radio", { name: /Browser/ })).toBeChecked();
   await expect(page.getByRole("radio", { name: /Linux/ })).toBeDisabled();
 
-  await page.getByLabel("Output folder").fill("/mock/exports");
+  await page.getByRole("button", { name: "Choose folder…" }).click();
   await page.getByRole("button", { name: "Export for browser" }).click();
 
   await expect(page.getByLabel("Export progress")).toContainText("Validating the story");
@@ -48,7 +48,7 @@ test("Export window is centred at 1440 and 1280 and Export again allows another 
   }
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await page.getByRole("radio", { name: /Browser/ }).check();
-  await page.getByLabel("Output folder").fill("/mock/exports");
+  await page.getByRole("button", { name: "Choose folder…" }).click();
   await page.getByRole("button", { name: "Export for browser" }).click();
   await expect(page.locator('.export-result[role="status"]')).toContainText("Export finished");
   await page.getByTestId("export-again").click();
@@ -57,4 +57,51 @@ test("Export window is centred at 1440 and 1280 and Export again allows another 
   await page.getByRole("radio", { name: /Windows/ }).check();
   await page.getByRole("button", { name: "Export for Windows" }).click();
   await expect(page.locator('.export-result[role="status"]')).toContainText("Export finished");
+});
+
+test("A-32: folder, progress and result survive Export → Scenes → Export", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("button", { name: "Choose folder…" }).click();
+  await page.getByRole("button", { name: "Export for browser" }).click();
+  const result = page.locator('.export-result[role="status"]');
+  await expect(result).toContainText("Export finished");
+  const progress = await page.getByLabel("Export progress").innerText();
+  expect(progress).toContain("Validating the story");
+
+  await page.getByTestId("export-close").click();
+  await page.locator(".rail").getByRole("button", { name: /^Scenes/ }).click();
+  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
+  await expect(page.locator(".v2-export-window")).toBeHidden();
+
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await expect(page.getByLabel("Export progress")).toBeVisible();
+  expect(await page.getByLabel("Export progress").innerText()).toBe(progress);
+  await expect(result).toContainText("Export finished");
+  // The chosen folder and target are still there behind the result.
+  await page.getByTestId("export-again").click();
+  await expect(page.getByLabel("Output folder")).toHaveValue("/mock/exports");
+  await expect(page.getByRole("radio", { name: /Browser/ })).toBeChecked();
+});
+
+test("Output folder is read-only and opens the folder picker on click and Enter", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: any }).__VN_EDITOR_STORE__;
+    const api = store.getState().api;
+    (window as any).__picks = 0;
+    store.setState({ api: { ...api, async pickSaveFolder() { (window as any).__picks += 1; return `/mock/picked-${(window as any).__picks}`; } } });
+  });
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const field = page.getByLabel("Output folder");
+  await expect(field).toHaveAttribute("readonly", "");
+  await expect(field).toHaveAttribute("placeholder", "Choose a folder…");
+  await field.click();
+  await expect(field).toHaveValue("/mock/picked-1");
+  await field.press("Enter");
+  await expect(field).toHaveValue("/mock/picked-2");
+  await field.press("x");
+  await expect(field).toHaveValue("/mock/picked-2");
 });

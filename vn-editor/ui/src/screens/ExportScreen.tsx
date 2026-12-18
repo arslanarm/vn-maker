@@ -72,7 +72,7 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
     ? exportProblemsActionLabel(locale)
     : presented?.action ? targetActionLabel(presented.action.target, locale) : "";
   async function runErrorAction(target: FixTarget) {
-    if (presented?.code === "export.validation") { navigateToTarget({ kind: "none", reason: "global" }); useEditor.getState().setTab("problems"); return; }
+    if (presented?.code === "export.validation") { useEditor.getState().setTab("problems"); return; }
     if (target.kind === "export_target" && target.action === "build_templates" && canBuild) await buildTemplates();
     else navigateToTarget(target);
   }
@@ -132,7 +132,19 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
             <label className="v2-export-save">
               <span>{t("export.saveTo")}</span>
               <span className="row">
-                <input aria-label={t("export.outputFolder")} value={outDir} onChange={(event) => setOutDir(event.target.value)} placeholder={t("export.outputPlaceholder")} />
+                <input
+                  aria-label={t("export.outputFolder")}
+                  value={outDir}
+                  readOnly
+                  placeholder={t("export.outputPlaceholder")}
+                  onClick={() => void pickFolder()}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      void pickFolder();
+                    }
+                  }}
+                />
                 <button type="button" onClick={() => void pickFolder()}>{t("export.chooseFolder")}</button>
               </span>
             </label>

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { withControlSounds } from "../theme/controlSounds";
-import { errorMessage, errorPresentation, previewErrorInfo, type PreviewErrorSource } from "../errors";
+import { errorMessage, previewErrorInfo, type PreviewErrorSource } from "../errors";
 import { rewriteAssetReferences } from "../project/references";
 import {
   isValidVariableId,
@@ -8,6 +8,7 @@ import {
   withRenamedVariable,
 } from "../variables/variables";
 import { getLocale, t, tp, type MessageKey } from "../i18n";
+import { apiErrorFields, textErrorFields, type StoreErrorSource } from "./storeError";
 import { History, slicesEqual, type SnapshotSlices } from "./history";
 import { assetFingerprints, assetsChanged } from "../api/asset-fingerprint";
 import type { Issue } from "../gen/Issue";
@@ -102,8 +103,8 @@ export interface EditorState {
   /// Set by a blocking modal (e.g. the recovery prompt): disables editing history.
   editingBlocked: boolean;
   error: string | null;
-  errorAction: string | null;
-  errorDetails: import("../problems/present").PresentedError["details"] | null;
+  /// Source of `error`, rendered by the banner in the current locale (en↔ru re-render).
+  errorSource: StoreErrorSource | null;
   errorProblems: boolean;
   errorPreviewSource: PreviewErrorSource | null;
   notice: string | null;
@@ -265,16 +266,6 @@ function clampSceneId(project: Project, current: string | null): string | null {
   return Object.keys(project.scenes)[0] ?? null;
 }
 
-function apiErrorFields(error: unknown): { error: string; errorAction: string | null; errorDetails: import("../problems/present").PresentedError["details"] | null } {
-  const presented = errorPresentation(error);
-  const hasDetails = Boolean(presented && (presented.details.raw || presented.details.path || presented.details.code));
-  return {
-    error: presented?.message ?? errorMessage(error),
-    errorAction: presented?.action?.label ?? null,
-    errorDetails: hasDetails ? presented!.details : null,
-  };
-}
-
 export function createEditorStore(api: EditorApi) {
   return create<EditorState>((set, get) => {
     const history = new History();
@@ -313,6 +304,7 @@ export function createEditorStore(api: EditorApi) {
         ...historyFlags(),
         notice: null,
         error: null,
+        errorSource: null,
         errorProblems: false,
         errorPreviewSource: null,
         ...extra,
@@ -341,6 +333,7 @@ export function createEditorStore(api: EditorApi) {
         historyRevision: get().historyRevision + 1,
         notice: null,
         error: null,
+        errorSource: null,
         errorProblems: false,
         errorPreviewSource: null,
       });
@@ -511,7 +504,7 @@ export function createEditorStore(api: EditorApi) {
         dirty: false,
         saving: false,
         error: null,
-        errorAction: null,
+        errorSource: null,
         notice: null,
         ...historyFlags(),
         historyRevision: get().historyRevision + 1,
@@ -563,8 +556,7 @@ export function createEditorStore(api: EditorApi) {
     saving: false,
     editingBlocked: false,
     error: null,
-    errorAction: null,
-    errorDetails: null,
+    errorSource: null,
     errorProblems: false,
     errorPreviewSource: null,
     notice: null,
@@ -629,7 +621,7 @@ export function createEditorStore(api: EditorApi) {
     async startTutorial() {
       const api = tutorialApi(get().api);
       if (!api) return;
-      set({ saving: true, error: null, errorAction: null, errorDetails: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorSource: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
         const snapshot = await api.tutorialStart(tutorialLocale());
         const info = await api.tutorialInfo(tutorialLocale());
@@ -642,7 +634,7 @@ export function createEditorStore(api: EditorApi) {
     async resetTutorial() {
       const api = tutorialApi(get().api);
       if (!api) return;
-      set({ saving: true, error: null, errorAction: null, errorDetails: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorSource: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
         const snapshot = await api.tutorialReset(tutorialLocale());
         const info = await api.tutorialInfo(tutorialLocale());
@@ -659,7 +651,7 @@ export function createEditorStore(api: EditorApi) {
         await get().openDemo();
         return;
       }
-      set({ saving: true, error: null, errorAction: null, errorDetails: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorSource: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
         const opened = await api.exampleOpen();
         await adoptTutorialSnapshot(opened.snapshot, opened.path, get().tutorialInfo, false);
@@ -719,7 +711,7 @@ export function createEditorStore(api: EditorApi) {
       });
     },
     async openPath(path) {
-      set({ saving: true, error: null, errorAction: null, errorDetails: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorSource: null, errorProblems: false, errorPreviewSource: null, notice: null });
       const generation = ++projectGeneration;
       resetRecoveryTracking();
       set({ recoveryPrompt: null, editingBlocked: false });
@@ -754,7 +746,7 @@ export function createEditorStore(api: EditorApi) {
       }
     },
     async create(req) {
-      set({ saving: true, error: null, errorAction: null, errorDetails: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorSource: null, errorProblems: false, errorPreviewSource: null, notice: null });
       projectGeneration += 1;
       resetRecoveryTracking();
       set({ recoveryPrompt: null, editingBlocked: false });
@@ -790,7 +782,7 @@ export function createEditorStore(api: EditorApi) {
       if (!snapshot || isEditingBlocked()) return false;
       history.endGroup();
       const savedSlices = sliceOf(snapshot);
-      set({ saving: true, error: null, errorAction: null, errorDetails: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorSource: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
         await api.projectSave({
           project: snapshot.project,
@@ -882,6 +874,7 @@ export function createEditorStore(api: EditorApi) {
         editingBlocked: false,
         notice: null,
         error: null,
+        errorSource: null,
         errorProblems: false,
         errorPreviewSource: null,
       });
@@ -905,6 +898,7 @@ export function createEditorStore(api: EditorApi) {
         ...historyFlags(),
         notice: null,
         error: null,
+        errorSource: null,
         errorProblems: false,
         errorPreviewSource: null,
       });
@@ -975,12 +969,9 @@ export function createEditorStore(api: EditorApi) {
         notice: saveFailure ? null : notice,
         // The Shell shows noticeKey before notice; a stale "Saved" key would hide this text.
         noticeKey: null,
-        error: saveFailure
-          ? t("assets.renameSaveFailed", {
-              message: apiErrorFields(saveFailure).error,
-            })
-          : null,
-        errorAction: saveFailure ? apiErrorFields(saveFailure).errorAction : null,
+        ...(saveFailure
+          ? apiErrorFields(saveFailure, { wrap: "assets.renameSaveFailed" })
+          : { error: null, errorSource: null }),
         errorProblems: false,
         errorPreviewSource: null,
       });
@@ -1096,14 +1087,14 @@ export function createEditorStore(api: EditorApi) {
       const result = screensEdit.renameAchievement(current, index, id);
       if (result.error) {
         set({
-          error: t(`screens.idError.${result.error}` as Parameters<typeof t>[0]),
+          ...textErrorFields(`screens.idError.${result.error}` as MessageKey),
           errorProblems: false,
           errorPreviewSource: null,
           notice: null,
         });
         return false;
       }
-      set({ error: null, errorAction: null, errorDetails: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ error: null, errorSource: null, errorProblems: false, errorPreviewSource: null, notice: null });
       get().setScreens(result.screens);
       return true;
     },
@@ -1164,12 +1155,12 @@ export function createEditorStore(api: EditorApi) {
       const snapshot = get().snapshot;
       if (!snapshot || isEditingBlocked()) return;
       if (sceneId === snapshot.project.meta.start_scene) {
-        set({ error: t("error.chooseStart"), errorProblems: false, errorPreviewSource: null });
+        set({ ...textErrorFields("error.chooseStart"), errorProblems: false, errorPreviewSource: null });
         return;
       }
       const project = removeScene(snapshot.project, sceneId);
       if (!project) {
-        set({ error: t("error.needScene"), errorProblems: false, errorPreviewSource: null });
+        set({ ...textErrorFields("error.needScene"), errorProblems: false, errorPreviewSource: null });
         return;
       }
       const nextScene = Object.keys(project.scenes)[0] ?? null;
@@ -1370,6 +1361,7 @@ export function createEditorStore(api: EditorApi) {
             previewError: null,
             runtimeIssues: [],
             error: null,
+            errorSource: null,
             errorProblems: false,
             errorPreviewSource: null,
           });
@@ -1377,10 +1369,8 @@ export function createEditorStore(api: EditorApi) {
         void get().recordTutorialAction("press_play");
       } catch (error) {
         const info = previewErrorInfo(error);
-        const presented = errorPresentation(error);
         set({
-          error: presented?.message ?? info.message,
-          errorAction: presented?.action?.label ?? null,
+          ...apiErrorFields(error, { fallback: info.message }),
           errorProblems: info.openProblems,
           errorPreviewSource: info.openProblems ? info.source : null,
         });
@@ -1404,14 +1394,15 @@ export function createEditorStore(api: EditorApi) {
       set((state) => ({ runtimeIssues: [...state.runtimeIssues, issue] }));
     },
     previewFailed(error) {
-      const presented = errorPresentation(error);
-      const message =
-        presented?.message ??
-        (typeof error === "string" ? error : errorMessage(error));
       set((state) => ({
         previewError: error,
-        errorAction: presented?.action?.label ?? null,
-        error: state.preview ? state.error : t("error.previewFailed", { message }),
+        // While the preview is open, PreviewErrorNotice shows the failure instead.
+        ...(state.preview
+          ? {}
+          : apiErrorFields(error, {
+              wrap: "error.previewFailed",
+              ...(typeof error === "string" ? { fallback: error } : {}),
+            })),
       }));
     },
     previewWarning(warning) {
@@ -1533,7 +1524,7 @@ export function createEditorStore(api: EditorApi) {
       }
     },
     clearNotices() {
-      set({ error: null, errorAction: null, errorDetails: null, errorProblems: false, errorPreviewSource: null, notice: null, noticeKey: null, noticeAutoDismiss: false });
+      set({ error: null, errorSource: null, errorProblems: false, errorPreviewSource: null, notice: null, noticeKey: null, noticeAutoDismiss: false });
     },
     };
   });
