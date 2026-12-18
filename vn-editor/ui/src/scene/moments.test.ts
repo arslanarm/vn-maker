@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Step } from "../gen/Step";
-import { groupMoments, groupSceneMoments, isWaitStep, firstMomentStep, momentForStep, showsExitChoice, stepForMoment } from "./moments";
+import { groupMoments, groupSceneMoments, isWaitStep, firstMomentStep, momentForStep, momentSounds, showsExitChoice, soundBadge, stepForMoment } from "./moments";
 
 const line = (id: string) => ({ id, type: "line", text: "x" }) as Step;
 const bg = (id: string) => ({ id, type: "background", asset: "a" }) as Step;
@@ -145,5 +145,17 @@ describe("the strip's footer names where each answer goes (QA F21)", () => {
   it("shortens long answers", () => {
     expect(shortAnswer("Stay here on the roof a little longer")).toBe("Stay here on the roof a…");
     expect(shortAnswer("  Short  ")).toBe("Short");
+  });
+});
+
+describe("sounds on a moment card", () => {
+  const sound = (id: string, asset: string) => ({ id, type: "sound", asset }) as Step;
+  it("names each sound of the moment and counts them on the badge", () => {
+    const steps = [sound("s1", "audio/door_close.ogg"), line("l1"), sound("s2", "audio/rain.ogg"), sound("s3", "audio/knock.wav"), line("l2")];
+    const [first, second] = groupMoments(steps);
+    expect(momentSounds(first, steps)).toEqual(["door_close"]);
+    expect(momentSounds(second, steps)).toEqual(["rain", "knock"]);
+    expect(soundBadge(1)).toBe("♪");
+    expect(soundBadge(2)).toBe("♪2");
   });
 });
