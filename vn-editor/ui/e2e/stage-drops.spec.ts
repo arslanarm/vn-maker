@@ -33,6 +33,7 @@ const TEXT = {
     audio: "Sound",
     empty: "Nothing here yet.",
     newCharacter: "+ Character",
+    useSelected: "Use selected",
     madeNote: "New character Kai wave is in moment 1.",
     soundsBadge: "Sounds: door_close, chime",
     filePicture: "Show the picture as the background or a character, by its look · Shift — the other one",
@@ -51,6 +52,7 @@ const TEXT = {
     audio: "Звук",
     empty: "Здесь пока пусто.",
     newCharacter: "+ Персонаж",
+    useSelected: "Выбрать",
     madeNote: "Новый персонаж Kai wave — в моменте 1.",
     soundsBadge: "Звуки: door_close, chime",
     filePicture: "Показать картинку фоном или персонажем — по её виду · Shift — наоборот",
@@ -197,21 +199,24 @@ for (const locale of ["en", "ru"] as const) {
     const before = await project(page);
     await shelf.getByRole("button", { name: text.newCharacter }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.locator(".asset-picker-tile", { hasText: "kai_wave" }).dblclick();
+    await dialog.locator(".asset-picker-tile", { hasText: "kai_wave" }).click();
+    await dialog.getByRole("button", { name: text.useSelected, exact: true }).click();
     await expect(dialog).toHaveCount(0);
 
-    expect((await project(page)).characters.kai_wave?.display_name).toBe("Kai wave");
+    await expect.poll(async () => (await project(page)).characters.kai_wave?.display_name).toBe("Kai wave");
     await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-character", "kai_wave");
     await expect(page.getByTestId("stage-character-name")).toBeFocused();
-    expect((await steps(page)).filter((step) => step.type === "show").map((step) => step.character)).toEqual(["kai_wave"]);
+    await expect.poll(async () =>
+      (await steps(page)).filter((step) => step.type === "show").map((step) => step.character),
+    ).toEqual(["kai_wave"]);
     // The note says what happened; one Undo takes back the character and its step.
     const note = page.getByTestId("stage-note");
     await expect(note).toContainText(text.madeNote);
     await note.getByRole("button", { name: text.undo }).click();
-    expect(await project(page)).toEqual(before);
+    await expect.poll(() => project(page)).toEqual(before);
     await shelf.getByRole("radio", { name: text.characters }).click();
     await expect(shelf.getByText(text.empty)).toBeVisible();
-    expect((await project(page)).characters).toEqual({});
+    await expect.poll(async () => (await project(page)).characters).toEqual({});
   });
 
   test(`a picture dropped on the empty Characters shelf becomes a character (F7, ${locale})`, async ({ page }) => {
