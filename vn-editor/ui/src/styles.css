@@ -2379,3 +2379,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell button.danger.strong:not(:disabled) { color: var(--v2-bad); border: 1px solid var(--v2-bad); background: transparent; }
 .v2-shell button.danger.strong:not(:disabled):hover { background: var(--v2-bad-bg); color: var(--v2-bad); }
 .v2-shell .style-delete-dialog button.danger { height: 26px; }
+/* The greyed bar's reason is never cut (§7): a short greyed track, the reason wraps to a second line. */
+.scrub-bar.greyed { height: auto; min-height: 38px; padding-top: 4px; padding-bottom: 4px; }
+.scrub-bar.greyed .scrub-track { flex: 0 0 40px; }
+.scrub-bar.greyed .scrub-why { flex: 1 1 auto; max-width: none; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }

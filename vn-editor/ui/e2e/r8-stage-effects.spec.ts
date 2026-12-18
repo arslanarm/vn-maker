@@ -256,6 +256,9 @@ for (const lang of LANGS) {
     const bar = page.getByTestId("scrub-bar");
     await expect(bar).toHaveAttribute("data-mode", "old");
     await expect(page.getByTestId("scrub-why")).toHaveText(words[lang].old);
+    // The reason is never cut, even at 1280.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect.poll(() => page.getByTestId("scrub-why").evaluate((n) => n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight)).toBe(true);
     await expect(page.getByTestId("scrub-play")).toBeDisabled();
     await page.locator('[data-testid=effect-kinds] [data-kind="zoom"]').click();
     const showId = await page.getByTestId("moment-effect-0-entrance").getAttribute("data-step");
