@@ -14,6 +14,8 @@ const words = {
     instant: "This scene change is instant. Pick an effect to see it",
     scene: "Use ▶ to watch a scene change",
     start: "Shown: the start of the game, from the theme colour",
+    sceneStarts: "Plays once, when the scene starts",
+    sceneEnds: "Plays once, when the scene ends",
     toMany: (scene: string) => `Shown: going on to “${scene}” (first of 2 scenes)`,
     from: (scene: string) => `Shown: coming from “${scene}”`,
     exitWins: (scene: string) => `Playing now: the end of “${scene}”, which takes priority over this setting.`,
@@ -25,6 +27,8 @@ const words = {
     instant: "Сцена сменяется сразу. Выберите эффект, чтобы его увидеть",
     scene: "Смену сцены смотрите кнопкой ▶",
     start: "Показано: начало игры, из цвета темы",
+    sceneStarts: "Играет один раз, когда сцена начинается",
+    sceneEnds: "Играет один раз, когда сцена заканчивается",
     toMany: (scene: string) => `Показано: переход в «${scene}» (первая из 2 сцен)`,
     from: (scene: string) => `Показано: переход из «${scene}»`,
     exitWins: (scene: string) => `Сейчас играет «Конец сцены» в «${scene}»: он главнее этой настройки.`,
@@ -156,12 +160,15 @@ for (const lang of LANGS) {
     await page.getByTestId("moment-effect-0-sceneIn").click();
     await expect(page.getByTestId("scene-change-shown")).toHaveText(words[lang].start);
     await expect(page.getByTestId("scene-change-override")).toHaveCount(0);
+    // The scope note says when a scene chip plays, not "when this moment starts".
+    await expect(page.getByTestId("effect-panel")).toContainText(words[lang].sceneStarts);
     // Its ending leads to two scenes; the first answer's is shown.
     const count = await page.locator('[data-testid^="moment-col-"]').count();
     await page.getByTestId(`moment-${count - 1}`).click();
     await page.locator('[data-testid^="moment-effect-"][data-testid$="-sceneOut"]').click();
     const talk = (await scene(page, "talk")).title;
     await expect(page.getByTestId("scene-change-shown")).toHaveText(words[lang].toMany(talk));
+    await expect(page.getByTestId("effect-panel")).toContainText(words[lang].sceneEnds);
     // One way into "talk": from the rooftop.
     await page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().selectScene("talk"));
     await page.getByTestId("moment-effect-0-sceneIn").click();
