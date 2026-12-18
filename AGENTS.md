@@ -63,6 +63,7 @@ The generated `vn-editor/ui/src/wasm/` is never committed.
   - export/unpack folders, extracted AppImages and old screenshots under `/tmp` or your worktree;
   - each copy's own `target/`. If your worktree's `target/` grows over ~15 GB (`du -sh target`), run
     `cargo clean`.
+
   Clean up when the task is handed in, and at the latest when it is merged. Keep only your own
   `worktrees/<project>/<handle>` checkout. Never delete another agent's files or the main checkout.
 
