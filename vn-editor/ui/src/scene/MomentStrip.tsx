@@ -151,7 +151,10 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                   ? t("strip.add.choice")
                   : wait?.type === "jump"
                     ? `→ ${project.scenes[wait.to]?.title ?? wait.to}`
-                    : wait ? stepSummary(wait, project.meta.variables) : t("strip.add.choice");
+                    : wait?.type === "background"
+                      // The picture's name, not its path (QA F18).
+                      ? cleanAssetName(wait.asset) || t("summary.noImage")
+                      : wait ? stepSummary(wait, project.meta.variables) : t("strip.add.choice");
                 const speaker = wait?.type === "line" ? characterName(project as any, wait.speaker) : "";
                 const lineText = wait?.type === "line" ? (plainWords(wait.text) || t("summary.emptyLine")) : summary;
                 const picUrl = thumb.background ? previews[thumb.background] : null;
@@ -198,11 +201,17 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                 <button
                   key={id}
                   type="button"
+                  className={answers.length ? "via" : undefined}
+                  title={answers.length ? t("strip.viaAnswers", { answers: answers.map((answer) => t("strip.answerQuoted", { answer })).join(", "), scene: project.scenes[id].title }) : undefined}
                   data-testid={`moment-next-${id}`}
                   aria-label={`${t("strip.nextScene")} ${index + 1}: ${answers.length ? t("strip.viaAnswers", { answers: answers.map((answer) => t("strip.answerQuoted", { answer })).join(", "), scene: project.scenes[id].title }) : project.scenes[id].title}`}
                   onClick={() => onSelectScene(id)}
                 >
-                  {answers.length ? t("strip.viaAnswers", { answers: answers.map((answer) => t("strip.answerQuoted", { answer })).join(", "), scene: project.scenes[id].title }) : project.scenes[id].title}
+                  {answers.length > 0 && (
+                    // Which answers lead there; a compact strip keeps it in the tooltip.
+                    <span className="v2-next-via">{t("strip.viaAnswers", { answers: answers.map((answer) => t("strip.answerQuoted", { answer })).join(", "), scene: "" }).trim()} </span>
+                  )}
+                  {project.scenes[id].title}
                 </button>
               ))}
             </div>

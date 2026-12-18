@@ -656,7 +656,9 @@
           if (data.exit) return { name: "exit choice", content: [steps, project.scenes[data.scene].exit], theme };
           const index = steps.findIndex((step) => step.id === data.step);
           if (index < 0) return null;
-          return { name: steps[index].text || steps[index].type, content: steps.slice(0, index + 1), theme };
+          // Letters only, like the player draws them: no formatting tags.
+          const words = (steps[index].text || "").replace(/\{[^{}]*\}/g, "");
+          return { name: words || steps[index].type, content: steps.slice(0, index + 1), theme };
         }
         async function answer(data) {
           const reply = { type: "vn-preview-moment-still-result", seq: data.seq };
@@ -677,7 +679,8 @@
           context.fillRect(0, 0, canvas.width, canvas.height);
           context.fillStyle = "#f6e7cf";
           context.font = canvas.width / 12 + "px sans-serif";
-          context.fillText(what.name.slice(0, 24), canvas.width / 16, canvas.height / 2);
+          // Low on the picture: the card's number sits in its top-left corner.
+          context.fillText(what.name.slice(0, 24), canvas.width / 16, canvas.height * 0.72);
           const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.8));
           const bytes = await blob.arrayBuffer();
           window.parent.postMessage(Object.assign(reply, { bytes }), "*", [bytes]);

@@ -263,12 +263,14 @@ for (const locale of ["en", "ru"] as const) {
 
 for (const locale of ["en", "ru"] as const) {
   test(`F21: the strip's footer says which answers lead to a scene (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await openScene(page, locale);
     // "Stay" goes on here; only "Climb down" leaves, for the demo's next scene.
     const next = page.locator('[data-testid^="moment-next-"]');
     const quoted = locale === "ru" ? "«Climb down»" : "“Climb down”";
     await expect(next.filter({ hasText: quoted })).toHaveCount(1);
     await expect(next.filter({ hasText: quoted })).toHaveText(new RegExp(`${quoted}.* → `));
+    await expect(next.filter({ hasText: quoted }).locator(".v2-next-via")).toBeVisible();
     const before = await next.count();
     // A new scene from the other answer names that answer.
     await page.getByTestId("moment-1").click();
@@ -277,6 +279,10 @@ for (const locale of ["en", "ru"] as const) {
     await page.getByTestId("stage-new-scene").click();
     await expect(next).toHaveCount(before + 1);
     await expect(next.filter({ hasText: locale === "ru" ? "«Stay» → Stay" : "“Stay” → Stay" })).toHaveCount(1);
+    // A compact window keeps the answers in the button's tooltip.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect(next.filter({ hasText: quoted }).locator(".v2-next-via")).toBeHidden();
+    await expect(next.filter({ hasText: quoted })).toHaveAttribute("title", new RegExp(`^${quoted}.* → `));
   });
 }
 
@@ -332,3 +338,18 @@ for (const locale of ["en", "ru"] as const) {
     await expect(page.getByTestId("stage-note")).toBeVisible();
   });
 }
+
+test("F18: a moment that only changes the background is captioned with the picture's name, not its path", async ({ page }) => {
+  await openScene(page, "en");
+  await page.evaluate(() => {
+    const { sceneId, mutateProject } = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState();
+    mutateProject((project: never) => {
+      const all = project as unknown as { scenes: Record<string, { steps: Step[]; exit: unknown }> };
+      const scene = all.scenes[sceneId];
+      const steps = [...scene.steps, { type: "background", id: "late_bg", asset: "assets/images/bg_hallway.png" } as unknown as Step];
+      return { ...all, scenes: { ...all.scenes, [sceneId]: { ...scene, steps, exit: { type: "end" } } } };
+    });
+  });
+  const last = page.getByTestId("moment-3");
+  await expect(last.locator(".v2-moment-tx")).toHaveText("bg_hallway");
+});
