@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   DndContext,
   PointerSensor,
@@ -12,7 +12,7 @@ import {
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { t, tp } from "../i18n";
+import { getLocale, t, tp } from "../i18n";
 import type { Variable } from "../gen/Variable";
 import type { VariableKind } from "../gen/VariableKind";
 import {
@@ -22,6 +22,7 @@ import {
 } from "../variables/variables";
 import { coerceValue } from "../scene/model";
 import { useEditor } from "../store";
+import { appendAssetCreditLines, creditAssetNames, creditsHaveText, unfilledCreditLines } from "../project/credits";
 
 const KIND_LABEL: Record<VariableKind, Parameters<typeof t>[0]> = {
   bool: "project.kind.bool",
@@ -254,6 +255,62 @@ export function ProjectScreen() {
           )}
         </section>
       </div>
+      <CreditsSection />
+    </section>
+  );
+}
+
+/** Project → Credits and licences (M7): the credits file as plain text. */
+function CreditsSection() {
+  const credits = useEditor((state) => state.snapshot?.credits ?? null);
+  const assets = useEditor((state) => state.snapshot?.assets ?? []);
+  const setCreditsText = useEditor((state) => state.setCreditsText);
+  const endHistoryGroup = useEditor((state) => state.endHistoryGroup);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const text = credits?.text ?? "";
+  const unfilled = unfilledCreditLines(text);
+  // Grows with the text, from about 12 lines.
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, [text]);
+  return (
+    <section className="project-credits" data-testid="project-credits">
+      <h3>{t("project.credits.title")}</h3>
+      <p className="project-credits-hint">{t("project.credits.hint")}</p>
+      <textarea
+        ref={field}
+        data-project-field="credits"
+        aria-label={t("project.credits.label")}
+        rows={12}
+        spellCheck={false}
+        value={text}
+        onFocus={() => endHistoryGroup()}
+        onBlur={() => endHistoryGroup()}
+        onChange={(event) => setCreditsText(event.target.value)}
+      />
+      <div className="project-credits-foot">
+        <button
+          type="button"
+          data-testid="credits-fill"
+          onClick={() => {
+            endHistoryGroup();
+            const locale = getLocale() === "ru" ? "ru" : "en";
+            setCreditsText(appendAssetCreditLines(text, creditAssetNames(assets), locale));
+            endHistoryGroup();
+          }}
+        >
+          {t("project.credits.fill")}
+        </button>
+        {!creditsHaveText(text) ? (
+          <span className="muted" data-testid="credits-no-file">{t("project.credits.noFile")}</span>
+        ) : unfilled > 0 ? (
+          <span className="muted" data-testid="credits-unfilled">{t("project.credits.unfilled", { count: unfilled })}</span>
+        ) : null}
+      </div>
+      <p className="muted project-credits-note">{t("project.credits.screensNote")}</p>
     </section>
   );
 }

@@ -8,16 +8,12 @@ import { navigateToTarget } from "../state/navigate";
 import { DetailsFold } from "../components/DetailsFold";
 import type { FixTarget } from "../gen/FixTarget";
 import { useEditor } from "../store";
+import { exportStepText, formatFileSize } from "../project/exportSteps";
 
 const LABELS: Record<TargetInfo["target"], Parameters<typeof t>[0]> = {
   linux: "export.targetName.linux", windows: "export.targetName.windows", web: "export.targetName.web", macos: "export.targetName.macos",
 };
 
-function formatSize(bytes: number): string {
-  if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
-  if (bytes >= 1_000) return `${(bytes / 1_000).toFixed(1)} kB`;
-  return `${bytes} B`;
-}
 
 export function ExportScreen({ onClose, active = true }: { onClose?: () => void; active?: boolean }) {
   const { api, snapshot, addIssues, saveIfDirty } = useEditor();
@@ -151,7 +147,7 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
           </>
         )}
         {log.length > 0 && (
-          <ol className="progress" aria-label={t("export.progress")}>{log.map((message, index) => <li key={`${index}-${message}`}>{message}</li>)}</ol>
+          <ol className="progress" aria-label={t("export.progress")} data-testid="export-progress">{log.map((message, index) => <li key={`${index}-${message}`}>{exportStepText(message)}</li>)}</ol>
         )}
         {error !== null && (
           <div className="error" role="alert" data-testid="export-error">
@@ -164,7 +160,7 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
           <div className="export-result" role="status" ref={resultRef}>
             <strong>{t("export.finished")}</strong>
             <p>{report.output}</p>
-            <p className="muted">{t(("export.targetLabel." + report.target) as Parameters<typeof t>[0])} · {formatSize(report.bundle_size)}{report.warnings.length > 0 && ` · ${tp("export.warningCount", report.warnings.length)}`}{report.credits && report.credits.toLowerCase() !== "none" ? ` · ${t("export.credits", { credits: report.credits })}` : ""}</p>
+            <p className="muted">{t(("export.targetLabel." + report.target) as Parameters<typeof t>[0])} · <span data-testid="export-size">{formatFileSize(report.output_size ?? report.bundle_size, locale)}</span>{report.warnings.length > 0 && ` · ${tp("export.warningCount", report.warnings.length)}`}{report.credits && report.credits.toLowerCase() !== "none" ? ` · ${t("export.credits", { credits: report.credits })}` : ""}</p>
             <div className="row">
               <button type="button" className="primary" onClick={() => void api.revealExport()}>{t("export.openFolder")}</button>
               <button type="button" data-testid="export-again" onClick={() => { setReport(null); setLog([]); setError(null); }}>{t("export.again")}</button>

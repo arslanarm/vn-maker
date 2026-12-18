@@ -65,6 +65,65 @@ pub struct ProjectSnapshot {
     /// Canonical hash of the disk snapshot this snapshot was opened/saved from.
     #[serde(default)]
     pub disk_hash: String,
+    /// The project's credits file (`CREDITS.md`, or `ASSETS.md` when only that
+    /// one exists), edited as plain text in Project → Credits and licences.
+    #[serde(default)]
+    pub credits: Option<CreditsText>,
+}
+
+/// The plain text of the project's credits file. An empty text means "no file".
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CreditsText {
+    pub file: String,
+    pub text: String,
+}
+
+/// The two credits file names vn-core accepts, in the order the editor prefers.
+pub const CREDITS_FILES: [&str; 2] = ["CREDITS.md", "ASSETS.md"];
+
+/// Read the credits file the editor edits: `CREDITS.md`, else `ASSETS.md`,
+/// else an empty `CREDITS.md` (created only once it has text).
+pub fn read_credits(root: &Path) -> CreditsText {
+    for file in CREDITS_FILES {
+        let path = root.join(file);
+        if path.is_file() {
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            return CreditsText {
+                file: file.to_string(),
+                text,
+            };
+        }
+    }
+    CreditsText {
+        file: CREDITS_FILES[0].to_string(),
+        text: String::new(),
+    }
+}
+
+/// Write the credits text: a non-blank text writes the file, a blank one
+/// removes it (the field was cleared). Only the two known names are allowed.
+pub fn write_credits(
+    root: &Path,
+    credits: &CreditsText,
+    out: &mut SaveResult,
+) -> Result<(), String> {
+    if !CREDITS_FILES.contains(&credits.file.as_str()) {
+        return Err(format!("`{}` is not a credits file name", credits.file));
+    }
+    let path = root.join(&credits.file);
+    if credits.text.trim().is_empty() {
+        if path.is_file() {
+            std::fs::remove_file(&path).map_err(|error| format!("{}: {error}", credits.file))?;
+            out.removed.push(credits.file.clone());
+        }
+        return Ok(());
+    }
+    if std::fs::read_to_string(&path).ok().as_deref() != Some(credits.text.as_str()) {
+        std::fs::write(&path, &credits.text)
+            .map_err(|error| format!("{}: {error}", credits.file))?;
+    }
+    out.written.push(credits.file.clone());
+    Ok(())
 }
 
 /// Project pieces read from disk: project, theme, screens and asset index.
@@ -242,13 +301,27 @@ fn collect_assets(root: &Path, dir: &Path, out: &mut Vec<AssetEntry>) -> Result<
 }
 
 pub fn asset_paths(root: &Path) -> Result<AssetIndex, String> {
+    asset_paths_with_credits(root, None)
+}
+
+/// The asset index for validation. `credits` is the live (maybe unsaved)
+/// credits text: its file counts while it has text, whatever is on disk, so
+/// `missing_credits` follows the editor field before a save.
+pub fn asset_paths_with_credits(
+    root: &Path,
+    credits: Option<&CreditsText>,
+) -> Result<AssetIndex, String> {
     let mut paths: Vec<String> = list_assets(root)?
         .into_iter()
         .map(|asset| asset.path)
         .collect();
-    for credits in ["CREDITS.md", "ASSETS.md"] {
-        if root.join(credits).is_file() {
-            paths.push(credits.to_string());
+    for file in CREDITS_FILES {
+        let present = match credits {
+            Some(live) if live.file == file => !live.text.trim().is_empty(),
+            _ => root.join(file).is_file(),
+        };
+        if present {
+            paths.push(file.to_string());
         }
     }
     Ok(AssetIndex::from_paths(paths))
@@ -260,7 +333,17 @@ pub fn validate_project(
     theme: &Option<Theme>,
     screens: Option<&Screens>,
 ) -> Result<ValidationReport, String> {
-    let assets = asset_paths(root)?;
+    validate_project_with_credits(root, project, theme, screens, None)
+}
+
+pub fn validate_project_with_credits(
+    root: &Path,
+    project: &Project,
+    theme: &Option<Theme>,
+    screens: Option<&Screens>,
+    credits: Option<&CreditsText>,
+) -> Result<ValidationReport, String> {
+    let assets = asset_paths_with_credits(root, credits)?;
     let mut anim_texts = BTreeMap::new();
     for asset in list_assets(root)? {
         if asset.path.ends_with(".anim.json") {
@@ -311,6 +394,7 @@ pub fn snapshot(
             .chain(report.screens_issues)
             .collect(),
         disk_hash,
+        credits: Some(read_credits(root)),
     })
 }
 
@@ -599,6 +683,102 @@ mod tests {
         assert!(result.written.contains(&"scenes/start.json".to_string()));
         assert!(result.removed.contains(&"characters/old.json".to_string()));
         assert!(root.join("assets/keep.txt").is_file());
+        std::fs::remove_dir_all(&parent).ok();
+    }
+
+    fn has_missing_credits(report: &ValidationReport) -> bool {
+        report
+            .issues
+            .iter()
+            .any(|issue| issue.kind == vn_core::IssueKind::MissingCredits)
+    }
+
+    #[test]
+    fn credits_text_is_read_written_and_counts_live_for_missing_credits() {
+        let parent = temp_dir("credits");
+        std::fs::create_dir_all(&parent).unwrap();
+        let (root, snapshot) = create_project(&parent, "Credits", 1280, 720).unwrap();
+        std::fs::create_dir_all(root.join("assets/images")).unwrap();
+        std::fs::write(root.join("assets/images/bg.png"), b"png").unwrap();
+        // No file yet: an empty CREDITS.md text, and the warning stays.
+        let empty = read_credits(&root);
+        assert_eq!(
+            empty,
+            CreditsText {
+                file: "CREDITS.md".into(),
+                text: String::new()
+            }
+        );
+        let project = &snapshot.project;
+        assert!(has_missing_credits(
+            &validate_project(&root, project, &None, None).unwrap()
+        ));
+        // Live text clears the warning before any save.
+        let typed = CreditsText {
+            file: "CREDITS.md".into(),
+            text: "bg.png — me, CC0\n".into(),
+        };
+        let live =
+            validate_project_with_credits(&root, project, &None, None, Some(&typed)).unwrap();
+        assert!(!has_missing_credits(&live));
+        // A blank text writes nothing.
+        let mut result = SaveResult::default();
+        write_credits(
+            &root,
+            &CreditsText {
+                file: "CREDITS.md".into(),
+                text: "  \n".into(),
+            },
+            &mut result,
+        )
+        .unwrap();
+        assert!(!root.join("CREDITS.md").exists());
+        assert!(result.written.is_empty() && result.removed.is_empty());
+        // Text writes the file; reading it back gives the same text.
+        write_credits(&root, &typed, &mut result).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(root.join("CREDITS.md")).unwrap(),
+            typed.text
+        );
+        assert_eq!(read_credits(&root), typed);
+        // A live cleared field brings the warning back even with the file on disk.
+        let cleared = CreditsText {
+            file: "CREDITS.md".into(),
+            text: String::new(),
+        };
+        assert!(has_missing_credits(
+            &validate_project_with_credits(&root, project, &None, None, Some(&cleared)).unwrap()
+        ));
+        // Saving the cleared field removes the file.
+        let mut result = SaveResult::default();
+        write_credits(&root, &cleared, &mut result).unwrap();
+        assert_eq!(result.removed, vec!["CREDITS.md".to_string()]);
+        assert!(!root.join("CREDITS.md").exists());
+        // Only ASSETS.md: that file is edited, no second file is created.
+        std::fs::write(root.join("ASSETS.md"), "old\n").unwrap();
+        let assets_md = read_credits(&root);
+        assert_eq!(assets_md.file, "ASSETS.md");
+        let mut result = SaveResult::default();
+        write_credits(
+            &root,
+            &CreditsText {
+                file: "ASSETS.md".into(),
+                text: "old\nnew\n".into(),
+            },
+            &mut result,
+        )
+        .unwrap();
+        assert!(!root.join("CREDITS.md").exists());
+        assert_eq!(
+            std::fs::read_to_string(root.join("ASSETS.md")).unwrap(),
+            "old\nnew\n"
+        );
+        // Other names are refused.
+        let bad = CreditsText {
+            file: "../x.md".into(),
+            text: "x".into(),
+        };
+        assert!(write_credits(&root, &bad, &mut SaveResult::default()).is_err());
         std::fs::remove_dir_all(&parent).ok();
     }
 

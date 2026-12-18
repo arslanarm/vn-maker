@@ -13,7 +13,7 @@ import { ErrorNotice } from "../components/ErrorNotice";
 import { t, tp, getLocale } from "../i18n";
 import { errorMessage, errorPresentation } from "../errors";
 import { presentError } from "../problems/present";
-import { assetReferences, formatAssetReference } from "../project/references";
+import { assetDeleteStep, assetReferences, formatAssetReference } from "../project/references";
 import { CharactersScreen } from "./CharactersScreen";
 import { loadAudioSupport, startAudioPreview } from "../assets/audio";
 
@@ -575,19 +575,22 @@ export function LibraryScreen() {
     }
   }
 
-  async function remove(asset: AssetEntry, force: boolean) {
+  async function remove(asset: AssetEntry, confirmed: boolean) {
     try {
-      const result = await api.assetsDelete({ asset: asset.path, force });
-      if (!result.removed && result.references.length > 0) {
-        const current = useEditor.getState().snapshot;
-        const readable = current
-          ? assetReferences(current.project, current.theme, current.screens, asset.path).map(formatAssetReference)
-          : [];
-        setPendingDelete({ asset, refs: readable.length > 0 ? readable : result.references });
+      // C2: decide on the live store (unsaved edits count), not on the saved
+      // project the host would check.
+      const live = useEditor.getState().snapshot;
+      const step = assetDeleteStep(live, asset.path, confirmed);
+      if (step.kind === "confirm") {
+        setPendingDelete({ asset, refs: step.refs.map(formatAssetReference) });
         return;
       }
+      await api.assetsDelete({ asset: asset.path, force: step.force });
       setPendingDelete(null);
       await refresh();
+      // The missing file shows up in Problems right away, with its fix, so
+      // Problems and the preview banner never disagree.
+      await useEditor.getState().validateNow();
     } catch (cause) {
       setError(cause);
     }
@@ -817,8 +820,8 @@ export function LibraryScreen() {
             {pendingDelete?.asset.path === selectedAssetEntry.path && (
               <div className="reference-warning">
                 <p data-testid="delete-used-count">{tp("assets.usedInPlaces", pendingDelete.refs.length)}</p>
-                <button type="button" className="danger strong" onClick={() => void remove(selectedAssetEntry, true)}>{t("assets.deleteAnyway")}</button>
-                <button type="button" onClick={() => setPendingDelete(null)}>{t("assets.keep")}</button>
+                <button type="button" data-testid="delete-cancel" onClick={() => setPendingDelete(null)}>{t("common.cancel")}</button>
+                <button type="button" className="danger strong" data-testid="delete-anyway" onClick={() => void remove(selectedAssetEntry, true)}>{t("assets.deleteAnyway")}</button>
               </div>
             )}
           </>
