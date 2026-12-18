@@ -166,9 +166,16 @@ current visual state and replaces the old target.
   it or press ▶. The panel has the kind, **Time** (0–5 s), **Pace**, **A click
   can skip it** and **Use for every …**, which makes it the theme default in one
   undo step (see [the editor guide](authoring-editor.md#effects-on-the-stage)).
-  Scene changes, shakes and blur/dim/tint have ▶ only. With Reduce motion the
+  **Scene starts** and **Scene ends** scrub the scene change too: the bar
+  blends the scene the story comes from (at its last moment) into the next one
+  (at its first moment), with the transition the game would pick by the
+  priority above. "Scene ends" goes to the first scene the ending leads to;
+  "Scene starts" comes from the first scene that leads here, or from the
+  transition colour for the start scene. A scene change without an effect says
+  so on a grey bar. Shakes and blur/dim/tint have ▶ only. With Reduce motion the
   effect doesn't play by itself; dragging the bar still works. A player template
-  older than this feature shows a still picture with a grey bar.
+  older than this feature shows a still picture with a grey bar; one from
+  before scene-change scrubbing keeps ▶ only for scene changes.
 
 ## Performance notes
 
