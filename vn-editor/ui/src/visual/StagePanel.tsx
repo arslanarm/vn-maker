@@ -546,7 +546,7 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
     : (change) => {
         if (doc) write(writeLine(change(doc, 0, doc.text.length)));
       };
-  const askText = () => useStage.setState({ lineText: step.id, lineTextReason: null });
+  const askText = () => useStage.setState({ lineText: step.id, lineTextReason: null, lineTextCaret: null });
   return (
     <section className="stage-panel" data-testid="stage-inspector" data-line={step.id}>
       <Head title={t("stage.line")} />
@@ -685,8 +685,16 @@ function LineAsText({ text, onText }: { text: string; onText: (text: string) => 
     const node = area.current;
     if (!node) return;
     node.focus({ preventScroll: true });
-    node.setSelectionRange(0, 0);
-    node.scrollTop = 0;
+    // Moved here while typed on the stage: typing goes on at the same place.
+    const caret = useStage.getState().lineTextCaret;
+    if (caret !== null) {
+      const at = Math.min(caret, node.value.length);
+      node.setSelectionRange(at, at);
+      useStage.setState({ lineTextCaret: null });
+    } else {
+      node.setSelectionRange(0, 0);
+      node.scrollTop = 0;
+    }
     node.scrollIntoView({ block: "nearest" });
   }, []);
   return (

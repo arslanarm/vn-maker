@@ -18,6 +18,9 @@ import {
 export interface TextFieldApi {
   /** Change the selected letters; with nothing selected, the word at the caret. */
   edit(change: (doc: RichDoc, start: number, end: number) => RichDoc, options?: { at?: "caret" }): void;
+  /** Where the caret is, in letters of the line: the panel keeps it when the
+   * line moves there while it is being typed. */
+  caret(): number;
 }
 
 export type TextFieldFallback = "font";
@@ -363,6 +366,7 @@ export function StageTextField({
           update();
         });
       },
+      caret: () => selected()[1],
     });
     return () => onApi?.(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
