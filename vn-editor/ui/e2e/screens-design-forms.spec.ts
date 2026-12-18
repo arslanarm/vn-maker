@@ -149,7 +149,7 @@ test("Screens Design: theme_value range and aspect text is meaningful in en and 
   await expect(inline).toContainText("isn’t 16:9 or 4:3");
   await expect(inline).not.toContainText("«»");
 
-  await page.getByRole("button", { name: /Problems/ }).click();
+  await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
   const problems = page.locator(".problems");
   await expect(problems).toContainText("between 640 and 3840");
   await expect(problems).toContainText("now 100");
