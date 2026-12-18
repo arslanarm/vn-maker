@@ -91,4 +91,11 @@ for what in "${TARGETS[@]}"; do
             ;;
     esac
 done
+if [ -d target/debug/templates ]; then
+    for what in "${BUILT[@]}"; do
+        rm -rf "target/debug/templates/$what"
+        cp -r "$OUT/$what" "target/debug/templates/$what"
+    done
+    echo "refreshed target/debug/templates: ${BUILT[*]}"
+fi
 printf 'done: %s/%s\n' "$OUT" "${BUILT[*]}"

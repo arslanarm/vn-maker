@@ -50,6 +50,22 @@ pub fn run() {
             asset_protocol::spawn_response(app.app_handle(), request, responder)
         })
         .setup(|_app| {
+            #[cfg(debug_assertions)]
+            {
+                let result = templates::for_app(_app.handle());
+                match &result.path {
+                    Some(path) => eprintln!("[vn-editor] player templates: {}", path.display()),
+                    None => eprintln!(
+                        "[vn-editor] player templates: missing (checked: {})",
+                        result
+                            .checked
+                            .iter()
+                            .map(|path| path.display().to_string())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                }
+            }
             let data_dir = commands::data_dir();
             let _ = std::fs::remove_dir_all(data_dir.join("preview-still"));
             recovery::prune_stale_recoveries(&data_dir, recovery::now_ms());
