@@ -41,6 +41,7 @@ import { StepPreview } from "./StepPreview";
 import { StagePanel } from "../visual/StagePanel";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import { StagePortal, useSceneStepIndex } from "../v2/stage";
+import { firstMomentStep } from "../scene/moments";
 import { NumberField } from "../v2/controls";
 import {
   SPRITE_SCALE_MAX,
@@ -122,12 +123,18 @@ export function SceneEditor() {
   const lastScene = useRef<string | null>(null);
 
   // Reset the selected step on a real scene change, but never override a
-  // pending "jump to this step" request for the scene being opened.
+  // pending "jump to this step" request for the scene being opened. A scene
+  // opens on its first moment as its card shows it (QA F3): the moment's line,
+  // not the background set before it.
   useEffect(() => {
     if (lastScene.current === sceneId) return;
     const previous = lastScene.current;
     lastScene.current = sceneId;
-    if (previous !== null && requestedStep?.sceneId !== sceneId) setStepIndex(0);
+    if (requestedStep?.sceneId === sceneId) return;
+    const first = scene ? firstMomentStep(scene) : 0;
+    if (previous !== null || stepIndex === 0) setStepIndex(first);
+    // Only a new scene (or the first one shown) chooses the step.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sceneId, requestedStep]);
 
   const targetStep =

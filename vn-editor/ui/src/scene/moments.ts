@@ -68,6 +68,22 @@ export function stepForMoment(moments: Moment[], momentIndex: number): number {
   return Math.max(0, moments[clamped].end);
 }
 
+/** The selected moment is the choice the scene ends with: the stage shows
+ * its answers (one past the last step). An end choice of its own moment is
+ * selected by `exitSelected`; one that shares the last moment is shown with it. */
+export function showsExitChoice(moments: Moment[], stepIndex: number, exitSelected: boolean): boolean {
+  const last = moments[moments.length - 1];
+  if (!last?.exitChoice) return false;
+  if (last.exitOnly) return exitSelected;
+  return momentForStep(moments, stepIndex) === moments.length - 1;
+}
+
+/** The step that shows a scene's first moment as its card does: the moment's
+ * last step (its line or choice), not the background set before it (QA F3). */
+export function firstMomentStep(scene: { steps: Step[]; exit: import("../gen/Scene").Scene["exit"] }): number {
+  return stepForMoment(groupSceneMoments(scene.steps, scene.exit), 0);
+}
+
 export function momentPreviewStep(moments: Moment[], momentIndex: number): number {
   return stepForMoment(moments, momentIndex);
 }
@@ -176,4 +192,40 @@ export function momentMusicLane(steps: Step[], sceneId: string) {
 
 export function nextSceneTargets(scene: { steps: Step[]; exit: import("../gen/Scene").Scene["exit"] }): string[] {
   return [...new Set(sceneTargets(scene as any))];
+}
+
+/** Where the story can go after a scene, and which answers lead there. A
+ * scene reached only through some answers names them; one reached anyway (the
+ * scene's own ending, a jump, a hotspot) names none (QA F21). */
+export interface NextScene {
+  scene: string;
+  /** The words of the answers that lead there; empty: not only through answers. */
+  answers: string[];
+}
+
+const ANSWER_LETTERS = 24;
+/** An answer's words without formatting, shortened for the strip's footer. */
+export function shortAnswer(text: string): string {
+  const plain = text.replace(/\{[^{}]*\}/g, "").replace(/\s+/g, " ").trim();
+  return plain.length > ANSWER_LETTERS ? `${plain.slice(0, ANSWER_LETTERS - 1).trimEnd()}…` : plain;
+}
+
+export function nextScenes(scene: { steps: Step[]; exit: import("../gen/Scene").Scene["exit"] }): NextScene[] {
+  const found = new Map<string, { answers: string[]; anyway: boolean }>();
+  const add = (to: string, answer: string | null) => {
+    const entry = found.get(to) ?? { answers: [], anyway: false };
+    if (answer === null) entry.anyway = true;
+    else if (!entry.answers.includes(answer)) entry.answers.push(answer);
+    found.set(to, entry);
+  };
+  for (const step of scene.steps) {
+    if (step.type === "choice") {
+      for (const option of step.options) {
+        if (typeof option.then === "object" && option.then !== null && "goto" in option.then) add(option.then.goto, shortAnswer(option.label));
+      }
+    } else for (const to of sceneTargets({ steps: [step], exit: { type: "end" } } as never)) add(to, null);
+  }
+  if (scene.exit.type === "choice") for (const option of scene.exit.options) add(option.target, shortAnswer(option.text));
+  else for (const to of sceneTargets({ steps: [], exit: scene.exit } as never)) add(to, null);
+  return [...found].map(([to, entry]) => ({ scene: to, answers: entry.anyway ? [] : entry.answers }));
 }

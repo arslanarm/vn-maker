@@ -61,7 +61,7 @@ export function DragHandles({
           className="visual-drag-move"
           style={style}
           data-testid="visual-drag-move"
-          title={t("visual.dragHint")}
+          aria-label={t("visual.dragHint")}
           onPointerDown={drag.startMove}
           onPointerMove={drag.update}
           onPointerUp={drag.finish}
@@ -93,7 +93,7 @@ export function DragHandles({
               left: `${(rect.x + (handle.includes("e") ? rect.w : handle.includes("w") ? 0 : rect.w / 2)) * 100}%`,
               top: `${(rect.y + (handle.includes("s") ? rect.h : handle.includes("n") ? 0 : rect.h / 2)) * 100}%`,
             }}
-            title={t("visual.resizeHint")}
+            aria-label={t("visual.resizeHint")}
             onPointerDown={(event) => drag.startResize(handle, event)}
             onPointerMove={drag.update}
             onPointerUp={drag.finish}
@@ -112,8 +112,17 @@ export function DragHandles({
           }
         />
       ))}
-      {!showResize && drag.canMove && (
-        <span className="visual-move-only" data-testid="visual-move-only">{t("visual.moveOnly")}</span>
+      {drag.canMove && !drag.draftRect && (
+        // One hint, by the element, while it is pointed at or focused: never a
+        // second tooltip over it, and gone with the selection (QA F20).
+        <span
+          className={`visual-drag-hint${rect.y < 0.08 ? " below" : ""}`}
+          style={{ left: `${(rect.x + rect.w) * 100}%`, top: `${(rect.y < 0.08 ? rect.y + rect.h : rect.y) * 100}%` }}
+          data-testid="visual-drag-hint"
+        >
+          {!showResize && <span className="visual-move-only" data-testid="visual-move-only">{t("visual.moveOnly")}</span>}
+          <span>{t("visual.dragHint")}</span>
+        </span>
       )}
     </div>
   );

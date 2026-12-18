@@ -704,7 +704,11 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .visual-snap-guide.vertical { top: 0; bottom: 0; width: 1px; }
 .visual-snap-guide.horizontal { left: 0; right: 0; height: 1px; }
 .visual-reset-position { position: absolute; transform: translate(-100%, -100%); pointer-events: auto; }
-.visual-move-only { position: absolute; right: 4px; bottom: 4px; font-size: 11px; background: rgba(0,0,0,.65); color: #fff; padding: 1px 4px; border-radius: 3px; pointer-events: none; }
+.visual-drag-hint { position: absolute; display: none; transform: translate(-100%, calc(-100% - 4px)); max-width: 320px; font-size: 11px; line-height: 1.35; background: rgba(0,0,0,.8); color: #fff; padding: 2px 6px; border-radius: 3px; pointer-events: none; z-index: 31; }
+.visual-drag-hint.below { transform: translate(-100%, 4px); }
+.visual-drag-hint > span { display: block; }
+.visual-move-only { font-weight: 600; }
+.visual-drag-move:hover ~ .visual-drag-hint, .visual-drag-move:focus-visible ~ .visual-drag-hint { display: block; }
 .visual-overlay { position: absolute; inset: 0; z-index: 8; pointer-events: none; outline: none; }
 .visual-overlay.active { pointer-events: auto; cursor: crosshair; }
 .visual-overlay.active:focus-visible { box-shadow: inset 0 0 0 2px #7fb2ff; }
@@ -1471,6 +1475,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-next { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11.5px; color: var(--v2-mute); flex: none; position: sticky; left: 0; }
 .v2-shell .v2-next b { font-weight: 500; }
 .v2-shell .v2-next button { height: 24px; padding: 0 8px; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font: 500 11.5px var(--v2-font); cursor: pointer; }
+.v2-shell .v2-next button.via { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v2-add-menu button { gap: 7px; }
 .v2-add-menu button img { filter: invert(0.85); flex: none; }
 @media (max-width: 1360px), (max-height: 780px) {
@@ -1785,6 +1790,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
      readable width past them, and never pushes the cards down. */
   .v2-shell .v2-moments-track { width: 100%; max-width: 100%; min-width: 0; align-items: flex-start; }
   .v2-shell .v2-next { min-width: min(200px, 100%); }
+  .v2-shell .v2-next-via { display: none; }
 }
 /* R10 Problems panel */
 .v2-problems { display: flex; flex-direction: column; min-height: 0; gap: 8px; height: 100%; }
@@ -2134,6 +2140,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-caret, .stage-composing { position: absolute; pointer-events: none; }
 .stage-text-field::before { content: var(--stage-quote-open, ""); }
 .stage-text-field::after { content: var(--stage-quote-close, ""); }
+.stage-text-hint { position: absolute; pointer-events: none; opacity: 0.55; font-style: italic; white-space: nowrap; }
+.stage-text-hint::before, .stage-text-hint::after { content: none; }
 .stage-caret { animation: stage-caret 1.06s steps(1) infinite; }
 @keyframes stage-caret { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .stage-caret { animation: none; } }
@@ -2184,6 +2192,12 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-format-place.below .stage-format-pop { bottom: auto; top: calc(100% + 4px); }
 .stage-format-hint { margin: 2px 0; color: var(--v2-mute); font-size: 11.5px; }
 .stage-panel-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.stage-line-text { display: grid; gap: 4px; margin: 6px 0 10px; }
+.stage-line-text > span { font-size: 12px; color: var(--v2-ink); }
+.stage-format-off { border: 0; margin: 0; padding: 0; min-width: 0; }
+.stage-format-off .stage-format { opacity: 0.55; }
+.stage-format-off .stage-format .stage-format-hint { display: none; }
+.stage-line-text textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; line-height: 1.4; height: auto; padding: 4px 6px; }
 .stage-speaker { position: absolute; z-index: 6; pointer-events: auto; }
 .stage-speaker-button { width: 100%; height: 100%; padding: 0 6px; box-sizing: border-box; border: 1.5px dashed transparent; border-radius: 4px; background: none; color: #fff; font: 600 12px var(--v2-font); text-align: left; cursor: pointer; }
 .stage-speaker.on-plate .stage-speaker-button:hover, .stage-speaker-button:focus-visible { border-color: var(--v2-here); background: #5bb6ff14; }

@@ -4742,6 +4742,21 @@ fn still_story_at<'a>(
     still_story_at_index(project, scene_ref, index, fonts, theme, layout)
 }
 
+/// The choice a scene ends with, one past its last step.
+fn still_exit_choice<'a>(
+    project: &'a vn_core::Project,
+    scene: &str,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> Result<StillMoment<'a>, String> {
+    let scene = project
+        .scene(scene)
+        .filter(|scene| matches!(scene.exit, vn_core::model::Exit::Choice { .. }))
+        .ok_or_else(|| format!("scene `{scene}` does not end with a choice"))?;
+    still_story_at_index(project, scene, scene.steps.len(), fonts, theme, layout)
+}
+
 /// `index` one past the last step is the choice the scene ends with.
 fn still_story_at_index<'a>(
     project: &'a vn_core::Project,
@@ -5272,17 +5287,10 @@ fn still_scene<'a>(
     let mut drawer = DrawerState::default();
     let (moment, screen) = match subject {
         StillSubject::Moment { scene, step } => (moment_at(scene, step.as_deref())?, None),
-        StillSubject::ExitChoice { scene } => {
-            let scene = project
-                .scene(scene)
-                .filter(|scene| matches!(scene.exit, vn_core::model::Exit::Choice { .. }))
-                .ok_or_else(|| format!("scene `{scene}` does not end with a choice"))?;
-            let index = scene.steps.len();
-            (
-                still_story_at_index(project, scene, index, fonts, theme, layout)?,
-                None,
-            )
-        }
+        StillSubject::ExitChoice { scene } => (
+            still_exit_choice(project, scene, fonts, theme, layout)?,
+            None,
+        ),
         StillSubject::Screen { screen, state } => {
             let start = project.meta.start_scene.as_str();
             let moment = match screen {
@@ -5623,14 +5631,19 @@ fn apply_still_request<'a>(
     if !request.still {
         return false;
     }
-    match still_story_at(
-        project,
-        &request.scene,
-        request.step.as_deref(),
-        fonts,
-        theme,
-        layout,
-    ) {
+    let moment = if request.exit {
+        still_exit_choice(project, &request.scene, fonts, theme, layout)
+    } else {
+        still_story_at(
+            project,
+            &request.scene,
+            request.step.as_deref(),
+            fonts,
+            theme,
+            layout,
+        )
+    };
+    match moment {
         Ok(moment) => {
             *story = moment.story;
             ui.story_screen = moment.screen;
