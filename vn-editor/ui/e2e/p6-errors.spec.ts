@@ -101,10 +101,11 @@ for (const locale of LOCALES) {
     // The error, not the 16:9 hint the same width also gets.
     const message = issues.locator('.error-text[data-theme-issue-field="screen.base_width"]');
     await expect(message).toHaveCount(1);
+    // In the control's units (px); Problems keeps the plain numbers.
     await expect(message).toHaveText(
       ru
-        ? "Значение должно быть от 640 до 3840 (сейчас 9000). Выберите значение из этого диапазона."
-        : "This value must be between 640 and 3840 (now 9000). Choose a value in that range.",
+        ? "Значение должно быть от 640 до 3840\u00a0px (сейчас 9000\u00a0px). Выберите значение из этого диапазона."
+        : "This value must be between 640 and 3840\u00a0px (now 9000\u00a0px). Choose a value in that range.",
     );
     await expect(row.locator("input:focus, button:focus, select:focus")).toHaveCount(1);
     const fold = issues.locator('.v2-setting-issue:has(.error-text[data-theme-issue-field="screen.base_width"])').getByTestId("details-fold");
@@ -155,6 +156,35 @@ for (const locale of LOCALES) {
     await expect(issue).toContainText(ru ? "некорректен" : "isn’t valid");
   });
 
+  test(`F3 (${locale}): a see-through range error uses the control's 0–100 % scale, not 0–1`, async ({ page }) => {
+    await openDemo(page, locale);
+    await page.evaluate(async () => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any; setState: (value: any) => void } }).__VN_EDITOR_STORE__;
+      const state = store.getState();
+      const theme = structuredClone(state.snapshot.theme);
+      theme.dialogue.box.opacity = 7;
+      state.updateTheme(theme);
+      await state.validateNow();
+      state.setTab("theme");
+      store.setState({ visualSelectedId: "game.dialogue.box" });
+    });
+    const inspector = page.getByTestId("v2-inspector");
+    const issue = inspector.locator('.error-text[data-theme-issue-field="dialogue.box.opacity"]');
+    await expect(issue).toHaveCount(1);
+    await expect(issue).toHaveText(
+      ru
+        ? "Значение должно быть от 0 до 100\u00a0% (сейчас −600\u00a0%). Выберите значение из этого диапазона."
+        : "This value must be between 0 and 100\u00a0% (now −600\u00a0%). Choose a value in that range.",
+    );
+    await expect(issue).not.toContainText(ru ? "(сейчас 7)" : "(now 7)");
+    const row = inspector.locator('.v2-setting-row.has-issue:has(.error-text[data-theme-issue-field="dialogue.box.opacity"])');
+    await expect(row.locator('input[type="number"]')).toHaveValue("-600");
+    // The fold keeps the stored values for bug reports.
+    await row.getByTestId("details-fold").locator("summary").click();
+    await expect(row.getByTestId("details-text")).toContainText("code: theme_value.range");
+    await expect(row.getByTestId("details-text")).toContainText("path: dialogue.box.opacity");
+  });
+
   test(`F2 (${locale}): an empty help row action shows once in Content and at the field in the Design inspector`, async ({ page }) => {
     await openDemo(page, locale);
     await page.evaluate(async () => {
@@ -177,7 +207,9 @@ for (const locale of LOCALES) {
     await expect(inspector).toBeVisible();
     const issue = inspector.locator('[data-screens-issue-field="help[0].rows[1].action"]');
     await expect(issue).toHaveCount(1);
-    await expect(issue).toHaveText(plain);
+    // At its own row the text is short: the artist is already in that field.
+    const short = { en: "This field is empty. Fill it in or remove the line.", ru: "Поле пустое. Заполните его или уберите строку." };
+    await expect(issue).toHaveText(short[locale]);
     const row = inspector.locator('.v2-setting-row:has([data-screens-issue-field="help[0].rows[1].action"])');
     await expect(row).toHaveClass(/issue-focus/);
     await expect(row.locator("input:focus")).toHaveCount(1);
@@ -188,11 +220,7 @@ for (const locale of LOCALES) {
     await expect(fold.getByTestId("details-text")).toContainText("code: screens_invalid.empty_text");
     await expect(fold.getByTestId("details-text")).toContainText("path: help[0].rows[1].action");
     await page.getByTestId("language-switch").selectOption(ru ? "en" : "ru");
-    await expect(issue).toHaveText(
-      ru
-        ? "A text field in Screens is empty. Fill it in or remove the item."
-        : "Текстовое поле в содержимом экранов пустое. Заполните его или уберите элемент.",
-    );
+    await expect(issue).toHaveText(short[ru ? "en" : "ru"]);
     await expect(fold).toHaveAttribute("open", "");
     await page.getByTestId("language-switch").selectOption(locale);
 
@@ -304,8 +332,8 @@ for (const locale of LOCALES) {
       const theme = store.snapshot.theme;
       store.updateTheme({ ...theme, screen: { ...(theme.screen ?? {}), base_width: 9000 } });
     });
-    const error = page.getByTestId("v2-stage").getByRole("alert").first();
-    await expect(error).toContainText(ru ? "В теме есть проблемы" : "Theme has problems");
+    const error = page.getByRole("alert").filter({ hasText: ru ? "В теме есть проблемы" : "Theme has problems" }).first();
+    await expect(error).toBeVisible();
     const fold = error.getByTestId("details-fold");
     await expect(fold).not.toHaveAttribute("open", "");
     await expect(fold.getByTestId("details-text")).toContainText("code: preview.validation");

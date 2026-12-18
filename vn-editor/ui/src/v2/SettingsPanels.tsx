@@ -48,7 +48,7 @@ import {
 import { AssetPicker } from "../components/AssetPicker";
 import { useEditor } from "../store";
 import type { Issue } from "../gen/Issue";
-import { rowIssues } from "../problems/fieldIssues";
+import { matchesIssueField, rowIssueMessage, rowIssues, type RowNumberShape } from "../problems/fieldIssues";
 import { presentIssue } from "../problems/present";
 import { DetailsFold } from "../components/DetailsFold";
 
@@ -544,7 +544,23 @@ function settingHasError(
 }
 
 /** A settings row's own problems: plain message + closed Details fold at the field. */
-function SettingRowIssues({ list, kind }: { list: Issue[]; kind: "theme" | "screens" }) {
+/** Unit text the row's control shows (same rule as `SettingControl`). */
+function settingUnit(setting: Setting, ru: boolean): string {
+  if (setting.unit) return ru ? setting.unit.ru : setting.unit.en;
+  if (setting.show === "percent" || setting.show === "see_through") return "%";
+  if (setting.show === "seconds") return ru ? "с" : "s";
+  return "";
+}
+
+function SettingRowIssues({
+  list,
+  kind,
+  shapeFor,
+}: {
+  list: Issue[];
+  kind: "theme" | "screens";
+  shapeFor: (issue: Issue) => RowNumberShape | null;
+}) {
   if (list.length === 0) return null;
   const locale = getLocale();
   return (
@@ -559,7 +575,7 @@ function SettingRowIssues({ list, kind }: { list: Issue[]; kind: "theme" | "scre
               role={issue.severity === "error" ? "alert" : undefined}
               {...fieldAttr}
             >
-              {presented.message}
+              {rowIssueMessage(issue, shapeFor(issue), locale, presentIssue)}
             </p>
             <DetailsFold details={presented.details} className="inline-details" />
           </div>
@@ -757,7 +773,16 @@ export function SettingRow({
       >
         {controls}
       </ControlRow>
-      <SettingRowIssues list={issues} kind={kind} />
+      <SettingRowIssues
+        list={issues}
+        kind={kind}
+        shapeFor={(issue) => {
+          const setting =
+            rowSettings.find((item) => matchesIssueField(issue.field, materializePath(item.path, document, owner, pathHint))) ??
+            (joinedPath && matchesIssueField(issue.field, joinedPath) ? first : undefined);
+          return setting ? { show: setting.show, unit: settingUnit(setting, ru) } : null;
+        }}
+      />
       {showHint && (
         <p className="v2-setting-hint">
           {hint.text}
