@@ -28,3 +28,23 @@ export function themeAt(page: Page, path: string) {
     return value ?? null;
   }, path);
 }
+
+/**
+ * Opens All settings from the empty Design panel and searches it, which also
+ * reaches settings without a stage owner (game size, window).
+ */
+export async function searchAllSettings(page: Page, query: string) {
+  await page.evaluate(() => {
+    const store = (window as unknown as {
+      __VN_EDITOR_STORE__: { getState(): { setVisualSelectedId(value: string | null): void } };
+    }).__VN_EDITOR_STORE__;
+    store.getState().setVisualSelectedId(null);
+  });
+  const all = page.getByTestId("v2-all-settings");
+  if (!(await all.isVisible())) {
+    await page.getByTestId("open-all-settings").click();
+    await expect(all).toBeVisible();
+  }
+  await all.getByTestId("all-settings-search").fill(query);
+  return all;
+}
