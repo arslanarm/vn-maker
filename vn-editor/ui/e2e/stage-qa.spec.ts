@@ -243,3 +243,20 @@ test("F5: Edit as text opens the line's words in the panel, Esc closes them", as
   await page.keyboard.press("Escape");
   await expect(area).toHaveCount(0);
 });
+
+for (const locale of ["en", "ru"] as const) {
+  test(`F11: Add → Line selects the new line and types there, with a hint (${locale})`, async ({ page }) => {
+    await openScene(page, locale);
+    // After moment 1 (the line), before the choice.
+    await page.getByTestId("moment-add-1").click();
+    await page.getByTestId("moment-add-type-line").click();
+    await expect(page.getByTestId("stage-text")).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
+    await expect(page.getByTestId("stage-type-here")).toHaveText(locale === "ru" ? "Напишите реплику здесь" : "Type the line here");
+    await expect(page.locator(".stage-text-field")).toBeFocused();
+    expect((await state(page)).visualSelectedId).toBe("game.dialogue.text");
+    await page.keyboard.type("Hello");
+    await expect(page.getByTestId("stage-type-here")).toHaveCount(0);
+    await expect.poll(async () => (await scene(page)).steps.filter((step) => step.type === "line").map((step) => step.text)).toEqual(["One two three", "Hello", "After."]);
+    await expect(page.getByTestId("moment-1")).toHaveClass(/active/);
+  });
+}

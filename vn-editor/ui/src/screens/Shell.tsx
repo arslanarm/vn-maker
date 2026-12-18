@@ -18,6 +18,7 @@ import { ThemeScreen } from "./ThemeScreen";
 import { ScreenPreview } from "./ScreenPreview";
 import { ScreenCards } from "./ScreenCards";
 import { stills } from "../visual/stills";
+import { useStage } from "../visual/stageSession";
 import type { PreviewGameState, PreviewScreenId } from "./preview-intent";
 import { StageContext } from "../v2/stage";
 import { setSceneStepIndex, useSceneExitSelected, useSceneStepIndex, useThemeGameState, useThemeScreen } from "../v2/stage";
@@ -434,7 +435,14 @@ export function Shell() {
                       onSelectStep={(index) => { setSceneStepIndex(index); setExitSelected(false); }}
                       onSelectMoment={selectMoment}
                       onSelectScene={(id) => { selectScene(id); setSceneView("editor"); }}
-                      onInsert={(index, type) => { useEditor.getState().insertStep(activeScene.id, index, type); setSceneStepIndex(index); }}
+                      onInsert={(index, type) => {
+                        useEditor.getState().insertStep(activeScene.id, index, type);
+                        setSceneStepIndex(index);
+                        setExitSelected(false);
+                        // A new line is typed on the stage straight away (QA F11).
+                        const added = useEditor.getState().snapshot?.project.scenes[activeScene.id]?.steps[index];
+                        if (added?.type === "line") useStage.setState({ typeNew: added.id });
+                      }}
                       onMode={setStripMode}
                     />
                   ) : tab === "theme" || tab === "scenes" ? (

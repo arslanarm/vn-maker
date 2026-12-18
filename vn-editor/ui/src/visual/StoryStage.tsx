@@ -211,6 +211,21 @@ export function StoryStage({
     if (answerTyping && !keepsTyping(answerTyping.at, now)) setAnswerTypingNow(null);
   }, [sceneId, stepIndex, selectedId, live, typing, answerTyping]);
 
+  // A line just added from the strip: select it and type there, from its
+  // start, once the stage shows a line (QA F11). The field waits for the
+  // player to draw the new words.
+  const typeNew = useStage((state) => state.typeNew);
+  useEffect(() => {
+    if (!typeNew || mode !== "live") return;
+    const hit = hits.find((item) => storyTarget(item)?.kind === "text");
+    if (!hit) return;
+    useStage.setState({ typeNew: null });
+    select(hit.id);
+    setTyping({ stepId: typeNew, start: { offset: 0 }, serial: Date.now(), at: typingAt(null) });
+    // `typingAt` reads this render's moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typeNew, hits, mode]);
+
   // Play: the story runs, nothing is being typed and the line isn't outlined.
   useEffect(() => {
     const onLeave = () => {

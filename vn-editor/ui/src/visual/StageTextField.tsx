@@ -445,6 +445,12 @@ export function StageTextField({
           callbacks.current.onEnter(writeLine(first), writeLine(second));
         }}
       />
+      {mode === "line" && ready && doc.current.text === "" && (
+        // An empty line says where its words go (QA F11).
+        <span className="stage-text-hint" aria-hidden="true" style={{ ...style, color: metrics.font.color }} data-testid="stage-type-here">
+          {t("stage.typeHere")}
+        </span>
+      )}
       {marks.caret && (
         // A new key restarts the blinking: the caret is solid while it moves.
         <i key={marks.at} className="stage-caret" style={{ ...marks.caret, background: metrics.font.color }} data-testid="stage-caret" />
