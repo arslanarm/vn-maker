@@ -2251,8 +2251,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .asset-modal-panel button.primary:not(.asset-picker-tile) { background: var(--v2-ink); color: #171717; border-color: var(--v2-ink); font-weight: 600; }
 .v2-shell .asset-modal-panel button:disabled { opacity: 0.38; cursor: default; }
 .asset-folder-filter { position: relative; flex: none; }
-.asset-folder-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; min-width: 180px; max-height: 240px; overflow: auto; display: grid; gap: 2px; padding: 4px; background: var(--v2-chrome); border: 1px solid var(--v2-line); border-radius: 6px; box-shadow: 0 12px 30px #000b; }
-.v2-shell .asset-modal-panel .asset-folder-menu button { width: 100%; display: block; text-align: left; border: 0; background: transparent; }
+.asset-folder-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; width: max-content; min-width: 200px; max-width: 280px; max-height: 240px; overflow: auto; display: grid; gap: 2px; padding: 4px; background: var(--v2-chrome); border: 1px solid var(--v2-line); border-radius: 6px; box-shadow: 0 12px 30px #000b; }
+.v2-shell .asset-modal-panel .asset-folder-menu button { width: 100%; display: block; text-align: left; border: 0; background: transparent; white-space: nowrap; }
 .v2-shell .asset-modal-panel .asset-folder-menu button[aria-selected="true"] { background: var(--v2-raise2); }
 .v2-shell .v2-import-panel { width: min(520px, 100%); box-sizing: border-box; background: var(--v2-chrome); color: var(--v2-ink); border: 1px solid var(--v2-line); border-radius: 8px; padding: 10px; box-shadow: 0 20px 60px #000c; display: grid; gap: 8px; font-family: var(--v2-font); }
 .v2-shell .v2-import-panel h2 { margin: 0; color: var(--v2-ink); font-size: 14px; }
