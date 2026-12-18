@@ -305,7 +305,7 @@ export function AnimationImportDialog({
           </p>
         )}
         <p className="warning-text">{t("animation.fullscreenWarning")}</p>
-        <ErrorNotice error={formError ? t(formError) : error} testId="animation-import-error" />
+        <ErrorNotice error={formError ? t(formError) : error} testId="animation-import-error" className="error stacked-error" />
         {issues.length > 0 && (
           <ul className="rich-problems" role="alert">
             {issues.map((issue, index) => <li key={index}>{issueText(issue)}<DetailsFold details={presentIssue(issue, getLocale()).details} className="inline-details" /></li>)}
