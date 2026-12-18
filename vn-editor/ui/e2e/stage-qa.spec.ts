@@ -239,20 +239,94 @@ for (const locale of ["en", "ru"] as const) {
     await expect(page.getByTestId("stage-line-text")).toBeFocused();
   });
 
-  test(`F5: a line typed past one page on the stage moves to the panel (${locale})`, async ({ page }) => {
+  test(`F5: a line typed past one page on the stage moves to the panel, typing on where it was (${locale})`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openScene(page, locale);
     await typeInLine(page);
     await page.keyboard.press("End");
     // Pasted words count like typed ones.
+    const pasted = ` ${LONG_LINE.repeat(2)}`;
     await page.evaluate((text) => {
       const data = new DataTransfer();
       data.setData("text/plain", text);
       document.querySelector(".stage-text-field")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
-    }, ` ${LONG_LINE.repeat(2)}`);
+    }, pasted);
     await expect(page.getByTestId("stage-note")).toContainText(locale === "ru" ? "больше одной страницы" : "more than one page");
     await expect(page.getByTestId("stage-text")).toHaveCount(0);
-    await panelBoxInView(page, "One two three The wind");
+    const area = page.getByTestId("stage-line-text");
+    await expect(area).toBeFocused();
+    await expect(area).toBeInViewport();
+    await expect(area).toHaveValue(new RegExp("^One two three The wind"));
+    // QA C1: the cursor stays after the last letter typed, not at the start.
+    expect(await area.evaluate((node: HTMLTextAreaElement) => [node.selectionStart, node.selectionEnd, node.value.length])).toEqual(
+      Array(3).fill(`One two three${pasted}`.length),
+    );
+    await page.keyboard.type("Then");
+    await expect.poll(async () => (await scene(page)).steps.find((step) => step.id === "one")!.text).toBe(`One two three${pasted}Then`);
+  });
+}
+
+/** The words the player measured for the line, in the order it answered. */
+async function watchMeasures(page: Page) {
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { __measured: string[] }).__measured = seen;
+    window.addEventListener("message", (event) => {
+      const source = (event.data as { text?: { source?: unknown } } | null)?.text?.source;
+      if (typeof source === "string") seen.push(source);
+    });
+  });
+}
+const measured = (page: Page, source: string) =>
+  page.evaluate((words) => (window as unknown as { __measured: string[] }).__measured.includes(words), source);
+
+/** Whether the player hides its own letters of the line (the field types over them). */
+const playerHidesLetters = (page: Page) =>
+  page.evaluate(() => new Promise<boolean | null>((resolve) => {
+    const frame = document.querySelector<HTMLIFrameElement>("[data-testid=preview-frame]")?.contentWindow;
+    if (!frame) return resolve(null);
+    const seq = 2_000_000_000 + Math.floor(Math.random() * 1_000_000);
+    const listen = (event: MessageEvent) => {
+      const data = event.data as { seq?: number; text?: { hidden?: boolean } } | null;
+      if (data?.seq !== seq) return;
+      window.removeEventListener("message", listen);
+      resolve(data.text?.hidden ?? null);
+    };
+    window.addEventListener("message", listen);
+    frame.postMessage({ type: "vn-preview-visual", op: "text", seq }, "*");
+  }));
+
+for (const locale of ["en", "ru"] as const) {
+  const more = locale === "ru" ? " четыре " : " four ";
+  const rest = locale === "ru" ? "пять" : "five";
+
+  test(`C1: a pause after a space keeps the line on the stage and the words in order (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await openScene(page, locale);
+    await watchMeasures(page);
+    await typeInLine(page);
+    await page.keyboard.press("End");
+    await page.keyboard.type(more);
+    // The stage measures the line once it stops changing; the player lays out
+    // no letter for the space at the end, and that is not a second page.
+    await expect.poll(() => measured(page, `One two three${more}`)).toBe(true);
+    await page.keyboard.type(rest);
+    await expect.poll(async () => (await scene(page)).steps.find((step) => step.id === "one")!.text).toBe(`One two three${more}${rest}`);
+    await expect(page.getByTestId("stage-text")).toHaveCount(1);
+    await expect(page.getByTestId("stage-line-text")).toHaveCount(0);
+    await expect(page.getByText(locale === "ru" ? "больше одной страницы" : "more than one page")).toHaveCount(0);
+  });
+
+  test(`C1b: after typing, the player shows the line's letters again (${locale})`, async ({ page }) => {
+    await openScene(page, locale);
+    await typeInLine(page);
+    await expect.poll(() => playerHidesLetters(page)).toBe(true);
+    await page.keyboard.press("End");
+    await page.keyboard.type(more);
+    await page.keyboard.press("Escape");
+    await typingGone(page);
+    await expect.poll(() => playerHidesLetters(page)).toBe(false);
+    await expect.poll(async () => (await scene(page)).steps.find((step) => step.id === "one")!.text).toBe(`One two three${more}`);
   });
 }
 

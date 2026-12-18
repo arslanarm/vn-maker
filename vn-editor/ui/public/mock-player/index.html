@@ -628,6 +628,7 @@
       function acceptSwap(data, project, theme) {
         lastGoodProject = project;
         lastGoodTheme = theme;
+        window.__mockTextHidden = false;
         if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
         try {
           const stillParams = new URLSearchParams(location.search);
@@ -646,6 +647,7 @@
         } else if (data.type === "show_state") {
           // Another moment: the scrubbed effect is over.
           delete document.body.dataset.mockScrub;
+          window.__mockTextHidden = false;
           if (data.scene) currentSceneId = data.scene;
           // Tests: a template from before the scene's end choice on the stage
           // ignores `exit` and shows the moment of its step, without answers.
@@ -1116,10 +1118,13 @@
         }
         // The line on screen as the player measures it (see `text_response`).
         const FONT_FILE = "golos-text-cyrillic-wght-normal.woff2";
-        function textMetrics(hide) {
+        // Like the player's `set_text_hidden`: `hide` true or false changes
+        // the flag, left out it keeps it; a swap or another moment clears it.
+        function textMetrics(asked) {
           const node = document.querySelector("#still-line:not([hidden]):not(.caption) .still-text");
           const nameNode = document.querySelector("#still-line:not([hidden]):not(.caption) .still-speaker");
-          window.__mockTextHidden = hide;
+          if (typeof asked === "boolean") window.__mockTextHidden = asked;
+          const hide = Boolean(window.__mockTextHidden);
           if (node) node.style.visibility = hide ? "hidden" : "";
           if (!node) return { rect: null, name_rect: null, wrap_width: null, hidden: hide };
           const stage = document.getElementById("still-stage").getBoundingClientRect();
@@ -1132,6 +1137,7 @@
           const quoted = document.getElementById("still-line").dataset.quoted === "1";
           const plain = quoted ? node.textContent.slice(1, -1) : node.textContent;
           const faces = { regular: FONT_FILE, bold: null, italic: null, bold_italic: null };
+          const lead = /^[ \n]*/.exec(plain)[0].length;
           return {
             rect: screenRect(node),
             name_rect: nameNode ? screenRect(nameNode) : null,
@@ -1143,7 +1149,8 @@
             font: { family: null, color: "#ffffff", size: 16, line_height: 22, ascent: 15, descent: 4, baseline, name_size: 16, name_line_height: 22 },
             font_file: FONT_FILE,
             font_faces: { dialogue: faces, name: faces, ui: faces },
-            lines: [{ start: 0, end: plain.length, width: box.width }],
+            // The player lays out no spaces or line breaks at the ends of a line.
+            lines: [{ start: lead, end: Math.max(lead, plain.length - /[ \n]*$/.exec(plain)[0].length), width: box.width }],
             spans: [],
             _stage: { w: stage.width, h: stage.height },
           };
@@ -1229,7 +1236,7 @@
               elements: list(),
             }, "*");
           } else if (data.op === "text") {
-            window.parent.postMessage({ type: "vn-preview-visual-result", seq: data.seq, op: "text", screen, state, revision, text: textMetrics(Boolean(data.hide_text)) }, "*");
+            window.parent.postMessage({ type: "vn-preview-visual-result", seq: data.seq, op: "text", screen, state, revision, text: textMetrics(data.hide_text) }, "*");
           } else if (data.op === "element_at") {
             const x = Number(data.x);
             const y = Number(data.y);

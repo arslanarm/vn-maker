@@ -72,6 +72,9 @@ interface StageSession {
   lineText: string | null;
   /** Why the stage sent the line there (null: the author asked for it). */
   lineTextReason: "tags" | "pages" | "font" | "place" | null;
+  /** Where the panel's text box puts the cursor (in the source), when the line
+   * moved there while it was being typed; null: at the start (QA C1). */
+  lineTextCaret: number | null;
   /** A line just added (step id): the stage selects it and starts typing
    * there once the player shows it (QA F11). */
   typeNew: string | null;
@@ -102,6 +105,7 @@ export const useStage = create<StageSession>(() => ({
   unfit: null,
   lineText: null,
   lineTextReason: null,
+  lineTextCaret: null,
   typeNew: null,
   effect: null,
   effectScrub: false,

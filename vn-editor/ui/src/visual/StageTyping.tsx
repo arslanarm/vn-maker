@@ -8,6 +8,7 @@ import { FormatControls } from "./StageFormat";
 import { barPlace } from "./stageFormatModel";
 import { StageFonts } from "./stageFonts";
 import { lineStep, setLineText, setSpeaker, splitLineStep } from "./stageLines";
+import { measureShown as measureWith, onSeveralPages } from "./stagePages";
 import { parseLine } from "./stageRich";
 import { useStage } from "./stageSession";
 import type { StageTextMetrics } from "./stageText";
@@ -16,33 +17,12 @@ import type { VisualRect } from "./types";
 
 const fonts = new StageFonts();
 
+/** The line as the player on the stage shows it now (see `measureWith`). */
+const measureShown = (source: string, hide: boolean, stale?: () => boolean) =>
+  measureWith(async (hidden) => (await useStage.getState().client?.text(hidden)) ?? null, source, hide, stale);
+
 /** Why a line is typed in the panel instead. */
 export type LineFallback = "tags" | "pages" | "font" | "place";
-
-/** How long to wait for the player to show a line that was just written. */
-const SHOWN_WAIT_MS = 3000;
-
-/** The plain letters of a source, as the player counts them. */
-const plainLength = (source: string) => parseLine(source)?.text.length ?? source.length;
-
-/** A line on several pages shows only part of it: the field would not match. */
-export function onSeveralPages(metrics: Pick<StageTextMetrics, "lines" | "source">): boolean {
-  const lines = metrics.lines;
-  if (lines.length === 0) return false;
-  return lines[0].start > 0 || lines[lines.length - 1].end < plainLength(metrics.source);
-}
-
-/** Asks the player for the line until it shows `source` (it may still be
- * taking the last edit in). */
-async function measureShown(source: string, hide: boolean): Promise<StageTextMetrics | null> {
-  const until = Date.now() + SHOWN_WAIT_MS;
-  for (;;) {
-    const client = useStage.getState().client;
-    const metrics = client ? await client.text(hide) : null;
-    if ((metrics && metrics.source === source) || Date.now() > until) return metrics;
-    await new Promise((resolve) => window.setTimeout(resolve, 80));
-  }
-}
 
 const percent = (rect: VisualRect): CSSProperties => ({
   left: `${rect.x * 100}%`,
@@ -91,7 +71,7 @@ export function StageTyping({
       onFallback("tags");
       return;
     }
-    void measureShown(source, false).then((answer) => {
+    void measureShown(source, false, () => cancelled).then((answer) => {
       if (cancelled) return;
       // An older player may show the line differently (with its ADV quotes
       // in the source): the field would not sit on it.
@@ -117,10 +97,12 @@ export function StageTyping({
   const remeasure = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!metrics) return;
+    let superseded = false;
     window.clearTimeout(remeasure.current);
     remeasure.current = window.setTimeout(() => {
-      void measureShown(source, true).then((answer) => {
-        if (!answer || answer.source !== source) return;
+      // Hidden again: an edit reloads the line and shows the player's letters.
+      void measureShown(source, true, () => superseded).then((answer) => {
+        if (superseded || !answer || answer.source !== source) return;
         // Typed past one page: the field can't show the rest where the
         // player draws it, so the line goes to the panel (QA F5).
         if (onSeveralPages(answer)) {
@@ -133,7 +115,11 @@ export function StageTyping({
         if (moved) setMetrics(answer);
       });
     }, 250);
-    return () => window.clearTimeout(remeasure.current);
+    return () => {
+      // A later edit or the field closing: this answer is nobody's any more.
+      superseded = true;
+      window.clearTimeout(remeasure.current);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source, step?.speaker]);
 
