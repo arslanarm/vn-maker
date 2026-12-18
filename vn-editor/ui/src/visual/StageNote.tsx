@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useEditor } from "../store";
 import { useSceneStepIndex } from "../v2/stage";
-import { noteGone } from "./noteLife";
+import { noteActionHappened, noteGone } from "./noteLife";
 
 export type NoteAction = { label: string; run: () => void };
 
@@ -22,11 +22,7 @@ export function StageNote({ text, action, onGone }: { text: string; action?: Not
     const start = useEditor.getState();
     return useEditor.subscribe((state) => {
       if (state.historyRevision !== start.historyRevision) undone.current = true;
-      else if (
-        state.snapshot !== start.snapshot ||
-        state.visualSelectedId !== start.visualSelectedId ||
-        state.sceneId !== start.sceneId
-      ) acted.current = true;
+      else if (noteActionHappened(start, state)) acted.current = true;
     });
   }, []);
 
