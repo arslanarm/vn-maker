@@ -3095,3 +3095,48 @@ fn control_sounds_gate_applies_only_when_turned_on() {
     run().unwrap();
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn effect_scrub_gate_is_preview_only_and_never_refuses_an_export() {
+    let dir = temp_dir("effect-scrub-gate");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let out = dir.join("out");
+    write(
+        &project.join("project.json"),
+        br#"{"format_version":8,"title":"Scrub","start_scene":"s","variables":[]}"#,
+    );
+    write(
+        &project.join("characters/anna.json"),
+        br#"{"id":"anna","display_name":"Anna","expressions":{"neutral":"assets/images/anna.png"}}"#,
+    );
+    let demo_asset =
+        std::fs::read(repo_path("examples/demo/assets/images/anna_neutral.png")).unwrap();
+    write(&project.join("assets/images/anna.png"), &demo_asset);
+    // Every effect the editor's scrub bar shows part-way.
+    write(
+        &project.join("scenes/s.json"),
+        br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[
+            {"id":"in","type":"show","character":"anna","expression":"neutral","position":"center",
+             "transition":{"kind":"fade","duration_ms":400}},
+            {"id":"cam","type":"camera","zoom":2.0,"x":0.4,"y":0.4,"duration_ms":600},
+            {"id":"say","type":"line","text":"Hi"},
+            {"id":"out","type":"hide","character":"anna","transition":{"kind":"fade","duration_ms":300}}
+        ],"exit":{"type":"end"}}"#,
+    );
+
+    // The players built now declare it...
+    assert_eq!(vn_export::TemplateMeta::current().effect_scrub_version, 1);
+    // ...an older template.json has no such key and reads as 0...
+    let old = std::fs::read_to_string(templates.join("linux/template.json")).unwrap();
+    assert!(!old.contains("effect_scrub_version"));
+    let meta: vn_export::TemplateMeta = serde_json::from_str(&old).unwrap();
+    assert_eq!(meta.effect_scrub_version, 0);
+    // ...and exporting with it is never refused: the gate is for the
+    // editor's preview only.
+    for target in [ExportTarget::Linux, ExportTarget::Web] {
+        export(&project, target, &templates, &out, ExportOptions::default())
+            .unwrap_or_else(|err| panic!("{target:?}: {err:?}"));
+    }
+}

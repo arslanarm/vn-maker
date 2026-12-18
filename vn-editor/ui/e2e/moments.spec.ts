@@ -97,7 +97,8 @@ test("selected moment survives switching sections and back", async ({ page }) =>
 
 test("many moments stay in one scrollable row, Page Down scrolls the active card into view, and exit choice is a moment", async ({ page }) => {
   await openDemo(page);
-  await expect(page.locator(".v2-moment-card").last()).toContainText("2 ways");
+  // R8: the chips sit over the card as their own buttons, in the card's column.
+  await expect(page.locator(".v2-moment-col").last()).toContainText("2 ways");
   await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
     store.mutateProject((project: any) => {
@@ -188,7 +189,7 @@ test("exit choice after a line is its own card; Page Down reaches it and adding 
   const cards = page.locator(".v2-moment-card");
   await expect(cards).toHaveCount(3);
   await expect(cards.nth(2)).toContainText("Choice");
-  await expect(cards.nth(2)).toContainText("2 ways");
+  await expect(page.getByTestId("moment-col-2")).toContainText("2 ways");
   await page.getByTestId("moment-1").click();
   await page.keyboard.press("PageDown");
   await expect(page.getByTestId("moment-2")).toHaveClass(/active/);
@@ -211,7 +212,7 @@ test("exit choice after a line is its own card; Page Down reaches it and adding 
   await page.locator(".v2-new-moment").click();
   await page.getByTestId("moment-add-type-line").click();
   await expect(cards).toHaveCount(4);
-  await expect(cards.last()).toContainText("2 ways");
+  await expect(page.locator(".v2-moment-col").last()).toContainText("2 ways");
   await page.getByTestId("history-undo").click();
   await expect(cards).toHaveCount(3);
 });

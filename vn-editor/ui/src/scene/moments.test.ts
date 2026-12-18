@@ -106,11 +106,11 @@ describe("moments extras", () => {
     const project = { characters: { anna: { display_name: "Anna" } } };
     const chips = groupMoments(steps).map((moment) => momentChips(moment, steps, ((k: string) => k) as any, project)[0]);
     expect(chips).toEqual([
-      { kind: "show", label: "+ Anna" },
-      { kind: "move", label: "Anna" },
-      { kind: "face", label: "Anna, happy" },
-      { kind: "hide", label: "− Anna" },
-      { kind: "show", label: "+ Anna" },
+      { kind: "show", label: "+ Anna", step: 0, effect: "entrance" },
+      { kind: "move", label: "Anna", step: 2, effect: "move" },
+      { kind: "face", label: "Anna, happy", step: 4, effect: "expression" },
+      { kind: "hide", label: "− Anna", step: 6, effect: "exit" },
+      { kind: "show", label: "+ Anna", step: 8, effect: "entrance" },
     ]);
   });
   it("pluralizes the exit choice chip for 1/2/5/21 in Russian and English", () => {

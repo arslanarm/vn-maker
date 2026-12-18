@@ -72,7 +72,7 @@ function stepTitle(step: TutorialStepId): string {
 }
 
 function stepHint(step: TutorialStepId): string {
-  return t(`tutorial.hint.${step}` as Parameters<typeof t>[0]);
+  return t(`tutorial.hint.${step}` as Parameters<typeof t>[0], { button: t("visual.applyStyle") });
 }
 
 function progressLine(done: number, total: number): string {
@@ -98,6 +98,11 @@ export function TutorialPanel() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
+  // The current task is the first one not done: it moves on as tasks get done.
+  const current = TUTORIAL_STEP_IDS.find((id) => !doneIds.includes(id)) ?? null;
+  useEffect(() => {
+    if (current) setActive(current);
+  }, [current]);
   useEffect(() => {
     if (!open) return;
     const el = document.querySelector<HTMLElement>(".tutorial-steps li.active");
@@ -122,7 +127,7 @@ export function TutorialPanel() {
   return (
     <aside className="tutorial-panel" aria-label={t("tutorial.panel")} data-testid="tutorial-panel">
       <div className="tutorial-head">
-        <strong>{t("tutorial.title")}</strong>
+        <strong>{t("tutorial.title")}<span aria-hidden="true">{"\u00a0·\u00a0"}</span></strong>
         <span className="tutorial-progress" data-testid="tutorial-progress" data-done={done.length}>{done.length >= TUTORIAL_STEP_IDS.length ? t("tutorial.allDone") : t("tutorial.of", { done: done.length, total: TUTORIAL_STEP_IDS.length })}</span>
         <button type="button" className="small" data-testid="tutorial-collapse" aria-label={t("tutorial.collapse")} onClick={() => setOpen(false)}>⌄</button>
       </div>

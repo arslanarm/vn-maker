@@ -181,7 +181,7 @@ export function StoryStage({
       const caps = parseStageCapabilities(event.data);
       if (caps) {
         window.clearInterval(retry);
-        useStage.setState({ mode: stageMode(caps), choiceText: caps.choiceText >= 1 });
+        useStage.setState({ mode: stageMode(caps), choiceText: caps.choiceText >= 1, effectScrub: caps.effectScrub >= 1 });
         if (caps.visualQuery >= 1) refresh();
         return;
       }
@@ -189,7 +189,7 @@ export function StoryStage({
       client.handle(event.data);
     };
     window.addEventListener("message", onMessage);
-    useStage.setState({ client, mode: "pending", choiceText: false });
+    useStage.setState({ client, mode: "pending", choiceText: false, effectScrub: false });
     ask();
     return () => {
       closed = true;
@@ -202,6 +202,11 @@ export function StoryStage({
       }
     };
   }, [frameUrl, iframeRef]);
+
+  // Choosing something on the stage closes a chip's effect.
+  useEffect(() => {
+    if (selectedId && useStage.getState().effect) useStage.setState({ effect: null });
+  }, [selectedId]);
 
   // `stateAt` is set right after the player was told to show it.
   useEffect(() => {

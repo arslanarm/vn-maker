@@ -55,3 +55,9 @@ pub const SUPPORTED_CONTROL_SOUNDS_VERSION: u32 = 1;
 /// Narrow gate for character placement/scale (`show` position `y`, `scale`).
 #[allow(dead_code)]
 pub const SUPPORTED_CHARACTER_PLACEMENT_VERSION: u32 = 1;
+
+/// Narrow gate for the editor's scrub bar: the preview can show a moment's
+/// effects part-way (`vn-preview-scrub`). Preview-only: export never
+/// requires it; an older template shows the settled still instead.
+#[allow(dead_code)]
+pub const SUPPORTED_EFFECT_SCRUB_VERSION: u32 = 1;

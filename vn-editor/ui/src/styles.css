@@ -2267,6 +2267,132 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 /* Long step names wrap inside their segment; the font keeps its size. */
 .v2-shell .stage-format .v2-segment { flex: 1 1 auto; min-width: min-content; height: auto; min-height: 20px; padding: 2px 3px; white-space: normal; line-height: 1.15; }
 
+/* R8: the scrub bar under an effect on the stage (frame 08). Editor chrome:
+   neutral grey, 26 px controls, a blue edge (this moment), one height in
+   every state. */
+.scrub-bar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 14; display: flex; align-items: center; gap: 10px; width: min(430px, calc(100% - 40px)); height: 38px; padding: 0 12px; box-sizing: border-box; border: 1px solid var(--v2-here); border-radius: 8px; background: var(--v2-chrome); color: var(--v2-ink); font: 12px var(--v2-font); box-shadow: 0 8px 22px #000a; pointer-events: auto; }
+.scrub-play { flex: none; width: 26px; height: 26px; padding: 0; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font-size: 11px; cursor: pointer; }
+.scrub-play:disabled { opacity: 0.45; cursor: default; }
+.scrub-track { position: relative; flex: 1 1 auto; min-width: 80px; height: 26px; cursor: pointer; touch-action: none; }
+.scrub-track::before { content: ""; position: absolute; left: 0; right: 0; top: 12px; height: 3px; border-radius: 2px; background: var(--v2-line); }
+.scrub-fill { position: absolute; left: 0; top: 12px; height: 3px; border-radius: 2px; background: var(--v2-ink); }
+.scrub-knob { position: absolute; top: 6px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--v2-ink); box-shadow: 0 1px 3px #000c; }
+.scrub-track:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 2px; border-radius: 4px; }
+.scrub-bar.greyed .scrub-track { cursor: default; opacity: 0.35; }
+.scrub-bar.greyed .scrub-knob { display: none; }
+.scrub-time { flex: none; min-width: 92px; text-align: right; font-variant-numeric: tabular-nums; }
+.scrub-why { flex: 0 1 auto; min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--v2-mute); }
+/* R8 effect panel (design frame 08): selected things are blue, "Use for every" is violet. */
+.effect-panel { display: flex; flex-direction: column; gap: 6px; font: 12px var(--v2-font); color: var(--v2-ink); }
+.effect-title { margin: 0; font-size: 13px; font-weight: 600; }
+.effect-kind-row { display: flex; flex-direction: column; gap: 4px; padding: 2px 10px 4px; }
+.effect-kind-label { color: var(--v2-ink); font-size: 12px; }
+.effect-kind-row { container-type: inline-size; }
+.effect-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+@container (min-width: 330px) { .effect-kinds { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.effect-kind { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 44px; padding: 4px 4px; line-height: 1.15; text-align: center; overflow-wrap: normal; word-break: keep-all; hyphens: manual; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font-size: 11px; cursor: pointer; }
+.effect-kind svg { flex: none; }
+.effect-kind > span { min-width: 0; }
+.effect-kind:focus-visible, .effect-pace button:focus-visible, .effect-every-button:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 1px; }
+.effect-every { display: flex; flex-direction: column; gap: 4px; }
+.v2-shell .v2-panel .content button.effect-every-button, .effect-every-button { align-self: flex-start; border: 1px solid var(--v2-all); color: var(--v2-all); background: transparent; }
+.effect-every-button[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.effect-every-hint { color: var(--v2-mute); font-size: 11.5px; }
+.effect-every-note { align-items: center; justify-content: space-between; }
+/* R8: moment chips sit over the card as their own buttons; an effect chip opens its effect on the stage. */
+.v2-shell .v2-moment-chips.v2-chips-over { position: absolute; left: 5px; right: 5px; bottom: 5px; z-index: 2; pointer-events: none; }
+.v2-shell .v2-chips-over > * { pointer-events: auto; }
+.v2-shell button.v2-chip-effect { border: 0; margin: 0; font-family: inherit; cursor: pointer; flex: none; }
+.v2-shell button.v2-chip-effect:hover { color: var(--v2-ink); background: var(--v2-raise2); box-shadow: inset 0 0 0 1px var(--v2-line); }
+.v2-shell button.v2-chip-effect.open { background: var(--v2-here); color: #0d2236; }
+.v2-shell button.v2-chip-effect.open img { filter: none; }
+.v2-shell button.v2-chip-effect:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 1px; }
+/* R8 camera (design frame 09): the stage shows the whole picture, the blue frame is what the player sees. */
+.step-preview-stage.camera-aim .stage-overlay { visibility: hidden; }
+.camera-stage { position: absolute; inset: 0; z-index: 12; overflow: hidden; touch-action: none; user-select: none; }
+.camera-stage button.camera-frame { position: absolute; box-sizing: border-box; padding: 0; margin: 0; border: 2px solid var(--v2-here); border-radius: 0; background: transparent; box-shadow: 0 0 0 9999px #0008; cursor: move; }
+.camera-frame:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.camera-frame.dragging { cursor: grabbing; }
+.camera-tag { position: absolute; left: -2px; bottom: 100%; margin-bottom: 3px; padding: 2px 7px; border-radius: 3px; background: var(--v2-here); color: #0d2236; font: 600 11.5px var(--v2-font); white-space: nowrap; pointer-events: none; }
+.camera-corner { position: absolute; width: 10px; height: 10px; border: 2px solid var(--v2-here); background: #fff; box-sizing: border-box; }
+.camera-corner.nw { left: -6px; top: -6px; cursor: nwse-resize; }
+.camera-corner.ne { right: -6px; top: -6px; cursor: nesw-resize; }
+.camera-corner.sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.camera-corner.se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.camera-aim-again { position: absolute; left: 12px; top: 12px; z-index: 13; height: 26px; padding: 0 10px; border: 1px solid var(--v2-here); border-radius: 5px; background: var(--v2-chrome); color: var(--v2-ink); font: 12px var(--v2-font); cursor: pointer; }
+.camera-aim-fields { display: flex; gap: 10px; padding: 0 10px 2px; }
+.camera-aim-keys { display: block; padding: 0 10px 6px; color: var(--v2-mute); font-size: 11.5px; }
+.camera-aim-fields label { display: inline-flex; align-items: center; gap: 3px; color: var(--v2-mute); }
+.camera-aim-fields .v2-field { width: 58px; }
+.camera-actions { display: flex; gap: 6px; padding: 6px 10px; }
+.camera-actions .v2-button { flex: 1; }
+/* Compact strip (≤1360 px wide or ≤780 px high): only the chosen card shows its effect chips, as icons over its picture. */
+@media (max-width: 1360px), (max-height: 780px) {
+  .v2-shell .v2-moment-col.active .v2-moment-chips.v2-chips-over { display: flex; bottom: 4px; left: 4px; right: 4px; height: 16px; }
+  .v2-shell .v2-moment-col.active .v2-chips-over i.v2-chip { display: none; }
+  .v2-shell .v2-moment-col.active .v2-chips-over button.v2-chip-effect { font-size: 0; gap: 0; padding: 0 3px; background: #1f1f21e6; box-shadow: 0 0 0 1px var(--v2-line); }
+  .v2-shell .v2-moment-col.active .v2-chips-over button.v2-chip-effect.open { background: var(--v2-here); }
+}
+.camera-tag.inside { bottom: auto; top: 2px; left: 2px; margin: 0; }
+/* R8 hotspots at stage size (design frame 10): zones are named buttons; the toolbar draws new ones. */
+.hotspot-edit-overlay .hotspot-zone { position: absolute; box-sizing: border-box; margin: 0; padding: 0; border: 1px dashed transparent; background: transparent; pointer-events: auto; cursor: pointer; }
+.hotspot-edit-overlay .hotspot-zone:hover { border-color: #9fc3ff; }
+.hotspot-edit-overlay .hotspot-zone.selected { border: 2px solid var(--v2-here); cursor: move; }
+.hotspot-edit-overlay .hotspot-zone:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.hotspot-edit-overlay .hotspot-zone.listed { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.hotspot-edit-overlay .hotspot-zone-name { position: absolute; left: -1px; top: 100%; margin-top: 3px; padding: 1px 6px; border-radius: 3px; background: #1f1f21e6; color: var(--v2-ink); font: 11.5px var(--v2-font); white-space: nowrap; pointer-events: none; }
+.hotspot-edit-overlay .hotspot-zone.selected .hotspot-zone-name { background: var(--v2-here); color: #0d2236; }
+.hotspot-edit-overlay.drawing .hotspot-zone { pointer-events: none; }
+.hotspot-edit-overlay.player-view > :not(.hotspot-toolbar) { display: none; }
+.hotspot-shape.drawing { fill: rgba(91, 182, 255, .14); stroke: var(--v2-here); stroke-dasharray: 0.01 0.006; }
+.hotspot-toolbar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 4px; align-items: center; max-width: calc(100% - 24px); padding: 4px; border: 1px solid var(--v2-line); border-radius: 8px; background: var(--v2-chrome); box-shadow: 0 8px 22px #000a; pointer-events: auto; overflow-x: auto; }
+.hotspot-toolbar button { height: 26px; padding: 0 9px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--v2-ink); font: 12px var(--v2-font); white-space: nowrap; cursor: pointer; }
+.hotspot-toolbar button:hover { background: var(--v2-raise); }
+.hotspot-toolbar button[aria-pressed="true"] { border-color: #8a8a90; background: var(--v2-raise2); color: var(--v2-ink); font-weight: 600; }
+.hotspot-toolbar button:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 1px; }
+.hotspot-toolbar-gap { width: 1px; align-self: stretch; margin: 2px 2px; background: var(--v2-line); }
+.stage-zones { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; }
+.stage-zones h3 { margin: 0 0 4px; font-size: 12px; color: var(--v2-mute); font-weight: 600; }
+.stage-zone-row { text-align: left; height: 26px; padding: 0 8px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--v2-ink); font: 12px var(--v2-font); cursor: pointer; }
+.stage-zone-row:hover { background: var(--v2-raise); }
+.stage-zone-row.active { background: var(--v2-here-bg); border-color: var(--v2-here); color: #bfe1ff; }
+/* The hotspot forms inside the stage panel. */
+.stage-hotspots .hotspot-item, .stage-hotspots .hotspots-form { display: flex; flex-direction: column; gap: 6px; padding: 6px 10px; border: 0; background: transparent; font: 12px var(--v2-font); color: var(--v2-ink); }
+.stage-hotspots .hotspot-item > .row.spread:first-child strong { display: none; }
+.stage-hotspots label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--v2-mute); }
+.stage-hotspots label.checkbox { flex-direction: row; align-items: center; gap: 6px; color: var(--v2-ink); }
+.stage-hotspots input:not([type=checkbox]), .stage-hotspots select { width: 100%; box-sizing: border-box; min-height: 24px; }
+.stage-hotspots .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
+.stage-hotspots .hotspot-points .row { flex-wrap: nowrap; align-items: center; }
+.stage-hotspots .hotspot-points input { width: 64px; }
+/* F25 (frame 22): the checklist sits at the bottom of the panel, capped so the shelf and the Scenes list above keep ≥ 240 px; 34 px header, 24 px rows, only the current task open. */
+.v2-shell .v2-panel .tutorial-panel { flex: none; max-height: min(40%, calc(100% - 240px)); min-height: min(106px, 100%); overflow: auto; padding: 0 8px 8px; gap: 0; display: block; }
+@media (min-height: 860px) { .v2-shell .v2-panel .tutorial-panel { max-height: min(45%, calc(100% - 240px)); } }
+.v2-shell .v2-panel .tutorial-panel .tutorial-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 0; height: 34px; margin: 0 -8px; padding: 0 8px; background: var(--v2-chrome); border-bottom: 1px solid #2a2a2d; }
+.v2-shell .v2-panel .tutorial-panel .tutorial-head strong { font: 600 12.5px var(--v2-font); white-space: nowrap; }
+.v2-shell .v2-panel .tutorial-panel .tutorial-progress { flex: 1; font: 500 12.5px var(--v2-font); color: var(--v2-mute); white-space: nowrap; }
+.v2-shell .v2-panel .tutorial-expand { height: 34px; padding: 0 8px; text-align: left; font: 600 12.5px var(--v2-font); }
+.v2-shell .tutorial-steps li { padding: 0; }
+.v2-shell .tutorial-step { min-height: 24px; height: 24px; padding: 0 2px; }
+.v2-shell .tutorial-steps li[data-done="1"] .tutorial-step { color: var(--v2-mute); }
+.v2-shell .tutorial-steps li[data-done="1"] .tutorial-check { color: var(--v2-mute); }
+.v2-shell .tutorial-task-open { padding: 0 2px 6px 22px; }
+.v2-shell .v2-panel .tutorial-panel .tutorial-reset { margin-top: 6px; }
+/* F25 at 1280×720: with the checklist open, the shelf pictures and Scenes rows get shorter so at least 3 scenes show above it. */
+@media (max-height: 780px) {
+  .v2-shell.with-tutorial-panel .stage-panel .shelf-tiles.of-pictures img { height: 44px; }
+  .v2-shell.with-tutorial-panel .v2-panel .scene-list ul { gap: 4px; }
+  .v2-shell.with-tutorial-panel .v2-panel .scene-list button.scene { min-height: 30px; height: 30px; padding-top: 0; padding-bottom: 0; font-size: 14px; }
+}
+/* F25 nits: the checklist header reads as its own layer over the scrolled content, and «Показать» is the normal light primary button (blue stays "this moment"). */
+.v2-shell .v2-panel .tutorial-panel .tutorial-head { border-top: 1px solid var(--v2-line); box-shadow: 0 -6px 6px -2px rgb(0 0 0 / 0.45); }
+.v2-shell .v2-panel .tutorial-panel { border-top: 0; box-shadow: 0 -6px 8px -4px rgb(0 0 0 / 0.5); }
+.v2-shell .tutorial-show.this-moment, .v2-shell .tutorial-show.whole-game { background: var(--v2-ink) !important; color: #171717 !important; box-shadow: none; }
+/* R8 camera panel (frame 09): "Player will see", the player's still of the moment once the camera stops. */
+.camera-player-sees { margin: 0; padding: 4px 10px 6px; display: grid; gap: 4px; }
+.camera-player-sees figcaption { font: 600 11.5px var(--v2-font); color: var(--v2-mute); }
+.camera-player-still { display: block; aspect-ratio: 16 / 9; border: 1px solid var(--v2-line); border-radius: 4px; overflow: hidden; background: #111; }
+.camera-player-still img { display: block; width: 100%; height: 100%; object-fit: contain; }
 
 /* F26: asset pickers use the v2 dialog look; folder filter is a v2 menu, not a native select. */
 .v2-shell .asset-modal { background: rgb(6 6 7 / 0.78); z-index: 80; }
@@ -2302,6 +2428,14 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell button.danger.strong:not(:disabled) { color: var(--v2-bad); border: 1px solid var(--v2-bad); background: transparent; }
 .v2-shell button.danger.strong:not(:disabled):hover { background: var(--v2-bad-bg); color: var(--v2-bad); }
 .v2-shell .style-delete-dialog button.danger { height: 26px; }
+/* The greyed bar's reason is never cut (§7): a short greyed track, the reason wraps to a second line. */
+.scrub-bar.greyed { height: auto; min-height: 38px; padding-top: 4px; padding-bottom: 4px; }
+.scrub-bar.greyed .scrub-track { flex: 0 0 40px; }
+.scrub-bar.greyed .scrub-why { flex: 1 1 auto; max-width: none; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }
+/* The chosen effect kind and pace use the neutral selected look of every segment control (§3 idea 5,
+   §13.4: colour means reach or state). The panel's button rule must not hide it. */
+.v2-shell .v2-panel .content button.effect-kind[aria-checked="true"], .effect-kind[aria-checked="true"] { border: 1px solid #8a8a90; background: var(--v2-raise2); color: var(--v2-ink); font-weight: 600; }
+.v2-shell .v2-panel .content .effect-pace button[aria-checked="true"], .effect-pace button[aria-checked="true"] { border: 1px solid #8a8a90; background: var(--v2-raise2); color: var(--v2-ink); }
 
 /* #z28cc3hj: the selected step's own panel, with a 34 px title like the other panels (§13.5). */
 .stage-step-panel { padding-top: 0; }

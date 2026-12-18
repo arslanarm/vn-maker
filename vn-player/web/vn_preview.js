@@ -113,10 +113,11 @@
   var STAGE_REQUESTS = {
     "vn-preview-live-patch": { queue: 0, limit: 65536, answer: "vn-preview-live-result" },
     "vn-preview-moment-still": { queue: 1, limit: 1048576, answer: "vn-preview-moment-still-result" },
-    "vn-preview-font": { queue: 2, limit: 65536, answer: "vn-preview-font-result" }
+    "vn-preview-font": { queue: 2, limit: 65536, answer: "vn-preview-font-result" },
+    "vn-preview-scrub": { queue: 3, limit: 4096, answer: "vn-preview-scrub-result" }
   };
   var STAGE_QUEUE_LIMIT = 64;
-  var pendingStage = [[], [], []];
+  var pendingStage = [[], [], [], []];
   function postToEditor(payload, transfer) {
     if (!VISUAL_EDIT || !IS_PREVIEW || window.parent === window) return;
     try {
@@ -185,6 +186,8 @@
           payload.moment_stills = 2;
           // An answer measured on its button (`op: "choice_text"`).
           payload.choice_text = 1;
+          // A step's effect part-way (`vn-preview-scrub`, effect_scrub_version 1).
+          payload.effect_scrub = 1;
         }
         var target = VISUAL_EDIT && VISUAL_EXPECTED_ORIGIN ? VISUAL_EXPECTED_ORIGIN : "*";
         window.parent.postMessage(payload, target);

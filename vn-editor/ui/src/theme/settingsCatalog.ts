@@ -157,13 +157,13 @@ const FONT_ROLES = {
 const BUTTON_LOOK = { box: tx("Box", "Прямоугольник"), text: tx("Words only", "Только слова"), image: tx("Picture", "Картинка") };
 const FIT = { cover: tx("Fill and crop", "Заполнить с обрезкой"), contain: tx("Show whole", "Показать целиком") };
 const LAYER = { back: tx("Behind", "Позади"), front: tx("In front", "Впереди") };
-const PACE = {
+export const PACE = {
   linear: tx("Even", "Ровно"),
   ease_in: tx("Slow start", "Мягкий старт"),
   ease_out: tx("Slow end", "Мягкий финиш"),
   ease_in_out: tx("Slow start and end", "Мягко с обеих сторон"),
 };
-const EFFECTS = {
+export const EFFECTS = {
   none: tx("Cut", "Сразу"),
   fade: tx("Fade", "Затухание"),
   dissolve: tx("Dissolve", "Растворение"),
