@@ -78,6 +78,12 @@ export function showsExitChoice(moments: Moment[], stepIndex: number, exitSelect
   return momentForStep(moments, stepIndex) === moments.length - 1;
 }
 
+/** The step that shows a scene's first moment as its card does: the moment's
+ * last step (its line or choice), not the background set before it (QA F3). */
+export function firstMomentStep(scene: { steps: Step[]; exit: import("../gen/Scene").Scene["exit"] }): number {
+  return stepForMoment(groupSceneMoments(scene.steps, scene.exit), 0);
+}
+
 export function momentPreviewStep(moments: Moment[], momentIndex: number): number {
   return stepForMoment(moments, momentIndex);
 }

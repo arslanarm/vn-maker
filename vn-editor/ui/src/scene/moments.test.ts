@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Step } from "../gen/Step";
-import { groupMoments, groupSceneMoments, isWaitStep, momentForStep, showsExitChoice, stepForMoment } from "./moments";
+import { groupMoments, groupSceneMoments, isWaitStep, firstMomentStep, momentForStep, showsExitChoice, stepForMoment } from "./moments";
 
 const line = (id: string) => ({ id, type: "line", text: "x" }) as Step;
 const bg = (id: string) => ({ id, type: "background", asset: "a" }) as Step;
@@ -53,6 +53,12 @@ describe("step → moments", () => {
     expect(afterJump.map((m) => m.exitOnly === true)).toEqual([false, true]);
     expect(groupSceneMoments([], choice2)[0]).toMatchObject({ exitOnly: true, exitChoice: 2, stepIds: [] });
     expect(groupSceneMoments([line("a")], { type: "end" })[0].exitChoice).toBeUndefined();
+  });
+  it("opens a scene on its first moment's line, not on the background before it (QA F3)", () => {
+    expect(firstMomentStep({ steps: [bg("a"), bg("b"), line("c"), line("d")], exit: { type: "end" } })).toBe(2);
+    expect(firstMomentStep({ steps: [line("a"), bg("b")], exit: { type: "end" } })).toBe(0);
+    expect(firstMomentStep({ steps: [bg("a")], exit: { type: "end" } })).toBe(0);
+    expect(firstMomentStep({ steps: [], exit: { type: "end" } })).toBe(0);
   });
   it("knows when the selected moment is the scene's end choice (QA F2)", () => {
     const choice2 = { type: "choice" as const, options: [{ text: "x", target: "one" }, { text: "y", target: "two" }] };

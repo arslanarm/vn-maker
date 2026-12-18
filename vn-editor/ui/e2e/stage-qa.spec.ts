@@ -163,3 +163,19 @@ for (const locale of ["en", "ru"] as const) {
     await expect(first).toHaveCount(0);
   });
 }
+
+for (const locale of ["en", "ru"] as const) {
+  test(`F3: a project opens on moment 1 as its card shows it, character and line (${locale})`, async ({ page }) => {
+    await openDemo(page, locale);
+    const stage = page.getByTestId("story-stage");
+    await expect(stage).toHaveAttribute("data-stage-mode", "live", { timeout: 30_000 });
+    await expect(page.getByTestId("moment-0")).toHaveClass(/active/);
+    // Nothing clicked: Anna and her line are on the stage, ready to click.
+    await expect(page.locator('[data-stage-item="game.sprite.anna"]')).toBeAttached({ timeout: 15_000 });
+    await expect(page.locator('[data-stage-item="game.dialogue.text"]')).toBeAttached();
+    // Another scene opens the same way.
+    await page.getByRole("banner").getByLabel(locale === "ru" ? "Сцены" : "Scenes").selectOption("talk");
+    await expect(page.getByTestId("moment-0")).toHaveClass(/active/);
+    await expect(page.locator('[data-stage-item="game.dialogue.text"]')).toBeAttached({ timeout: 15_000 });
+  });
+}
