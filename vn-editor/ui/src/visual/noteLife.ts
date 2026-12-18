@@ -23,3 +23,25 @@ export function noteGone({ elapsed, acted, undone, held }: NoteLife): boolean {
   if (elapsed < NOTE_MIN_MS) return false;
   return acted || elapsed >= NOTE_IDLE_MS;
 }
+
+export type NoteState = {
+  snapshot?: { project: unknown; theme: unknown; screens: unknown } | null;
+  visualSelectedId: string | null;
+  sceneId: string | null;
+};
+
+/** A real author action closes the note after its minimum life. A snapshot
+ * refresh that only carries new validation issues is not an author action. */
+export function noteActionHappened(start: NoteState, current: NoteState): boolean {
+  if (start.visualSelectedId !== current.visualSelectedId || start.sceneId !== current.sceneId) {
+    return true;
+  }
+  const before = start.snapshot;
+  const after = current.snapshot;
+  if (!before || !after) return before !== after;
+  return (
+    before.project !== after.project ||
+    before.theme !== after.theme ||
+    before.screens !== after.screens
+  );
+}

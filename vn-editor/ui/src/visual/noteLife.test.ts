@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NOTE_IDLE_MS, NOTE_MIN_MS, noteGone } from "./noteLife";
+import { NOTE_IDLE_MS, NOTE_MIN_MS, noteActionHappened, noteGone } from "./noteLife";
 
 const life = (over: Partial<Parameters<typeof noteGone>[0]>) =>
   noteGone({ elapsed: 0, acted: false, undone: false, held: false, ...over });
@@ -25,5 +25,25 @@ describe("a note on the stage", () => {
   it("goes at once after Undo or Redo", () => {
     expect(life({ elapsed: 10, undone: true })).toBe(true);
     expect(life({ elapsed: 10, undone: true, held: true })).toBe(true);
+  });
+});
+
+describe("a note's author action", () => {
+  const base = {
+    visualSelectedId: "game.choice.0",
+    sceneId: "rooftop",
+    snapshot: { project: { id: "p" }, theme: { id: "t" }, screens: null },
+  };
+
+  it("ignores a validation refresh with the same project, theme and screens", () => {
+    const validated = { ...base, snapshot: { ...base.snapshot, issues: ["new issue"] } };
+    expect(noteActionHappened(base, validated)).toBe(false);
+  });
+
+  it("counts a selection, scene or content change", () => {
+    expect(noteActionHappened(base, { ...base, visualSelectedId: null })).toBe(true);
+    expect(noteActionHappened(base, { ...base, sceneId: "hallway" })).toBe(true);
+    expect(noteActionHappened(base, { ...base, snapshot: { ...base.snapshot, project: { id: "p2" } } })).toBe(true);
+    expect(noteActionHappened(base, { ...base, snapshot: { ...base.snapshot, theme: { id: "t2" } } })).toBe(true);
   });
 });
