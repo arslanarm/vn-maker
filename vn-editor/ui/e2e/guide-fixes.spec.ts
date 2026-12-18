@@ -54,16 +54,26 @@ for (const locale of ["en", "ru"] as const) {
     await expect(page.getByTestId("strip-steps").getByRole("button", { name: new RegExp(`: ${text.hotspots}$`) })).toHaveCount(1);
   });
 
-  test(`the Advanced editors group is named in full at 1280 (${locale})`, async ({ page }) => {
+  // Replaces the old-forms "Advanced editors group is named in full" check:
+  // v2 has no such group; the hotspot settings live in All settings, whose
+  // heading, scope note and part names must not be cut at 1280.
+  test(`All settings for hotspots is labelled in full at 1280 (${locale})`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await openDemo(page, locale);
     await page.getByRole("button", { name: text.screens, exact: true }).click();
-    await page.getByTestId("open-legacy-fields").click();
-    const summary = page.locator("details.theme-section > summary", { hasText: text.group });
-    await expect(summary).toBeVisible();
-    // Not cut at 1280.
-    const cut = await summary.evaluate((node) => Array.from(node.querySelectorAll("*")).concat(node).some((el) => el.scrollWidth > el.clientWidth + 1));
-    expect(cut).toBe(false);
+    await page.getByTestId("strip-card-game").click();
+    await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().setVisualSelectedId("game.hotspots.overlay"));
+    await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "game.hotspots.overlay");
+    await page.getByTestId("open-all-settings").click();
+    const all = page.getByTestId("v2-all-settings");
+    await expect(all).toBeVisible();
+    const labels = all.locator(".v2-panel-head h3, .v2-scope-note, h4.v2-all-part, .v2-row-label > span");
+    await expect(labels.first()).toBeVisible();
+    expect(await labels.count()).toBeGreaterThan(2);
+    const cut = await labels.evaluateAll((nodes) =>
+      nodes.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent),
+    );
+    expect(cut).toEqual([]);
   });
 
   test(`All settings finds hotspots and captions by old and new words, and the credits switch by speed (${locale})`, async ({ page }) => {
