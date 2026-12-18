@@ -109,9 +109,26 @@ describe("the effect panel", () => {
     expect(onUseForEvery).toHaveBeenCalledTimes(1);
     const note = $(r, "[data-testid=effect-every-note]");
     expect(note.className).toContain("v2-all");
-    expect(note.textContent).toContain("Теперь так играют все исчезновения в игре");
+    expect(note.textContent).toContain("Теперь так исчезают все персонажи и вставки");
     click($(r, "[data-testid=effect-every-undo]"));
     expect(onUndo).toHaveBeenCalledTimes(1);
+    // A character chip: no shared-setting line.
+    expect(r.querySelector("[data-testid=effect-every-shared]")).toBeNull();
+  });
+
+  it("on an insert, says that characters share the setting before writing it, in en and ru", () => {
+    const en = panel({ chip: "insertIn", patch: { kind: "zoom" }, note: { kind: "wrote", onUndo: () => {} } }).r;
+    expect($(en, "[data-testid=effect-every]").textContent).toBe("Use for every entrance");
+    expect($(en, "[data-testid=effect-every-shared]").textContent).toBe("Characters appear the same way: they share this setting");
+    expect($(en, "[data-testid=effect-every-note]").textContent).toContain("Now every character and insert appears this way");
+    act(() => root?.unmount());
+    setCurrentLocale("ru");
+    const ru = panel({ chip: "insertOut", patch: { kind: "zoom" } }).r;
+    expect($(ru, "[data-testid=effect-every-shared]").textContent).toBe("Персонажи исчезают так же: настройка общая");
+    act(() => root?.unmount());
+    // Nothing to write (no own setting, or the same as the theme): no line.
+    const same = panel({ chip: "insertIn", patch: { kind: "fade", duration_ms: 400 } }).r;
+    expect(same.querySelector("[data-testid=effect-every-shared]")).toBeNull();
   });
 
   it("says 'now uses the game's usual one' when the own setting equalled the theme", () => {

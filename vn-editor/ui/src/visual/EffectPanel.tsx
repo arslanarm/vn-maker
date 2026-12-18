@@ -116,6 +116,9 @@ export function EffectPanel({ chip, patch, theme, onChange, onUseForEvery, note 
           {t(`effect.every.${noun}` as MessageKey)}
         </button>
         {plan.kind === "nothing" && <small className="effect-every-hint">{t(`effect.already.${noun}` as MessageKey)}</small>}
+        {plan.kind === "write" && (chip === "insertIn" || chip === "insertOut") && (
+          <small className="effect-every-hint" data-testid="effect-every-shared">{t(`effect.shared.${noun}` as MessageKey)}</small>
+        )}
         {note && (
           <div className="v2-scope v2-all effect-every-note" role="status" data-testid="effect-every-note">
             <span>{t(`effect.${note.kind}.${noun}` as MessageKey)}</span>
