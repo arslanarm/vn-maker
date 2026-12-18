@@ -634,6 +634,7 @@ async fn run_loaded(
         }
 
         let hidden_consume = hide_step.consume || ui.ui_hidden;
+        crate::control_sounds::begin_frame();
         let intent = if fullscreen_intent.toggle && crate::options::fullscreen_enabled() {
             Intent::ToggleFullscreen
         } else if swallow_confirm {
@@ -705,10 +706,16 @@ async fn run_loaded(
 
         // Themed hover/click sounds for the current screen: at most one per
         // frame, only on a real activation or on entering a new button.
-        let activated = is_mouse_button_pressed(MouseButton::Left)
-            || is_key_pressed(KeyCode::Space)
-            || is_key_pressed(KeyCode::Enter)
-            || is_key_pressed(KeyCode::KpEnter);
+        // Buttons act when the mouse is released over them, so their click
+        // sound plays then too.
+        let controls = crate::control_sounds::take();
+        let activated = sound_activation(
+            is_mouse_button_pressed(MouseButton::Left),
+            is_mouse_button_released(MouseButton::Left),
+            is_key_pressed(KeyCode::Space)
+                || is_key_pressed(KeyCode::Enter)
+                || is_key_pressed(KeyCode::KpEnter),
+        );
         let hover = hover_target(
             &ui,
             &theme,
@@ -716,9 +723,17 @@ async fn run_loaded(
             bundle.screens(),
             &quick_enabled,
             quick_shown,
+            controls.hover,
         );
-        let (sound, next_hover) =
-            next_hover_state(&intent, &ui, &theme, activated, hover, ui.last_hover);
+        let (sound, next_hover) = next_hover_state(
+            &intent,
+            &ui,
+            &theme,
+            activated,
+            controls.click,
+            hover,
+            ui.last_hover,
+        );
         if let Some(path) = sound {
             audio.play_effect(path, sound_gain(&persistent.settings));
         }
@@ -2086,9 +2101,17 @@ fn menu_input(
     settings: &Settings,
     unlocked: &std::collections::BTreeSet<String>,
 ) -> Intent {
+    let chrome = chrome_drawn(menu);
+    let close_clicked = chrome && chrome_close_clicked(theme, layout);
+    if close_clicked {
+        crate::control_sounds::note_click(crate::control_sounds::Control::CloseButton);
+    }
+    if chrome && chrome_side_tab_clicked(theme, layout) {
+        crate::control_sounds::note_click(crate::control_sounds::Control::SideTab);
+    }
     let back_pressed = is_key_pressed(KeyCode::Escape)
         || is_mouse_button_pressed(MouseButton::Right)
-        || chrome_close_clicked(theme, layout);
+        || close_clicked;
 
     match menu {
         Menu::Title {
@@ -2317,9 +2340,13 @@ fn menu_input(
             if is_key_pressed(KeyCode::Tab) {
                 let backward = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
                 switch_tab(if backward { -1 } else { 1 }, &mut tab);
+                if tab_count > 1 {
+                    crate::control_sounds::note_click(crate::control_sounds::Control::OptionsTab);
+                }
                 return Intent::None;
             }
             if let Some(index) = clicked_section(&tab_rects, BTN_TABS) {
+                crate::control_sounds::note_click(crate::control_sounds::Control::OptionsTab);
                 SETTINGS_TAB.with(|c| c.set(index));
                 *selected = crate::options::focus_rows(&geom)
                     .first()
@@ -3128,6 +3155,10 @@ fn slot_pages_input(
     if is_key_pressed(KeyCode::PageDown) {
         target_page += 1;
     }
+    // The page keys work the arrows; the wheel only scrolls.
+    if target_page != *page as isize && pages.len() > 1 {
+        crate::control_sounds::note_click(crate::control_sounds::Control::PageArrow);
+    }
     let (_, wheel) = mouse_wheel();
     if wheel.abs() > 0.0 {
         target_page -= wheel.signum() as isize;
@@ -3162,11 +3193,13 @@ fn slot_pages_input(
     if let Some(encoded) = clicked_target(BTN_PAGES, target) {
         match encoded {
             PAGE_HIT_PREV => {
+                crate::control_sounds::note_click(crate::control_sounds::Control::PageArrow);
                 *page = (*page + pages.len() - 1) % pages.len();
                 *selected = 0;
                 return Intent::None;
             }
             PAGE_HIT_NEXT => {
+                crate::control_sounds::note_click(crate::control_sounds::Control::PageArrow);
                 *page = (*page + 1) % pages.len();
                 *selected = 0;
                 return Intent::None;
@@ -11513,6 +11546,29 @@ fn close_button_area(theme: &Theme, layout: &UiLayout) -> Option<(Area, String)>
     Some((area, chrome_label(theme, &close.label_key)))
 }
 
+/// Menus drawn with the menu chrome (side tab, close button, decorations).
+fn chrome_drawn(menu: &Menu) -> bool {
+    !matches!(menu, Menu::Title { .. } | Menu::Splash { .. })
+}
+
+/// The side tab of the menu chrome: one rectangle for drawing and pointing.
+fn side_tab_area(theme: &Theme, layout: &UiLayout) -> Option<Area> {
+    let tab = theme.menus.chrome.side_tab.as_ref()?;
+    Some(crate::ui_blocks::side_tab_rect(
+        layout,
+        tab,
+        layout.h(120.0),
+    ))
+}
+
+/// The side tab only labels the menu; a release over it is a click for its sound.
+fn chrome_side_tab_clicked(theme: &Theme, layout: &UiLayout) -> bool {
+    let Some(area) = side_tab_area(theme, layout) else {
+        return false;
+    };
+    clicked_section(&[to_mq_rect(area)], BTN_SIDE_TAB).is_some()
+}
+
 fn chrome_close_clicked(theme: &Theme, layout: &UiLayout) -> bool {
     let Some((area, _)) = close_button_area(theme, layout) else {
         return false;
@@ -11583,8 +11639,7 @@ fn draw_menu_chrome_front(
             draw_decoration(decoration, layout, bundle, textures);
         }
     }
-    if let Some(tab) = chrome.side_tab.as_ref() {
-        let area = crate::ui_blocks::side_tab_rect(layout, tab, layout.h(120.0));
+    if let (Some(tab), Some(area)) = (chrome.side_tab.as_ref(), side_tab_area(theme, layout)) {
         // Draw the tab background then its label stacked vertically.
         draw_button(
             to_mq_rect(area),
@@ -13073,6 +13128,7 @@ fn drawer_input(
     let handle_hover = crate::layout::drawer_handle_hit(&geometry, mx, my);
 
     if is_key_pressed(KeyCode::Q) {
+        crate::control_sounds::note_click(crate::control_sounds::Control::DrawerHandle);
         drawer.toggle(enabled);
         return none(true);
     }
@@ -13092,6 +13148,7 @@ fn drawer_input(
             return none(true);
         }
         if clicked_section(&handle_rect, BTN_DRAWER_HANDLE).is_some() {
+            crate::control_sounds::note_click(crate::control_sounds::Control::DrawerHandle);
             drawer.close();
             return none(true);
         }
@@ -13138,6 +13195,7 @@ fn drawer_input(
     // Closed drawer: the handle toggles on release; a press on it is absorbed
     // so it never advances the story.
     if clicked_section(&handle_rect, BTN_DRAWER_HANDLE).is_some() {
+        crate::control_sounds::note_click(crate::control_sounds::Control::DrawerHandle);
         drawer.toggle(enabled);
         return none(true);
     }
@@ -13475,8 +13533,40 @@ const SOUND_QUICK: u8 = 3;
 const SOUND_CHOICES: u8 = 4;
 const SOUND_DRAWER_HANDLE: u8 = 5;
 const SOUND_DRAWER_ITEM: u8 = 6;
+/// Tabs and small controls: this plus `Control::index`.
+const SOUND_CONTROL_BASE: u8 = 16;
+
+/// The tab or small control under the pointer, from the input section that saw
+/// it. Only where that control is drawn.
+fn control_for_section(
+    menu: &Menu,
+    section: u8,
+    index: usize,
+) -> Option<crate::control_sounds::Control> {
+    use crate::control_sounds::Control;
+    match (section, menu) {
+        (BTN_CLOSE, _) if chrome_drawn(menu) => Some(Control::CloseButton),
+        (BTN_SIDE_TAB, _) if chrome_drawn(menu) => Some(Control::SideTab),
+        (BTN_TABS, Menu::Settings { .. }) => Some(Control::OptionsTab),
+        (screens_ui::BTN_SCREEN_TABS, Menu::Help { .. }) => Some(Control::HelpTab),
+        (screens_ui::BTN_SCREEN_TABS, Menu::Extras { .. }) => Some(Control::ExtrasTab),
+        (screens_ui::BTN_JUKEBOX_TRANSPORT, Menu::Extras { .. }) => Some(Control::JukeboxTransport),
+        (BTN_PAGES, Menu::Save { .. } | Menu::Load { .. })
+            if index == PAGE_HIT_PREV || index == PAGE_HIT_NEXT =>
+        {
+            Some(Control::PageArrow)
+        }
+        _ => None,
+    }
+}
 
 fn hover_sound(theme: &Theme, section: u8) -> Option<&str> {
+    if let Some(control) = section
+        .checked_sub(SOUND_CONTROL_BASE)
+        .and_then(crate::control_sounds::Control::from_index)
+    {
+        return crate::control_sounds::sound(theme, control, crate::control_sounds::Event::Hover);
+    }
     let sounds = match section {
         SOUND_TITLE => &theme.title.button.sounds,
         SOUND_MENUS => &theme.menus.button.sounds,
@@ -13490,15 +13580,20 @@ fn hover_sound(theme: &Theme, section: u8) -> Option<&str> {
 }
 
 /// Exactly one sound (or none) for a frame: click on activation, otherwise a
-/// hover sound only when the pointer entered a different button.
+/// hover sound only when the pointer entered a different button. A tab or
+/// small control that was activated plays its own click, when the theme lets it.
 fn frame_sound<'a>(
     intent: &Intent,
     ui: &Ui,
     theme: &'a Theme,
     activated: bool,
+    control: Option<crate::control_sounds::Control>,
     hover: Option<(u8, usize)>,
     last_hover: Option<(u8, usize)>,
 ) -> Option<&'a str> {
+    if let Some(control) = control.filter(|_| theme.menus.control_sounds) {
+        return crate::control_sounds::sound(theme, control, crate::control_sounds::Event::Click);
+    }
     if !matches!(intent, Intent::None) {
         return activated.then(|| click_sound(intent, ui, theme)).flatten();
     }
@@ -13508,17 +13603,27 @@ fn frame_sound<'a>(
         .flatten()
 }
 
+/// Whether this frame may carry a click sound. Buttons act when the mouse is
+/// released over the button they were pressed on, so the release frame counts,
+/// as do the press frame (as before) and a key that activates at once. The
+/// sound also needs an action in the same frame, so pressing and holding, or
+/// releasing away from the pressed button, stays silent.
+fn sound_activation(mouse_pressed: bool, mouse_released: bool, key_activates: bool) -> bool {
+    mouse_pressed || mouse_released || key_activates
+}
+
 /// One frame of sound state: the sound to play and the hover target to remember.
 fn next_hover_state<'a>(
     intent: &Intent,
     ui: &Ui,
     theme: &'a Theme,
     activated: bool,
+    control: Option<crate::control_sounds::Control>,
     hover: Option<(u8, usize)>,
     last_hover: Option<(u8, usize)>,
 ) -> (Option<&'a str>, Option<(u8, usize)>) {
     (
-        frame_sound(intent, ui, theme, activated, hover, last_hover),
+        frame_sound(intent, ui, theme, activated, control, hover, last_hover),
         hover,
     )
 }
@@ -13571,8 +13676,18 @@ fn hover_target(
     screens: Option<&vn_core::screens::Screens>,
     quick_enabled: &[bool],
     quick_shown: bool,
+    control_hover: Option<(u8, usize)>,
 ) -> Option<(u8, usize)> {
     if let Some(menu) = &ui.menu {
+        // Tabs and small controls count only when the theme lets them sound,
+        // so older games keep exactly their hover sounds.
+        if theme.menus.control_sounds {
+            if let Some((section, index)) = control_hover {
+                if let Some(control) = control_for_section(menu, section, index) {
+                    return Some((SOUND_CONTROL_BASE + control.index(), index));
+                }
+            }
+        }
         return match menu {
             Menu::Title {
                 has_continue,
@@ -14056,6 +14171,7 @@ const BTN_CLOSE: u8 = 2;
 const BTN_PAGES: u8 = 3;
 const BTN_DRAWER_HANDLE: u8 = 4;
 const BTN_DRAWER_ITEMS: u8 = 5;
+const BTN_SIDE_TAB: u8 = 6;
 const PAGE_HIT_PREV: usize = 0;
 const PAGE_HIT_NEXT: usize = 1;
 const PAGE_HIT_TAB_BASE: usize = 2;
@@ -14082,6 +14198,9 @@ fn quick_press_absorbed(mouse_pressed: bool, over_quick_bar: bool) -> bool {
 /// Press starts on a button; activation happens only when the mouse is
 /// released over the same enabled button. Moving away cancels the press.
 fn clicked_target(section: u8, hovered_now: Option<usize>) -> Option<usize> {
+    if let Some(index) = hovered_now {
+        crate::control_sounds::note_hover(section, index);
+    }
     let owns_target =
         PRESSED_BUTTON.with(|cell| matches!(cell.get(), Some((owner, _)) if owner == section));
     // A section that is neither hovered nor armed must not clear another
@@ -14126,6 +14245,9 @@ fn hovered_enabled(rects: &[Rect], enabled: &[bool]) -> Option<usize> {
 fn clicked_enabled_section(rects: &[Rect], enabled: &[bool], section: u8) -> Option<usize> {
     let hovered_now = hovered(rects);
     let hovered_enabled = hovered_now.filter(|index| enabled.get(*index).copied().unwrap_or(false));
+    if let Some(index) = hovered_enabled {
+        crate::control_sounds::note_hover(section, index);
+    }
     let owns_target =
         PRESSED_BUTTON.with(|cell| matches!(cell.get(), Some((owner, _)) if owner == section));
     if hovered_now.is_none() && !owns_target {
@@ -15244,16 +15366,16 @@ mod tests {
         let quick_intent = Intent::NewGame;
 
         assert_eq!(
-            frame_sound(&quick_intent, &ui, &theme, true, None, None),
+            frame_sound(&quick_intent, &ui, &theme, true, None, None, None),
             Some("assets/audio/click.wav")
         );
         assert_eq!(
-            frame_sound(&quick_intent, &ui, &theme, false, None, None),
+            frame_sound(&quick_intent, &ui, &theme, false, None, None, None),
             None,
             "no sound without a real activation"
         );
         assert_eq!(
-            frame_sound(&Intent::None, &ui, &theme, true, None, None),
+            frame_sound(&Intent::None, &ui, &theme, true, None, None, None),
             None,
             "mouse movement over empty space is silent"
         );
@@ -15263,6 +15385,7 @@ mod tests {
                 &ui,
                 &theme,
                 true,
+                None,
                 Some((SOUND_TITLE, 0)),
                 None
             ),
@@ -15274,6 +15397,7 @@ mod tests {
                 &ui,
                 &theme,
                 true,
+                None,
                 Some((SOUND_TITLE, 0)),
                 Some((SOUND_TITLE, 0))
             ),
@@ -15288,11 +15412,171 @@ mod tests {
                 &ui,
                 &theme,
                 false,
+                None,
                 Some((SOUND_TITLE, 0)),
                 Some((SOUND_TITLE, 0))
             ),
             None,
             "no hover sound right after clicking the same button"
+        );
+    }
+
+    fn settings_menu() -> Menu {
+        Menu::Settings {
+            selected: 0,
+            back: Back::Title,
+            drag: None,
+        }
+    }
+
+    #[test]
+    fn small_controls_are_found_only_where_they_are_drawn() {
+        use crate::control_sounds::Control;
+        let settings = settings_menu();
+        let title = Menu::Title {
+            selected: 0,
+            has_continue: false,
+            has_load: false,
+        };
+        let save = Menu::Save {
+            selected: 0,
+            slots: Vec::new(),
+            thumbs: Vec::new(),
+            scroll: 0,
+            page: 0,
+            auto_slot: None,
+            quick_slot: None,
+            auto_thumb: None,
+            quick_thumb: None,
+            back: Back::Title,
+        };
+        assert_eq!(
+            control_for_section(&settings, BTN_TABS, 1),
+            Some(Control::OptionsTab)
+        );
+        assert_eq!(
+            control_for_section(&settings, BTN_CLOSE, 0),
+            Some(Control::CloseButton)
+        );
+        assert_eq!(
+            control_for_section(&settings, BTN_SIDE_TAB, 0),
+            Some(Control::SideTab)
+        );
+        assert_eq!(control_for_section(&settings, BTN_MAIN, 0), None);
+        // The title has no menu chrome, though its close button is hit-tested.
+        assert_eq!(control_for_section(&title, BTN_CLOSE, 0), None);
+        assert_eq!(control_for_section(&title, BTN_SIDE_TAB, 0), None);
+        assert_eq!(
+            control_for_section(&save, BTN_PAGES, PAGE_HIT_PREV),
+            Some(Control::PageArrow)
+        );
+        assert_eq!(
+            control_for_section(&save, BTN_PAGES, PAGE_HIT_NEXT),
+            Some(Control::PageArrow)
+        );
+        // Page labels and cards are not arrows.
+        assert_eq!(
+            control_for_section(&save, BTN_PAGES, PAGE_HIT_TAB_BASE),
+            None
+        );
+        assert_eq!(
+            control_for_section(&save, BTN_PAGES, PAGE_HIT_CARD_BASE),
+            None
+        );
+        assert_eq!(
+            control_for_section(&settings, screens_ui::BTN_SCREEN_TABS, 0),
+            None
+        );
+    }
+
+    #[test]
+    fn small_controls_click_with_their_own_sound_only_when_the_theme_lets_them() {
+        use crate::control_sounds::Control;
+        let mut theme = Theme::default();
+        theme.menus.button.sounds.click = Some("menu".into());
+        theme.options = Some(Default::default());
+        theme.options.as_mut().unwrap().tabs.base.style.sounds.click = Some("tab".into());
+        theme.menus.chrome.close_button = Some(Default::default());
+        let mut ui = test_ui();
+        ui.menu = Some(settings_menu());
+        let close = |theme: &Theme, ui: &Ui| {
+            frame_sound(
+                &Intent::CloseMenu,
+                ui,
+                theme,
+                true,
+                Some(Control::CloseButton),
+                None,
+                None,
+            )
+            .map(str::to_string)
+        };
+        let tab = |theme: &Theme, ui: &Ui| {
+            frame_sound(
+                &Intent::None,
+                ui,
+                theme,
+                true,
+                Some(Control::OptionsTab),
+                None,
+                None,
+            )
+            .map(str::to_string)
+        };
+        // Switch off: what older games always did.
+        assert_eq!(close(&theme, &ui).as_deref(), Some("menu"));
+        assert_eq!(tab(&theme, &ui), None);
+        // Switch on: the control's own click, the close button keeping the menu click.
+        theme.menus.control_sounds = true;
+        assert_eq!(close(&theme, &ui).as_deref(), Some("menu"));
+        assert_eq!(tab(&theme, &ui).as_deref(), Some("tab"));
+        theme
+            .menus
+            .chrome
+            .close_button
+            .as_mut()
+            .unwrap()
+            .style
+            .sounds
+            .click = Some("close".into());
+        assert_eq!(close(&theme, &ui).as_deref(), Some("close"));
+        // A key that switches tabs is not a mouse or Enter press, but still clicks.
+        assert_eq!(
+            frame_sound(
+                &Intent::None,
+                &ui,
+                &theme,
+                false,
+                Some(Control::OptionsTab),
+                None,
+                None
+            ),
+            Some("tab")
+        );
+    }
+
+    #[test]
+    fn small_controls_sound_when_pointed_at_only_when_the_theme_lets_them() {
+        use crate::control_sounds::Control;
+        let mut theme = Theme::default();
+        theme.extras.tabs.style.sounds.hover = Some("tab-hover".into());
+        let section = SOUND_CONTROL_BASE + Control::ExtrasTab.index();
+        assert_eq!(hover_sound(&theme, section), None);
+        theme.menus.control_sounds = true;
+        assert_eq!(hover_sound(&theme, section), Some("tab-hover"));
+        // The old sections are untouched.
+        theme.menus.button.sounds.hover = Some("menu-hover".into());
+        assert_eq!(hover_sound(&theme, SOUND_MENUS), Some("menu-hover"));
+        let mut ui = test_ui();
+        ui.menu = Some(settings_menu());
+        let target = Some((section, 1));
+        assert_eq!(
+            frame_sound(&Intent::None, &ui, &theme, false, None, target, None),
+            Some("tab-hover")
+        );
+        assert_eq!(
+            frame_sound(&Intent::None, &ui, &theme, false, None, target, target),
+            None
         );
     }
 
@@ -15315,12 +15599,101 @@ mod tests {
             (Intent::NewGame, true),
             (Intent::None, false),
         ] {
-            let (sound, next) = next_hover_state(&intent, &ui, &theme, activated, target, last);
+            let (sound, next) =
+                next_hover_state(&intent, &ui, &theme, activated, None, target, last);
             sounds.push(sound);
             last = next;
         }
         assert_eq!(sounds, vec![Some("hover"), Some("click"), None]);
         assert_eq!(last, target);
+    }
+
+    /// Mouse frames through the shared button state machine: the action (and
+    /// so the click sound) happens once, on release over the pressed button.
+    fn mouse_click_sounds(theme: &Theme, frames: &[(Option<usize>, bool, bool, bool)]) -> usize {
+        let mut ui = test_ui();
+        ui.menu = Some(Menu::Pause { selected: 0 });
+        let mut armed: Option<usize> = None;
+        let mut last = None;
+        let mut clicks = 0;
+        for &(hovered, down, pressed, released) in frames {
+            let step = crate::ui_blocks::step_button_pointer(
+                true,
+                hovered.is_some(),
+                down,
+                pressed,
+                released,
+                hovered.is_some() && armed == hovered,
+            );
+            armed = if step.armed { hovered } else { None };
+            let intent = match hovered.filter(|_| step.activate) {
+                Some(_) => Intent::OpenSave(Back::Pause),
+                None => Intent::None,
+            };
+            let target = hovered.map(|index| (SOUND_MENUS, index));
+            let activated = sound_activation(pressed, released, false);
+            let (sound, next) =
+                next_hover_state(&intent, &ui, theme, activated, None, target, last);
+            last = next;
+            clicks += usize::from(sound == Some("click"));
+        }
+        clicks
+    }
+
+    #[test]
+    fn mouse_click_sound_plays_once_on_release_over_the_pressed_button() {
+        let mut theme = Theme::default();
+        theme.menus.button.sounds.click = Some("click".into());
+        let b = Some(0);
+        // Press in frame N, hold, release in frame N+k: one click, at release.
+        let press_hold_release = [
+            (b, false, false, false),
+            (b, true, true, false),
+            (b, true, false, false),
+            (b, true, false, false),
+            (b, false, false, true),
+            (b, false, false, false),
+        ];
+        assert_eq!(mouse_click_sounds(&theme, &press_hold_release), 1);
+        assert_eq!(
+            mouse_click_sounds(&theme, &press_hold_release[..4]),
+            0,
+            "holding is silent"
+        );
+        // Released elsewhere, or pressed elsewhere and released here: silent.
+        let released_off = [
+            (b, true, true, false),
+            (None, true, false, false),
+            (None, false, false, true),
+        ];
+        assert_eq!(mouse_click_sounds(&theme, &released_off), 0);
+        let pressed_off = [
+            (None, true, true, false),
+            (b, true, false, false),
+            (b, false, false, true),
+        ];
+        assert_eq!(mouse_click_sounds(&theme, &pressed_off), 0);
+        let other_button = [
+            (Some(1), true, true, false),
+            (b, true, false, false),
+            (b, false, false, true),
+        ];
+        assert_eq!(mouse_click_sounds(&theme, &other_button), 0);
+        // A key that activates plays the click in the same frame.
+        let ui = Ui {
+            menu: Some(Menu::Pause { selected: 0 }),
+            ..test_ui()
+        };
+        let (sound, _) = next_hover_state(
+            &Intent::OpenSave(Back::Pause),
+            &ui,
+            &theme,
+            sound_activation(false, false, true),
+            None,
+            None,
+            None,
+        );
+        assert_eq!(sound, Some("click"));
     }
 
     #[test]

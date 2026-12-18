@@ -167,6 +167,12 @@ impl Theme {
         self.extras.credits.auto_scroll
     }
 
+    /// True when tabs and small controls play their own sounds and need the
+    /// `control_sounds_version` template gate.
+    pub fn has_control_sounds(&self) -> bool {
+        self.menus.control_sounds
+    }
+
     /// True when the theme uses placement features that need a template's
     /// `placement_version`: any `positioning` or a non-default `toasts` style.
     pub fn has_placement(&self) -> bool {
@@ -1583,6 +1589,12 @@ pub struct Menus {
     pub slider: MenuSliderStyle,
     pub checkbox: CheckboxStyle,
     pub chrome: Chrome,
+    /// The hover and click sounds of tabs and small controls play: the menu
+    /// side tab and close button, the Settings, Extras and Help tabs, the
+    /// jukebox transport, the save page arrows and the quick-menu drawer
+    /// handle (click). Off when absent, so older projects, whose themes may
+    /// hold these sounds without ever hearing them, stay as they were.
+    pub control_sounds: bool,
 }
 
 impl Default for Menus {
@@ -1597,6 +1609,7 @@ impl Default for Menus {
             slider: MenuSliderStyle::default(),
             checkbox: CheckboxStyle::default(),
             chrome: Chrome::default(),
+            control_sounds: false,
         }
     }
 }

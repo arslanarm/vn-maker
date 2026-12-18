@@ -14,12 +14,12 @@ use vn_core::save::Settings;
 use vn_core::screens::{Achievement, CreditSection, HelpSection, Screens, SplashEntry};
 use vn_core::theme::{FontRole, GridSpec, SliderStyle, TabOrientation, TextStyle};
 
-const BTN_SCREEN_TABS: u8 = 10;
+pub(super) const BTN_SCREEN_TABS: u8 = 10;
 const BTN_SCREEN_BACK: u8 = 11;
 const BTN_EXTRA_CARDS: u8 = 12;
 const BTN_EXTRA_PAGES: u8 = 13;
 const BTN_JUKEBOX_TRACKS: u8 = 14;
-const BTN_JUKEBOX_TRANSPORT: u8 = 15;
+pub(super) const BTN_JUKEBOX_TRANSPORT: u8 = 15;
 
 // ---------------------------------------------------------------------------
 // Splash
@@ -1374,6 +1374,7 @@ pub(super) fn help_input(
     }
     let rects: Vec<Rect> = geom.tabs.iter().map(|a| to_mq_rect(*a)).collect();
     if let Some(i) = clicked_section(&rects, BTN_SCREEN_TABS) {
+        crate::control_sounds::note_click(crate::control_sounds::Control::HelpTab);
         *tab = i.min(screens.help.len() - 1);
         return Intent::None;
     }
@@ -1388,6 +1389,7 @@ pub(super) fn help_input(
     } else {
         is_key_pressed(KeyCode::Down)
     };
+    let before = *tab;
     if prev {
         *tab = tab_step(*tab, screens.help.len(), false);
     } else if next {
@@ -1395,6 +1397,9 @@ pub(super) fn help_input(
     } else if is_key_pressed(KeyCode::Tab) {
         let back = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
         *tab = tab_step(*tab, screens.help.len(), !back);
+    }
+    if *tab != before {
+        crate::control_sounds::note_click(crate::control_sounds::Control::HelpTab);
     }
     Intent::None
 }
@@ -1622,11 +1627,15 @@ pub(super) fn extras_input(
     let mut new_tab = None;
     let tab_rects: Vec<Rect> = geom.tabs.iter().map(|a| to_mq_rect(*a)).collect();
     if let Some(i) = clicked_section(&tab_rects, BTN_SCREEN_TABS) {
+        crate::control_sounds::note_click(crate::control_sounds::Control::ExtrasTab);
         new_tab = Some(i.min(collections.len() - 1));
     }
     if is_key_pressed(KeyCode::Tab) {
         let back = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
         new_tab = Some(tab_step(*tab, collections.len(), !back));
+        if collections.len() > 1 {
+            crate::control_sounds::note_click(crate::control_sounds::Control::ExtrasTab);
+        }
     }
     if let Some(i) = new_tab {
         if i != *tab {
@@ -1661,6 +1670,7 @@ pub(super) fn extras_input(
             let transport_rects: Vec<Rect> =
                 jgeom.transport.iter().map(|a| to_mq_rect(*a)).collect();
             if let Some(local) = clicked_section(&transport_rects, BTN_JUKEBOX_TRANSPORT) {
+                crate::control_sounds::note_click(crate::control_sounds::Control::JukeboxTransport);
                 let action = JukeboxTransport::from_index(local);
                 return jukebox_action_intent(jukebox.activate_transport(action, tracks, unlocked));
             }
@@ -1723,6 +1733,9 @@ pub(super) fn extras_input(
                         return Intent::None;
                     }
                     if confirm {
+                        crate::control_sounds::note_click(
+                            crate::control_sounds::Control::JukeboxTransport,
+                        );
                         return jukebox_action_intent(
                             jukebox.activate_transport(action, tracks, unlocked),
                         );
