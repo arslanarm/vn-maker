@@ -32,5 +32,7 @@ export function keepsTyping(typing: TypingAt, now: StageNow): boolean {
 export const STAGE_LEAVE_EVENT = "vn-stage-leave";
 
 export function leaveStage() {
+  // The store also runs without a page (unit tests).
+  if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent(STAGE_LEAVE_EVENT));
 }
