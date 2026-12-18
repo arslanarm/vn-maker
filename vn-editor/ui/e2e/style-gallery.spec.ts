@@ -292,3 +292,60 @@ test("styles: a file from a newer theme version explains itself and keeps the ra
   await expect(error).toContainText("Этот стиль сделан в более новой версии VN-Maker. Обновите VN-Maker, чтобы его использовать.");
   await expect(error.locator("details")).toContainText("theme_version 5");
 });
+
+test("styles: newer-version Details sits under the message and wraps inside a 260px panel (ru 1280)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openGallery(page);
+  await page.getByLabel("Language").selectOption("ru");
+  const future = testInfoPath("future-layout.vnstyle.json", {
+    style_version: 1,
+    theme_version: 5,
+    id: "future-layout",
+    name: "Future",
+    license: "MIT",
+    theme: {},
+  });
+  await importFile(page, future);
+  await page.locator(".style-panel").evaluate((element) => {
+    const panel = element as HTMLElement;
+    panel.style.width = "260px";
+    panel.style.maxWidth = "260px";
+  });
+  const error = page.getByTestId("style-error");
+  await error.locator("summary").click();
+  const details = page.getByTestId("style-error-details");
+  await expect(details).toHaveAttribute("open", "");
+  await expect(details).toContainText("theme_version 5");
+  const panel = await page.locator(".style-panel").boundingBox();
+  const message = await error.locator(".style-error-message").boundingBox();
+  const detailsBox = await details.boundingBox();
+  const preBox = await details.locator("pre").boundingBox();
+  expect(panel).not.toBeNull();
+  expect(message).not.toBeNull();
+  expect(detailsBox).not.toBeNull();
+  expect(preBox).not.toBeNull();
+  expect(panel!.width).toBeLessThanOrEqual(260.5);
+  expect(detailsBox!.x).toBeGreaterThanOrEqual(panel!.x - 1);
+  expect(detailsBox!.x + detailsBox!.width).toBeLessThanOrEqual(panel!.x + panel!.width + 1);
+  expect(preBox!.x + preBox!.width).toBeLessThanOrEqual(panel!.x + panel!.width + 1);
+  expect(detailsBox!.y).toBeGreaterThanOrEqual(message!.y + message!.height - 1);
+  expect(detailsBox!.x).toBeLessThanOrEqual(message!.x + 1);
+  expect(detailsBox!.width).toBeGreaterThanOrEqual(message!.width - 1);
+  const overflow = await error.evaluate((element) => {
+    const node = element as HTMLElement;
+    const detailsNode = node.querySelector("details") as HTMLElement;
+    const pre = node.querySelector("pre") as HTMLElement;
+    return {
+      error: node.scrollWidth - node.clientWidth,
+      details: detailsNode.scrollWidth - detailsNode.clientWidth,
+      pre: pre.scrollWidth - pre.clientWidth,
+      whiteSpace: getComputedStyle(pre).whiteSpace,
+      overflowWrap: getComputedStyle(pre).overflowWrap,
+    };
+  });
+  expect(overflow.error).toBeLessThanOrEqual(1);
+  expect(overflow.details).toBeLessThanOrEqual(1);
+  expect(overflow.pre).toBeLessThanOrEqual(1);
+  expect(overflow.whiteSpace).toBe("pre-wrap");
+  expect(overflow.overflowWrap).toBe("anywhere");
+});

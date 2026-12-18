@@ -27,10 +27,10 @@ function StyleError({ error, testId }: { error: unknown; testId?: string }) {
   const raw = styleErrorRaw(error);
   const newer = styleErrorCode(error) === "style.newer_version";
   return (
-    <div className="error" role="alert" data-testid={testId}>
-      {styleErrorMessage(error)}
+    <div className="error style-error" role="alert" data-testid={testId}>
+      <span className="style-error-message">{styleErrorMessage(error)}</span>
       {newer && raw && (
-        <details className="error-details" data-testid="style-error-details">
+        <details className="error-details style-error-details" data-testid="style-error-details">
           <summary>{getLocale() === "ru" ? "Подробности" : "Details"}</summary>
           <pre>{raw}</pre>
         </details>
