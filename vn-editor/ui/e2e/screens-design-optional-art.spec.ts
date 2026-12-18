@@ -1,4 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { SETTINGS } from "../src/theme/settingsCatalog";
+import { searchAllSettings } from "./design";
 
 type DesignState = {
   dirty: boolean;
@@ -6,66 +8,71 @@ type DesignState = {
   snapshot: { theme: any };
 };
 
-async function pickInto(page: import("@playwright/test").Page, path: string) {
-  const field = page.locator(`[data-theme-path="${path}"]`).first();
-  await expect(field).toBeVisible();
-  await field.locator("button.small").first().click();
+async function pickInto(page: Page, path: string) {
+  const all = await searchAllSettings(page, path);
+  const row = all.getByTestId(`all-setting-${path}`);
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: /^Choose / }).first().click();
   await page.locator(".asset-picker-tile", { hasText: "theme_panel" }).first().click();
   await page.getByRole("button", { name: "Use selected" }).click();
 }
 
-test("Screens Design optional hotspot and ADV art fields appear on a clean theme, save and reopen", async ({ page }) => {
+const OPTIONAL_ART = [
+  "hotspots.hint_button.image",
+  "dialogue.adv.continue_indicator.image",
+  "hotspots.visited.mark",
+  "hotspots.visited.tint",
+];
+
+test("Screens Design optional hotspot and ADV art settings appear on a clean theme, save and reopen", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
-  await page.getByRole("button", { name: "Reset all", exact: true }).click();
+  await expect(page.getByTestId("v2-empty-design")).toBeVisible();
+  await page.getByTestId("open-all-settings").click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByTestId("reset-all-theme").click();
 
-  await expect(page.locator('[data-theme-path="hotspots.hint_button.image"]')).toBeVisible();
-  await expect(page.locator('[data-theme-path="dialogue.adv.continue_indicator.image"]')).toBeVisible();
-  await expect(page.locator('[data-theme-path="hotspots.visited.mark"]')).toBeVisible();
-  await expect(page.locator('[data-theme-path="hotspots.visited.tint"]')).toBeVisible();
+  // Every optional art setting is reachable on a clean theme (nothing set).
+  for (const path of OPTIONAL_ART) {
+    const all = await searchAllSettings(page, path);
+    await expect(all.getByTestId(`all-setting-${path}`), path).toBeVisible();
+  }
 
-  // ADV image and every dialogue.adv.* field sit under the "ADV mode" subtitle.
-  const dialogue = page.locator("details.theme-section").filter({
-    has: page.locator("summary", { hasText: /^Dialogue window$/ }),
-  });
-  await expect(dialogue.locator('[data-section-title="ADV mode"]')).toBeVisible();
-  const advPlacement = await dialogue.evaluate((section) => {
-    const out: Record<string, string> = {};
-    let title = "";
-    for (const node of Array.from(section.querySelectorAll<HTMLElement>("[data-section-title], [data-theme-path]"))) {
-      const heading = node.dataset.sectionTitle;
-      if (heading !== undefined) {
-        title = heading;
-        continue;
-      }
-      const path = node.dataset.themePath ?? "";
-      if (path.startsWith("dialogue.adv.") && !(path in out)) out[path] = title;
-    }
-    return out;
-  });
-  expect(advPlacement["dialogue.adv.continue_indicator.image"]).toBe("ADV mode");
-  expect(Object.keys(advPlacement).length).toBeGreaterThan(5);
-  for (const [path, title] of Object.entries(advPlacement)) expect(title, path).toBe("ADV mode");
-
-  // Search results for the ADV image keep the same subtitle context.
-  const search = page.locator("input.theme-search");
-  await search.fill("adv.continue_indicator.image");
-  await expect(page.locator('[data-section-title="ADV mode"]')).toBeVisible();
-  await expect(page.locator('[data-theme-path="dialogue.adv.continue_indicator.image"]')).toBeVisible();
-  await page.getByTestId("language-switch").selectOption("ru");
-  await expect(page.locator('[data-section-title="Режим ADV"]')).toBeVisible();
+  // v2 has no "ADV mode" subtitle: every dialogue.adv.* setting belongs to a
+  // full-width element of its own, and search results name that element.
+  const adv = SETTINGS.filter((setting) => setting.file === "theme" && setting.path.startsWith("dialogue.adv."));
+  expect(adv.length).toBeGreaterThan(5);
+  for (const setting of adv) {
+    expect(setting.owner ?? "", setting.path).toMatch(/^game\.dialogue\.adv\./);
+  }
+  // The search result names the same element as its inspector heading.
+  const ownerName = async (owner: string) => {
+    await page.evaluate((id) => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState(): { setVisualSelectedId(value: string): void } } }).__VN_EDITOR_STORE__;
+      store.getState().setVisualSelectedId(id);
+    }, owner);
+    const inspector = page.getByTestId("v2-inspector");
+    await expect(inspector).toHaveAttribute("data-owner", owner);
+    return ((await inspector.locator("h3").first().textContent()) ?? "").trim();
+  };
+  const resultOwner = async (query: string, path: string) => {
+    const all = await searchAllSettings(page, query);
+    const text = all.getByTestId(`all-setting-${path}`).locator(".v2-all-owner");
+    await expect(text).toBeVisible();
+    return ((await text.textContent()) ?? "").split(" › ")[0].trim();
+  };
+  for (const locale of ["en", "ru"]) {
+    await page.getByTestId("language-switch").selectOption(locale);
+    await page.getByTestId("strip-card-game").click();
+    const advName = await ownerName("game.dialogue.adv.continue");
+    expect(await resultOwner("dialogue.adv.continue_indicator.image", "dialogue.adv.continue_indicator.image"), locale).toBe(advName);
+    await page.getByTestId("strip-card-extras").click();
+    const dividerName = await ownerName("extras.divider");
+    expect(await resultOwner("extras.divider.image", "extras.divider.image"), locale).toBe(dividerName);
+  }
   await page.getByTestId("language-switch").selectOption("en");
-  await search.fill("");
-
-  // Divider search results keep their section subtitle.
-  await search.fill("divider");
-  await expect(page.locator('[data-section-title="Divider"]')).toBeVisible();
-  await page.getByTestId("language-switch").selectOption("ru");
-  await expect(page.locator('[data-section-title="Разделитель"]')).toBeVisible();
-  await page.getByTestId("language-switch").selectOption("en");
-  await search.fill("");
+  await expect(page.getByTestId("language-switch")).toHaveValue("en");
 
   await pickInto(page, "hotspots.hint_button.image");
   await pickInto(page, "dialogue.adv.continue_indicator.image");
@@ -91,7 +98,8 @@ test("Screens Design optional hotspot and ADV art fields appear on a clean theme
     await store.getState().openPath("demo");
   });
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
-  await expect(page.locator('[data-theme-path="hotspots.hint_button.image"] .asset-name')).toHaveText("theme_panel.png");
-  await expect(page.locator('[data-theme-path="dialogue.adv.continue_indicator.image"] .asset-name')).toHaveText("theme_panel.png");
+  for (const path of ["hotspots.hint_button.image", "dialogue.adv.continue_indicator.image"]) {
+    const all = await searchAllSettings(page, path);
+    await expect(all.getByTestId(`all-setting-${path}`), path).toContainText("theme_panel.png");
+  }
 });
