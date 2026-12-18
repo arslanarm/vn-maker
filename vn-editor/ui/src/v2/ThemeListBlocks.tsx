@@ -33,6 +33,10 @@ import {
 } from "../theme/themeLists";
 import { ListBlock } from "./ListBlock";
 
+/** Where the player's font choices are listed in All settings: the dialogue
+ * letters (box, text, speaker name). */
+const FONT_CHOICE_OWNERS = new Set(["game.dialogue.box", "game.dialogue.text", "game.dialogue.name"]);
+
 /** Catalog rows a list block replaces (they would be a single `<select>`). */
 export const LIST_BLOCK_PATHS = new Set(["options.groups[].items"]);
 
@@ -50,8 +54,19 @@ function openAllSettingsAt(owner: string, path: string) {
   window.dispatchEvent(new CustomEvent("vn-open-all-settings", { detail: { owner, path, focus: true } }));
 }
 
-function select(owner: string) {
+function select(owner: string | null) {
   useEditor.getState().setVisualSelectedId(owner);
+}
+
+/** True when the owner has a list block here (the inspector then doesn't say
+ * "no main settings"). Same conditions as `ThemeListBlocks`. */
+export function hasThemeListBlocks(owner: string, theme: Theme, where: "inspector" | "all", focusPath?: string | null): boolean {
+  if (optionGroupIndex(theme, owner) !== null) return true;
+  if (owner === "save.slots" || owner === "save.pages" || owner.startsWith("save.slot.")) return true;
+  if (where === "all" && (FONT_CHOICE_OWNERS.has(owner) || (focusPath ?? "").startsWith("fonts."))) return true;
+  if (owner === "game.hotspots.overlay" || /^game\.insert\./.test(owner)) return true;
+  const caption = owner.match(/^game\.caption\.(.+)$/);
+  return Boolean(caption && theme.captions?.styles?.[caption[1]]);
 }
 
 export function ThemeListBlocks({
@@ -61,11 +76,14 @@ export function ThemeListBlocks({
   where,
   focusPath,
   renderIssues,
+  part = "all",
 }: {
   owner: string;
   theme: Theme;
   onTheme: (next: Theme) => void;
   where: "inspector" | "all";
+  /** The inspector puts the save estimate above its rows and the lists below. */
+  part?: "top" | "bottom" | "all";
   focusPath?: string | null;
   renderIssues: (issues: Issue[]) => ReactNode;
 }) {
@@ -76,19 +94,29 @@ export function ThemeListBlocks({
   const blocks: ReactNode[] = [];
 
   // Settings screen: the items of the selected group.
+  const lists = part !== "top";
   const groupIndex = optionGroupIndex(theme, owner);
-  if (groupIndex !== null) {
+  if (lists && groupIndex !== null) {
     const items = optionGroupItems(theme, groupIndex);
     const addable = optionGroupAddable(theme, groupIndex);
     blocks.push(
       <ListBlock
         key="options-items"
         title={ru ? "Пункты группы" : "Items in the group"}
+        current={owner.startsWith("options.widget.") ? owner.slice("options.widget.".length) : undefined}
         testId="list-options-items"
         ordered
         items={items.map((id) => ({ key: id, label: optionLabel(id, ru) }))}
         onMove={(from, to) => onTheme(moveOptionGroupItem(theme, groupIndex, from, to))}
-        onRemove={(index) => onTheme(removeOptionGroupItem(theme, groupIndex, index))}
+        onRemove={(index) => {
+          onTheme(removeOptionGroupItem(theme, groupIndex, index));
+          // Removing the setting picked on the preview keeps the group open
+          // on its neighbour.
+          if (owner === `options.widget.${items[index]}`) {
+            const next = items[index + 1] ?? items[index - 1];
+            select(next ? `options.widget.${next}` : null);
+          }
+        }}
         removedText={(label) => (ru ? `«${label}» убран из группы.` : `“${label}” removed from the group.`)}
         add={{
           label: ru ? "+ Добавить пункт" : "+ Add item",
@@ -106,7 +134,7 @@ export function ThemeListBlocks({
   }
 
   // Saves: how many manual slots and how much browser storage they take.
-  if (owner === "save.slots" || owner === "save.pages" || owner.startsWith("save.slot.")) {
+  if (part !== "bottom" && (owner === "save.slots" || owner === "save.pages" || owner.startsWith("save.slot."))) {
     const estimate = saveStorageEstimate(theme);
     const size = formatFileSize(estimate.bytes, ru ? "ru" : "en");
     blocks.push(
@@ -129,7 +157,7 @@ export function ThemeListBlocks({
 
   // Fonts the player can choose: in All settings next to the dialogue
   // letters, and while a choice's own fields are open.
-  if (where === "all" && (owner === "game.dialogue.box" || (focusPath ?? "").startsWith("fonts."))) {
+  if (lists && where === "all" && (FONT_CHOICE_OWNERS.has(owner) || (focusPath ?? "").startsWith("fonts."))) {
     const choices = playerFontChoices(theme);
     const full = choices.length >= MAX_PLAYER_FONT_CHOICES;
     blocks.push(
@@ -170,7 +198,7 @@ export function ThemeListBlocks({
   }
 
   // Active zones: the default caption style.
-  if (owner === "game.hotspots.overlay") {
+  if (lists && owner === "game.hotspots.overlay") {
     const has = hasDefaultCaptionStyle(theme);
     blocks.push(
       <ListBlock
@@ -193,7 +221,7 @@ export function ThemeListBlocks({
 
   // A caption style: its frame.
   const caption = owner.match(/^game\.caption\.(.+)$/);
-  if (caption && theme.captions?.styles?.[caption[1]]) {
+  if (lists && caption && theme.captions?.styles?.[caption[1]]) {
     const id = caption[1];
     const framed = captionHasFrame(theme, id);
     blocks.push(
@@ -228,7 +256,7 @@ export function ThemeListBlocks({
 
   // Insert styles: every style, the selected one opens its settings.
   const insert = owner.match(/^game\.insert\.(.+)$/);
-  if (insert) {
+  if (lists && insert) {
     const ids = insertStyleIds(theme);
     const keep = ru ? "Обычный стиль нужен всегда" : "The default style is always needed";
     blocks.push(

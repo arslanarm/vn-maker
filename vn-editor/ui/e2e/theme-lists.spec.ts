@@ -118,6 +118,22 @@ for (const locale of ["en", "ru"] as const) {
     await expect(block.locator(".theme-issue").filter({ hasText: text.omitted })).toHaveCount(0);
   });
 
+  test(`a setting picked on the settings screen shows its group's items, itself marked (${locale})`, async ({ page }) => {
+    await openScreens(page, locale);
+    await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().setVisualSelectedId("options.widget.skip.unread"));
+    const inspector = page.getByTestId("v2-inspector");
+    await expect(inspector).toHaveAttribute("data-owner", "options.widget.skip.unread");
+    const block = inspector.getByTestId("list-options-items");
+    await expect(block.locator('[data-list-row="skip.unread"]')).toHaveAttribute("aria-current", "true");
+    await expect(inspector).not.toContainText(locale === "ru" ? "нет основных настроек" : "no main settings");
+    await block.getByRole("button", { name: text.down(text.skipUnread) }).click();
+    expect(await groupItems(page)).toEqual(["display.fullscreen", "skip.after_choices", "skip.unread"]);
+    // Removing the picked setting keeps the group open on its neighbour.
+    await block.getByRole("button", { name: text.remove(text.skipUnread) }).click();
+    await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "options.widget.skip.after_choices");
+    await expect(page.getByTestId("v2-inspector").getByTestId("list-options-items-note")).toBeVisible();
+  });
+
   test(`saves: the storage estimate follows the slots and warns above 4 MB (${locale})`, async ({ page }) => {
     await openScreens(page, locale);
     const all = await openAllSettingsFor(page, "save.pages");

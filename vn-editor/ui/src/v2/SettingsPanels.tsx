@@ -51,7 +51,7 @@ import type { Issue } from "../gen/Issue";
 import { matchesIssueField, rowIssueMessage, rowIssues, type RowNumberShape } from "../problems/fieldIssues";
 import { presentIssue } from "../problems/present";
 import { DetailsFold } from "../components/DetailsFold";
-import { LIST_BLOCK_PATHS, ThemeListBlocks } from "./ThemeListBlocks";
+import { LIST_BLOCK_PATHS, ThemeListBlocks, hasThemeListBlocks } from "./ThemeListBlocks";
 
 type Doc = Theme | Screens;
 
@@ -990,8 +990,18 @@ export function InspectorPanel({
       )}
       <div className="v2-scope-band">{ru ? "Каждая сцена игры" : "Changes every scene"}</div>
       <div className="v2-inspector-scroll">
+        <ThemeListBlocks
+          owner={owner}
+          theme={theme}
+          onTheme={onTheme}
+          where="inspector"
+          part="top"
+          renderIssues={(list) => <SettingRowIssues list={list} kind="theme" shapeFor={() => null} />}
+        />
         {rows.length === 0 ? (
-          <p className="muted">{ru ? "У этого элемента нет основных настроек." : "This element has no main settings."}</p>
+          hasThemeListBlocks(owner, theme, "inspector", focusPath) ? null : (
+            <p className="muted">{ru ? "У этого элемента нет основных настроек." : "This element has no main settings."}</p>
+          )
         ) : (
           groups.map((group, index) => (
             // Keyed by the first row, not the localized label: an en↔ru switch
@@ -1031,6 +1041,7 @@ export function InspectorPanel({
           theme={theme}
           onTheme={onTheme}
           where="inspector"
+          part="bottom"
           focusPath={focusPath ?? null}
           renderIssues={(list) => <SettingRowIssues list={list} kind="theme" shapeFor={() => null} />}
         />

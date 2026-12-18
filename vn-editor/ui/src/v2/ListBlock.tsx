@@ -45,6 +45,7 @@ export function ListBlock({
   add,
   counter,
   extra,
+  current,
   children,
 }: {
   title: string;
@@ -58,6 +59,8 @@ export function ListBlock({
   removedText?: (label: string) => string;
   add?: ListBlockAdd;
   counter?: string;
+  /** The item picked on the preview, marked in the list. */
+  current?: string;
   /** Buttons next to the add button (e.g. reset). */
   extra?: ReactNode;
   /** Issues and hints under the block. */
@@ -114,7 +117,8 @@ export function ListBlock({
           {items.map((item, index) => (
             <li
               key={item.key}
-              className="v2-list-row"
+              className={item.key === current ? "v2-list-row is-current" : "v2-list-row"}
+              aria-current={item.key === current ? "true" : undefined}
               data-list-row={item.key}
               tabIndex={0}
               aria-label={item.label}

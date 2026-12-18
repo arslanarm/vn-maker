@@ -67,6 +67,11 @@ describe("settings screen group items", () => {
     expect(optionGroupIndex(theme, "options.group.sound")).toBe(1);
     expect(optionGroupIndex(theme, "options.group.nope")).toBeNull();
     expect(optionGroupIndex(theme, "menus.buttons")).toBeNull();
+    // A setting picked on the preview edits the group that shows it.
+    expect(optionGroupIndex(theme, "options.widget.volume.master")).toBe(1);
+    expect(optionGroupIndex(theme, "options.widget.skip.unread")).toBe(0);
+    // The built-in layout has no groups to edit.
+    expect(optionGroupIndex(themeForEditing(null), "options.widget.skip.unread")).toBeNull();
   });
 
   it("removes, moves and adds built-in settings; a setting lives in one group only", () => {

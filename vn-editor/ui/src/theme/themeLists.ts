@@ -42,14 +42,23 @@ export function listKeyIntent(
 // Settings screen: the items of one group
 // ---------------------------------------------------------------------------
 
-/** Index of the `options.group.<id>` owner's group, or null. */
+/** The group a settings-screen owner edits: an `options.group.<id>` group,
+ * or the group that shows an `options.widget.<setting>` (the default layout
+ * when the theme has none yet). Null for other owners. */
 export function optionGroupIndex(theme: Theme, owner: string): number | null {
-  const match = owner.match(/^options\.group\.(.+)$/);
-  if (!match) return null;
-  const groups = getPath(theme, "options.groups");
-  if (!Array.isArray(groups)) return null;
-  const index = groups.findIndex((group) => group && group.id === match[1]);
-  return index >= 0 ? index : null;
+  const group = owner.match(/^options\.group\.(.+)$/);
+  if (group) {
+    const groups = getPath(theme, "options.groups");
+    if (!Array.isArray(groups)) return null;
+    const index = groups.findIndex((item) => item && item.id === group[1]);
+    return index >= 0 ? index : null;
+  }
+  const widget = owner.match(/^options\.widget\.(.+)$/);
+  if (widget) {
+    const index = optionsForEditing(theme).options.groups.findIndex((item) => item.items.includes(widget[1]));
+    return index >= 0 ? index : null;
+  }
+  return null;
 }
 
 export function optionGroupItems(theme: Theme, groupIndex: number): string[] {
