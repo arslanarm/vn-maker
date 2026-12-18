@@ -20,7 +20,7 @@ import { momentForStep } from "../scene/moments";
 import { useStage } from "../visual/stageSession";
 import { EffectStage } from "../visual/EffectStage";
 import { CameraOnStage } from "../visual/CameraStage";
-import type { EffectTarget } from "../visual/effectTarget";
+import { scrubModeFor, type EffectTarget } from "../visual/effectTarget";
 
 const ASPECTS = [
   { id: "project", label: "project" },
@@ -112,14 +112,18 @@ export function StepPreview({
     wasAiming.current = aiming;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aiming]);
-  // Closing it settles the stage on the moment again.
-  const hadEffect = useRef(false);
+  // Closing it, or opening another chip, settles the stage on the moment
+  // again: a scrubbed pose never stays under the next chip.
+  const effectKey = effect ? `${effect.stepId}\u0000${effect.kind}` : "";
+  const hadEffect = useRef("");
   useEffect(() => {
-    if (effect) { hadEffect.current = true; return; }
-    if (hadEffect.current && slotUrlsRef.current[visibleSlotRef.current]) sendStateTo(visibleSlotRef.current);
-    hadEffect.current = false;
+    // A chip that scrubs asks the player for its own picture; the others (and the
+    // camera, which opens aiming) get the settled moment.
+    const scrubsItself = effect != null && effect.kind !== "camera" && scrubModeFor(effect.kind, true) === "scrub";
+    if (hadEffect.current && hadEffect.current !== effectKey && !scrubsItself && slotUrlsRef.current[visibleSlotRef.current]) sendStateTo(visibleSlotRef.current);
+    hadEffect.current = effectKey;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effect]);
+  }, [effectKey]);
 
   const projectWidth = Number((snapshot?.theme?.screen as Record<string, unknown> | undefined)?.base_width ?? 1280);
   const projectHeight = Number((snapshot?.theme?.screen as Record<string, unknown> | undefined)?.base_height ?? 720);

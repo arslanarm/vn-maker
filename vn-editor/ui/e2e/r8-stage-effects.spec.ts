@@ -96,6 +96,18 @@ for (const lang of LANGS) {
     await expect(mockScrub(page)).toHaveAttribute("data-mock-scrub", `${showId}@0`);
     await expect(track).toHaveAttribute("aria-valuetext", `${lang === "ru" ? "0,00" : "0.00"} ${words[lang].seconds}`);
 
+    // Another chip that can't scrub (the scene start) shows the settled moment, not the scrubbed pose.
+    await page.keyboard.press("End");
+    await expect(mockScrub(page)).toHaveAttribute("data-mock-scrub", `${showId}@600`);
+    await page.keyboard.press("Home");
+    await expect(mockScrub(page)).toHaveAttribute("data-mock-scrub", `${showId}@0`);
+    await page.getByTestId("moment-effect-0-sceneIn").click();
+    await expect(bar).toHaveAttribute("data-mode", "scene");
+    await expect(mockScrub(page)).not.toHaveAttribute("data-mock-scrub", /.+/);
+    // Back to the entrance: it scrubs again from its start.
+    await chip.click();
+    await expect(mockScrub(page)).toHaveAttribute("data-mock-scrub", `${showId}@0`);
+
     // Closing the chip settles the stage on the moment again.
     await chip.click();
     await expect(bar).toHaveCount(0);
