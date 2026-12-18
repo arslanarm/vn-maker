@@ -1,0 +1,146 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Fixes found while writing the author guides (#saacb2uc): one word per thing in
+// ru, old words still found, the every-scene panel header, the strip title.
+
+const TEXT = {
+  en: {
+    open: "Open demo project",
+    screens: "Screens",
+    hotspots: "Hotspots",
+    caption: "Caption",
+    group: "Hotspots & captions",
+    oldWords: ["hotspot", "caption"],
+    speed: "speed",
+  },
+  ru: {
+    open: "Открыть демо-проект",
+    screens: "Экраны",
+    hotspots: "Активные зоны",
+    caption: "Субтитр",
+    group: "Активные зоны и субтитры",
+    oldWords: ["точки", "горячие зоны", "надпись", "активные зоны", "субтитр"],
+    speed: "скорость",
+  },
+} as const;
+
+type Store = { getState(): { setVisualSelectedId(id: string | null): void; snapshot: { theme: any } } };
+
+async function openDemo(page: Page, locale: "en" | "ru") {
+  await page.addInitScript((lang) => localStorage.setItem("vn-editor-locale", lang), locale);
+  await page.goto("/");
+  await page.getByRole("button", { name: TEXT[locale].open }).click();
+  await expect(page.getByTestId("moment-strip")).toBeVisible();
+}
+
+const box = async (page: Page, selector: string) => {
+  const found = await page.locator(selector).first().boundingBox();
+  expect(found, selector).not.toBeNull();
+  return found!;
+};
+
+for (const locale of ["en", "ru"] as const) {
+  const text = TEXT[locale];
+
+  test(`hotspots and captions have one name each, in the moment menu and the step list (${locale})`, async ({ page }) => {
+    await openDemo(page, locale);
+    // "+ New moment" at the end of the strip.
+    await page.getByTestId("moment-add-3").click();
+    await expect(page.getByTestId("moment-add-menu")).toBeVisible();
+    await expect(page.getByTestId("moment-add-type-hotspots")).toHaveText(text.hotspots);
+    await expect(page.getByTestId("moment-add-type-caption")).toHaveText(text.caption);
+    await page.getByTestId("moment-add-type-hotspots").click();
+    await page.getByTestId("strip-mode-toggle").click();
+    await expect(page.getByTestId("strip-steps").getByRole("button", { name: new RegExp(`: ${text.hotspots}$`) })).toHaveCount(1);
+  });
+
+  test(`the Advanced editors group is named in full at 1280 (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openDemo(page, locale);
+    await page.getByRole("button", { name: text.screens, exact: true }).click();
+    await page.getByTestId("open-legacy-fields").click();
+    const summary = page.locator("details.theme-section > summary", { hasText: text.group });
+    await expect(summary).toBeVisible();
+    // Not cut at 1280.
+    const cut = await summary.evaluate((node) => Array.from(node.querySelectorAll("*")).concat(node).some((el) => el.scrollWidth > el.clientWidth + 1));
+    expect(cut).toBe(false);
+  });
+
+  test(`All settings finds hotspots and captions by old and new words, and the credits switch by speed (${locale})`, async ({ page }) => {
+    await openDemo(page, locale);
+    await page.getByRole("button", { name: text.screens, exact: true }).click();
+    await page.getByTestId("open-all-settings").click();
+    const search = page.getByTestId("all-settings-search");
+    const all = page.getByTestId("v2-all-settings");
+    for (const word of text.oldWords) {
+      await search.fill(word);
+      const wanted = /caption|надпись|субтитр/.test(word) ? "captions." : "hotspots.";
+      await expect(all.locator(`[data-testid^="all-setting-${wanted}"]`).first(), word).toBeVisible();
+    }
+    // The credits switch is found by "speed" even while it is off.
+    await search.fill(text.speed);
+    await expect(all.getByTestId("all-setting-extras.credits.auto_scroll")).toBeVisible();
+  });
+
+  test(`the every-scene panel header keeps 10 px edges, 34 px height and a 26 px Back button (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openDemo(page, locale);
+    for (const owner of ["game.dialogue.box", "game.quick.inline"]) {
+      await page.evaluate((id) => (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().setVisualSelectedId(id), owner);
+      const head = page.locator(".stage-theme > .stage-panel-head");
+      await expect(head, owner).toBeVisible();
+      const h = await box(page, ".stage-theme > .stage-panel-head");
+      const title = await box(page, ".stage-theme > .stage-panel-head h2");
+      const back = await box(page, '.stage-theme > .stage-panel-head [data-testid="stage-back"]');
+      expect(Math.round(h.height), owner).toBe(34);
+      expect(Math.round(title.x - h.x), owner).toBe(10);
+      expect(Math.round(h.x + h.width - (back.x + back.width)), owner).toBe(10);
+      expect(Math.round(back.height), owner).toBe(26);
+      // Vertically centred.
+      expect(Math.abs(back.y + back.height / 2 - (h.y + h.height / 2)), owner).toBeLessThanOrEqual(1);
+    }
+  });
+}
+
+for (const locale of ["en", "ru"] as const) {
+  test(`Play plays the unsaved changes and never saves them (${locale})`, async ({ page }) => {
+    await openDemo(page, locale);
+    // An unsaved change, and a spy on what Play sends and whether anything saves.
+    await page.evaluate(() => {
+      const state = (window as any).__VN_EDITOR_STORE__.getState();
+      const api = state.api;
+      (window as any).__played = [];
+      (window as any).__saves = 0;
+      const previewStart = api.previewStart.bind(api);
+      api.previewStart = (req: { project_json?: string }) => {
+        (window as any).__played.push(JSON.parse(req.project_json ?? "null")?.scenes?.[state.sceneId]?.title);
+        return previewStart(req);
+      };
+      for (const name of ["projectSave"]) {
+        if (typeof api[name] === "function") {
+          const original = api[name].bind(api);
+          api[name] = (...args: unknown[]) => { (window as any).__saves += 1; return original(...args); };
+        }
+      }
+      state.mutateProject((project: any) => ({
+        ...project,
+        scenes: { ...project.scenes, [state.sceneId]: { ...project.scenes[state.sceneId], title: "Unsaved roof" } },
+      }));
+    });
+    await expect.poll(() => page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().dirty)).toBe(true);
+    await page.getByRole("button", { name: locale === "ru" ? /^Играть отсюда/ : /^Play from here/ }).click();
+    await expect.poll(() => page.evaluate(() => (window as any).__played)).toEqual(["Unsaved roof"]);
+    expect(await page.evaluate(() => (window as any).__saves)).toBe(0);
+    expect(await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().dirty)).toBe(true);
+  });
+}
+
+for (const width of [1920, 1280]) {
+  test(`the strip title starts where the moment cards start (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 1920 ? 1080 : 800 });
+    await openDemo(page, "en");
+    const title = await box(page, ".step-preview-head strong");
+    const card = await box(page, '[data-testid="moment-0"]');
+    expect(Math.abs(title.x - card.x)).toBeLessThanOrEqual(1);
+  });
+}

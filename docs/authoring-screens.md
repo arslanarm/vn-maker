@@ -328,7 +328,7 @@ that are not visible on the stage:
 | **Fonts** (Шрифты) | The game's fonts and up to three fonts the player can choose from. Export warns when the fonts the player can choose add more than 2 MB to the game in total. |
 | **Menus and buttons** (Меню и кнопки) | Decorations, watermark, side tab, close button, blur behind the menus. |
 | **Transitions** (Переходы) | The usual transitions of the whole game, see [transitions](authoring-transitions.md). |
-| **Hotspots & captions** (Точки и подписи) | Caption styles and the look of [hotspots](authoring-hotspots.md). |
+| **Hotspots & captions** (Активные зоны и субтитры) | Caption styles and the look of [hotspots](authoring-hotspots.md). |
 
 Press **Design** to return to the short panel.
 

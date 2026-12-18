@@ -19,7 +19,7 @@ import {
   materializePath,
   ownerPatternMatches,
   searchSettings,
-  settingShown,
+  settingShownOrFocused,
   settingChanged,
   settingHint,
   settingHintRange,
@@ -825,8 +825,11 @@ export function InspectorPanel({
   const ru = getLocale() === "ru";
   const sample = useMemo(() => firstStoryLine(project), [project]);
   const currentScreens = screens ?? emptyScreens();
+  // As in All settings: the field a problem points at shows even with its switch off.
   const rows = inspectorRows(owner).filter((row) =>
-    row.settings.every((setting) => settingShown(setting, setting.file === "screens" ? currentScreens : theme)),
+    row.settings.every((setting) =>
+      settingShownOrFocused(setting, setting.file === "screens" ? currentScreens : theme, focusPath),
+    ),
   );
   const groups = groupInspectorRows(owner, rows, ru);
   const focus = (path: string | null, kind: "theme" | "screens") => {
@@ -942,8 +945,8 @@ export function AllSettingsPanel({
   const grouped = useMemo(() => {
     const found = query.trim() ? searchSettings(query, ru, owner) : allSettingsForFocus(owner, focusPath ?? null);
     // A field the editor was asked to open shows even when its switch is off.
-    const list = found.filter(
-      (setting) => setting.path === focusPath || settingShown(setting, setting.file === "screens" ? currentScreens : theme),
+    const list = found.filter((setting) =>
+      settingShownOrFocused(setting, setting.file === "screens" ? currentScreens : theme, focusPath),
     );
     const groups: { key: string; settings: Setting[]; part: string }[] = [];
     const byKey = new Map<string, (typeof groups)[number]>();

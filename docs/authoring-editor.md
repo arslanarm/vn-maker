@@ -163,8 +163,8 @@ formatting. The same settings are in the panel under **Selected words**
 (Выделенные слова). When you are not typing on the stage, the panel changes the
 whole line (**The whole line** / Вся реплика).
 
-Click the name plate to choose who says the line, or **No name (narrator)**
-(Без имени (рассказчик)) for no one. A line of narration has no name plate, so
+Click the name plate to choose who says the line, or **Narrator**
+(Рассказчик) for no one. A line of narration has no name plate, so
 change its speaker with **Speaker** (Кто говорит) in the panel.
 
 Some lines are typed in a box in the panel instead, right under **Speaker**, and

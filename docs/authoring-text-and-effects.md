@@ -103,7 +103,7 @@ Select a Line step and choose **Caption** instead of the dialogue box.
 A caption style is shared by every caption that uses it. Open **Screens** (Экраны)
 → **Design** → **All settings…** (Все настройки…) and search for *caption*,
 or open **Advanced editors… → Hotspots & captions** (Дополнительные
-редакторы… → Точки и подписи). There you can also add the default style, if your
+редакторы… → Активные зоны и субтитры). There you can also add the default style, if your
 story has none, and a frame.
 
 | Part | What you can set |
