@@ -104,10 +104,38 @@ test("opening the inactive block manually does not jump back to the focused row"
   await expect(page.locator('.v2-all-settings [data-setting-path="hotspots.progress.background"]')).toHaveClass(/issue-focus/);
   const list = page.locator(".v2-all-list");
   const before = await list.evaluate((node) => node.scrollTop);
-  await page.getByTestId("all-settings-inactive").locator("summary").click();
-  await page.waitForTimeout(250);
+  const block = page.getByTestId("all-settings-inactive");
+  await block.locator("summary").click();
+  await expect(block).toHaveAttribute("open", "");
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   const after = await list.evaluate((node) => node.scrollTop);
   expect(Math.abs(after - before)).toBeLessThan(2);
+});
+
+test("Problems focus on an inactive setting opens the block and focuses its first control", async ({ page }) => {
+  await openScreensDesign(page);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    store.getState().focusIssue({ kind: "theme_invalid", field: "hotspots.hint_button.style.hover.color", severity: "warning", message: "probe" });
+  });
+  await expect(page.getByTestId("v2-all-settings")).toBeVisible();
+  const block = page.getByTestId("all-settings-inactive");
+  await expect(block).toHaveAttribute("open", "");
+  const row = page.locator('.v2-all-settings [data-setting-path="hotspots.hint_button.style.hover.color"]');
+  await expect(row).toBeVisible();
+  await expect(row).toHaveClass(/issue-focus/);
+  await expect.poll(async () =>
+    row.evaluate((element) => {
+      const control = element.querySelector<HTMLElement>(
+        "input:not([type=checkbox]):not(:disabled), select:not(:disabled), textarea:not(:disabled), input:not(:disabled), button:not(:disabled)",
+      );
+      return Boolean(control && document.activeElement === control);
+    }),
+  ).toBe(true);
+  const focusedPath = await page.evaluate(() =>
+    (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-setting-path]")?.dataset.settingPath ?? null,
+  );
+  expect(focusedPath).toBe("hotspots.hint_button.style.hover.color");
 });
 
 test("the selected screen card stays visible when All settings opens at 1280", async ({ page }) => {

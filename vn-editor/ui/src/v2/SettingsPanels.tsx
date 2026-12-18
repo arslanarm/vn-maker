@@ -1007,13 +1007,14 @@ export function AllSettingsPanel({
       return;
     }
     if (lastFocusKeyRef.current === focusKey) return;
+    if (focusInInactive && !inactiveOpen) {
+      setInactiveOpen(true);
+      return;
+    }
     const node = Array.from(document.querySelectorAll<HTMLElement>(".v2-all-settings [data-setting-path]")).find(
       (element) => element.dataset.settingPath === focusKey,
     );
-    if (!node) {
-      if (focusInInactive && !inactiveOpen) setInactiveOpen(true);
-      return;
-    }
+    if (!node) return;
     lastFocusKeyRef.current = focusKey;
     scrollRowInContainer(node, node.closest<HTMLElement>(".v2-all-list"));
     focusFirstControl(node);
