@@ -104,9 +104,10 @@ for (const lang of LANGS) {
     await page.getByTestId("moment-effect-0-sceneIn").click();
     await expect(bar).toHaveAttribute("data-mode", "scene");
     await expect(mockScrub(page)).not.toHaveAttribute("data-mock-scrub", /.+/);
-    // Back to the entrance: it scrubs again from its start.
+    // Back to the entrance: the player is asked for it again (it plays once from its start).
     await chip.click();
-    await expect(mockScrub(page)).toHaveAttribute("data-mock-scrub", `${showId}@0`);
+    await expect(bar).toHaveAttribute("data-mode", "scrub");
+    await expect(mockScrub(page)).toHaveAttribute("data-mock-scrub", new RegExp(`^${showId}@\\d+$`));
 
     // Closing the chip settles the stage on the moment again.
     await chip.click();
