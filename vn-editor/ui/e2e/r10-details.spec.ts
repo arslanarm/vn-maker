@@ -181,6 +181,11 @@ test("Preview and action banners stack in one equal-width column, preview first;
       help: [...(screens?.help ?? []), { id: "banner-test", title: "Banner", rows: [{ keys: "B", action: "Banner row" }] }],
     }));
     s.mutateProject((p: any) => ({ ...p, meta: { ...p.meta, title: "Dirty for banner" } }));
+    // A project-only edit is hot-swapped into a loaded preview without a new
+    // still; a screens edit always asks for one, so the failing previewStill
+    // runs whether or not the first still had loaded yet.
+    const screens = store.getState().snapshot.screens;
+    s.updateScreens({ ...screens, splash: screens.splash.map((entry: any, i: number) => (i === 0 ? { ...entry, text: `${entry.text}!` } : entry)) });
   });
   const preview = page.getByTestId("preview-error");
   await expect(preview).toBeVisible({ timeout: 15_000 });

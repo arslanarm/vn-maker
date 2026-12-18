@@ -129,13 +129,23 @@ test("rendering audio fields and the Theme tab never asks for asset previews", a
   await page.getByRole("dialog", { name: "Choose audio" }).getByLabel("Close").click();
 
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
-  await expect(page.getByRole("heading", { name: "Theme" })).toBeVisible();
+  await expect(page.getByTestId("v2-empty-design")).toBeVisible();
+  // An audio setting on All settings (title music) renders without asking
+  // for an audio preview.
+  await page.evaluate(() => {
+    const store = (window as unknown as {
+      __VN_EDITOR_STORE__: { getState(): { setVisualSelectedId(id: string): void } };
+    }).__VN_EDITOR_STORE__;
+    store.getState().setVisualSelectedId("title.music");
+  });
+  await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "title.music");
+  await page.getByTestId("open-all-settings").click();
+  await expect(page.getByTestId("all-setting-title.music")).toBeVisible();
 
   const calls = await page.evaluate(
     () => (window as unknown as { __previewCalls: string[] }).__previewCalls,
   );
-  // Image fields on the Theme tab may legitimately load thumbnails; audio
+  // Image settings on the Design panel may legitimately load thumbnails; audio
   // fields must never request/preview an audio file without Play.
   expect(calls.filter((path) => /\.(ogg|mp3|wav)$/i.test(path))).toEqual([]);
 });
