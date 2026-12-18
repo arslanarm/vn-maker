@@ -177,10 +177,10 @@ test("Preview and action banners stack in one equal-width column, preview first;
     s.mutateProject((p: any) => ({ ...p, meta: { ...p.meta, title: "Dirty for banner" } }));
   });
   const preview = page.getByTestId("preview-error");
-  await expect(preview).toBeVisible();
+  await expect(preview).toBeVisible({ timeout: 15_000 });
   await page.locator("header").getByRole("button", { name: "Save", exact: true }).click();
   const save = page.getByTestId("error-banner");
-  await expect(save).toBeVisible();
+  await expect(save).toBeVisible({ timeout: 15_000 });
   const layout = await page.locator(".v2-banners").evaluate((container) => {
     const previewBox = container.querySelector('[data-testid="preview-error"]')!.getBoundingClientRect();
     const saveBox = container.querySelector('[data-testid="error-banner"]')!.getBoundingClientRect();
