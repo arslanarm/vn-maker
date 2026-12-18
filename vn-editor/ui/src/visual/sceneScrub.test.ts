@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { Exit } from "../gen/Exit";
 import type { Step } from "../gen/Step";
-import { sceneChangeScrub } from "./sceneScrub";
+import { sceneChangeLines, sceneChangeScrub, sceneChangeWinner } from "./sceneScrub";
 
 const bg = (id: string) => ({ id, type: "background", asset: "a.png" }) as Step;
 const line = (id: string) => ({ id, type: "line", text: "x" }) as Step;
 const scene = (id: string, steps: Step[], exit: Exit) => ({ id, steps, exit });
 const choice = (...targets: string[]): Exit => ({ type: "choice", options: targets.map((target) => ({ text: target, target })) }) as Exit;
 
+type Proj = { meta: { start_scene: string }; scenes: Record<string, { id: string; steps: Step[]; exit: Exit; enter_transition?: unknown; exit_transition?: unknown }> };
+
 // start → (choice: hall | garden); hall → garden; garden ends; lonely is not reached.
-const project = {
+const project: Proj = {
   meta: { start_scene: "start" },
   scenes: {
     start: scene("start", [bg("s1"), line("s2"), line("s3")], choice("hall", "garden")),
@@ -59,5 +61,51 @@ describe("sceneChangeScrub", () => {
   it("a scene that leads to itself is not its own way in", () => {
     const loop = { meta: { start_scene: "a" }, scenes: { a: scene("a", [line("a1")], { type: "goto", scene: "a" } as Exit) } };
     expect(sceneChangeScrub(loop, "a", "sceneIn")).toEqual({ from: null, to: { scene: "a", step: "a1" } });
+  });
+});
+
+describe("which setting a scene change plays", () => {
+  const fade = { kind: "fade", duration_ms: 300 };
+  const withScenes = (patch: Record<string, object>): Proj => ({
+    ...project,
+    scenes: Object.fromEntries(Object.entries(project.scenes).map(([id, item]) => [id, { ...item, ...(patch[id] ?? {}) }])),
+  });
+
+  it("the theme when nobody sets one; then the target's start; the source's end beats it; an answer's own beats both", () => {
+    const into = (p: Proj) => sceneChangeWinner(p, sceneChangeScrub(p, "garden", "sceneIn")!);
+    expect(into(project)).toBe("theme");
+    expect(into(withScenes({ garden: { enter_transition: fade } }))).toBe("enter");
+    expect(into(withScenes({ garden: { enter_transition: fade }, start: { exit_transition: fade } }))).toBe("exit");
+    const answered = withScenes({ start: { exit_transition: fade, exit: { type: "choice", options: [{ text: "h", target: "hall" }, { text: "g", target: "garden", transition: fade }] } } });
+    expect(into(answered)).toBe("route");
+  });
+
+  it("Scene starts: says where from, counts the others, and names what plays instead", () => {
+    // hall and start both lead to garden; start comes first in story order.
+    expect(sceneChangeLines(project, "garden", "sceneIn")).toEqual({ shown: { key: "fromMany", scene: "start", count: 2 }, override: null });
+    expect(sceneChangeLines(project, "hall", "sceneIn")).toEqual({ shown: { key: "from", scene: "start" }, override: null });
+    // The start scene, and a scene nothing leads to, come from the colour.
+    expect(sceneChangeLines(project, "start", "sceneIn")).toEqual({ shown: { key: "start" }, override: null });
+    expect(sceneChangeLines(project, "lonely", "sceneIn")).toEqual({ shown: { key: "noInbound" }, override: null });
+    // The source's end comes before this start.
+    const ended = withScenes({ start: { exit_transition: fade }, garden: { enter_transition: fade } });
+    expect(sceneChangeLines(ended, "garden", "sceneIn")?.override).toEqual({ kind: "exit", scene: "start" });
+    // This start is what plays when only it is set.
+    expect(sceneChangeLines(withScenes({ garden: { enter_transition: fade } }), "garden", "sceneIn")?.override).toBeNull();
+  });
+
+  it("Scene ends: says where to, and only an answer's own transition comes before it", () => {
+    expect(sceneChangeLines(project, "start", "sceneOut")).toEqual({ shown: { key: "toMany", scene: "hall", count: 2 }, override: null });
+    expect(sceneChangeLines(project, "hall", "sceneOut")).toEqual({ shown: { key: "to", scene: "garden" }, override: null });
+    // The target's start is after this end: it never wins over it.
+    expect(sceneChangeLines(withScenes({ hall: { enter_transition: fade } }), "start", "sceneOut")?.override).toBeNull();
+    const answered = withScenes({ start: { exit: { type: "choice", options: [{ text: "h", target: "hall", transition: fade }, { text: "g", target: "garden" }] } } });
+    expect(sceneChangeLines(answered, "start", "sceneOut")?.override).toEqual({ kind: "route", scene: "start" });
+    expect(sceneChangeLines(project, "garden", "sceneOut")).toBeNull();
+  });
+
+  it("the same scene listed twice in an ending counts once", () => {
+    const twice = withScenes({ start: { exit: choice("hall", "hall") } });
+    expect(sceneChangeLines(twice, "start", "sceneOut")?.shown).toEqual({ key: "to", scene: "hall" });
   });
 });

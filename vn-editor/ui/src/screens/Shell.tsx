@@ -24,7 +24,7 @@ import { ThemeScreen } from "./ThemeScreen";
 import { ScreenPreview } from "./ScreenPreview";
 import { ScreenCards } from "./ScreenCards";
 import { stills } from "../visual/stills";
-import { useStage } from "../visual/stageSession";
+import { takePendingOpen, useStage } from "../visual/stageSession";
 import { deleteStepCard, duplicateStepCard, moveStepCard } from "../visual/stepCommands";
 import { escapeIn, nextRegion, panelShiftTabBack } from "../visual/keyboardRegions";
 import { focusRegion, focusStage, isFirstInPanel, presentRegions, regionOf } from "../visual/regionFocus";
@@ -165,6 +165,8 @@ export function Shell() {
   useEffect(() => {
     setExitSelected(false);
     setScenePanel(null);
+    // «Открыть» on a scene chip's note asked for something in this scene.
+    takePendingOpen(sceneId);
   }, [sceneId]);
 
   useEffect(() => {

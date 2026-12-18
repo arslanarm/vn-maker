@@ -259,7 +259,11 @@ scene this one leads to (through the first answer, if it ends with a choice).
 scene comes in from the transition colour. The bar plays the transition the game
 would really use, so another scene's ending or an answer's own transition can
 win over this one (see [transitions](authoring-transitions.md#scene-changes-and-priority)).
-If the change has no effect, the grey bar says it is instant.
+Under the settings a grey line says which scenes are shown, e.g. **Shown: coming
+from “Rooftop” (first of 3 scenes)** (Показано: переход из «Rooftop» (первая из 3
+сцен)). When a setting that comes first plays instead of this one, a second line
+names it, and **Open** (Открыть) takes you there. If the change has no effect, the
+grey bar says it is instant.
 
 An older player template shows a still picture and a grey bar; the settings in
 the panel still work. A template from before scene-change scrubbing keeps ▶ only

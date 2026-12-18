@@ -13,17 +13,28 @@ const words = {
     seconds: "s",
     instant: "This scene change is instant. Pick an effect to see it",
     scene: "Use ▶ to watch a scene change",
+    start: "Shown: the start of the game, from the theme colour",
+    toMany: (scene: string) => `Shown: going on to “${scene}” (first of 2 scenes)`,
+    from: (scene: string) => `Shown: coming from “${scene}”`,
+    exitWins: (scene: string) => `Playing now: the end of “${scene}”, which takes priority over this setting.`,
+    routeWins: (scene: string) => `Playing now: the transition set on the way from “${scene}”, which takes priority over this setting.`,
   },
   ru: {
     open: "Открыть демо-проект",
     seconds: "с",
     instant: "Сцена сменяется сразу. Выберите эффект, чтобы его увидеть",
     scene: "Смену сцены смотрите кнопкой ▶",
+    start: "Показано: начало игры, из цвета темы",
+    toMany: (scene: string) => `Показано: переход в «${scene}» (первая из 2 сцен)`,
+    from: (scene: string) => `Показано: переход из «${scene}»`,
+    exitWins: (scene: string) => `Сейчас играет «Конец сцены» в «${scene}»: он главнее этой настройки.`,
+    routeWins: (scene: string) => `Сейчас играет переход этого пути из «${scene}»: он главнее этой настройки.`,
   },
 } as const;
 
-type Scene = { steps: { id: string }[]; enter_transition?: unknown; exit_transition?: unknown };
-type Store = { getState: () => { snapshot: { project: { scenes: Record<string, Scene> } } } };
+type Scene = { title: string; steps: { id: string }[]; enter_transition?: unknown; exit_transition?: unknown; exit: { type: string; options?: Record<string, unknown>[] } };
+type Project = { scenes: Record<string, Scene> };
+type Store = { getState: () => { snapshot: { project: Project }; sceneId: string; selectScene: (id: string) => void; mutateProject: (f: (p: Project) => Project) => void } };
 type Win = { __VN_EDITOR_STORE__: Store; __vnScrubLog?: Record<string, unknown>[] };
 
 async function openDemo(page: Page, lang: Lang, setup?: () => Promise<void>) {
@@ -131,5 +142,77 @@ for (const lang of LANGS) {
     // Effects inside the scene still scrub on it.
     await page.getByTestId("moment-effect-0-entrance").click();
     await expect(bar).toHaveAttribute("data-mode", "scrub");
+  });
+}
+
+for (const lang of LANGS) {
+  test(`${lang}: the panel says which scenes the bar blends`, async ({ page }) => {
+    await openDemo(page, lang);
+    // The start scene comes in from the colour.
+    await page.getByTestId("moment-effect-0-sceneIn").click();
+    await expect(page.getByTestId("scene-change-shown")).toHaveText(words[lang].start);
+    await expect(page.getByTestId("scene-change-override")).toHaveCount(0);
+    // Its ending leads to two scenes; the first answer's is shown.
+    const count = await page.locator('[data-testid^="moment-col-"]').count();
+    await page.getByTestId(`moment-${count - 1}`).click();
+    await page.locator('[data-testid^="moment-effect-"][data-testid$="-sceneOut"]').click();
+    const talk = (await scene(page, "talk")).title;
+    await expect(page.getByTestId("scene-change-shown")).toHaveText(words[lang].toMany(talk));
+    // One way into "talk": from the rooftop.
+    await page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().selectScene("talk"));
+    await page.getByTestId("moment-effect-0-sceneIn").click();
+    const rooftop = (await scene(page, "rooftop")).title;
+    await expect(page.getByTestId("scene-change-shown")).toHaveText(words[lang].from(rooftop));
+    await expect(page.getByTestId("scene-change-override")).toHaveCount(0);
+  });
+
+  test(`${lang}: when another setting plays instead, the panel says which and opens it`, async ({ page }) => {
+    await openDemo(page, lang);
+    const set = (patch: (project: Project) => Project) =>
+      page.evaluate((source) => {
+        const store = (window as unknown as Win).__VN_EDITOR_STORE__;
+        // eslint-disable-next-line no-new-func
+        store.getState().mutateProject(new Function(`return (${source})`)() as (p: Project) => Project);
+      }, patch.toString());
+    // The rooftop's end plays over talk's start.
+    await set((project) => ({ ...project, scenes: { ...project.scenes,
+      rooftop: { ...project.scenes.rooftop, exit_transition: { kind: "dissolve", duration_ms: 400 } },
+      talk: { ...project.scenes.talk, enter_transition: { kind: "fade", duration_ms: 300 } } } }));
+    await page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().selectScene("talk"));
+    await page.getByTestId("moment-effect-0-sceneIn").click();
+    const rooftop = (await scene(page, "rooftop")).title;
+    const note = page.getByTestId("scene-change-override");
+    await expect(note).toHaveAttribute("data-kind", "exit");
+    await expect(note.locator("small")).toHaveText(words[lang].exitWins(rooftop));
+    // The bar plays what wins: the rooftop's 0.4 s dissolve.
+    await page.getByTestId("scrub-track").focus();
+    await page.keyboard.press("End");
+    await expect(stage(page)).toHaveAttribute("data-mock-scrub", "rooftop>talk@400");
+    // «Open» goes to the rooftop's "Scene ends" chip.
+    await page.getByTestId("scene-change-open").click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().sceneId)).toBe("rooftop");
+    await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-effect", "sceneOut");
+    await expect(page.locator('[data-testid^="moment-effect-"][data-testid$="-sceneOut"]')).toHaveAttribute("aria-pressed", "true");
+
+    // An answer's own transition plays over both.
+    await set((project) => {
+      const rooftop = project.scenes.rooftop;
+      const options = (rooftop.exit.options ?? []).map((option, index) => (index === 0 ? { ...option, transition: { kind: "wipe", direction: "left", duration_ms: 300 } } : option));
+      return { ...project, scenes: { ...project.scenes, rooftop: { ...rooftop, exit: { ...rooftop.exit, options } } } };
+    });
+    await expect(note).toHaveAttribute("data-kind", "route");
+    await expect(note.locator("small")).toHaveText(words[lang].routeWins(rooftop));
+    // «Open» goes to the rooftop's ending, where the answer is set.
+    await page.getByTestId("scene-change-open").click();
+    await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-ending", "choice");
+  });
+
+  test(`${lang}: a player from before the scene scrub shows no such lines`, async ({ page }) => {
+    await openDemo(page, lang, async () => {
+      await page.evaluate(() => localStorage.setItem("vn-mock-no-scene-scrub", "1"));
+    });
+    await page.getByTestId("moment-effect-0-sceneIn").click();
+    await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-effect", "sceneIn");
+    await expect(page.getByTestId("scene-change-lines")).toHaveCount(0);
   });
 }
