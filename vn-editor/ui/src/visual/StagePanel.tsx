@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { AssetPicker, AssetThumb } from "../components/AssetPicker";
 import { errorMessage } from "../errors";
 import type { AssetEntry } from "../api/types";
@@ -16,7 +16,12 @@ import {
 } from "../scene/spriteLimits";
 import { useEditor } from "../store";
 import { InspectorPanel } from "../v2/SettingsPanels";
-import { setThemeGameState, setThemeScreen } from "../v2/stage";
+import { setScenePanel, setThemeGameState, setThemeScreen, useScenePanel } from "../v2/stage";
+import { panelKind } from "../scene/stepActions";
+import { createExit, stepKindKey } from "../scene/model";
+import { deleteStepCard, duplicateStepCard } from "./stepCommands";
+import type { Step } from "../gen/Step";
+import type { Exit } from "../gen/Exit";
 import { inspectorRows } from "../theme/inspector";
 import { themeForEditing } from "../theme/defaults";
 import { ControlRow, FreePlacePad, HintLine, ScopeNote, Segments, SliderNumber } from "../v2/controls";
@@ -41,16 +46,91 @@ const round1 = (value: number) => Math.round(value * 1000) / 10;
 
 /** Above the scene forms: settings of the selected story thing, or the shelf
  * of things to put on the stage. */
-export function StagePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
+/** The scene editor's own forms for what the stage has no controls for yet. */
+export interface SceneForms {
+  step: (step: Step, onChange: (next: Step) => void) => ReactNode;
+  ending: (exit: Exit, onChange: (next: Exit) => void) => ReactNode;
+}
+
+export function StagePanel({ sceneId, stepIndex, forms }: { sceneId: string; stepIndex: number; forms?: SceneForms }) {
   useI18n();
   const selectedId = useEditor((state) => state.visualSelectedId);
+  const step = useEditor((state) => state.snapshot?.project.scenes[sceneId]?.steps[stepIndex]) as Step | undefined;
+  const [scenePanel] = useScenePanel();
   const target = selectedId ? storyTarget({ id: selectedId, source: "scene" }) : null;
   if (target?.kind === "sprite") return <CharacterPanel character={target.character} sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "insert") return <InsertPanel insert={target.insert} sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "text") return <LinePanel sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "answer") return <ChoicePanel sceneId={sceneId} stepIndex={stepIndex} />;
   if (selectedId?.startsWith("game.") && !target && inspectorRows(selectedId).length > 0) return <EverySceneSettings owner={selectedId} />;
+  const kind = panelKind(scenePanel, step);
+  if (kind === "line") return <LinePanel sceneId={sceneId} stepIndex={stepIndex} />;
+  if (kind === "choice") return <ChoicePanel sceneId={sceneId} stepIndex={stepIndex} />;
+  if (kind === "form" && step && forms) return <StepFormPanel sceneId={sceneId} stepIndex={stepIndex} step={step} form={forms.step} />;
+  if (kind === "exit" && forms) return <EndingPanel sceneId={sceneId} form={forms.ending} />;
   return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
+}
+
+/** The plain name of a step's kind, as the "+" menu says it. */
+function kindTitle(type: Step["type"]): string {
+  const key = `strip.add.${type}`;
+  const named = t(key as any);
+  return named === key ? t(stepKindKey(type)) : named;
+}
+
+/** Duplicate and delete for the selected step. Delete has Undo, so it is the
+ * quiet danger button. */
+function StepActions({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
+  return (
+    <div className="stage-panel-actions stage-step-actions">
+      <button type="button" className="small" data-testid="stage-duplicate-step" onClick={() => duplicateStepCard(sceneId, stepIndex)}>
+        {t("stage.duplicateStep")}
+      </button>
+      <button type="button" className="small danger" data-testid="stage-delete-step" onClick={() => deleteStepCard(sceneId, stepIndex)}>
+        {t("stage.deleteStep")}
+      </button>
+    </div>
+  );
+}
+
+/** A step the stage has no controls for: its scene-editor form, under a plain title. */
+function StepFormPanel({ sceneId, stepIndex, step, form }: { sceneId: string; stepIndex: number; step: Step; form: SceneForms["step"] }) {
+  return (
+    <section className="stage-panel stage-step-panel" data-testid="stage-inspector" data-step={step.id} data-step-type={step.type}>
+      <Head title={kindTitle(step.type)} />
+      <div className="stage-step-form inspector">
+        {form(step, (next) => useEditor.getState().updateStep(sceneId, stepIndex, next))}
+      </div>
+      <StepActions sceneId={sceneId} stepIndex={stepIndex} />
+    </section>
+  );
+}
+
+const ENDINGS: Exit["type"][] = ["end", "goto", "choice", "branch"];
+
+/** How the scene ends: its kind as segments, then that kind's own form. */
+function EndingPanel({ sceneId, form }: { sceneId: string; form: SceneForms["ending"] }) {
+  const exit = useEditor((state) => state.snapshot?.project.scenes[sceneId]?.exit) as Exit | undefined;
+  if (!exit) return null;
+  const setExit = (next: Exit) => useEditor.getState().setExit(sceneId, next);
+  return (
+    <section className="stage-panel stage-step-panel stage-ending-panel" data-testid="stage-inspector" data-ending={exit.type}>
+      <Head title={t("stage.ending")} />
+      <Segments
+        label={t("scene.exitType")}
+        value={exit.type}
+        options={ENDINGS.map((type) => ({ value: type, label: t(`exit.${type}` as any) }))}
+        onChange={(type) => {
+          if (type === exit.type) return;
+          const project = useEditor.getState().snapshot?.project;
+          if (project) setExit(createExit(type, project, sceneId));
+        }}
+      />
+      <div className="stage-step-form inspector" data-testid="stage-ending-form">
+        {form(exit, setExit)}
+      </div>
+    </section>
+  );
 }
 
 /** The same settings as on Screens: the dialogue box is one for all scenes. */
@@ -88,7 +168,7 @@ function Head({ title, reach = "here" }: { title: string; reach?: "here" | "all"
   return (
     <div className={`stage-panel-head reach-${reach}`}>
       <h2>{title}</h2>
-      <button type="button" className="small" onClick={() => select(null)} data-testid="stage-back">{t("stage.back")}</button>
+      <button type="button" className="small" onClick={() => { select(null); setScenePanel(null); }} data-testid="stage-back">{t("stage.back")}</button>
     </div>
   );
 }
@@ -253,7 +333,7 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
   return (
     <section className="stage-panel" data-testid="stage-inspector" data-line={step.id}>
       <Head title={t("stage.line")} />
-      <ControlRow label={t("stage.speaker")} scope="here">
+      {(step as LineStepData).presentation !== "caption" && <ControlRow label={t("stage.speaker")} scope="here">
         <select
           className="v2-field"
           aria-label={t("stage.speaker")}
@@ -264,7 +344,8 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
           {Object.keys(project.characters ?? {}).map((id) => <option key={id} value={id}>{characterName(project, id)}</option>)}
           <option value="">{t("stage.noName")}</option>
         </select>
-      </ControlRow>
+      </ControlRow>}
+      <LineShowAs sceneId={sceneId} step={step} />
       {asText && <LineAsText key={step.id} text={step.text} onText={write} />}
       {doc && asText ? (
         // Formatting works on the stage; the box takes the words as text.
@@ -290,10 +371,89 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
         >
           {t("stage.removeLine")}
         </button>
+        <button
+          type="button"
+          className="small"
+          data-testid="stage-duplicate-step"
+          onClick={() => {
+            const index = useEditor.getState().snapshot?.project.scenes[sceneId]?.steps.findIndex((item) => item.id === step.id) ?? -1;
+            if (index >= 0) duplicateStepCard(sceneId, index);
+          }}
+        >
+          {t("stage.duplicateStep")}
+        </button>
       </div>
       <HintLine />
       <p className="stage-format-hint">{t("stage.lineKeys")}</p>
     </section>
+  );
+}
+
+type LineStepData = Extract<Step, { type: "line" }> & { presentation?: string; caption_style?: string };
+
+/** Dialogue box or caption: how the player sees this line. A caption picks one
+ * of the theme's caption styles. */
+function LineShowAs({ sceneId, step }: { sceneId: string; step: Extract<Step, { type: "line" }> }) {
+  const theme = useEditor((state) => state.snapshot?.theme);
+  const line = step as LineStepData;
+  const presentation = line.presentation === "caption" ? "caption" : "box";
+  const styles = Object.keys(((theme as { captions?: { styles?: Record<string, unknown> } } | null | undefined)?.captions?.styles ?? {}));
+  if (!styles.includes("default")) styles.unshift("default");
+  const style = line.caption_style && styles.includes(line.caption_style) ? line.caption_style : "default";
+  // A caption has no speaker; switching back brings the last one back.
+  const remembered = useRef<string | null>(null);
+  const change = (edit: (current: LineStepData) => LineStepData) =>
+    useEditor.getState().mutateProject((project) => {
+      const scene = project.scenes[sceneId];
+      if (!scene) return project;
+      return {
+        ...project,
+        scenes: { ...project.scenes, [sceneId]: { ...scene, steps: scene.steps.map((item) => (item.id === step.id ? (edit(item as LineStepData) as Step) : item)) } },
+      };
+    });
+  return (
+    <>
+      <ControlRow label={t("stage.showAs")} scope="here">
+        <Segments
+          label={t("stage.showAs")}
+          value={presentation}
+          options={[
+            { value: "box", label: t("stage.showAs.box") },
+            { value: "caption", label: t("scene.caption") },
+          ]}
+          onChange={(next) =>
+            change((current) => {
+              const updated = { ...current };
+              if (next === "caption") {
+                if (current.speaker) remembered.current = current.speaker;
+                updated.presentation = "caption";
+                updated.caption_style = style;
+                delete (updated as { speaker?: string | null }).speaker;
+              } else {
+                delete updated.presentation;
+                delete updated.caption_style;
+                if (remembered.current) updated.speaker = remembered.current;
+              }
+              return updated;
+            })
+          }
+        />
+      </ControlRow>
+      {presentation === "caption" && (
+        <ControlRow label={t("scene.captionStyle")} scope="here">
+          <select
+            className="v2-field"
+            aria-label={t("scene.captionStyle")}
+            data-testid="stage-caption-style"
+            data-issue-field="caption_style"
+            value={style}
+            onChange={(event) => change((current) => ({ ...current, caption_style: event.target.value }))}
+          >
+            {styles.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </ControlRow>
+      )}
+    </>
   );
 }
 
@@ -486,6 +646,10 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
       </button>
       {list.length <= 1 && <p className="stage-format-hint">{t("stage.lastAnswer")}</p>}
       <p className="stage-format-hint">{t("stage.answerKeys")}</p>
+      {home.kind === "step" && (() => {
+        const index = project.scenes[sceneId]?.steps.findIndex((item) => item.id === home.stepId) ?? -1;
+        return index >= 0 ? <StepActions sceneId={sceneId} stepIndex={index} /> : null;
+      })()}
     </section>
   );
 }

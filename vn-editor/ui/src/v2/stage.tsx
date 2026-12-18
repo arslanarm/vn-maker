@@ -45,6 +45,26 @@ export function useSceneExitSelected(): [boolean, (next: boolean) => void] {
   return [value, setSceneExitSelected];
 }
 
+/** What the panel shows when nothing on the stage is selected: the selected
+ * step's settings ("step"), the scene's ending ("exit"), or the shelf (null). */
+export type ScenePanel = "step" | "exit" | null;
+let scenePanel: ScenePanel = null;
+const panelListeners = new Set<() => void>();
+export function getScenePanel() { return scenePanel; }
+export function setScenePanel(next: ScenePanel) {
+  if (scenePanel === next) return;
+  scenePanel = next;
+  panelListeners.forEach((l) => l());
+}
+export function useScenePanel(): [ScenePanel, (next: ScenePanel) => void] {
+  const value = useSyncExternalStore(
+    (cb) => { panelListeners.add(cb); return () => panelListeners.delete(cb); },
+    () => scenePanel,
+    () => scenePanel,
+  );
+  return [value, setScenePanel];
+}
+
 let themeScreen: any = "title";
 const screenListeners = new Set<() => void>();
 export function setThemeScreen(next: any) { if (themeScreen === next) return; themeScreen = next; screenListeners.forEach((l) => l()); }

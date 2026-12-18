@@ -2252,3 +2252,24 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell button.danger.strong:not(:disabled) { color: var(--v2-bad); border: 1px solid var(--v2-bad); background: transparent; }
 .v2-shell button.danger.strong:not(:disabled):hover { background: var(--v2-bad-bg); color: var(--v2-bad); }
 .v2-shell .style-delete-dialog button.danger { height: 26px; }
+
+/* #z28cc3hj: the selected step's own panel, with a 34 px title like the other panels (§13.5). */
+.stage-step-panel { padding-top: 0; }
+.stage-step-panel > .stage-panel-head { box-sizing: border-box; height: 34px; }
+.stage-step-panel > .stage-panel-head h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage-step-panel .stage-step-form { min-width: 0; }
+.stage-step-panel .stage-step-form .form { display: grid; gap: 6px; }
+.stage-step-panel .stage-step-form :is(input, select, textarea) { max-width: 100%; box-sizing: border-box; }
+.stage-step-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 8px; }
+/* The step card menu: the same actions as the panel. */
+.v2-add-menu.v2-step-menu { display: grid; width: max-content; min-width: 180px; max-width: calc(100vw - 16px); padding: 4px; gap: 2px; }
+.v2-add-menu.v2-step-menu button { text-align: left; }
+.v2-shell .v2-strip-card.dragging { cursor: grabbing; }
+/* "Then the story goes to" opens how the scene ends. */
+.v2-shell .v2-next .v2-next-ending { border-color: transparent; background: transparent; color: var(--v2-mute); font-weight: 500; padding: 0 4px; }
+.v2-shell .v2-next .v2-next-ending:is(:hover, :focus-visible) { color: var(--v2-ink); border-color: var(--v2-line); }
+/* Section header on the character card (§13.5), like "Expressions". */
+.character-appears > .muted:first-child { display: block; font-size: 12px; font-weight: 600; color: var(--v2-ink); }
+/* The four endings fit the panel: two by two, words not cut. */
+.stage-ending-panel > .v2-segments { display: grid; grid-template-columns: 1fr 1fr; width: 100%; box-sizing: border-box; }
+.stage-ending-panel > .v2-segments .v2-segment { min-width: 0; white-space: normal; overflow-wrap: anywhere; }

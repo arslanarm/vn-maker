@@ -206,7 +206,28 @@ export function SceneEditor() {
 
   return (
     <div className="scenes">
-      {scene && <StagePanel sceneId={scene.id} stepIndex={stepIndex} />}
+      {scene && (
+        <StagePanel
+          sceneId={scene.id}
+          stepIndex={stepIndex}
+          forms={{
+            step: (item, onChange) => (
+              <StepForm
+                key={`${scene.id}-${item.id}`}
+                project={snapshot.project}
+                scene={scene}
+                step={item}
+                assets={snapshot.assets}
+                theme={snapshot.theme}
+                onChange={onChange}
+              />
+            ),
+            ending: (exit, onChange) => (
+              <ExitForm project={snapshot.project} scene={scene} exit={exit} theme={snapshot.theme} onChange={onChange} hideType />
+            ),
+          }}
+        />
+      )}
       <section className="list scene-list">
         <div className="row spread">
           <h2>{t("scene.title")}</h2>
@@ -2056,17 +2077,20 @@ function ExitForm({
   exit,
   theme,
   onChange,
+  hideType = false,
 }: {
   project: Project;
   scene: Scene;
   exit: Exit;
   theme: Theme | null;
   onChange: (exit: Exit) => void;
+  /** The panel shows the kind as segments above this form. */
+  hideType?: boolean;
 }) {
   const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
   return (
     <div className="form">
-      <label>
+      {!hideType && <label>
         {t("scene.exitType")}
         <select
           data-issue-field="exit"
@@ -2081,7 +2105,7 @@ function ExitForm({
             </option>
           ))}
         </select>
-      </label>
+      </label>}
       {exit.type === "goto" && (
         <label>
           {t("scene.targetScene")}
