@@ -35,11 +35,12 @@ function MomentStill({ scene, step, exit, fallback }: { scene: string; step: str
   return <StillImage card={exit ? stillCard.exitChoice(scene) : stillCard.moment(scene, step ?? "")} request={request} className="v2-moment-still" fallback={fallback} />;
 }
 
-export function MomentStrip({ scene, project, selectedStep, selectedMoment: selectedMomentProp, mode, onSelectStep, onSelectMoment, onSelectScene, onInsert, onMode }: {
+export function MomentStrip({ scene, project, selectedStep, selectedMoment: selectedMomentProp, marks = [], mode, onSelectStep, onSelectMoment, onSelectScene, onInsert, onMode }: {
   scene: Scene;
   project: Project;
   selectedStep: number;
   selectedMoment?: number;
+  marks?: { moment: number; severity: "error" | "warning" }[];
   mode: StripMode;
   onSelectStep: (index: number) => void;
   onSelectMoment?: (index: number) => void;
@@ -162,8 +163,9 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                 const fallback = thumb.background ? cleanAssetName(thumb.background) : thumb.waiting === "choice" ? t("strip.add.choice") : t(stepKindKey((thumb.waiting ?? "line") as any));
                 return (
                   <div className="v2-moment-col" key={moment.stepIds.join("|") || `exit-${index}`}>
-                    <button type="button" data-testid={`moment-${index}`} className={index === selectedMoment ? "v2-moment-card active" : "v2-moment-card"} onClick={() => onSelectMoment ? onSelectMoment(index) : onSelectStep(stepForMoment(moments, index))}>
+                    <button type="button" data-testid={`moment-${index}`} className={`v2-moment-card${index === selectedMoment ? " active" : ""}${marks.some((m) => m.moment === index) ? ` mark-${marks.find((m) => m.moment === index)?.severity ?? "warning"}` : ""}`} onClick={() => onSelectMoment ? onSelectMoment(index) : onSelectStep(stepForMoment(moments, index))}>
                       <span className="v2-moment-n">{index + 1}</span>
+                      {marks.some((m) => m.moment === index) && <span className={`v2-moment-warn ${marks.find((m) => m.moment === index)?.severity ?? "warning"}`} data-testid={`moment-warning-${index}`}>!</span>}
                       {sounds.length > 0 && (
                         <span className="v2-moment-sound" role="img" data-testid={`moment-sound-${index}`} aria-label={tp("strip.sounds", sounds.length, { names: sounds.join(", ") })} title={tp("strip.sounds", sounds.length, { names: sounds.join(", ") })}>
                           {soundBadge(sounds.length)}

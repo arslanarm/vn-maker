@@ -38,13 +38,13 @@ function runStepAction(step: TutorialStepId) {
   const state = useEditor.getState();
   switch (step) {
     case "change_line":
-      state.focusTutorialStep("welcome", "intro_line");
+      openTutorialField("welcome", "intro_line", "text");
       break;
     case "add_choice":
-      state.focusTutorialStep("workshop", "branch");
+      openTutorialField("workshop", "branch", "options[0].label");
       break;
     case "swap_background":
-      state.focusTutorialStep("welcome", "bg");
+      openTutorialField("welcome", "bg", "asset");
       break;
     case "change_box_colour":
     case "move_quick_bar":
@@ -61,6 +61,10 @@ function runStepAction(step: TutorialStepId) {
       state.setTab("export");
       break;
   }
+}
+
+function openTutorialField(sceneId: string, stepId: string, field: string) {
+  useEditor.getState().focusTutorialStep(sceneId, stepId, field);
 }
 
 function stepTitle(step: TutorialStepId): string {
@@ -82,6 +86,8 @@ export function TutorialPanel() {
   const open = useEditor((state) => state.tutorialPanelOpen);
   const setOpen = useEditor((state) => state.setTutorialPanelOpen);
   const setConfirm = useEditor((state) => state.setTutorialResetConfirm);
+  const doneIds = info?.completed.filter((id) => TUTORIAL_STEP_IDS.includes(id)) ?? [];
+  const [active, setActive] = useState<TutorialStepId | null>(() => TUTORIAL_STEP_IDS.find((id) => !doneIds.includes(id)) ?? TUTORIAL_STEP_IDS[0]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -92,7 +98,13 @@ export function TutorialPanel() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const el = document.querySelector<HTMLElement>(".tutorial-steps li.active");
+    el?.scrollIntoView({ block: "nearest" });
+  }, [open, active]);
   if (!info?.available || !isTutorialProjectPath(path, info)) return null;
+  const doneEarly = info.completed.filter((id) => TUTORIAL_STEP_IDS.includes(id));
   if (!open) {
     return (
       <button
@@ -101,7 +113,7 @@ export function TutorialPanel() {
         data-testid="tutorial-expand"
         onClick={() => setOpen(true)}
       >
-        {t("tutorial.expand")}
+        {t("tutorial.title")} · {t("tutorial.of", { done: doneEarly.length, total: TUTORIAL_STEP_IDS.length })} · ⌄
       </button>
     );
   }
@@ -109,39 +121,31 @@ export function TutorialPanel() {
   const updated = Boolean((info as { updated?: boolean; outdated?: boolean }).updated || (info as { outdated?: boolean }).outdated);
   return (
     <aside className="tutorial-panel" aria-label={t("tutorial.panel")} data-testid="tutorial-panel">
-      <div className="row spread tutorial-head">
+      <div className="tutorial-head">
         <strong>{t("tutorial.title")}</strong>
-        <button
-          type="button"
-          className="small"
-          data-testid="tutorial-collapse"
-          aria-label={t("tutorial.collapse")}
-          onClick={() => setOpen(false)}
-        >
-          ×
-        </button>
+        <span className="tutorial-progress" data-testid="tutorial-progress" data-done={done.length}>{done.length >= TUTORIAL_STEP_IDS.length ? t("tutorial.allDone") : t("tutorial.of", { done: done.length, total: TUTORIAL_STEP_IDS.length })}</span>
+        <button type="button" className="small" data-testid="tutorial-collapse" aria-label={t("tutorial.collapse")} onClick={() => setOpen(false)}>⌄</button>
       </div>
-      <p className="muted tutorial-intro">{t("tutorial.intro")}</p>
-      {updated && (
-        <p className="notice tutorial-updated" data-testid="tutorial-updated">
-          {t("tutorial.updated")}
-        </p>
-      )}
-      <p className="tutorial-progress" data-testid="tutorial-progress" data-done={done.length}>
-        {progressLine(done.length, TUTORIAL_STEP_IDS.length)}
-      </p>
+      {updated && <p className="notice tutorial-updated" data-testid="tutorial-updated">{t("tutorial.updated")}</p>}
       <ol className="tutorial-steps">
         {TUTORIAL_STEP_IDS.map((step) => {
           const isDone = done.includes(step);
+          const isActive = active === step;
+          const wholeGame = step === "change_box_colour" || step === "apply_style" || step === "press_play" || step === "export_web";
           return (
-            <li key={step} data-testid={`tutorial-step-${step}`} data-done={isDone ? "1" : "0"}>
-              <button type="button" className="tutorial-step" onClick={() => runStepAction(step)}>
+            <li key={step} data-testid={`tutorial-step-${step}`} data-done={isDone ? "1" : "0"} className={isActive ? "active" : ""}>
+              <button type="button" className="tutorial-step" aria-expanded={isActive} onClick={() => { setActive(step); runStepAction(step); }}>
                 <span className="tutorial-check" aria-hidden="true">{isDone ? "✓" : "○"}</span>
-                <span>
-                  <strong>{stepTitle(step)}</strong>
-                  <span className="muted">{stepHint(step)}</span>
-                </span>
+                <strong>{stepTitle(step)}</strong>
               </button>
+              {isActive && (
+                <div className="tutorial-task-open">
+                  <p className="muted">{stepHint(step)}</p>
+                  <button type="button" className={`small tutorial-show ${wholeGame ? "whole-game" : "this-moment"}`} data-testid={`tutorial-show-${step}`} onClick={() => runStepAction(step)}>
+                    {t("tutorial.showMe")}
+                  </button>
+                </div>
+              )}
             </li>
           );
         })}

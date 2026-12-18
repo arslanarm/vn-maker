@@ -215,8 +215,8 @@ test("v8 Show step: Y and Size edit without rewriting x/Position and survive sav
 
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
-  await page.getByRole("button", { name: /Hallway/ }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Hallway/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".steps li button.step").nth(2).click();
   await expect(page.locator('select[data-issue-field="position"]')).toHaveValue("center");
   await expect(page.getByLabel("Vertical position (0..3)", { exact: true })).toHaveValue("1.25");
@@ -299,8 +299,8 @@ test("v8 Show step: existing custom x=1.2 opens and the slider stays in the core
   expect((await stepPosition()).x).toBe(1.4);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
-  await page.getByRole("button", { name: /Hallway/ }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Hallway/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".steps li button.step").nth(2).click();
   await expect(page.getByLabel("Custom position", { exact: true })).toHaveValue("1.4");
   expect((await stepPosition()).x).toBe(1.4);

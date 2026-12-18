@@ -32,7 +32,7 @@ test("imports a PNG frame sequence, animates the thumbnail and sets talk", async
 
   // Source frames are visible in Assets but hidden from the image picker.
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".steps li button.step").filter({ hasText: "BACKGROUND" }).first().click();
   await page.getByRole("button", { name: "Choose Background image" }).click();
   const picker = page.getByRole("dialog", { name: "Choose image" });
@@ -59,7 +59,7 @@ test("imports a PNG frame sequence, animates the thumbnail and sets talk", async
 
   // Preview plays the speaker's talk animation on the sprite while the line is shown.
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".steps li button.step").filter({ hasText: "Nice" }).first().click();
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   const talkSprite = player.locator('#still-sprites img[data-talk="true"]');
@@ -70,7 +70,7 @@ test("imports a PNG frame sequence, animates the thumbnail and sets talk", async
 test("insert_show can bind to a character expression without an asset", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".add-step select").selectOption("insert_show");
   await page.getByRole("button", { name: "Add step" }).click();
   await expect(page.getByRole("button", { name: "Choose Insert image" })).toBeVisible();
@@ -88,4 +88,35 @@ test("insert_show can bind to a character expression without an asset", async ({
   expect(state?.character).toBeTruthy();
   expect(state?.expression).toBeTruthy();
   expect(state?.asset ?? null).toBeNull();
+});
+
+test("animation import errors show plain text with closed Details folds", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: any }).__VN_EDITOR_STORE__;
+    const api = store.getState().api;
+    store.setState({ api: { ...api, async animationImport() {
+      throw { code: "asset.import.invalid_animation", params: {}, message: "raw animation failure", raw: "frame 3: bad delay" };
+    } } });
+  });
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByTestId("import-animation").click();
+  const dialog = page.getByRole("dialog", { name: "Import animation" });
+  await dialog.getByLabel("Source").selectOption("sequence");
+  await dialog.getByLabel("Animation files").setInputFiles([
+    { name: "frame1.png", mimeType: "image/png", buffer: PNG },
+    { name: "frame2.png", mimeType: "image/png", buffer: PNG },
+  ]);
+  await dialog.getByLabel("Animation name").fill("broken_seq");
+  await dialog.getByRole("button", { name: "Import animation" }).click();
+  const error = dialog.locator(".error[role=\"alert\"]");
+  await expect(error.locator(".error-notice-message")).toContainText("The animation settings or frames aren’t valid");
+  await expect(error).not.toContainText("raw animation failure");
+  const fold = error.getByTestId("details-fold");
+  await expect(fold).not.toHaveAttribute("open", "");
+  await fold.locator("summary").click();
+  await expect(fold.getByTestId("details-text")).toContainText("code: asset.import.invalid_animation");
+  await expect(fold.getByTestId("details-text")).toContainText("raw: frame 3: bad delay");
 });

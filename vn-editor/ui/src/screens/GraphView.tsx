@@ -802,6 +802,7 @@ function GraphCanvas({
           onMove={(_event, viewport) => setZoom(viewport.zoom)}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
+          onPaneClick={() => setCardHidden(true)}
           onNodeClick={(_event, node) => {
             if (node.id.startsWith("missing:")) openMissing(node.id.slice("missing:".length));
             else selectScene(node.id);

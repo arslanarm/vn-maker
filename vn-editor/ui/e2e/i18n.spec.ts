@@ -27,7 +27,7 @@ async function expectNoEnglishUi(page: Page) {
 test("switch to Russian, walk the main tabs, stay Russian after reload", async ({ page }) => {
   await page.goto("/");
   const language = page.getByTestId("language-switch");
-  await expect(page.getByRole("heading", { name: "VN-Maker" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Make a visual novel" })).toBeVisible();
   await language.selectOption("ru");
   await expectNoEnglishUi(page);
 
@@ -39,9 +39,8 @@ test("switch to Russian, walk the main tabs, stay Russian after reload", async (
   for (const tab of ["Карта", "Проект", "Библиотека", "Экраны"]) {
     await expect(rail.getByRole("button", { name: new RegExp(`^${tab}`) })).toBeVisible();
   }
-  for (const tab of ["Проблемы", "Экспорт"]) {
-    await expect(page.locator("header").getByRole("button", { name: new RegExp(`^${tab}`) })).toBeVisible();
-  }
+  await expect(rail.getByRole("button", { name: /^Проблемы/ })).toBeVisible();
+  await expect(page.locator("header").getByRole("button", { name: /^Экспорт/ })).toBeVisible();
 
   await rail.getByRole("button", { name: "Проект" }).click();
   await expect(page.getByRole("heading", { name: "Проект", exact: true })).toBeVisible();
@@ -72,16 +71,17 @@ test("switch to Russian, walk the main tabs, stay Russian after reload", async (
   await expect(page.getByRole("button", { name: "Дизайн", exact: true })).toBeVisible();
   await expectNoEnglishUi(page);
 
-  await page.locator("header").getByRole("button", { name: /^Проблемы/ }).click();
+  await page.locator(".rail").getByRole("button", { name: /Проблемы/ }).click();
   await expect(page.getByRole("heading", { name: "Проблемы", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Все/ })).toBeVisible();
+  await expect(page.getByTestId("problems-panel")).toBeVisible();
   await expectNoEnglishUi(page);
 
   await page.locator("header").getByRole("button", { name: "Экспорт", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Экспорт", exact: true })).toBeVisible();
-  await expect(page.getByText("Папка экспорта")).toBeVisible();
+  await expect(page.getByLabel("Папка экспорта")).toBeVisible();
   await expectNoEnglishUi(page);
 
+  await page.getByTestId("export-close").click();
   await rail.getByRole("button", { name: "Сцены" }).click();
   await expect(page.getByRole("heading", { name: "Сцены" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Добавить шаг" })).toBeVisible();
@@ -97,10 +97,10 @@ test("switch to Russian, walk the main tabs, stay Russian after reload", async (
   await page.locator(".rail").getByRole("button", { name: "Сцены" }).click();
 
   await page.getByRole("button", { name: "+ Сцена" }).click();
-  await page.locator("header").getByRole("button", { name: /^Проблемы/ }).click();
+  await page.locator(".rail").getByRole("button", { name: /Проблемы/ }).click();
   await expect(page.getByText(/нельзя достичь из стартовой/)).toBeVisible();
-  await expect(page.locator(".issue-row").first()).toContainText("Сцену «");
-  const severity = page.locator(".issue-row .badge").first();
+  await expect(page.locator(".issue-message").first()).toContainText("Сцену «");
+  const severity = page.locator(".v2-problem-card .badge").first();
   await expect(severity).not.toHaveText(/^(error|warning)$/);
 
   await page.reload();

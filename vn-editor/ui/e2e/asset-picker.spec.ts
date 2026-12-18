@@ -9,7 +9,7 @@ test("asset picker searches, previews and imports a background", async ({ page }
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("heading", { name: "Scenes" }).waitFor();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.getByRole("button", { name: /^Rooftop/ }).click();
   // A scene opens on its first moment's line: pick its background step.
   await page.getByRole("button", { name: "Show every step" }).click();
   await page.getByTestId("strip-step-0").click();
@@ -41,7 +41,7 @@ test("show step expression picker shows and changes thumbnails", async ({ page }
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("heading", { name: "Scenes" }).waitFor();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.getByRole("button", { name: /^Rooftop/ }).click();
   // A scene opens on its first moment's line: pick its background step.
   await page.getByRole("button", { name: "Show every step" }).click();
   await page.getByTestId("strip-step-0").click();
@@ -61,7 +61,7 @@ test("successive imports keep earlier mock thumbnails valid", async ({ page }) =
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("heading", { name: "Scenes" }).waitFor();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.getByRole("button", { name: /^Rooftop/ }).click();
   // A scene opens on its first moment's line: pick its background step.
   await page.getByRole("button", { name: "Show every step" }).click();
   await page.getByTestId("strip-step-0").click();
@@ -95,7 +95,7 @@ test("rendering audio fields and the Theme tab never asks for asset previews", a
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("heading", { name: "Scenes" }).waitFor();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.getByRole("button", { name: /^Rooftop/ }).click();
   // A scene opens on its first moment's line: pick its background step.
   await page.getByRole("button", { name: "Show every step" }).click();
   await page.getByTestId("strip-step-0").click();

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("adds a blur/dim scene effect and an image insert and shows them in the settled preview", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   const bg = player.locator("#still-bg");
   await expect(page.locator('iframe[data-testid="preview-frame"]')).toHaveCount(1, { timeout: 15_000 });
@@ -111,25 +111,25 @@ test("theme tab edits font faces and insert styles", async ({ page }) => {
 test("scene effect and insert validation issues jump to their fields", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".add-step select").selectOption("scene_effect");
   await page.getByRole("button", { name: "Add step" }).click();
   const form = page.locator(".inspector .form");
   await form.getByLabel("Apply Tint").check();
   await form.locator('input[data-issue-field="tint"]').fill("notacolor");
   await page.getByRole("button", { name: /Problems/ }).click();
-  await page.locator(".issue-row", { hasText: "Scene tint colour" }).first().click();
+  await page.locator(".v2-problem-card", { hasText: "Scene tint colour" }).locator(".v2-repair").first().click();
   await expect
     .poll(() => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.issueField ?? ""))
     .toBe("tint");
 
   await page.getByRole("button", { name: /Scenes/ }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".add-step select").selectOption("insert_show");
   await page.getByRole("button", { name: "Add step" }).click();
   await page.locator('.inspector input[data-issue-field="insert"]').fill("Bad Id");
   await page.getByRole("button", { name: /Problems/ }).click();
-  await page.locator(".issue-row", { hasText: "insert ID is invalid" }).first().click();
+  await page.locator(".v2-problem-card", { hasText: "insert ID is invalid" }).locator(".v2-repair").first().click();
   await expect
     .poll(() => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.issueField ?? ""))
     .toBe("insert");

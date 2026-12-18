@@ -555,7 +555,7 @@ test("R9 map: New scene fits above zoom controls, errors sit below the toolbar, 
   // Error strip must not cover the map toolbar.
   await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { setState: (value: unknown) => void } }).__VN_EDITOR_STORE__;
-    store.setState({ error: "Ошибка проверки карты", errorAction: null });
+    store.setState({ error: "Ошибка проверки карты", errorSource: null });
   });
   const toolbarBox = await page.getByTestId("map-toolbar").boundingBox();
   const errorBox = await page.locator(".v2-banners .error").boundingBox();
@@ -563,7 +563,7 @@ test("R9 map: New scene fits above zoom controls, errors sit below the toolbar, 
   expect(errorBox.y).toBeGreaterThanOrEqual(toolbarBox.y + toolbarBox.height - 1);
   await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { setState: (value: unknown) => void } }).__VN_EDITOR_STORE__;
-    store.setState({ error: null, errorAction: null });
+    store.setState({ error: null, errorSource: null });
   });
 
   // New scene is fully inside the map and clear of the bottom-left zoom controls.

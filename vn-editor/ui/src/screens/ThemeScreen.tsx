@@ -89,6 +89,7 @@ export function ThemeScreen() {
   const requestedThemeWorkspace = useEditor((state) => state.requestedThemeWorkspace);
   const requestedPreviewScreen = useEditor((state) => state.requestedPreviewScreen);
   const clearThemeViewRequest = useEditor((state) => state.clearThemeViewRequest);
+  const requestedThemeReset = useEditor((state) => state.requestedThemeReset ?? false);
   const recordTutorialStyle = useEditor((state) => state.recordTutorialStyle);
   const clearRequestedThemeField = useEditor((state) => state.clearRequestedThemeField);
   const assets = snapshot?.assets ?? [];
@@ -524,6 +525,18 @@ export function ThemeScreen() {
     updateTheme(merged);
   }
 
+  useEffect(() => {
+    if (!requestedThemeReset) return;
+    if (workspaceMode !== "fields") { setWorkspaceMode("fields"); return; }
+    const el = document.querySelector<HTMLElement>("[data-theme-reset]");
+    if (el) {
+      el.scrollIntoView({ block: "center" });
+      el.focus();
+      el.classList.add("issue-focus");
+      window.setTimeout(() => el.classList.remove("issue-focus"), 1600);
+    }
+    useEditor.setState({ requestedThemeReset: false });
+  }, [requestedThemeReset, workspaceMode]);
   if (workspaceMode === "fields") {
   return (
     <div className="theme-layout">
@@ -552,6 +565,7 @@ export function ThemeScreen() {
           <h3 style={{ marginTop: 0 }}>{t("theme.title")}</h3>
           <button
             className="small"
+            data-theme-reset="true"
             onClick={() => {
               const defaults = themeForEditing(null);
               themeRef.current = defaults;
