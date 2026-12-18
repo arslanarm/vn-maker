@@ -1354,7 +1354,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 }
 .v2-banner-slot { display: grid; gap: 8px; width: 100%; }
 .v2-banner-slot:empty { display: none; }
-.v2-shell .v2-banners button, .v2-shell .v2-banners .notice button { height: 26px; min-height: 26px; padding: 0 10px; line-height: 1; white-space: nowrap; font-size: 13px; font-weight: 400; }
+.v2-shell .v2-banners button, .v2-shell .v2-banners .notice button { height: 26px; min-height: 26px; padding: 0 10px; line-height: 1; white-space: nowrap; font-size: 13px; font-weight: 400; background: var(--v2-raise); color: var(--v2-ink); border: 1px solid var(--v2-line); border-radius: 5px; }
 .export-error-action { min-height: 26px; height: 26px; padding: 0 10px; line-height: 1; white-space: nowrap; font-size: 13px; font-weight: 400; }
 .v2-shell .v2-banners .notice, .v2-shell .v2-banners .error {
   position: static;
