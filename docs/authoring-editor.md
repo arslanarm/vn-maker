@@ -127,7 +127,8 @@ When an action has something to report — a picture or sound dropped, a charact
 made, a line or answer removed, a change in every scene — a short note appears at
 the bottom of the stage, usually with **Undo** (Отменить). The note stays at
 least 8 seconds and while the pointer or keyboard focus is on it; after that,
-doing something else closes it. Undoing the change closes its note too.
+doing something else closes it, and it goes by itself after about 20 seconds.
+Undoing the change closes its note too.
 
 If the stage says the player is older, build or install newer player templates.
 Until then the picture does not move under the pointer, but the panel still
