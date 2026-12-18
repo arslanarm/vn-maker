@@ -174,6 +174,12 @@ test("Preview and action banners stack in one equal-width column, preview first;
       async previewStill() { throw { code: "preview.validation", params: { count: 1 }, message: "raw preview failure" }; },
       async projectSave() { throw { code: "io.save", params: {}, message: "raw save failure" }; },
     } });
+    // A screens change goes through previewStill (not the hot-swap path), so
+    // the stubbed preview error reaches the banner.
+    s.patchScreens((screens: any) => ({
+      ...screens,
+      help: [...(screens?.help ?? []), { id: "banner-test", title: "Banner", rows: [{ keys: "B", action: "Banner row" }] }],
+    }));
     s.mutateProject((p: any) => ({ ...p, meta: { ...p.meta, title: "Dirty for banner" } }));
     // A project-only edit is hot-swapped into a loaded preview without a new
     // still; a screens edit always asks for one, so the failing previewStill
