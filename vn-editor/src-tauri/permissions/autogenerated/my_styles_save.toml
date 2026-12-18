@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-my-styles-save"
+description = "Enables the my_styles_save command without any pre-configured scope."
+commands.allow = ["my_styles_save"]
+
+[[permission]]
+identifier = "deny-my-styles-save"
+description = "Denies the my_styles_save command without any pre-configured scope."
+commands.deny = ["my_styles_save"]

@@ -122,13 +122,13 @@ function testInfoPath(name: string, value: unknown): string {
   return path;
 }
 
-test("styles: save my style download, re-import the same file and apply", async ({ page }, testInfo) => {
+test("styles: save my style, export its file, re-import the same file and apply", async ({ page }, testInfo) => {
   await openGallery(page);
   await clickCard(page, "paper");
   await page.getByTestId("style-apply").click();
   await expect(page.getByTestId("style-status")).toContainText("Style applied");
 
-  // Save my style builds a look-only payload and downloads it.
+  // Save my style keeps a look-only style in My styles; Export style… writes its file.
   await page.getByTestId("style-save-open").click();
   const dialog = page.getByRole("dialog", { name: "Save my style…" });
   await expect(dialog).toBeVisible();
@@ -136,8 +136,11 @@ test("styles: save my style download, re-import the same file and apply", async 
   await page.getByTestId("style-save-description").fill("Cozy night");
   await page.getByTestId("style-save-author").fill("Artist");
   await page.getByTestId("style-save-license").selectOption("CC0-1.0");
-  const downloadPromise = page.waitForEvent("download");
   await page.getByTestId("style-save-submit").click();
+  await expect(page.getByTestId("style-status")).toContainText("“My Night” is in My styles");
+  await expect(page.getByTestId("style-my-styles").getByTestId("style-card-my_night")).toContainText("My Night");
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByTestId("style-export-my_night").click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("my_night.vnstyle.json");
   const savedPath = testInfo.outputPath("my_night.vnstyle.json");
@@ -157,7 +160,6 @@ test("styles: save my style download, re-import the same file and apply", async 
   expect(saved!.theme.theme_version).toBeUndefined();
   await expect(page.getByTestId("style-status")).toContainText("Style saved");
   await expect(page.getByTestId("style-status")).toContainText("my_night.vnstyle.json");
-  await expect(page.getByTestId("style-my-styles").getByTestId("style-card-my_night")).toContainText("My Night");
 
   // Re-import the downloaded file into My styles and apply it after undoing.
   await page.getByTestId("history-undo").click();
@@ -187,12 +189,15 @@ test("styles: two Russian-named saves and a bundled-id import keep unique cards"
     await page.getByTestId("style-save-open").click();
     await expect(page.getByRole("dialog", { name: "Save my style…" })).toBeVisible();
     await page.getByTestId("style-save-name").fill(name);
-    const downloadPromise = page.waitForEvent("download");
     await page.getByTestId("style-save-submit").click();
+    await expect(page.getByTestId("style-status")).toContainText(`“${name}” is in My styles`);
+    // The style's own file name is what Export style… writes.
+    const id = file.replace(".vnstyle.json", "");
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByTestId(`style-export-${id}`).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe(file);
     await download.saveAs(testInfo.outputPath(file));
-    await expect(page.getByTestId("style-status")).toContainText("Style saved");
   }
 
   await save("Ночь", "noch.vnstyle.json");

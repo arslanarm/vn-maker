@@ -160,6 +160,21 @@ export const tauriApi: EditorApi = {
       throw localizeStyleError(error);
     }
   },
+  myStylesList: () => invoke("my_styles_list"),
+  async myStylesSave(styleJson) {
+    try {
+      return await invoke<string>("my_styles_save", { style_json: styleJson });
+    } catch (error) {
+      throw localizeStyleError(error);
+    }
+  },
+  async myStylesDelete(file) {
+    try {
+      await invoke("my_styles_delete", { file });
+    } catch (error) {
+      throw localizeStyleError(error);
+    }
+  },
   bundledStylePresets: () => invoke("bundled_style_presets"),
   tutorialInfo: (locale?: string) => invoke("tutorial_info", { locale: locale ?? null }),
   async tutorialStart(locale?: string) {

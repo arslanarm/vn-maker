@@ -6,6 +6,7 @@ import type { Scene } from "../gen/Scene";
 import {
   coerceValue,
   connectScenes,
+  replacedTargetTitle,
   createBranchCase,
   createChoiceOption,
   createExit,
@@ -119,6 +120,9 @@ describe("scene model", () => {
     };
     const menu = connectScenes(gotoProject, "start", "next");
     expect(menu.status).toBe("menu");
+    // The menu names what is replaced: where the scene goes now, not the new scene.
+    expect(replacedTargetTitle(gotoProject, "start")).toBe("Start");
+    expect(replacedTargetTitle(endProject, "start")).toBeNull();
     expect(menu.project).toBe(gotoProject);
     const replaced = connectScenes(gotoProject, "start", "next", "replace");
     expect(replaced.project.scenes.start.exit).toEqual({ type: "goto", scene: "next" });
