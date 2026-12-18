@@ -32,7 +32,7 @@ const TEXT = {
     characters: "Characters",
     audio: "Sound",
     empty: "Nothing here yet.",
-    newCharacter: "New character",
+    newCharacter: "+ Character",
     madeNote: "New character Kai wave is in moment 1.",
     soundsBadge: "Sounds: door_close, chime",
     filePicture: "Show the picture as the background or a character, by its look · Shift — the other one",
@@ -50,7 +50,7 @@ const TEXT = {
     characters: "Персонажи",
     audio: "Звук",
     empty: "Здесь пока пусто.",
-    newCharacter: "Новый персонаж",
+    newCharacter: "+ Персонаж",
     madeNote: "Новый персонаж Kai wave — в моменте 1.",
     soundsBadge: "Звуки: door_close, chime",
     filePicture: "Показать картинку фоном или персонажем — по её виду · Shift — наоборот",
@@ -195,10 +195,7 @@ for (const locale of ["en", "ru"] as const) {
     await expect(shelf.getByText(text.empty)).toBeVisible();
 
     const before = await project(page);
-    // The last tile in the grid, after the (here: no) characters.
-    const add = shelf.getByRole("button", { name: text.newCharacter });
-    await expect(shelf.locator(".shelf-tiles > :last-child")).toHaveAttribute("data-testid", "shelf-new-character");
-    await add.click();
+    await shelf.getByRole("button", { name: text.newCharacter }).click();
     const dialog = page.getByRole("dialog");
     await dialog.locator(".asset-picker-tile", { hasText: "kai_wave" }).dblclick();
     await expect(dialog).toHaveCount(0);
@@ -214,7 +211,7 @@ for (const locale of ["en", "ru"] as const) {
     expect(await project(page)).toEqual(before);
     await shelf.getByRole("radio", { name: text.characters }).click();
     await expect(shelf.getByText(text.empty)).toBeVisible();
-    await expect(shelf.locator(".shelf-tiles > :last-child")).toHaveAttribute("data-testid", "shelf-new-character");
+    expect((await project(page)).characters).toEqual({});
   });
 
   test(`a picture dropped on the empty Characters shelf becomes a character (F7, ${locale})`, async ({ page }) => {
@@ -222,9 +219,16 @@ for (const locale of ["en", "ru"] as const) {
     const shelf = page.getByTestId("stage-shelf");
     await shelf.getByRole("radio", { name: text.characters }).click();
     await expect(shelf.getByText(text.empty)).toBeVisible();
+    const before = await project(page);
     await dropFiles(page, shelf.getByTestId("shelf-scroll"), [{ name: "kai_wave.png", type: "image/png", bytes: CHARACTER_BYTES }]);
     await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-character", "kai_wave");
     expect((await project(page)).characters.kai_wave?.expressions).toEqual({ neutral: "assets/images/kai_wave.png" });
+    // Same as "+ Character": a note, and one Undo takes back the character and its step.
+    const note = page.getByTestId("stage-note");
+    await expect(note).toContainText(text.madeNote);
+    await note.getByRole("button", { name: text.undo }).click();
+    expect(await project(page)).toEqual(before);
+    expect((await project(page)).characters).toEqual({});
   });
 
   test(`files from the computer: one goes on the moment, several only to the shelf (F12, ${locale})`, async ({ page }) => {

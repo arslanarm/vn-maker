@@ -106,7 +106,7 @@ background from this moment on. Hold **Shift** while dragging to use the picture
 the other way. The label on the stage always says what will happen.
 
 To make a character without leaving the stage, open **Characters** (Персонажи)
-and press the last tile, **+ New character** (+ Новый персонаж). Pick a picture
+and press **+ Character** (+ Персонаж) above the list. Pick a picture
 or import one. The character comes into this moment and the panel opens on it.
 One **Undo** takes back both the character and its entrance. You can also drop a
 picture from a folder onto that tab.
