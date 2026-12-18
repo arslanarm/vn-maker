@@ -120,51 +120,39 @@ test("settings preview: heading selection and reverse lookup", async ({ page }) 
   );
 });
 
-test("step preview: selection switches to the form and highlights it", async ({ page }) => {
+test("a scene's stage: the dialogue box opens its settings beside the stage", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
-  const overlay = page.getByTestId("visual-overlay");
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
-  const box = await overlay.boundingBox();
-  if (!box) throw new Error("visual overlay has no box");
-  await page.mouse.move(box.x + box.width * 0.95, box.y + box.height * 0.8);
-  await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute(
-    "data-visual-element-id",
-    "game.dialogue.box",
-  );
-  await page.mouse.click(box.x + box.width * 0.95, box.y + box.height * 0.8);
+  const stage = page.getByTestId("story-stage");
+  await expect(page.locator('[data-stage-item="game.dialogue.box"]')).toBeAttached({ timeout: 15_000 });
+  const point = await pointOn(stage, 0.95, 0.8);
+  await page.mouse.move(point.x, point.y);
+  await expect(page.getByTestId("stage-hover")).toHaveAttribute("data-stage-id", "game.dialogue.box");
+  await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "game.dialogue.box");
-  await expect(page.locator(".theme-forms")).toHaveCount(0);
-  await expect(page.locator(".v2-inspector .issue-focus")).toHaveCount(1);
+  await expect(stage).toBeVisible();
 });
 
-test("step preview choice: hover and click select the choices block", async ({ page }) => {
+async function openChoiceOnStage(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
-  await page.locator(".scene-list").getByRole("button", { name: /Talking with Anna/ }).click();
+  await page.getByRole("button", { name: /Talking with Anna/ }).click();
   await page.locator(".steps .step", { hasText: "? 2 options" }).click();
-  const overlay = page.getByTestId("visual-overlay");
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
-  const point = await pointOn(overlay, 0.5, 0.45);
+  const stage = page.getByTestId("story-stage");
+  await expect(page.locator('[data-stage-item="game.choices"]')).toBeAttached({ timeout: 15_000 });
+  // Between the two answers: a click on an answer's words types it (R6).
+  const point = await pointOn(stage, 0.5, 0.47);
   await page.mouse.move(point.x, point.y);
-  await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute(
-    "data-visual-element-id",
-    "game.choices",
-  );
-  await expect(page.getByTestId("visual-outline-hover-label")).toHaveText("Choices");
+  await expect(page.getByTestId("stage-hover")).toHaveAttribute("data-stage-id", "game.choices");
+  await expect(page.getByTestId("stage-hover")).toHaveText("Choices, every scene");
   await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId("stage-selected")).toHaveAttribute("data-stage-id", "game.choices");
+  return stage;
+}
+
+test("a scene's stage: hover and click select the choices block", async ({ page }) => {
+  await openChoiceOnStage(page);
   await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "game.choices");
-  await expect(page.locator(".theme-forms")).toHaveCount(0);
-  await expect(page.locator(".v2-inspector .issue-focus")).toHaveCount(1);
-  await page.getByRole("button", { name: "Scenes", exact: true }).click();
-  await page.locator(".steps .step", { hasText: "? 2 options" }).click();
-  await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
-  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute(
-    "data-visual-element-id",
-    "game.choices",
-  );
 });
 
 test("drag, nudge and reset write theme positioning as one undo step", async ({ page }) => {
@@ -201,20 +189,7 @@ test("drag, nudge and reset write theme positioning as one undo step", async ({ 
 });
 
 test("choice drag writes choices.position and one undo restores it", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Open demo project" }).click();
-  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
-  await page.locator(".scene-list").getByRole("button", { name: /Talking with Anna/ }).click();
-  await page.locator(".steps .step", { hasText: "? 2 options" }).click();
-  const overlay = page.getByTestId("visual-overlay");
-  await expect(page.getByTestId("preview-frame")).toBeVisible({ timeout: 30_000 });
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 30_000 });
-  const point = await pointOn(overlay, 0.5, 0.45);
-  await page.mouse.move(point.x, point.y);
-  await page.mouse.click(point.x, point.y);
-  await page.getByRole("button", { name: "Scenes", exact: true }).click();
-  await page.locator(".steps .step", { hasText: "? 2 options" }).click();
-  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.choices");
+  await openChoiceOnStage(page);
   const drag = page.getByTestId("visual-drag-move");
   const box = await drag.boundingBox();
   if (!box) throw new Error("no choice drag box");
@@ -483,20 +458,7 @@ test("C follow-up: toast label, move-only note and Reset do not overlap on a nar
 });
 
 test("choice selection uses the whole block rect and resize writes valid fractions", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Open demo project" }).click();
-  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
-  await page.locator(".scene-list").getByRole("button", { name: /Talking with Anna/ }).click();
-  await page.locator(".steps .step", { hasText: "? 2 options" }).click();
-  const overlay = page.getByTestId("visual-overlay");
-  await expect(page.getByTestId("preview-frame")).toBeVisible({ timeout: 30_000 });
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 30_000 });
-  const point = await pointOn(overlay, 0.5, 0.45);
-  await page.mouse.move(point.x, point.y);
-  await page.mouse.click(point.x, point.y);
-  await page.getByRole("button", { name: "Scenes", exact: true }).click();
-  await page.locator(".steps .step", { hasText: "? 2 options" }).click();
-  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.choices");
+  const overlay = await openChoiceOnStage(page);
   const frame = await page.getByTestId("visual-drag-move").boundingBox();
   const overlayBox = await overlay.boundingBox();
   if (!frame || !overlayBox) throw new Error("no boxes");

@@ -74,6 +74,11 @@ export interface ProjectSnapshot {
   disk_hash?: string;
 }
 
+export type FileDrag =
+  | { type: "over"; x: number; y: number }
+  | { type: "drop"; x: number; y: number; paths: string[] }
+  | { type: "leave" };
+
 export interface AssetSource {
   kind: "path" | "bytes";
   path?: string;
@@ -253,6 +258,9 @@ export interface EditorApi {
   recoveryWrite(req: RecoverySlices): Promise<RecoveryWriteResult>;
   recoveryClear(): Promise<void>;
   assetsList(): Promise<AssetEntry[]>;
+  /** Files dragged in from outside, desktop only: the web view keeps them from
+   * the page. Positions are client pixels. Returns the unsubscribe function. */
+  onFileDrag?(handler: (event: FileDrag) => void): () => void;
   assetsImport(req: { kind: string; sources: AssetSource[] }): Promise<ImportReport>;
   animationImport(req: AnimationImportRequest): Promise<AnimationImportResult>;
   animationInfo(asset: string): Promise<AnimationInfo>;

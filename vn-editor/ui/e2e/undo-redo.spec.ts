@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { dragSceneToFreeSpot } from "./map";
 
 type EditorState = {
   canUndo: boolean;
@@ -174,13 +175,7 @@ test("screens content and graph drag each undo as one step", async ({ page }) =>
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
   await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
   const before = (await state(page)).snapshot.project.scenes.rooftop.graph_pos;
-  const node = page.getByTestId("scene-node-rooftop");
-  const box = await node.boundingBox();
-  if (!box) throw new Error("node not visible");
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 35, { steps: 8 });
-  await page.mouse.up();
+  await dragSceneToFreeSpot(page, "rooftop");
   await expect.poll(async () => (await state(page)).snapshot.project.scenes.rooftop.graph_pos.x).not.toBe(before.x);
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await state(page)).snapshot.project.scenes.rooftop.graph_pos).toEqual(before);

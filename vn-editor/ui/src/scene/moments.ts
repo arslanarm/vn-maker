@@ -87,11 +87,25 @@ export function characterName(project: { characters?: Record<string, { display_n
 
 export function momentChips(moment: Moment, steps: Step[], translate: (key: any, vars?: Record<string, string | number>) => string, project?: { characters?: Record<string, { display_name?: string }> }): MomentChip[] {
   const chips: MomentChip[] = [];
+  // Who is already on the stage, and how they look.
+  const shown = new Map<string, string>();
+  for (const step of steps.slice(0, moment.start)) {
+    if (step.type === "show") shown.set(step.character, step.expression);
+    else if (step.type === "hide") shown.delete(step.character);
+  }
   for (const step of steps.slice(moment.start, moment.end + 1)) {
     if (step.type === "background") chips.push({ kind: "background", label: "" });
-    else if (step.type === "show") chips.push({ kind: "show", label: `+ ${characterName(project ?? {}, step.character)}` });
-    else if (step.type === "hide") chips.push({ kind: "hide", label: `− ${characterName(project ?? {}, step.character)}` });
-    else if (step.type === "music") chips.push({ kind: "music", label: "" });
+    else if (step.type === "show") {
+      const name = characterName(project ?? {}, step.character);
+      const before = shown.get(step.character);
+      shown.set(step.character, step.expression);
+      if (before === undefined) chips.push({ kind: "show", label: `+ ${name}` });
+      else if (before !== step.expression) chips.push({ kind: "face", label: `${name}, ${step.expression}` });
+      else chips.push({ kind: "move", label: name });
+    } else if (step.type === "hide") {
+      shown.delete(step.character);
+      chips.push({ kind: "hide", label: `− ${characterName(project ?? {}, step.character)}` });
+    } else if (step.type === "music") chips.push({ kind: "music", label: "" });
     else if (step.type === "sound") chips.push({ kind: "sound", label: cleanAssetName(step.asset) || translate("step.sound") });
     else if (step.type === "choice") chips.push({ kind: "choice", label: translate("step.choice") });
     else if (step.type === "jump") chips.push({ kind: "jump", label: translate("step.jump") });

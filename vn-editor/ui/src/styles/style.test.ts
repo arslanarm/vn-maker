@@ -4,7 +4,7 @@ import { beforeEach, afterEach, describe, expect, it } from "vitest";
 import { initSync } from "../wasm/vn_core_wasm.js";
 import type { ProjectSnapshot } from "../api/types";
 import { mockApi, mockLastStyleDownload, resetMock, seedMock } from "../api/mock";
-import { styleErrorMessage } from "../api/style";
+import { styleErrorMessage, styleErrorRaw } from "../api/style";
 import { setCurrentLocale, t } from "../i18n";
 import { createEditorStore } from "../state/editor";
 import { DEFAULT_THEME, setPath, themeForEditing } from "../theme/defaults";
@@ -200,6 +200,19 @@ describe("style gallery helpers", () => {
     expect(download?.text).toContain('"style_version": 1');
     expect(download?.text).toContain('"theme_version": 4');
     expect(download?.text).not.toContain("Start");
+  });
+
+  it("plainly explains a style from a newer theme version and keeps the raw version in Details", () => {
+    const error = {
+      code: "style.parse",
+      message: "style.vnstyle.json: theme_version 5 is newer than this editor supports (v4)",
+    };
+    setCurrentLocale("en");
+    expect(styleErrorMessage(error)).toBe("This style was made in a newer VN-Maker. Update VN-Maker to use it.");
+    expect(styleErrorRaw(error)).toContain("theme_version 5");
+    setCurrentLocale("ru");
+    expect(styleErrorMessage(error)).toBe("Этот стиль сделан в более новой версии VN-Maker. Обновите VN-Maker, чтобы его использовать.");
+    expect(styleErrorRaw(error)).toContain("theme_version 5");
   });
 
   it("maps style save/import errors to plain en and ru messages", async () => {

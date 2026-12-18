@@ -1,0 +1,836 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { previewFor } from "../assets/preview";
+import { errorMessage } from "../errors";
+import { t } from "../i18n";
+import { useI18n } from "../I18nProvider";
+import { characterName, cleanAssetName } from "../scene/moments";
+import type { VisualStateAt } from "../scene/visual-state";
+import { useEditor } from "../store";
+import { setSceneStepIndex } from "../v2/stage";
+import { swallowNextClick } from "./clickGuard";
+import { DragHandles } from "./DragHandles";
+import { visualElementLabel } from "./elementLabel";
+import { clientToNormalized, resolveHit } from "./protocol";
+import { loadVisualElements } from "./registry";
+import { parseStageCapabilities, StageClient, stageMode } from "./stageProtocol";
+import { homeOnStage, StageAnswers } from "./StageAnswers";
+import { removeAnswer } from "./stageChoices";
+import { removeStep } from "./stageLines";
+import { currentCharacter, importOntoStage, moveCharacter, moveInsert, undoNote, useStage } from "./stageSession";
+import { StageTyping, type LineFallback } from "./StageTyping";
+import { cycleHit, hitsAt, outlineRect, reachOf, storyTarget, type Reach } from "./storyElements";
+import {
+  CORNERS,
+  boxAt,
+  dragCharacter,
+  dropPlacement,
+  newCharacterBox,
+  nudgePlacement,
+  resizeCharacter,
+  shownFeet,
+  shownRect,
+  USUAL_PLACE,
+  type Corner,
+  type Placement,
+  type SpriteBox,
+  type StageCamera,
+  type StageGuide,
+} from "./storyPlacement";
+import type { VisualElementHit, VisualElementInfo, VisualLayout, VisualRect } from "./types";
+
+/** Pointer travel before a press becomes a drag. */
+const DRAG_START_PX = 3;
+/** Then the picture is taken for one without visible pixels (5 s). */
+const PICTURE_TRIES = 25;
+/** Clicks closer than this are "the same place". */
+const SAME_PLACE_PX = 5;
+
+const percent = (rect: VisualRect): CSSProperties => ({
+  left: `${rect.x * 100}%`,
+  top: `${rect.y * 100}%`,
+  width: `${rect.w * 100}%`,
+  height: `${rect.h * 100}%`,
+});
+
+type Draft =
+  | { kind: "character"; id: string; character: string; start: SpriteBox; now: SpriteBox; guides: StageGuide[]; resizing: boolean }
+  | { kind: "insert"; id: string; insert: string; start: VisualRect; now: VisualRect; from: { x: number; y: number }; at: { x: number; y: number } };
+
+interface Gesture {
+  pointerId: number;
+  clientX: number;
+  clientY: number;
+  target: VisualElementHit;
+  corner: Corner | null;
+  moved: boolean;
+  element: HTMLElement;
+}
+
+const round = (value: number) => Math.round(value * 10000) / 10000;
+
+function insertPosition(hit: VisualElementHit): { x: number; y: number } {
+  return { x: Number(hit.values?.x ?? 0.5), y: Number(hit.values?.y ?? 0.5) };
+}
+
+/** The stage of a scene: selecting, dragging and resizing what the player
+ * shows, and dropping things from the shelf. Screens use VisualEditOverlay. */
+export function StoryStage({
+  sceneId,
+  stepIndex,
+  stateAt,
+  iframeRef,
+  frameUrl,
+}: {
+  sceneId: string;
+  stepIndex: number;
+  stateAt: VisualStateAt | null;
+  iframeRef: RefObject<HTMLIFrameElement>;
+  frameUrl: string;
+}) {
+  useI18n();
+  const snapshot = useEditor((state) => state.snapshot);
+  const selectedId = useEditor((state) => state.visualSelectedId);
+  const select = useEditor((state) => state.setVisualSelectedId);
+  const historyRevision = useEditor((state) => state.historyRevision);
+  const mode = useStage((state) => state.mode);
+  const shelfDrag = useStage((state) => state.shelfDrag);
+  const [hits, setHits] = useState<VisualElementHit[]>([]);
+  const [layout, setLayout] = useState<VisualLayout | null>(null);
+  const [registry, setRegistry] = useState<VisualElementInfo[]>([]);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [ghost, setGhost] = useState<string | null>(null);
+  const [files, setFiles] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [note, setNote] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [typing, setTyping] = useState<{ stepId: string; start: { x: number; y: number } | { offset: number }; serial: number } | null>(null);
+  const [answerTyping, setAnswerTyping] = useState<number | null>(null);
+  const sessionNote = useStage((state) => state.note);
+  const overlay = useRef<HTMLDivElement>(null);
+  const gesture = useRef<Gesture | null>(null);
+  const draftRef = useRef<Draft | null>(null);
+  const lastClick = useRef<{ x: number; y: number } | null>(null);
+  const refreshRef = useRef<() => void>(() => undefined);
+  const nudge = useRef<{ open: boolean; timer?: number }>({ open: false });
+
+  const showDraft = (next: Draft | null) => {
+    draftRef.current = next;
+    setDraft(next);
+    useStage.setState({
+      dragged: next?.kind === "character" ? { character: next.character, place: next.now.placement } : null,
+    });
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadVisualElements(snapshot?.theme ?? null, snapshot?.screens ?? null)
+      .then((list) => { if (!cancelled) setRegistry(list); })
+      .catch(() => { if (!cancelled) setRegistry([]); });
+    return () => { cancelled = true; };
+  }, [snapshot?.theme, snapshot?.screens]);
+
+  // One client per loaded player.
+  useEffect(() => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win || !frameUrl) return;
+    const client = new StageClient((message) => iframeRef.current?.contentWindow?.postMessage(message, "*"));
+    let latest = 0;
+    let closed = false;
+    let again: number | undefined;
+    const refresh = (tries = PICTURE_TRIES) => {
+      window.clearTimeout(again);
+      const request = ++latest;
+      void client.elements().then((answer) => {
+        if (closed || request !== latest || answer?.screen !== "game" || !answer.elements) return;
+        setHits(answer.elements);
+        if (answer.layout) setLayout(answer.layout);
+        // A picture still loading has no visible part yet. Resizing from the
+        // whole picture would move the feet, so ask again.
+        const loading = answer.elements.some((hit) => storyTarget(hit)?.kind === "sprite" && !hit.visible_rect);
+        if (loading && tries > 0) again = window.setTimeout(() => refresh(tries - 1), 200);
+      });
+    };
+    refreshRef.current = () => refresh();
+    const ask = () => iframeRef.current?.contentWindow?.postMessage({ type: "preview_capabilities_request" }, "*");
+    const retry = window.setInterval(ask, 250);
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== iframeRef.current?.contentWindow) return;
+      const caps = parseStageCapabilities(event.data);
+      if (caps) {
+        window.clearInterval(retry);
+        useStage.setState({ mode: stageMode(caps) });
+        if (caps.visualQuery >= 1) refresh();
+        return;
+      }
+      if ((event.data as { type?: string } | null)?.type === "vn-preview-ready") refresh();
+      client.handle(event.data);
+    };
+    window.addEventListener("message", onMessage);
+    useStage.setState({ client, mode: "pending" });
+    ask();
+    return () => {
+      closed = true;
+      window.clearTimeout(again);
+      window.clearInterval(retry);
+      window.removeEventListener("message", onMessage);
+      client.dispose();
+      if (useStage.getState().client === client) {
+        useStage.setState({ client: null, mode: "pending", characters: {}, dragged: null });
+      }
+    };
+  }, [frameUrl, iframeRef]);
+
+  // `stateAt` is set right after the player was told to show it.
+  useEffect(() => {
+    refreshRef.current();
+    if (!stateAt) return;
+    const target = selectedId ? storyTarget({ id: selectedId, source: "scene" }) : null;
+    const gone =
+      (target?.kind === "sprite" && !stateAt.visual.sprites[target.character]) ||
+      (target?.kind === "insert" && !stateAt.visual.inserts?.[target.insert]) ||
+      (target?.kind === "text" && !stateAt.line);
+    if (gone) select(null);
+    // Only a new moment or state can take the selection away.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stateAt]);
+
+  useEffect(() => {
+    const characters: ReturnType<typeof useStage.getState>["characters"] = {};
+    for (const hit of hits) {
+      const target = storyTarget(hit);
+      if (target?.kind !== "sprite" || !hit.values) continue;
+      characters[target.character] = {
+        box: {
+          placement: { x: Number(hit.values.x), y: Number(hit.values.y), scale: Number(hit.values.scale) },
+          rect: hit.rect,
+          visible: hit.visible_rect ?? null,
+        },
+        expression: stateAt?.visual.sprites[target.character]?.expression ?? "",
+      };
+    }
+    useStage.setState({ characters });
+  }, [hits, stateAt]);
+
+  // Undoing an edit that had added a step: stay on the step that was selected.
+  const steps = snapshot?.project.scenes[sceneId]?.steps;
+  const selectedStep = useRef<{ scene: string; id: string | undefined; revision: number }>({ scene: "", id: undefined, revision: -1 });
+  useEffect(() => {
+    const before = selectedStep.current;
+    let id = steps?.[stepIndex]?.id;
+    if (steps && before.scene === sceneId && before.id !== id && before.revision !== historyRevision) {
+      const at = steps.findIndex((step) => step.id === before.id);
+      if (at >= 0) {
+        setSceneStepIndex(at);
+        id = before.id;
+      }
+    }
+    selectedStep.current = { scene: sceneId, id, revision: historyRevision };
+  }, [steps, stepIndex, sceneId, historyRevision]);
+
+  // A change of the whole game made from a scene always says so.
+  const lastTheme = useRef({ theme: snapshot?.theme, revision: historyRevision });
+  useEffect(() => {
+    const before = lastTheme.current;
+    lastTheme.current = { theme: snapshot?.theme, revision: historyRevision };
+    if (before.theme === snapshot?.theme) return;
+    setNote(before.revision === historyRevision);
+  }, [snapshot?.theme, historyRevision]);
+  useEffect(() => {
+    if (!note) return;
+    const timer = window.setTimeout(() => setNote(false), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [note, snapshot?.theme]);
+
+  const selectable = useMemo(
+    () =>
+      hits.filter(
+        (hit) =>
+          hit.interactive !== false &&
+          (!hit.child_of || storyTarget(hit)?.kind === "answer") &&
+          (storyTarget(hit) || (hit.source !== "scene" && resolveHit(hit, registry))),
+      ),
+    [hits, registry],
+  );
+  const selected = selectable.find((hit) => hit.id === selectedId) ?? null;
+  const hovered = selectable.find((hit) => hit.id === hoveredId) ?? null;
+  const selectedInfo = selected && !storyTarget(selected) ? resolveHit(selected, registry)?.element ?? null : null;
+
+  const camera: StageCamera = useMemo(() => {
+    const zoom = Number(hits.find((hit) => hit.id === "game.camera")?.values?.zoom ?? 1);
+    return { zoom, background: hits.find((hit) => hit.id === "game.background")?.rect ?? null };
+  }, [hits]);
+
+  const name = useCallback((hit: VisualElementHit): string => {
+    const target = storyTarget(hit);
+    if (target?.kind === "sprite") return characterName(snapshot?.project ?? {}, target.character);
+    if (target?.kind === "background") return t("stage.background");
+    if (target?.kind === "insert") {
+      return cleanAssetName(stateAt?.visual.inserts?.[target.insert]?.asset) || t("stage.insert");
+    }
+    if (target?.kind === "text") return t("stage.line");
+    if (target?.kind === "answer") return t("stage.answer", { n: target.index + 1 });
+    const info = resolveHit(hit, registry)?.element;
+    return info ? visualElementLabel(info) : hit.id;
+  }, [snapshot?.project, stateAt, registry]);
+  const labelOf = (hit: VisualElementHit) =>
+    reachOf(hit) === "all" ? t("stage.everyScene", { name: name(hit) }) : name(hit);
+
+  function clear() {
+    select(null);
+    setHoveredId(null);
+    lastClick.current = null;
+    // Tab now leaves the stage instead of walking through it again.
+    setLeaving(true);
+    overlay.current?.focus({ preventScroll: true });
+  }
+
+  const size = () => {
+    const box = overlay.current?.getBoundingClientRect();
+    return { w: box?.width ?? 1, h: box?.height ?? 1 };
+  };
+  const pointOf = (event: { clientX: number; clientY: number }) =>
+    overlay.current
+      ? clientToNormalized(event.clientX, event.clientY, overlay.current.getBoundingClientRect())
+      : null;
+
+  // ---- pointer -------------------------------------------------------------
+
+  function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0 || (event.target as HTMLElement).closest(`button, .visual-drag-root, ${OWN_CONTROLS}`)) return;
+    event.preventDefault();
+    overlay.current?.focus({ preventScroll: true });
+    const point = pointOf(event);
+    if (!point || mode !== "live") return;
+    const corner = (event.target as HTMLElement).dataset.corner as Corner | undefined;
+    const stack = hitsAt(selectable, point.x, point.y);
+    // What is selected moves even when something lies over it.
+    const target = (corner || stack.some((hit) => hit.id === selectedId)) && selected ? selected : stack[0];
+    const kind = target && storyTarget(target)?.kind;
+    if (!target || (kind !== "sprite" && kind !== "insert")) return;
+    gesture.current = {
+      pointerId: event.pointerId,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      target,
+      corner: corner ?? null,
+      moved: false,
+      element: event.currentTarget,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const current = gesture.current;
+    if (!current) {
+      // Over the editor's own controls (the format bar, a tag, a menu)
+      // nothing on the stage under them is pointed at.
+      if ((event.target as HTMLElement).closest(OWN_CONTROLS)) {
+        setHoveredId(null);
+        return;
+      }
+      const point = pointOf(event);
+      setHoveredId(point ? hitsAt(selectable, point.x, point.y)[0]?.id ?? null : null);
+      return;
+    }
+    const dx = event.clientX - current.clientX;
+    const dy = event.clientY - current.clientY;
+    if (!current.moved) {
+      if (Math.hypot(dx, dy) < DRAG_START_PX) return;
+      current.moved = true;
+      setHoveredId(null);
+      select(current.target.id);
+    }
+    const stage = size();
+    const delta = { x: dx / stage.w, y: dy / stage.h };
+    const target = storyTarget(current.target);
+    const client = useStage.getState().client;
+    if (target?.kind === "sprite") {
+      const before = draftRef.current;
+      const start = before?.kind === "character" ? before.start : currentCharacter(target.character)?.box;
+      if (!start) return;
+      if (!before) loadGhost(target.character);
+      const settings = { stage, off: event.altKey };
+      const moved = current.corner
+        ? resizeCharacter(start, current.corner, delta, { ...settings, otherScales: otherScales(target.character) })
+        : dragCharacter(start, delta, settings);
+      showDraft({
+        kind: "character",
+        id: current.target.id,
+        character: target.character,
+        start,
+        now: boxAt(start, moved.placement),
+        guides: "guides" in moved ? moved.guides : [],
+        resizing: current.corner !== null,
+      });
+      void client?.patch({ sprites: { [target.character]: moved.placement } });
+    } else if (target?.kind === "insert") {
+      const from = insertPosition(current.target);
+      const at = { x: insertLimit(from.x + delta.x), y: insertLimit(from.y + delta.y) };
+      const rect = current.target.rect;
+      showDraft({
+        kind: "insert",
+        id: current.target.id,
+        insert: target.insert,
+        start: rect,
+        now: { ...rect, x: rect.x + at.x - from.x, y: rect.y + at.y - from.y },
+        from,
+        at,
+      });
+      void client?.patch({ inserts: { [target.insert]: at } });
+    }
+  }
+
+  function onPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+    const current = gesture.current;
+    if (!current || current.pointerId !== event.pointerId) return;
+    gesture.current = null;
+    const done = draftRef.current;
+    if (!current.moved) return;
+    swallowNextClick();
+    if (done?.kind === "character") void settle(moveCharacter(done.character, done.now.placement));
+    else if (done?.kind === "insert") void settle(moveInsert(done.insert, done.at));
+  }
+
+  /** Keep the draft on screen until the player reports the new places. */
+  async function settle(drawn: Promise<unknown> | undefined) {
+    await drawn;
+    const answer = await useStage.getState().client?.elements();
+    if (gesture.current) return;
+    if (answer?.elements) setHits(answer.elements);
+    showDraft(null);
+  }
+
+  function cancelGesture() {
+    const current = gesture.current;
+    if (!current) return;
+    gesture.current = null;
+    if (current.element.hasPointerCapture(current.pointerId)) current.element.releasePointerCapture(current.pointerId);
+    swallowNextClick({ waitForPointerUp: true });
+    const old = draftRef.current;
+    const client = useStage.getState().client;
+    if (old?.kind === "character") void settle(client?.patch({ sprites: { [old.character]: old.start.placement } }));
+    if (old?.kind === "insert") void settle(client?.patch({ inserts: { [old.insert]: old.from } }));
+  }
+
+  useEffect(() => {
+    // Capture: a drag is cancelled before anything else hears about Esc.
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || !gesture.current) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      cancelGesture();
+    };
+    window.addEventListener("keydown", onEscape, true);
+    return () => window.removeEventListener("keydown", onEscape, true);
+  });
+
+  function onClick(event: React.MouseEvent<HTMLDivElement>) {
+    if ((event.target as HTMLElement).closest(`button, ${OWN_CONTROLS}`)) return;
+    const point = pointOf(event);
+    if (!point) return;
+    const stage = size();
+    const last = lastClick.current;
+    const same = last !== null && Math.hypot((point.x - last.x) * stage.w, (point.y - last.y) * stage.h) <= SAME_PLACE_PX;
+    lastClick.current = point;
+    const stack = hitsAt(selectable, point.x, point.y);
+    // While typing, the line's own clicks place the cursor (Esc first to reach
+    // what lies under it).
+    if (typing && stack[0] && storyTarget(stack[0])?.kind === "text") return;
+    const next = cycleHit(stack, selectedId, same);
+    select(next?.id ?? null);
+    // A click on the words puts the cursor there; on an answer, types it.
+    const kind = next && storyTarget(next);
+    if (kind?.kind === "text" && !same) editLine({ x: event.clientX, y: event.clientY });
+    else if (kind?.kind === "answer" && !same) setAnswerTyping(kind.index);
+  }
+
+  /** The step whose line is on the stage. */
+  function shownLineStep(): string | null {
+    const hit = hits.find((item) => storyTarget(item)?.kind === "text");
+    if (hit?.step_id) return hit.step_id;
+    const all = useEditor.getState().snapshot?.project.scenes[sceneId]?.steps ?? [];
+    for (let index = Math.min(stepIndex, all.length - 1); index >= 0; index -= 1) {
+      if (all[index].type === "line") return all[index].id;
+    }
+    return null;
+  }
+
+  function editLine(start: { x: number; y: number } | { offset: number } = { offset: Number.MAX_SAFE_INTEGER }) {
+    const stepId = shownLineStep();
+    if (mode === "live" && stepId) setTyping({ stepId, start, serial: Date.now() });
+    else useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: "text" });
+  }
+
+  function lineFallback(reason: LineFallback) {
+    setTyping(null);
+    useStage.setState({ note: { text: t(`stage.fallback.${reason}`) } });
+    useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: "text" });
+  }
+
+  function stopTyping() {
+    setTyping(null);
+    useStage.setState({ textField: null });
+    overlay.current?.focus({ preventScroll: true });
+  }
+
+  function loadGhost(character: string) {
+    setGhost(null);
+    const asset = stateAt?.visual.sprites[character]?.asset;
+    if (asset && !asset.endsWith(".anim.json")) void previewFor(asset).then(setGhost);
+  }
+
+  const otherScales = (character: string) =>
+    Object.entries(useStage.getState().characters)
+      .filter(([id]) => id !== character)
+      .map(([, other]) => other.box.placement.scale);
+
+  // ---- keyboard ------------------------------------------------------------
+
+  function closeNudge() {
+    window.clearTimeout(nudge.current.timer);
+    if (!nudge.current.open) return;
+    nudge.current.open = false;
+    useEditor.getState().endHistoryGroup();
+    refreshRef.current();
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => closeNudge, []);
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if ((event.target as HTMLElement).closest(".stage-note, .stage-text")) return;
+    if (event.key === "Escape") {
+      if (!selected && !hovered) return;
+      event.preventDefault();
+      event.stopPropagation();
+      clear();
+      return;
+    }
+    if (event.key === "Tab" && selected) {
+      event.preventDefault();
+      const at = selectable.indexOf(selected);
+      const next = selectable[(at + (event.shiftKey ? -1 : 1) + selectable.length) % selectable.length];
+      overlay.current?.querySelector<HTMLElement>(`[data-stage-item="${CSS.escape(next.id)}"]`)?.focus({ preventScroll: true });
+      return;
+    }
+    const kind = selected && storyTarget(selected);
+    if ((event.key === "Delete" || event.key === "Backspace") && kind && (kind.kind === "text" || kind.kind === "answer")) {
+      event.preventDefault();
+      removeSelected(kind);
+      return;
+    }
+    if (event.key === "Enter" && selected) {
+      event.preventDefault();
+      if (kind?.kind === "text") {
+        editLine();
+      } else if (kind?.kind === "answer") {
+        setAnswerTyping(kind.index);
+      } else document.querySelector<HTMLElement>(":is([data-testid=stage-inspector], .stage-theme) :is(input, button:not([data-testid=stage-back]))")?.focus();
+      return;
+    }
+    const target = selected && storyTarget(selected);
+    if (!event.key.startsWith("Arrow") || !target || !layout || mode !== "live") return;
+    if (target.kind !== "sprite" && target.kind !== "insert") return;
+    event.preventDefault();
+    event.stopPropagation();
+    const base = { w: layout.base_width, h: layout.base_height };
+    if (!nudge.current.open) {
+      nudge.current.open = true;
+      useEditor.getState().beginHistoryGroup();
+    }
+    window.clearTimeout(nudge.current.timer);
+    nudge.current.timer = window.setTimeout(closeNudge, 600);
+    if (target.kind === "sprite") {
+      const box = currentCharacter(target.character)?.box;
+      const place = box && nudgePlacement(box.placement, event.key, event.shiftKey, base);
+      if (place) void moveCharacter(target.character, place).then(() => refreshRef.current());
+    } else {
+      const now = stateInsert(target.insert) ?? insertPosition(selected);
+      const moved = nudgePlacement({ ...now, scale: 1 }, event.key, event.shiftKey, base);
+      if (moved) {
+        void moveInsert(target.insert, { x: insertLimit(moved.x), y: insertLimit(moved.y) }).then(() => refreshRef.current());
+      }
+    }
+  }
+
+  function removeSelected(kind: { kind: "text" } | { kind: "answer"; index: number }) {
+    const store = useEditor.getState();
+    const project = store.snapshot?.project;
+    if (!project) return;
+    if (kind.kind === "text") {
+      const stepId = shownLineStep();
+      if (!stepId) return;
+      store.mutateProject((current) => removeStep(current, sceneId, stepId));
+      undoNote(t("stage.lineRemoved"));
+    } else {
+      const home = homeOnStage(project, sceneId, stepIndex, selected ?? undefined);
+      if (!home) return;
+      const next = removeAnswer(project, home, kind.index);
+      if (next === project) {
+        useStage.setState({ note: { text: t("stage.lastAnswer") } });
+        return;
+      }
+      store.mutateProject((current) => removeAnswer(current, home, kind.index));
+      undoNote(t("stage.answerRemoved"));
+    }
+    select(null);
+  }
+
+  function stateInsert(insert: string): { x: number; y: number } | null {
+    const all = useEditor.getState().snapshot?.project.scenes[sceneId]?.steps ?? [];
+    for (let index = Math.min(stepIndex, all.length - 1); index >= 0; index -= 1) {
+      const step = all[index];
+      if (step.type === "insert_show" && step.insert === insert) return step.position;
+    }
+    return null;
+  }
+
+  // ---- dropping ------------------------------------------------------------
+
+  const stageAspect = layout ? layout.viewport.w / layout.viewport.h : 16 / 9;
+  const dragPoint = shelfDrag ? pointOf({ clientX: shelfDrag.x, clientY: shelfDrag.y }) : null;
+  const inside = dragPoint !== null && dragPoint.x >= 0 && dragPoint.x <= 1 && dragPoint.y >= 0 && dragPoint.y <= 1;
+  const dropAt = shelfDrag && dragPoint && inside
+    ? dropPlacement(dragPoint, camera, { stage: size(), off: shelfDrag.alt })
+    : null;
+  useEffect(() => {
+    useStage.setState({ dropPlace: dropAt });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dropAt?.x, dropAt === null]);
+
+  const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer.types).includes("Files");
+  function onFiles(event: DragEvent<HTMLDivElement>) {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dropFiles(Array.from(event.dataTransfer.files));
+  }
+  function dropFiles(dropped: Array<File | string>) {
+    setFiles(false);
+    setImportError(null);
+    void importOntoStage(dropped, USUAL_PLACE).catch((cause) => setImportError(errorMessage(cause)));
+  }
+  const api = useEditor((state) => state.api);
+  useEffect(() => api.onFileDrag?.((event) => {
+    const point = event.type === "leave" ? null : pointOf({ clientX: event.x, clientY: event.y });
+    const over = point !== null && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1;
+    if (event.type !== "drop") setFiles(over);
+    else if (over) dropFiles(event.paths);
+    else setFiles(false);
+    // `dropFiles` only touches refs, setters and the store.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [api]);
+
+  let dropLabel: string | null = null;
+  if (files) dropLabel = t("stage.drop.files");
+  else if (dropAt && shelfDrag) {
+    const { item } = shelfDrag;
+    if (item.kind === "character") {
+      const who = characterName(snapshot?.project ?? {}, item.character);
+      dropLabel = t(stateAt?.visual.sprites[item.character] ? "stage.drop.characterHere" : "stage.drop.character", { name: who });
+    } else dropLabel = t(`stage.drop.${item.kind}` as const, { name: cleanAssetName(item.asset) });
+  }
+  const dropBox = dropAt && shelfDrag?.item.kind === "character"
+    ? newCharacterBox(dropAt, shelfDrag.aspect, stageAspect, camera)
+    : null;
+
+  // ---- answers -------------------------------------------------------------
+
+  const answerButtons = useMemo(
+    () =>
+      hits.flatMap((hit) => {
+        const target = storyTarget(hit);
+        return target?.kind === "answer" ? [{ index: target.index, rect: hit.rect, hit }] : [];
+      }),
+    [hits],
+  );
+  const answerHome = snapshot ? homeOnStage(snapshot.project, sceneId, stepIndex, answerButtons[0]?.hit) : null;
+  // A new answer is on the stage once the player has drawn it: ask again.
+  useEffect(() => {
+    if (answerTyping === null || answerButtons.some((button) => button.index === answerTyping)) return;
+    const timer = window.setTimeout(() => refreshRef.current(), 150);
+    return () => window.clearTimeout(timer);
+  }, [answerTyping, answerButtons]);
+
+  useEffect(() => {
+    if (!sessionNote) return;
+    const timer = window.setTimeout(() => useStage.setState({ note: null }), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [sessionNote]);
+
+  // ---- drawing -------------------------------------------------------------
+
+  const draftRect = draft ? (draft.kind === "character" ? shownRect(draft.now) : draft.now) : null;
+  const outline = (hit: VisualElementHit, kind: "hover" | "selected") => {
+    const rect = kind === "selected" && draft?.id === hit.id && draftRect ? draftRect : outlineRect(hit);
+    const reach: Reach = reachOf(hit);
+    const above = rect.y > 0.05;
+    // A line's name plate sits at its left end: the tag goes to the right one.
+    const end = storyTarget(hit)?.kind === "text";
+    const side = end ? { right: 0 } : { left: rect.x < 0 ? `${(-rect.x / rect.w) * 100}%` : 0 };
+    return (
+      <div className={`stage-outline ${kind} reach-${reach}`} style={percent(rect)} data-testid={`stage-${kind}`} data-stage-id={hit.id} key={kind}>
+        <span
+          className={`stage-tag${above ? "" : " inside"}${end ? " end" : ""}`}
+          // Keep the name in view when the thing reaches past the stage.
+          style={{ ...side, ...(above ? {} : { top: `${(Math.max(0, -rect.y) / rect.h) * 100}%` }) }}
+        >
+          {labelOf(hit)}
+        </span>
+        {kind === "selected" && mode === "live" && storyTarget(hit)?.kind === "sprite" &&
+          CORNERS.map((corner) => (
+            <i key={corner} className={`stage-corner ${corner}`} data-corner={corner} data-testid={`stage-corner-${corner}`} />
+          ))}
+      </div>
+    );
+  };
+  const place = draft?.kind === "character" ? draft.now.placement : null;
+  const feet = draft?.kind === "character" ? shownFeet(draft.now) : null;
+
+  return (
+    <div
+      ref={overlay}
+      className={`stage-overlay${draft ? " dragging" : ""}`}
+      role="group"
+      tabIndex={0}
+      aria-label={t("stage.label")}
+      aria-description={t("stage.keys")}
+      data-testid="story-stage"
+      data-stage-mode={mode}
+      data-stage-items={selectable.length}
+      data-pictures={hits.some((hit) => storyTarget(hit)?.kind === "sprite" && !hit.visible_rect) ? "loading" : "ready"}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={cancelGesture}
+      onPointerLeave={() => setHoveredId(null)}
+      onClick={onClick}
+      onKeyDown={onKeyDown}
+      onKeyUp={(event) => { if (event.key.startsWith("Arrow")) closeNudge(); }}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setLeaving(false); }}
+      onDragOver={(event) => { if (hasFiles(event)) { event.preventDefault(); setFiles(true); } }}
+      onDragLeave={() => setFiles(false)}
+      onDrop={onFiles}
+    >
+      {selectable.map((hit) => (
+        <button
+          key={hit.id}
+          type="button"
+          className="stage-item"
+          style={percent(outlineRect(hit))}
+          tabIndex={leaving ? -1 : 0}
+          aria-pressed={hit.id === selectedId}
+          data-stage-item={hit.id}
+          onFocus={() => select(hit.id)}
+          onClick={() => select(hit.id)}
+        >
+          {labelOf(hit)}
+        </button>
+      ))}
+      {draft?.kind === "character" && !draft.resizing && ghost && (
+        <img className="stage-ghost" src={ghost} alt="" style={percent(draft.start.rect)} data-testid="stage-ghost" />
+      )}
+      {draft && (
+        <div className="stage-before" style={percent(draft.kind === "character" ? shownRect(draft.start) : draft.start)} />
+      )}
+      {draft?.kind === "character" && draft.guides.map((guide, index) => (
+        <div
+          key={index}
+          className={`stage-guide ${guide.axis}${guide.snapped ? " snapped" : ""}`}
+          style={guide.axis === "x" ? { left: `${guide.position * 100}%` } : { top: `${guide.position * 100}%` }}
+          data-testid={guide.snapped ? `stage-snapped-${guide.axis}` : undefined}
+        >
+          <span>{t(guide.axis === "y" ? "stage.guide.height" : (["stage.guide.left", "stage.guide.centre", "stage.guide.right"] as const)[index])}</span>
+        </div>
+      ))}
+      {hovered && hovered.id !== selected?.id && !draft && outline(hovered, "hover")}
+      {selected && outline(selected, "selected")}
+      {draft?.kind === "character" && draft.resizing && draftRect && feet && (
+        <>
+          <div className="stage-feet" style={{ left: `${draftRect.x * 100}%`, width: `${draftRect.w * 100}%`, top: `${Math.min(0.995, feet.y) * 100}%` }} data-testid="stage-feet" />
+          {/* At the stage's left edge, on the line's height: never over the corners. */}
+          <span className="stage-feet-label" style={{ top: `${Math.min(0.995, feet.y) * 100}%` }} data-testid="stage-feet-label">{t("stage.guide.feet")}</span>
+        </>
+      )}
+      {place && feet && draft?.kind === "character" && (
+        <span className="stage-readout" style={{ left: `${Math.min(0.9, Math.max(0.1, feet.x)) * 100}%`, top: `${Math.min(0.94, feet.y) * 100}%` }} data-testid="stage-readout">
+          {draft.resizing ? `${Math.round(place.scale * 100)}%` : `↔ ${Math.round(place.x * 100)}%  ↕ ${Math.round(place.y * 100)}%`}
+        </span>
+      )}
+      {selected && selectedInfo && (
+        <DragHandles
+          active
+          clickThrough
+          element={selectedInfo}
+          hit={selected}
+          layout={layout}
+          others={selectable.filter((hit) => hit.id !== selected.id && hit.source !== "scene").map((hit) => hit.rect)}
+          iframeRef={iframeRef}
+        />
+      )}
+      {dropLabel && (
+        <div className={`stage-drop${files || shelfDrag?.item.kind === "background" ? " fill" : ""}`} data-testid="stage-drop">
+          <span>{dropLabel}</span>
+        </div>
+      )}
+      {dropBox && (shelfDrag?.image
+        ? <img className="stage-ghost drop" src={shelfDrag.image} alt="" style={percent(dropBox.rect)} data-testid="stage-drop-character" />
+        : <div className="stage-before" style={percent(dropBox.rect)} data-testid="stage-drop-character" />)}
+      {mode === "still" && <p className="stage-old" data-testid="stage-old-template">{t("stage.oldTemplate")}</p>}
+      {importError && <p className="stage-old" role="alert">{importError}</p>}
+      {typing && (
+        <StageTyping
+          key={`${typing.stepId}-${typing.serial}`}
+          sceneId={sceneId}
+          stepId={typing.stepId}
+          start={typing.start}
+          frame={{ width: size().w, height: size().h }}
+          box={hits.find((hit) => hit.id === "game.dialogue.box" || hit.id === "game.dialogue.adv.gradient")?.rect ?? null}
+          onClose={stopTyping}
+          onFallback={lineFallback}
+          onNext={(stepId) => setTyping({ stepId, start: { offset: 0 }, serial: Date.now() })}
+        />
+      )}
+      {answerHome && answerButtons.length > 0 && mode === "live" && (
+        <StageAnswers
+          sceneId={sceneId}
+          home={answerHome}
+          buttons={answerButtons}
+          typing={answerTyping}
+          frame={{ width: size().w, height: size().h }}
+          onType={(index) => {
+            setAnswerTyping(index);
+            if (index === null) overlay.current?.focus({ preventScroll: true });
+            else select(`game.choice.${index}`);
+          }}
+          onFallback={() => {
+            setAnswerTyping(null);
+            useStage.setState({ note: { text: t("stage.fallback.tags") } });
+            useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: `options[${answerTyping ?? 0}].label` });
+          }}
+        />
+      )}
+      {sessionNote && !note && (
+        <p className="stage-note" role="status" data-testid="stage-note">
+          {sessionNote.text}{" "}
+          {sessionNote.action && (
+            <button type="button" onClick={() => { sessionNote.action!.run(); useStage.setState({ note: null }); }}>{sessionNote.action.label}</button>
+          )}
+        </p>
+      )}
+      {note && (
+        <p className="stage-note" role="status" data-testid="stage-note">
+          {t("stage.changedEverywhere")}{" "}
+          <button type="button" onClick={() => { useEditor.getState().undo(); setNote(false); }}>{t("shell.undo")}</button>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The editor's own controls on the stage: clicks there are not for the player. */
+const OWN_CONTROLS = ".stage-text-field, .stage-answer-field, .stage-destination, .stage-speaker, .stage-format-place, .stage-menu, .stage-note";
+
+function insertLimit(value: number): number {
+  return round(Math.min(1, Math.max(0, value)));
+}

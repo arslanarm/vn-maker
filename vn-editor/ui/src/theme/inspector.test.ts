@@ -7,12 +7,14 @@ import { SETTINGS, settingFor } from "./settingsCatalog";
 import {
   allSettingsForFocus,
   allSettingsForOwner,
+  foldInactiveSettingRows,
   inspectorFocusKey,
   inspectorRows,
   inspectorSettings,
   materializePath,
   searchSettings,
   settingChanged,
+  settingShown,
   anchorVariantsForSetting,
   schemaAnchorVariantsForPath,
   padAnchorFromStored,
@@ -25,6 +27,31 @@ import {
 import type { Theme } from "../api/types";
 
 initSync({ module: fs.readFileSync(new URL("../wasm/vn_core_wasm_bg.wasm", import.meta.url)) });
+
+describe("credits that scroll by themselves", () => {
+  it("shows the speed only while the switch is on", () => {
+    const toggle = settingFor("extras.credits.auto_scroll")!;
+    const speed = settingFor("extras.credits.scroll_speed")!;
+    const theme = structuredClone(themeForEditing(null)) as any;
+    expect(theme.extras.credits.auto_scroll).toBe(false);
+    expect(settingShown(toggle, theme)).toBe(true);
+    expect(settingShown(speed, theme)).toBe(false);
+    theme.extras.credits.auto_scroll = true;
+    expect(settingShown(speed, theme)).toBe(true);
+    expect(settingShown(speed, {})).toBe(false);
+  });
+
+  it("is found by scroll and прокрут, and stands among the main settings", () => {
+    for (const [query, ru] of [["scroll", false], ["прокрут", true]] as const) {
+      const paths = searchSettings(query, ru).map((item) => item.path);
+      expect(paths, query).toContain("extras.credits.auto_scroll");
+      expect(paths, query).toContain("extras.credits.scroll_speed");
+    }
+    const rows = inspectorRows("extras.credits.main").map((row) => row.key);
+    expect(rows.indexOf("extras.credits.scroll_speed")).toBe(rows.indexOf("extras.credits.auto_scroll") + 1);
+    expect(rows).toContain("credits[].sections[].body");
+  });
+});
 
 describe("settings inspector", () => {
   it("selects 5–12 main settings for the dialogue box", () => {
@@ -207,5 +234,18 @@ describe("focus path validity", () => {
     expect(focusPathIsCurrent(screens, "credits[0].sections[2].body")).toBe(true);
     expect(focusPathIsCurrent(screens, "credits[0].sections[4].body")).toBe(false);
     expect(focusPathIsCurrent(screens, null)).toBe(false);
+  });
+});
+
+describe("All settings inactive folding", () => {
+  it("folds inactive rows at the bottom and keeps all rows while searching", () => {
+    const active = { key: "active", settings: [{ path: "a", inactive: undefined } as any] };
+    const inactive = { key: "inactive", settings: [{ path: "b", inactive: { en: "Not yet", ru: "Пока нет" } } as any] };
+    const folded = foldInactiveSettingRows([active, inactive], false);
+    expect(folded.active).toEqual([active]);
+    expect(folded.inactive).toEqual([inactive]);
+    const searching = foldInactiveSettingRows([active, inactive], true);
+    expect(searching.active).toEqual([active, inactive]);
+    expect(searching.inactive).toEqual([]);
   });
 });

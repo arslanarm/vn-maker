@@ -31,11 +31,13 @@ is the single builder; `npm run dev`/`npm run build`/`npm test`/Playwright,
 
 ## Author guide
 
+- [Getting around the editor: scenes, map, library](docs/authoring-editor.md)
 - [Styled text, scene effects, inserts and captions](docs/authoring-text-and-effects.md)
 - [Animated images and talking animations](docs/authoring-animated-assets.md)
+- [Placing and sizing characters](docs/authoring-characters.md)
 - [Transitions: scene, background, characters and inserts](docs/authoring-transitions.md)
 - [Hotspots and investigation mode](docs/authoring-hotspots.md)
-- [Screens, Extras, Jukebox and achievements](docs/authoring-screens.md)
+- [Screens: look, styles, Extras, Jukebox and achievements](docs/authoring-screens.md)
 
 ## Check (must pass before review)
 

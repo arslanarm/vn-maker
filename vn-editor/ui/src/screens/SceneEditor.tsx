@@ -38,6 +38,7 @@ import { useTransitionInherited } from "../scene/useTransitionInherited";
 import { useHotspotEdit } from "../scene/hotspot-edit";
 import { parseRichText } from "../rich/rich-text";
 import { StepPreview } from "./StepPreview";
+import { StagePanel } from "../visual/StagePanel";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import { StagePortal, useSceneStepIndex } from "../v2/stage";
 import { NumberField } from "../v2/controls";
@@ -184,6 +185,7 @@ export function SceneEditor() {
 
   return (
     <div className="scenes">
+      {scene && <StagePanel sceneId={scene.id} stepIndex={stepIndex} />}
       <section className="list scene-list">
         <div className="row spread">
           <h2>{t("scene.title")}</h2>

@@ -1549,6 +1549,7 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
     IssueCodeSpec::app("io.reveal", FixTargetKind::ProjectFolder),
     IssueCodeSpec::app("style.too_large", FixTargetKind::None),
     IssueCodeSpec::app("style.parse", FixTargetKind::None),
+    IssueCodeSpec::app("style.newer_version", FixTargetKind::None),
     IssueCodeSpec::app("style.forbidden_key", FixTargetKind::None),
     IssueCodeSpec::app("style.exists", FixTargetKind::None),
     IssueCodeSpec::app("style.io", FixTargetKind::None),

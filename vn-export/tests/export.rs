@@ -50,7 +50,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"player_version":"test"}"#,
+            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -2806,7 +2806,7 @@ fn caption_styling_and_drawn_details_gates_are_narrow() {
     let out = dir.join("out");
     let meta = |caption: u32, drawn: u32| {
         format!(
-            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"hotspot_styling_version":1,"credits_styling_version":1,"player_version":"test"}}"#
+            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"player_version":"test"}}"#
         )
     };
     // A plain v4 theme needs neither narrow gate.
@@ -2994,5 +2994,104 @@ fn hotspot_and_credits_gates_are_narrow() {
         )
         .unwrap();
     }
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn credits_autoscroll_gate_applies_only_when_turned_on() {
+    let dir = temp_dir("credits-autoscroll-gate");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    minimal_project(&project, "");
+    fake_templates(&templates);
+    let out = dir.join("out");
+    let template = templates.join("linux/template.json");
+    let run = || {
+        export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            &out,
+            ExportOptions::default(),
+        )
+    };
+    // A template made before the toggle: the key is missing.
+    let mut old: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&template).unwrap()).unwrap();
+    old.as_object_mut()
+        .unwrap()
+        .remove("credits_autoscroll_version");
+    std::fs::write(&template, old.to_string()).unwrap();
+
+    write(
+        &project.join("theme.json"),
+        br#"{"theme_version":4,"extras":{"credits":{"scroll_speed":60}}}"#,
+    );
+    run().unwrap();
+
+    write(
+        &project.join("theme.json"),
+        br#"{"theme_version":4,"extras":{"credits":{"auto_scroll":true}}}"#,
+    );
+    let err = run().unwrap_err();
+    assert!(
+        matches!(err, ExportError::OutdatedTemplate { .. }),
+        "{err:?}"
+    );
+    assert!(err.to_string().contains("credits autoscroll v1"), "{err}");
+
+    old["credits_autoscroll_version"] = serde_json::json!(1);
+    std::fs::write(&template, old.to_string()).unwrap();
+    run().unwrap();
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn control_sounds_gate_applies_only_when_turned_on() {
+    let dir = temp_dir("control-sounds-gate");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    minimal_project(&project, "");
+    fake_templates(&templates);
+    let out = dir.join("out");
+    let template = templates.join("linux/template.json");
+    let run = || {
+        export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            &out,
+            ExportOptions::default(),
+        )
+    };
+    // A template made before the switch: the key is missing.
+    let mut old: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&template).unwrap()).unwrap();
+    old.as_object_mut()
+        .unwrap()
+        .remove("control_sounds_version");
+    std::fs::write(&template, old.to_string()).unwrap();
+
+    // Switched off (or absent), the sounds stay silent: any template will do.
+    write(
+        &project.join("theme.json"),
+        br#"{"theme_version":4,"menus":{"control_sounds":false}}"#,
+    );
+    run().unwrap();
+
+    write(
+        &project.join("theme.json"),
+        br#"{"theme_version":4,"menus":{"control_sounds":true}}"#,
+    );
+    let err = run().unwrap_err();
+    assert!(
+        matches!(err, ExportError::OutdatedTemplate { .. }),
+        "{err:?}"
+    );
+    assert!(err.to_string().contains("control sounds v1"), "{err}");
+
+    old["control_sounds_version"] = serde_json::json!(1);
+    std::fs::write(&template, old.to_string()).unwrap();
+    run().unwrap();
     std::fs::remove_dir_all(dir).ok();
 }

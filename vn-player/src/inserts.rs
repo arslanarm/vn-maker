@@ -18,6 +18,42 @@ pub fn ease(kind: Easing, t: f64) -> f64 {
     }
 }
 
+/// Outer rectangle of an insert (frame included), centred on its position.
+/// `image` is the picture size; `frame` is the transition's x/y offset (stage
+/// fractions) and scale. Shared by drawing and `visual_query`.
+pub fn insert_rect(
+    state: &vn_core::model::InsertState,
+    image: (f32, f32),
+    frame: (f32, f32, f32),
+    stage_w: f32,
+    stage_h: f32,
+) -> crate::layout::Area {
+    let base_w = state.width as f32 * stage_w;
+    let base_h = match state.height {
+        Some(height) => height as f32 * stage_h,
+        None if image.0 > 0.0 => base_w * (image.1 / image.0),
+        None => base_w,
+    };
+    let (w, h) = (base_w * frame.2, base_h * frame.2);
+    crate::layout::Area {
+        x: (state.position.x as f32 + frame.0) * stage_w - w / 2.0,
+        y: (state.position.y as f32 + frame.1) * stage_h - h / 2.0,
+        w,
+        h,
+    }
+}
+
+/// Insert ids back to front: by `z`, then in show order.
+pub fn insert_draw_order(visual: &vn_core::story::VisualState) -> Vec<&str> {
+    let mut order: Vec<(i32, &str)> = visual
+        .insert_order
+        .iter()
+        .filter_map(|id| visual.inserts.get(id).map(|state| (state.z, id.as_str())))
+        .collect();
+    order.sort_by_key(|(z, _)| *z);
+    order.into_iter().map(|(_, id)| id).collect()
+}
+
 /// Fit an image of `tex_w x tex_h` inside `(content_w, content_h)` keeping aspect.
 /// Returns `(dx, dy, dw, dh)` relative to the content top-left.
 pub fn contain_rect(

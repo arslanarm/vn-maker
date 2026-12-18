@@ -79,6 +79,20 @@ describe("moments extras", () => {
     const musicSteps = [{ id: "m1", type: "music", asset: "assets/audio/a.ogg" }, { id: "m2", type: "music", asset: null }, { id: "m3", type: "music", asset: "assets/audio/b.ogg" }, line("l")] as unknown as Step[];
     expect(momentMusicLane(musicSteps, "scene").map((l) => [l.label, l.from, l.to])).toEqual([["a", 0, 1], ["b", 2, 3]]);
   });
+  it("says + only when someone enters, not when they move or change their face", () => {
+    const show = (id: string, expression: string, x: number) => ({ id, type: "show", character: "anna", expression, position: { x, y: 0.92 } });
+    const steps = [show("s1", "calm", 0.5), line("a"), show("s2", "calm", 0.3), line("b"), show("s3", "happy", 0.3), line("c"),
+      { id: "h", type: "hide", character: "anna" }, line("d"), show("s4", "happy", 0.3), line("e")] as Step[];
+    const project = { characters: { anna: { display_name: "Anna" } } };
+    const chips = groupMoments(steps).map((moment) => momentChips(moment, steps, ((k: string) => k) as any, project)[0]);
+    expect(chips).toEqual([
+      { kind: "show", label: "+ Anna" },
+      { kind: "move", label: "Anna" },
+      { kind: "face", label: "Anna, happy" },
+      { kind: "hide", label: "− Anna" },
+      { kind: "show", label: "+ Anna" },
+    ]);
+  });
   it("pluralizes the exit choice chip for 1/2/5/21 in Russian and English", () => {
     setCurrentLocale("ru");
     expect([1, 2, 5, 21].map((n) => tp("strip.ways", n))).toEqual(["1 путь", "2 пути", "5 путей", "21 путь"]);

@@ -415,7 +415,8 @@
         "game_frame_blur": 0.0,
         "game_frame_dim": 0.0
       }
-    }
+    },
+    "control_sounds": false
   },
   "quick_bar": {
     "enabled": true,
@@ -1310,6 +1311,7 @@
         "size": 22.0,
         "line_spacing": 0.0
       },
+      "auto_scroll": false,
       "scroll_speed": 40.0
     }
   },

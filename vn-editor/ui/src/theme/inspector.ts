@@ -98,8 +98,32 @@ export function inspectorRows(owner: string): InspectorRow[] {
   return rows;
 }
 
+/** False for a setting whose switch (`onlyWhen`) is off in its document. */
+export function settingShown(setting: Setting, document: unknown): boolean {
+  return !setting.onlyWhen || getValueAtPath(document, setting.onlyWhen) === true;
+}
+
 export function inspectorSettings(owner: string): Setting[] {
   return inspectorRows(owner).flatMap((row) => row.settings);
+}
+
+/** Split All settings rows into visible rows and rows the game does not use
+ * yet. During search every row stays visible so matches show their reason. */
+export function foldInactiveSettingRows<T extends { settings: Setting[] }>(
+  rows: T[],
+  searching: boolean,
+): { active: T[]; inactive: T[] } {
+  if (searching) return { active: rows, inactive: [] };
+  const active: T[] = [];
+  const inactive: T[] = [];
+  for (const row of rows) {
+    if (row.settings.length > 0 && row.settings.every((setting) => setting.inactive)) {
+      inactive.push(row);
+    } else {
+      active.push(row);
+    }
+  }
+  return { active, inactive };
 }
 
 export function allSettingsForOwner(owner: string): Setting[] {

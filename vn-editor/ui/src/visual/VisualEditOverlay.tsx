@@ -443,7 +443,9 @@ export function VisualEditOverlay({
     if (event.key === "Tab") {
       event.preventDefault();
       const currentId = hovered?.hit.id ?? selected?.hit.id ?? null;
-      const next = cycleElement(rectsRef.current, currentId, event.shiftKey ? -1 : 1);
+      // Story elements have no settings here yet, so Tab skips them.
+      const selectable = rectsRef.current.filter((hit) => resolveHit(hit, registryRef.current));
+      const next = cycleElement(selectable, currentId, event.shiftKey ? -1 : 1);
       if (!next) return;
       setHovered(resolveHit(next, registryRef.current, rectsRef.current));
       return;
@@ -501,7 +503,7 @@ export function VisualEditOverlay({
           element={selected.element}
           hit={selected.hit}
           layout={layout}
-          others={rects.filter((hit) => hit.id !== selected.hit.id).map((hit) => hit.rect)}
+          others={rects.filter((hit) => hit.id !== selected.hit.id && hit.source !== "scene").map((hit) => hit.rect)}
           iframeRef={iframeRef}
         />
       )}

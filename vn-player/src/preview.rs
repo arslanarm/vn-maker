@@ -164,16 +164,26 @@ pub fn emit_visual_result(payload: &str) {
     }
 }
 
-/// Pop one queued live patch JSON from `vn_preview.js` (wasm only).
-pub fn take_live_patch() -> Option<String> {
+/// Queues of the editor stage filled by `vn_preview.js` (wasm only).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum StageQueue {
+    LivePatch = 0,
+    MomentStill = 1,
+    Font = 2,
+}
+
+/// Pop one queued stage request JSON; always `None` natively.
+pub fn take_stage_request(queue: StageQueue) -> Option<String> {
     #[cfg(target_arch = "wasm32")]
     {
-        let len = unsafe { ffi::vn_preview_live_len() };
+        let len = unsafe { ffi::vn_preview_stage_len(queue as u32) };
         if len <= 0 {
             return None;
         }
         let mut buf = vec![0u8; len as usize];
-        let written = unsafe { ffi::vn_preview_live_read(buf.as_mut_ptr(), buf.len() as u32) };
+        let written =
+            unsafe { ffi::vn_preview_stage_read(queue as u32, buf.as_mut_ptr(), buf.len() as u32) };
         if written < 0 {
             return None;
         }
@@ -182,7 +192,28 @@ pub fn take_live_patch() -> Option<String> {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
+        let _ = queue;
         None
+    }
+}
+
+/// Send a stage answer with a binary part (`bytes: ArrayBuffer` on the JS side)
+/// to the parent editor (wasm only).
+pub fn emit_stage_bytes(payload: &str, bytes: &[u8]) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        unsafe {
+            ffi::vn_preview_stage_bytes(
+                payload.as_ptr(),
+                payload.len() as u32,
+                bytes.as_ptr(),
+                bytes.len() as u32,
+            )
+        };
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (payload, bytes);
     }
 }
 
@@ -203,6 +234,21 @@ pub fn emit_debug_state(payload: &str) {
     }
 }
 
+/// Packing turns MP3 files into OGG and renames them; the editor's snapshot still
+/// has the project's own names.
+fn packed_audio(bundle: &vn_core::bundle::Bundle, path: &mut String) {
+    let Some((stem, extension)) = path.rsplit_once('.') else {
+        return;
+    };
+    if !extension.eq_ignore_ascii_case("mp3") || bundle.entry_hash(path).is_some() {
+        return;
+    }
+    let ogg = format!("{stem}.ogg");
+    if bundle.entry_hash(&ogg).is_some() {
+        *path = ogg;
+    }
+}
+
 /// Parse + validate the request's `screens_json` snapshot. Empty/`"null"` and
 /// an all-empty `Screens` value normalize to `None` (no screens content).
 pub fn swap_screens(
@@ -214,10 +260,13 @@ pub fn swap_screens(
     if text.is_empty() || text == "null" {
         return Ok(None);
     }
-    let screens = vn_core::screens::Screens::from_json(text)
+    let mut screens = vn_core::screens::Screens::from_json(text)
         .map_err(|error| format!("Preview swap failed: invalid screens snapshot: {error}"))?;
     if screens.is_empty() {
         return Ok(None);
+    }
+    for track in &mut screens.jukebox.tracks {
+        packed_audio(bundle, &mut track.asset);
     }
     let assets = vn_core::AssetIndex::from_paths(bundle.paths().map(str::to_string));
     if let Some(issue) = vn_core::screens::validate(&screens, project, &assets)
@@ -253,8 +302,21 @@ pub fn validate_swap(
     ),
     String,
 > {
-    let project: vn_core::Project = serde_json::from_str(&request.project_json)
+    let mut project: vn_core::Project = serde_json::from_str(&request.project_json)
         .map_err(|error| format!("Preview swap failed: invalid project snapshot: {error}"))?;
+    for step in project
+        .scenes
+        .values_mut()
+        .flat_map(|scene| &mut scene.steps)
+    {
+        match step {
+            vn_core::Step::Music {
+                asset: Some(path), ..
+            } => packed_audio(bundle, path),
+            vn_core::Step::Sound { asset, .. } => packed_audio(bundle, asset),
+            _ => {}
+        }
+    }
     let theme_text = request.theme_json.as_deref().unwrap_or("null").trim();
     let theme = if theme_text.is_empty() || theme_text == "null" {
         vn_core::theme::Theme::default()
@@ -348,6 +410,23 @@ impl PreviewScreen {
             PreviewScreen::Backlog => "backlog",
         }
     }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        [
+            PreviewScreen::Title,
+            PreviewScreen::Settings,
+            PreviewScreen::Save,
+            PreviewScreen::Load,
+            PreviewScreen::Extras,
+            PreviewScreen::Help,
+            PreviewScreen::Splash,
+            PreviewScreen::Game,
+            PreviewScreen::Pause,
+            PreviewScreen::Backlog,
+        ]
+        .into_iter()
+        .find(|screen| screen.id() == id)
+    }
 }
 
 /// First dialogue/choice step of a scene, used for the In-game preview so the
@@ -401,22 +480,10 @@ pub fn parse_screen_intent(query: &str) -> Option<ScreenIntent> {
         }
     }
     let id = screen?;
-    let screen = match id.as_str() {
-        "title" => PreviewScreen::Title,
-        "settings" => PreviewScreen::Settings,
-        "save" => PreviewScreen::Save,
-        "load" => PreviewScreen::Load,
-        "extras" => PreviewScreen::Extras,
-        "help" => PreviewScreen::Help,
-        "splash" => PreviewScreen::Splash,
-        "game" => PreviewScreen::Game,
-        "pause" => PreviewScreen::Pause,
-        "backlog" => PreviewScreen::Backlog,
-        other => {
-            return Some(ScreenIntent::Error(format!(
-                "Unknown preview screen `{other}`. Use title, settings, save, load, extras, help, splash, game, pause or backlog."
-            )))
-        }
+    let Some(screen) = PreviewScreen::from_id(&id) else {
+        return Some(ScreenIntent::Error(format!(
+            "Unknown preview screen `{id}`. Use title, settings, save, load, extras, help, splash, game, pause or backlog."
+        )));
     };
     let mut warning = None;
     let parsed_state = match state.as_deref() {
@@ -561,6 +628,35 @@ pub fn requested_screen_intent() -> Option<ScreenIntent> {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn requested_screen_intent() -> Option<ScreenIntent> {
     None
+}
+
+/// Whether the Extras preview opens its Credits tab (`?screen=extras&tab=credits`).
+pub fn credits_tab_requested(query: &str) -> bool {
+    let query = query.strip_prefix('?').unwrap_or(query);
+    let has = |wanted: &str| query.split('&').any(|pair| pair == wanted);
+    has("screen=extras") && has("tab=credits")
+}
+
+/// True when the editor preview asks for the Credits tab; always false natively.
+pub fn credits_tab() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let len = unsafe { ffi::vn_preview_query_len() };
+        if len <= 0 {
+            return false;
+        }
+        let mut buf = vec![0u8; len as usize];
+        let written = unsafe { ffi::vn_preview_query(buf.as_mut_ptr(), buf.len() as u32) };
+        if written < 0 {
+            return false;
+        }
+        buf.truncate(written as usize);
+        credits_tab_requested(&String::from_utf8_lossy(&buf))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
 }
 
 /// Whether the page URL asks for any editor preview (scene or screen).
@@ -749,8 +845,14 @@ mod ffi {
         pub fn vn_preview_visual_len() -> i32;
         pub fn vn_preview_visual_read(out_ptr: *mut u8, out_cap: u32) -> i32;
         pub fn vn_preview_visual_result(payload_ptr: *const u8, payload_len: u32);
-        pub fn vn_preview_live_len() -> i32;
-        pub fn vn_preview_live_read(out_ptr: *mut u8, out_cap: u32) -> i32;
+        pub fn vn_preview_stage_len(queue: u32) -> i32;
+        pub fn vn_preview_stage_read(queue: u32, out_ptr: *mut u8, out_cap: u32) -> i32;
+        pub fn vn_preview_stage_bytes(
+            payload_ptr: *const u8,
+            payload_len: u32,
+            bytes_ptr: *const u8,
+            bytes_len: u32,
+        );
     }
 }
 
@@ -782,6 +884,17 @@ mod tests {
         };
         assert_eq!(screen, PreviewScreen::Game);
         assert_eq!(state, Some(PreviewState::Toast));
+    }
+
+    #[test]
+    fn credits_tab_opens_only_in_the_extras_preview() {
+        assert!(credits_tab_requested(
+            "?screen=extras&tab=credits&still=1&audio=0"
+        ));
+        assert!(!credits_tab_requested("?screen=extras&still=1"));
+        assert!(!credits_tab_requested("?screen=help&tab=credits"));
+        assert!(!credits_tab_requested(""));
+        assert!(!credits_tab());
     }
 
     #[test]
@@ -989,6 +1102,59 @@ mod tests {
             error.contains("missing.png") || error.to_lowercase().contains("missing"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn swap_takes_mp3_names_for_the_packed_ogg_files() {
+        let screens = |extension: &str| {
+            format!(
+                r#"{{"screens_version":1,"jukebox":{{"tracks":[{{"id":"t","title":"T","asset":"assets/audio/song.{extension}"}}]}}}}"#
+            )
+        };
+        let mut files = std::collections::BTreeMap::new();
+        files.insert(
+            "project.json".to_string(),
+            br#"{"format_version":6,"title":"T","start_scene":"s"}"#.to_vec(),
+        );
+        files.insert(
+            "scenes/s.json".into(),
+            br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"line","id":"l1","text":"Line"}],"exit":{"type":"end"}}"#.to_vec(),
+        );
+        files.insert("screens.json".into(), screens("ogg").into_bytes());
+        files.insert("assets/audio/song.ogg".into(), b"OggS".to_vec());
+        let bytes = vn_core::bundle::pack(&files).unwrap();
+        let bundle = vn_core::bundle::Bundle::open(&bytes).unwrap();
+        let request = |song: &str| {
+            SwapRequest {
+            project_json: serde_json::json!({
+                "meta": {"format_version": 6, "title": "T", "start_scene": "s", "variables": []},
+                "characters": {},
+                "scenes": {"s": {"id": "s", "title": "S", "graph_pos": {"x": 0.0, "y": 0.0}, "steps": [
+                    {"type": "music", "id": "m", "asset": song},
+                    {"type": "sound", "id": "b", "asset": song},
+                    {"type": "line", "id": "l1", "text": "Line"}
+                ], "exit": {"type": "end"}}}
+            })
+            .to_string(),
+            theme_json: None,
+            screens_json: Some(screens("mp3")),
+        }
+        };
+        let (project, _, swapped) =
+            validate_swap(&bundle, &request("assets/audio/song.mp3")).unwrap();
+        assert!(!swap_changes_screens(&bundle, swapped.as_ref()));
+        for step in &project.scenes["s"].steps[..2] {
+            let (vn_core::Step::Music {
+                asset: Some(asset), ..
+            }
+            | vn_core::Step::Sound { asset, .. }) = step
+            else {
+                panic!("expected audio steps");
+            };
+            assert_eq!(asset, "assets/audio/song.ogg");
+        }
+        // A sound that is not in the bundle still asks for a reload.
+        assert!(validate_swap(&bundle, &request("assets/audio/new.mp3")).is_err());
     }
 
     #[test]

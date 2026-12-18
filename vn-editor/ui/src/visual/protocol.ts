@@ -81,7 +81,9 @@ function parseElementHit(value: unknown): VisualElementHit | null {
   if (!value || typeof value !== "object") return null;
   const hit = value as Partial<VisualElementHit>;
   if (typeof hit.id !== "string" || hit.id.length === 0) return null;
-  if (!isValidRect(hit.rect)) return null;
+  // Story elements may reach past the stage: a close-up character, a zoomed
+  // background. One of them must not turn the whole answer into "unsupported".
+  if (!(hit.source === "scene" ? isFiniteRect(hit.rect) : isValidRect(hit.rect))) return null;
   if (hit.visible_rect != null && !isFiniteRect(hit.visible_rect)) return null;
   return hit as VisualElementHit;
 }
@@ -197,6 +199,7 @@ export function hitElementAt(
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   for (let index = elements.length - 1; index >= 0; index -= 1) {
     const element = elements[index];
+    if (element.interactive === false) continue;
     if (element.shape === "polygon" && element.points && element.points.length >= 3) {
       if (pointInPolygon(element.points, x, y)) return element;
       continue;
