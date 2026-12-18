@@ -4859,7 +4859,7 @@ fn apply_swap_request(
     crate::italic::clear_italic_cache();
     clear_caption_cache();
     *layout = UiLayout::new(theme, screen_width(), screen_height());
-    ui.menu = None;
+    // A menu preview is drawn from `ui.menu`; keep it open across the swap.
     ui.auto_wait = 0.0;
     *swaps_used += 1;
     crate::visual_query::reset_text_hidden();
