@@ -61,7 +61,6 @@ export function MockPreview() {
         {previewError ? (
           <PreviewErrorNotice
             error={previewError}
-            prefixKey="mock.failed"
             testId="mock-preview-error"
           />
         ) : ended ? (

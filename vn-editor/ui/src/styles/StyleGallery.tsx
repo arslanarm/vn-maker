@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AssetEntry, StoredStyle, StylePreset, Theme } from "../api/types";
 import type { Issue } from "../gen/Issue";
-import { styleErrorCode, styleErrorMessage, styleErrorRaw } from "../api/style";
+import { styleErrorMessage } from "../api/style";
+import { ErrorNotice } from "../components/ErrorNotice";
 import { useEditor } from "../store";
 import { getLocale, t } from "../i18n";
 import { StagePortal, useThemeGameState, useThemeScreen } from "../v2/stage";
@@ -25,22 +26,6 @@ import {
   styleMissingAssetsFromIssues,
   type StyleMetadata,
 } from "./style";
-
-function StyleError({ error, testId }: { error: unknown; testId?: string }) {
-  const raw = styleErrorRaw(error);
-  const newer = styleErrorCode(error) === "style.newer_version";
-  return (
-    <div className="error style-error" role="alert" data-testid={testId}>
-      <span className="style-error-message">{styleErrorMessage(error)}</span>
-      {newer && raw && (
-        <details className="error-details style-error-details" data-testid="style-error-details">
-          <summary>{getLocale() === "ru" ? "Подробности" : "Details"}</summary>
-          <pre>{raw}</pre>
-        </details>
-      )}
-    </div>
-  );
-}
 
 interface StyleGalleryProps {
   theme: Theme;
@@ -434,8 +419,8 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
         </div>
       </div>
 
-      {loadError !== null && <StyleError error={loadError} />}
-      {error !== null && <StyleError error={error} testId="style-error" />}
+      {loadError !== null && <ErrorNotice error={loadError} className="error style-error" />}
+      {error !== null && <ErrorNotice error={error} testId="style-error" className="error style-error" />}
       {status && <div className="notice" role="status" data-testid="style-status">{status}</div>}
 
       <div className="style-grid" data-testid="style-presets">
@@ -447,7 +432,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
         // A stored file that can't be used is named, and doesn't hide the others.
         <div key={entry.file} className="style-stored-error" data-testid={`style-stored-error-${entry.file}`}>
           <b>{entry.file}</b>
-          <StyleError error={entry.error} />
+          <ErrorNotice error={entry.error} className="error style-error" />
         </div>
       ))}
       {myStyles.length === 0 ? (
@@ -491,9 +476,9 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
               {t("visual.stylePlacementNote")}
             </p>
           )}
-          {previewError !== null && <StyleError error={previewError} />}
+          {previewError !== null && <ErrorNotice error={previewError} className="error style-error" />}
           {detailMissing.length > 0 && (
-            <div className="error" role="alert" data-testid="style-missing-assets">
+            <div className="error style-error" role="alert" data-testid="style-missing-assets">
               {t("visual.styleMissingAsset", { list: detailMissing.join(", ") })}
             </div>
           )}
@@ -593,7 +578,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
                 ))}
               </select>
             </label>
-            {saveError !== null && <StyleError error={saveError} testId="style-save-error" />}
+            {saveError !== null && <ErrorNotice error={saveError} testId="style-save-error" className="error style-error" />}
             <div className="row spread">
               <span className="muted" data-testid="style-save-id">
                 id: {uniqueStyleId(styleIdFromName(meta.name), usedStyleIds)}

@@ -126,6 +126,19 @@ export function ProjectScreen() {
     deleteVariable(variable.id);
   }
 
+  const requestedProjectField = useEditor((state) => state.requestedProjectField ?? null);
+  useEffect(() => {
+    if (!requestedProjectField) return;
+    const el = document.querySelector<HTMLElement>(`[data-project-field="${requestedProjectField}"]`);
+    if (el) {
+      el.scrollIntoView({ block: "center" });
+      el.focus();
+      el.classList.add("issue-focus");
+      window.setTimeout(() => el.classList.remove("issue-focus"), 1600);
+    }
+    useEditor.setState({ requestedProjectField: null });
+  }, [requestedProjectField]);
+
   return (
     <section className="panel grow project-screen">
       <div className="row spread">
@@ -146,6 +159,7 @@ export function ProjectScreen() {
             <label>
               {t("project.gameTitle")}
               <input
+                data-project-field="title"
                 value={project.meta.title}
                 onChange={(event) =>
                   mutateProject((project) => ({
@@ -158,6 +172,7 @@ export function ProjectScreen() {
             <label>
               {t("project.saveId")}
               <input
+                data-project-field="game_id"
                 value={gameId}
                 placeholder={t("project.saveIdPlaceholder")}
                 onChange={(event) => {
@@ -177,6 +192,7 @@ export function ProjectScreen() {
             <label>
               {t("project.startScene")}
               <select
+                data-project-field="start_scene"
                 value={project.meta.start_scene}
                 onChange={(event) => setStartScene(event.target.value)}
               >

@@ -15,7 +15,7 @@ async function waitMockFrame(page: import("@playwright/test").Page): Promise<Fra
 async function addHotspotsStep(page: import("@playwright/test").Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".add-step select").selectOption("hotspots");
   await page.getByRole("button", { name: "Add step" }).click();
   await page.getByTestId("add-hotspot-hotspots").click();

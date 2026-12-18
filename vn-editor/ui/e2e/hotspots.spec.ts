@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("hotspots step: required/goto, preview overlay, views/nav and graph edge", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".add-step select").selectOption("hotspots");
   await page.getByRole("button", { name: "Add step" }).click();
   const form = page.locator(".hotspots-form");

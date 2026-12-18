@@ -90,6 +90,8 @@ export type PreviewErrorSource = "project" | "theme" | "screens";
 export interface PreviewErrorInfo {
   /// Plain, translated sentence for the artist (never JSON or "[object Object]").
   message: string;
+  /// Original backend/player text for the details fold only.
+  raw?: string;
   /// Validation failures point at the Problems tab instead of dumping details.
   openProblems: boolean;
   source: PreviewErrorSource | null;
@@ -228,6 +230,7 @@ export function previewErrorInfo(error: unknown): PreviewErrorInfo {
       sourceFromText(collected.text);
     return {
       message: t(`preview.validation.${source}` as Parameters<typeof t>[0]),
+      raw: collected.text || collected.codes.join(", "),
       openProblems: true,
       source,
     };

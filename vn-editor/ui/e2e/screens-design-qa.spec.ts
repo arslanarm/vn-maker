@@ -37,8 +37,8 @@ test("generic theme field shows inline issue, focuses from Problems and clears w
   await expect(inline).toContainText(/between 640 and 3840/);
   await expect(inline).not.toContainText("[object Object]");
 
-  await page.locator("header").getByRole("button", { name: /^Problems/ }).click();
-  await page.locator(".issue-row", { hasText: "between 640 and 3840" }).first().click();
+  await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
+  await page.locator(".v2-problem-card", { hasText: "between 640 and 3840" }).locator(".v2-repair").first().click();
   await expect(page.getByTestId("v2-all-settings")).toBeVisible();
   const allInput = page.locator('.v2-all-settings [data-setting-path="screen.base_width"] input[type="number"]');
   await expect(allInput).toBeVisible();

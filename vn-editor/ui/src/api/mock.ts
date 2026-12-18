@@ -1313,7 +1313,8 @@ export const mockApi: EditorApi = {
     return [];
   },
   async pickSaveFolder() {
-    return null;
+    // The browser mock has no folder dialog: "choosing" lands on the mock export folder.
+    return "/mock/exports";
   },
   async buildTemplates() {
     throw new Error(t("error.buildOnlySource"));
