@@ -305,3 +305,30 @@ for (const locale of ["en", "ru"] as const) {
     await expect(hint).toHaveCount(0);
   });
 }
+
+for (const locale of ["en", "ru"] as const) {
+  test(`F23: after Alt+↑ the answer's label follows it; F10: an emptied answer goes (${locale})`, async ({ page }) => {
+    await openScene(page, locale);
+    await page.getByTestId("moment-1").click();
+    const second = page.locator('[data-stage-item="game.choice.1"]');
+    await expect(second).toBeAttached({ timeout: 15_000 });
+    const button = (await second.boundingBox())!;
+    await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+    await expect(answerText(page)).toBeFocused();
+    await page.keyboard.press("Alt+ArrowUp");
+    await expect.poll(async () => (await scene(page)).steps.find((step) => step.id === "ask")!.options!.map((option) => option.label)).toEqual(["Climb down", "Stay"]);
+    const label = page.getByTestId("stage-selected");
+    await expect(label).toHaveCount(1);
+    await expect(label).toHaveAttribute("data-stage-id", "game.choice.0");
+    await expect(label.locator(".stage-tag")).toHaveText(locale === "ru" ? "Ответ 1" : "Answer 1");
+    await expect(page.locator(".stage-tag", { hasText: locale === "ru" ? "Ответ 2" : "Answer 2" })).toHaveCount(0);
+    // F10: emptied and closed, it goes, with Undo.
+    await expect(answerText(page)).toBeFocused();
+    await expect(answerText(page)).toHaveText("Climb down");
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Delete");
+    await page.keyboard.press("Escape");
+    await expect.poll(async () => (await scene(page)).steps.find((step) => step.id === "ask")!.options!.map((option) => option.label)).toEqual(["Stay"]);
+    await expect(page.getByTestId("stage-note")).toBeVisible();
+  });
+}

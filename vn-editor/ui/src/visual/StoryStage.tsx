@@ -846,6 +846,9 @@ export function StoryStage({
           frame={{ width: size().w, height: size().h }}
           onType={(index) => {
             setAnswerTyping(index);
+            // The answers moved under the pointer: its old outline would name
+            // the wrong one (QA F23).
+            setHoveredId(null);
             if (index === null) overlay.current?.focus({ preventScroll: true });
             else select(`game.choice.${index}`);
           }}
