@@ -149,6 +149,15 @@ describe("which choice the stage's answers belong to (QA D8)", () => {
     expect(choiceOnStage(two, "b", 0, null)).toBeNull();
   });
 
+  it("the scene's ending owns the stage when its own card is selected, even after a last choice step", () => {
+    // The ending's card keeps the last step (c2) as the step index.
+    expect(choiceOnStage(two, "a", 2, null, true)).toEqual(exit);
+    expect(choiceOnStage(two, "a", 2, c2, true)).toEqual(exit);
+    expect(choiceOnStage(two, "a", 2, null, false)).toEqual(c2);
+    // A scene without an end choice: the flag changes nothing.
+    expect(choiceOnStage(two, "b", 0, null, true)).toBeNull();
+  });
+
   it("tells choices apart by scene and step", () => {
     expect(sameChoice(c1, { ...c1 })).toBe(true);
     expect(sameChoice(c1, c2)).toBe(false);

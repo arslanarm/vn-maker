@@ -27,11 +27,20 @@ export function choiceHome(project: Project, sceneId: string, stepId: string | u
   return step?.type === "choice" ? { kind: "step", sceneId, stepId: step.id } : null;
 }
 
-/** Which choice the stage's answers belong to (QA D8). A selected choice step
- * always wins: the stage and the panel edit the same answers. Otherwise the
- * choice the player reports for its buttons, else the scene's end choice. */
-export function choiceOnStage(project: Project, sceneId: string, stepIndex: number, reported: ChoiceHome | null): ChoiceHome | null {
+/** Which choice the stage's answers belong to (QA D8). The scene's ending
+ * when its own card is selected (`exitShown`: the step index then still
+ * points at the last step, which may be a choice). Otherwise a selected choice
+ * step always wins: the stage and the panel edit the same answers. Otherwise
+ * the choice the player reports for its buttons, else the scene's end choice. */
+export function choiceOnStage(
+  project: Project,
+  sceneId: string,
+  stepIndex: number,
+  reported: ChoiceHome | null,
+  exitShown = false,
+): ChoiceHome | null {
   const scene = project.scenes[sceneId];
+  if (exitShown && scene?.exit.type === "choice") return { kind: "exit", sceneId };
   const step = scene?.steps[stepIndex];
   if (step?.type === "choice") return { kind: "step", sceneId, stepId: step.id };
   if (reported) return reported;

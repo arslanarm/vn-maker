@@ -27,7 +27,7 @@ import {
 } from "../scene/spriteLimits";
 import { useEditor } from "../store";
 import { InspectorPanel } from "../v2/SettingsPanels";
-import { setScenePanel, setThemeGameState, setThemeScreen, useScenePanel } from "../v2/stage";
+import { setScenePanel, setThemeGameState, setThemeScreen, useSceneExitSelected, useScenePanel } from "../v2/stage";
 import { panelKind } from "../scene/stepActions";
 import { createExit, stepKindKey } from "../scene/model";
 import { deleteStepCard, duplicateStepCard } from "./stepCommands";
@@ -748,7 +748,8 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
   const project = useEditor((state) => state.snapshot?.project);
   const dragged = useRef<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
-  const home = project ? homeOnStage(project, sceneId, stepIndex, undefined) : null;
+  const [exitSelected] = useSceneExitSelected();
+  const home = project ? homeOnStage(project, sceneId, stepIndex, undefined, exitSelected) : null;
   const unfit = useStage((state) => (home && state.unfit?.choice === choiceKey(home) ? state.unfit.answers : null));
   if (!project || !home) return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
   const list = answers(project, home);

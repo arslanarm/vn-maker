@@ -6,7 +6,7 @@ import { useI18n } from "../I18nProvider";
 import { characterName, cleanAssetName } from "../scene/moments";
 import type { VisualStateAt } from "../scene/visual-state";
 import { useEditor } from "../store";
-import { setSceneStepIndex } from "../v2/stage";
+import { getSceneExitSelected, setSceneStepIndex, useSceneExitSelected } from "../v2/stage";
 import { swallowNextClick } from "./clickGuard";
 import { DragHandles } from "./DragHandles";
 import { visualElementLabel } from "./elementLabel";
@@ -692,7 +692,7 @@ export function StoryStage({
       store.mutateProject((current) => removeStep(current, sceneId, stepId));
       undoNote(t("stage.lineRemoved"));
     } else {
-      const home = homeOnStage(project, sceneId, stepIndex, selected ?? undefined);
+      const home = homeOnStage(project, sceneId, stepIndex, selected ?? undefined, getSceneExitSelected());
       if (!home) return;
       // A button of another choice is not one of these answers (QA D8).
       if (!answerButtons.some((button) => button.index === kind.index)) return;
@@ -801,6 +801,7 @@ export function StoryStage({
 
   // ---- answers -------------------------------------------------------------
 
+  const [exitSelected] = useSceneExitSelected();
   const drawnAnswers = useMemo(
     () =>
       hits.flatMap((hit) => {
@@ -811,7 +812,7 @@ export function StoryStage({
       }),
     [hits, snapshot, sceneId],
   );
-  const answerHome = snapshot ? homeOnStage(snapshot.project, sceneId, stepIndex, drawnAnswers[0]?.hit) : null;
+  const answerHome = snapshot ? homeOnStage(snapshot.project, sceneId, stepIndex, drawnAnswers[0]?.hit, exitSelected) : null;
   // Only the buttons of the choice being edited take typing (QA D8).
   const { mine: answerButtons, foreign: foreignAnswers } = buttonsOf(answerHome, drawnAnswers);
   // A new answer is on the stage once the player has drawn it: ask again.

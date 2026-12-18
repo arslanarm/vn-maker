@@ -206,7 +206,9 @@ The tags beside the answers belong to the editor: players never see them. A
 small **if** (если) on a tag means the answer has a condition.
 
 The stage always shows the choice you selected, even when the scene has an
-earlier choice whose first answer would lead elsewhere. To get there the stage
+earlier choice whose first answer would lead elsewhere. The scene's ending has
+a card of its own when the scene ends with a choice: select it to edit the
+ending's answers on the stage and in the panel. To get there the stage
 stays in the scene: it picks an answer that goes on here and skips jumps before
 the selected moment. The line above the stage says so, for example **Shown as
 if you stay in this scene: jumps before the selected moment are skipped; at

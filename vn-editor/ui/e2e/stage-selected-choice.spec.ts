@@ -114,6 +114,59 @@ for (const lang of ["en", "ru"] as const) {
     expect(await options(page, "choice_continue")).toEqual(first);
   });
 
+  test(`${lang}: after typing on a last choice, the ending's card edits the ending, not that choice`, async ({ page }) => {
+    // QA D8 as found: the start scene ends with a new choice; its ending's own
+    // card keeps that choice as the selected step.
+    await page.addInitScript((locale) => localStorage.setItem("vn-editor-locale", locale), lang);
+    await page.goto("/");
+    await page.getByRole("button", { name: words[lang].open }).click();
+    await page.waitForFunction(() => Boolean((window as unknown as Win).__VN_EDITOR_STORE__?.getState().sceneId));
+    const start = await page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().sceneId);
+    await page.evaluate((sceneId) => {
+      const state = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
+      state.mutateProject((project: never) => {
+        const all = project as unknown as { scenes: Record<string, { steps: Step[] }> };
+        const scene = all.scenes[sceneId];
+        const added = [
+          { type: "line", id: "added_line", text: "Abc def ghi jkl." },
+          { type: "choice", id: "last", options: [{ label: "Talk on", then: "continue" }] },
+        ];
+        return { ...all, scenes: { ...all.scenes, [sceneId]: { ...scene, steps: [...scene.steps, ...added] } } };
+      });
+    }, start);
+    const labels = () =>
+      page.evaluate((sceneId) => {
+        const scene = (window as unknown as Win).__VN_EDITOR_STORE__.getState().snapshot.project.scenes[sceneId] as unknown as {
+          steps: Step[];
+          exit: { options: { text: string }[] };
+        };
+        return { last: scene.steps.find((step) => step.id === "last")!.options!.map((o) => o.label), ending: scene.exit.options.map((o) => o.text) };
+      }, start);
+    const before = await labels();
+    const count = await page.locator('[data-testid^="moment-col-"]').count();
+    // The choice's card: its answer on the stage takes typing.
+    await page.getByTestId(`moment-${count - 2}`).click();
+    await expect(shown(page)).toContainText("Talk on");
+    await typeOnAnswer(page, 0);
+    await expect(anyField(page)).toBeFocused({ timeout: 15_000 });
+    // The ending's card: the stage and the panel both show the ending's answers.
+    await page.getByTestId(`moment-${count - 1}`).click();
+    await expect(shown(page)).toContainText(before.ending[0]);
+    await expect(shown(page)).not.toContainText("Talk on");
+    await typeOnAnswer(page, 0);
+    await expect(anyField(page)).toBeFocused({ timeout: 15_000 });
+    await expect(page.getByTestId("stage-answer-input-0")).toHaveValue(before.ending[0]);
+    // Enter adds the next answer to the ending (after answer 1), shown and
+    // focused; the choice is untouched.
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Wait");
+    await expect.poll(async () => (await labels()).ending).toEqual([before.ending[0], "Wait", ...before.ending.slice(1)]);
+    await expect(shown(page)).toContainText("Wait");
+    await expect(anyField(page)).toBeFocused({ timeout: 15_000 });
+    expect((await labels()).last).toEqual(["Talk on"]);
+  });
+
   test(`${lang}: when a new answer can't reach the stage, its typing goes on in the panel`, async ({ page }) => {
     // A player that draws only two answer buttons.
     await twoChoices(page, lang, () => page.evaluate(() => localStorage.setItem("vn-mock-max-answers", "2")));
