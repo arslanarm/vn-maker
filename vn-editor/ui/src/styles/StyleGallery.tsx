@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AssetEntry, StylePreset, Theme } from "../api/types";
+import type { AssetEntry, StoredStyle, StylePreset, Theme } from "../api/types";
 import type { Issue } from "../gen/Issue";
 import { styleErrorCode, styleErrorMessage, styleErrorRaw } from "../api/style";
 import { useEditor } from "../store";
@@ -69,6 +69,9 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
   const snapshotTheme = useEditor((state) => state.snapshot?.theme ?? null);
   const [bundled, setBundled] = useState<StylePreset[]>([]);
   const [myStyles, setMyStyles] = useState<StylePreset[]>([]);
+  /** Stored files of My styles, by style id, and stored files that can't be used. */
+  const [storedFiles, setStoredFiles] = useState<Record<string, string>>({});
+  const [storedErrors, setStoredErrors] = useState<StoredStyle[]>([]);
   const [selected, setSelected] = useState<StylePreset | null>(null);
   const [hovered, setHovered] = useState<StylePreset | null>(null);
   const [merged, setMerged] = useState<{ id: string; theme: Theme; issues: Issue[] } | null>(null);
@@ -91,6 +94,25 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
       .bundledStylePresets()
       .then((presets) => {
         if (!cancelled) setBundled(presets);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setLoadError(err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+
+  // My styles are kept by the editor between sessions.
+  useEffect(() => {
+    let cancelled = false;
+    void api
+      .myStylesList()
+      .then((stored) => {
+        if (cancelled) return;
+        setMyStyles(stored.flatMap((entry) => (entry.preset ? [entry.preset] : [])));
+        setStoredFiles(Object.fromEntries(stored.flatMap((entry) => (entry.preset ? [[entry.preset.id, entry.file]] : []))));
+        setStoredErrors(stored.filter((entry) => entry.error));
       })
       .catch((err: unknown) => {
         if (!cancelled) setLoadError(err);
@@ -180,8 +202,11 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
     ...myStyles.map((preset) => preset.id),
   ]);
 
-  function addMyStyle(preset: StylePreset) {
-    setMyStyles((current) => [...current, preset]);
+  /** Keeps the style for later sessions, then shows it. */
+  async function addMyStyle(preset: StylePreset) {
+    const file = await api.myStylesSave(JSON.stringify(preset));
+    setStoredFiles((current) => ({ ...current, [preset.id]: file }));
+    setMyStyles((current) => [...current.filter((item) => item.id !== preset.id), preset]);
   }
 
   const activeIssues = merged && active && merged.id === active.id ? merged.issues : [];
@@ -228,7 +253,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
         ...myStyles.map((preset) => preset.id),
       ]);
       const preset = uniqueStylePresetId(result.preset, taken);
-      addMyStyle(preset);
+      await addMyStyle(preset);
       setSelected(preset);
       setHovered(null);
       setStatus(t("visual.styleImported"));
@@ -250,18 +275,13 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
       ]);
       const id = uniqueStyleId(styleIdFromName(meta.name), taken);
       const preset = await buildStylePresetFromTheme(theme, meta, id);
-      const result = await api.styleSave(JSON.stringify(preset));
-      if (result === "cancelled") {
-        setStatus(t("visual.styleCancelled"));
-        setSaveOpen(false);
-        return;
-      }
-      addMyStyle(preset);
+      // Kept by the editor; "Export style…" on the card writes a file to share.
+      await addMyStyle(preset);
       setSelected(preset);
       setHovered(null);
       setSaveOpen(false);
       setMeta(EMPTY_META);
-      setStatus(`${t("visual.styleSaved")}: ${result}`);
+      setStatus(t("visual.styleKept", { name: presetDisplayName(preset, false) }));
       setError(null);
     } catch (err) {
       setSaveError(err);
@@ -270,7 +290,13 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
     }
   }
 
-  function deleteLocal(preset: StylePreset) {
+  async function deleteLocal(preset: StylePreset) {
+    try {
+      await api.myStylesDelete(storedFiles[preset.id] ?? `${preset.id}.vnstyle.json`);
+    } catch (err) {
+      setError(err);
+      return;
+    }
     setMyStyles((current) => current.filter((item) => item.id !== preset.id));
     if (selected?.id === preset.id) {
       setSelected(null);
@@ -337,7 +363,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
               type="button"
               className="small danger"
               data-testid={`style-delete-${preset.id}`}
-              onClick={() => deleteLocal(preset)}
+              onClick={() => void deleteLocal(preset)}
             >
               {t("common.delete")}
             </button>
@@ -396,6 +422,13 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
       </div>
 
       <h3 style={{ margin: "0.6rem 0 0" }}>{t("visual.myStyles")}</h3>
+      {storedErrors.map((entry) => (
+        // A stored file that can't be used is named, and doesn't hide the others.
+        <div key={entry.file} className="style-stored-error" data-testid={`style-stored-error-${entry.file}`}>
+          <b>{entry.file}</b>
+          <StyleError error={entry.error} />
+        </div>
+      ))}
       {myStyles.length === 0 ? (
         <p className="muted" data-testid="style-my-empty">{t("visual.myStylesEmpty")}</p>
       ) : (

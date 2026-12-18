@@ -433,6 +433,14 @@ export function connectScenes(
   }
 }
 
+/** The scene a "go to" exit leads to now: the one a replace would drop.
+ * Its title, for the "Go here instead of …" menu. */
+export function replacedTargetTitle(project: Project, from: string): string | null {
+  const exit = project.scenes[from]?.exit;
+  if (exit?.type !== "goto") return null;
+  return project.scenes[exit.scene]?.title || exit.scene;
+}
+
 /** @deprecated Use connectScenes; retained for callers that only need a jump. */
 export function connectScenesByJump(project: Project, from: string, to: string): Project {
   const scene = project.scenes[from];

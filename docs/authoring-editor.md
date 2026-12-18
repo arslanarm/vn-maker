@@ -113,8 +113,8 @@ picture from a folder onto that tab.
 
 You can also drop files from a folder onto the stage. They are copied into the
 project first. One picture or sound goes on this moment, like one from the
-panel, and **Shift** works the same. Two or more files only go into the panel,
-and nothing changes on the stage. After a sound is added, a note says which
+panel, and **Shift** works the same. Two or more files only go to the shelf
+and the Library, and nothing changes on the stage. After a sound is added, a note says which
 moment it is in, and the moment's card shows ♪.
 
 If the stage says the player is older, build or install newer player templates.
