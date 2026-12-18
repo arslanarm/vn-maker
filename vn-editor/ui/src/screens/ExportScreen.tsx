@@ -3,7 +3,7 @@ import type { ExportReport, FontStatus, TargetInfo } from "../api/types";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { errorMessage, errorPresentation } from "../errors";
-import { presentError, targetActionLabel } from "../problems/present";
+import { exportProblemsActionLabel, presentError, targetActionLabel } from "../problems/present";
 import { navigateToTarget } from "../problems/navigate";
 import { DetailsFold } from "../components/DetailsFold";
 import type { FixTarget } from "../gen/FixTarget";
@@ -69,7 +69,7 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
 
   const showErrorAction = presented?.action && (presented.code === "export.validation" || presented.action.target.kind !== "none");
   const errorActionLabel = presented?.code === "export.validation"
-    ? (locale === "ru" ? "Открыть проблемы" : "Open Problems")
+    ? exportProblemsActionLabel(locale)
     : presented?.action ? targetActionLabel(presented.action.target, locale) : "";
   async function runErrorAction(target: FixTarget) {
     if (presented?.code === "export.validation") { navigateToTarget({ kind: "none", reason: "global" }); useEditor.getState().setTab("problems"); return; }

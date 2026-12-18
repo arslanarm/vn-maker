@@ -585,3 +585,7 @@ export function presentError(error: AppError, locale: PlainLocale): PresentedErr
 export function targetActionLabel(target: FixTarget, locale: PlainLocale): string {
   return errorTargetLabel(target, locale);
 }
+
+export function exportProblemsActionLabel(locale: PlainLocale): string {
+  return locale === "ru" ? "Открыть проблемы" : "Open Problems";
+}
