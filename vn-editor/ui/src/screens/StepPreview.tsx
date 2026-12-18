@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { BannerSlotContext } from "../components/BannerSlot";
 import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import { t } from "../i18n";
@@ -58,6 +60,7 @@ export function StepPreview({
   step: Step | undefined;
   stepIndex: number;
 }) {
+  const bannerSlot = useContext(BannerSlotContext);
   const snapshot = useEditor((state) => state.snapshot);
   const api = useEditor((state) => state.api);
   const infoMock = useEditor((state) => state.infoMock);
@@ -529,9 +532,9 @@ export function StepPreview({
               {t("preview.assumed", { assumed: stateAt.assumed.join("; ") })}
             </p>
           ) : null}
-          {error !== null && (
-            <PreviewErrorNotice error={error} testId="preview-error" />
-          )}
+          {error !== null && (bannerSlot
+            ? createPortal(<PreviewErrorNotice error={error} testId="preview-error" />, bannerSlot)
+            : <PreviewErrorNotice error={error} testId="preview-error" />)}
           <div className="step-preview-stage" style={{ aspectRatio: ratio }}>
             {(["a", "b"] as const).map((slot) =>
               slotUrls[slot] ? (

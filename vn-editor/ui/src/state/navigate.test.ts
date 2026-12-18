@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { FixTarget } from "../gen/FixTarget";
 import { useEditor } from "../store";
 import { navigateToTarget, targetIsFixable } from "./navigate";
-import { targetActionLabel } from "./present";
+import { targetActionLabel } from "../problems/present";
 
 // Exhaustive by type: a new `kind` in gen/FixTarget.ts fails `tsc` here until it
 // gets a sample (and so a handler and label check below).

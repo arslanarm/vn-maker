@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { t } from "../i18n";
 import { useI18n } from "../I18nProvider";
-import { navigateToTarget, targetIsFixable } from "../problems/navigate";
+import { navigateToTarget, targetIsFixable } from "../state/navigate";
 import { presentStoreError, type StoreErrorSource } from "../state/storeError";
 import { DetailsFold } from "./DetailsFold";
 
