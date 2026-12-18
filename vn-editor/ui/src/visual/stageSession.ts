@@ -8,6 +8,7 @@ import { useEditor } from "../store";
 import { getSceneStepIndex, setSceneStepIndex } from "../v2/stage";
 import type { StageClient } from "./stageProtocol";
 import type { EffectTarget } from "./effectTarget";
+import type { CameraValues } from "./cameraFrame";
 import type { FormatState } from "./StageFormat";
 import type { TextFieldApi } from "./StageTextField";
 import {
@@ -79,6 +80,11 @@ interface StageSession {
   effect: EffectTarget | null;
   /** The player can show an effect part-way (`effect_scrub`). */
   effectScrub: boolean;
+  /** A camera chip: `aim` shows the whole picture with the frame on it,
+   * `watch` shows the move from the scrub bar. */
+  cameraView: "aim" | "watch";
+  /** The frame being dragged, before it is written. */
+  cameraDraft: CameraValues | null;
 }
 
 export const useStage = create<StageSession>(() => ({
@@ -99,12 +105,14 @@ export const useStage = create<StageSession>(() => ({
   typeNew: null,
   effect: null,
   effectScrub: false,
+  cameraView: "aim",
+  cameraDraft: null,
 }));
 
 /** Open a chip's effect: its moment is selected and nothing on the stage is. */
 export function openEffect(effect: EffectTarget | null) {
   if (effect) useEditor.getState().setVisualSelectedId(null);
-  useStage.setState({ effect });
+  useStage.setState({ effect, cameraView: "aim", cameraDraft: null });
 }
 
 /** Says what was just removed, with Undo. */

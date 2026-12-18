@@ -956,6 +956,16 @@
             node.style.left = insert.position.x * 100 + "%";
             node.style.top = insert.position.y * 100 + "%";
           }
+          if (patch.camera) {
+            if (!shownState) return "no scene";
+            const camera = { zoom: 1, x: 0.5, y: 0.5, ...(shownState.visual.camera || {}), ...patch.camera };
+            shownState.visual.camera = camera;
+            const applied = cameraTransform(camera);
+            sceneLayer.style.transform = applied.transform;
+            sceneLayer.dataset.zoom = String(applied.zoom);
+            sceneLayer.dataset.x = String(camera.x);
+            sceneLayer.dataset.y = String(camera.y);
+          }
           return null;
         }
         window.addEventListener("message", function (event) {

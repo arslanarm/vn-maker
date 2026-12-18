@@ -111,3 +111,23 @@ export function nudgeCamera(start: CameraValues, dx: number, dy: number, big: bo
   const camera = clampToView({ zoom: start.zoom, x: start.x + dx * step, y: start.y + dy * step }, background, frame);
   return { zoom: round(camera.zoom, 2), x: round(camera.x, 3), y: round(camera.y, 3) };
 }
+
+/** What a camera step aims at: its own numbers over where the camera was
+ * (vn-core: an absent field keeps the current value). */
+export function cameraOfStep(step: { zoom?: number | null; x?: number | null; y?: number | null }, before: CameraValues | null | undefined): CameraValues {
+  const was = before ?? USUAL_CAMERA;
+  return clampCamera({ zoom: step.zoom ?? was.zoom, x: step.x ?? was.x, y: step.y ?? was.y });
+}
+
+/** The step with the frame's numbers written in. */
+export function withCamera<T extends object>(step: T, camera: CameraValues): T {
+  return { ...step, zoom: camera.zoom, x: camera.x, y: camera.y };
+}
+
+/** "×1.75" for the zoom, "40%" for an aim number. */
+export function zoomText(zoom: number): string {
+  return `×${Math.round(zoom * 100) / 100}`;
+}
+export function aimText(value: number): string {
+  return `${Math.round(value * 1000) / 10}%`;
+}

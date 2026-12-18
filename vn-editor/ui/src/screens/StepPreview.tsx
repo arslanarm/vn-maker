@@ -19,6 +19,7 @@ import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../
 import { momentForStep } from "../scene/moments";
 import { useStage } from "../visual/stageSession";
 import { EffectStage } from "../visual/EffectStage";
+import { CameraOnStage } from "../visual/CameraStage";
 import type { EffectTarget } from "../visual/effectTarget";
 
 const ASPECTS = [
@@ -102,6 +103,15 @@ export function StepPreview({
   useEffect(() => {
     if (openedEffect && !effect) useStage.setState({ effect: null });
   }, [openedEffect, effect]);
+  const cameraView = useStage((state) => state.cameraView);
+  const aiming = effect?.kind === "camera" && cameraView === "aim";
+  // Back from watching the move to aiming: show the moment again.
+  const wasAiming = useRef(aiming);
+  useEffect(() => {
+    if (aiming && !wasAiming.current && slotUrlsRef.current[visibleSlotRef.current]) sendStateTo(visibleSlotRef.current);
+    wasAiming.current = aiming;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aiming]);
   // Closing it settles the stage on the moment again.
   const hadEffect = useRef(false);
   useEffect(() => {
@@ -555,7 +565,7 @@ export function StepPreview({
           {error !== null && (
             <PreviewErrorNotice error={error} testId="preview-error" />
           )}
-          <div className="step-preview-stage" style={{ aspectRatio: ratio }}>
+          <div className={`step-preview-stage${aiming ? " camera-aim" : ""}`} style={{ aspectRatio: ratio }}>
             {(["a", "b"] as const).map((slot) =>
               slotUrls[slot] ? (
                 <iframe
@@ -589,7 +599,17 @@ export function StepPreview({
                 frameUrl={slotUrls[visibleSlot] ? `${visibleSlot}:${slotUrls[visibleSlot]}` : ""}
               />
             )}
-            {effect && step?.type !== "hotspots" && <EffectStage sceneId={scene.id} effect={effect} revision={stateAt} onPlay={() => playEffect(effect)} />}
+            {effect?.kind === "camera" && step?.type !== "hotspots" && (
+              cameraView === "aim"
+                ? <CameraOnStage sceneId={scene.id} stepId={effect.stepId} revision={stateAt} />
+                : <button type="button" className="camera-aim-again" data-testid="camera-aim-again" onClick={() => useStage.setState({ cameraView: "aim" })}>{t("camera.aimAgain")}</button>
+            )}
+            {effect && step?.type !== "hotspots" && (
+              <EffectStage sceneId={scene.id} effect={effect} revision={stateAt} onPlay={() => playEffect(effect)}
+                idle={aiming}
+                knownDurationMs={effect.kind === "camera" ? Number((scene.steps.find((item) => item.id === effect.stepId) as { duration_ms?: number | null } | undefined)?.duration_ms ?? 0) : 0}
+                onWatch={effect.kind === "camera" ? () => { if (useStage.getState().cameraView !== "watch") useStage.setState({ cameraView: "watch" }); } : undefined} />
+            )}
             {!slotUrls.a && !slotUrls.b && <span className="muted">{t("common.loadingPreview")}</span>}
           </div>
         </>

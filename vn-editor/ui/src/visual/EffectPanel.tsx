@@ -68,7 +68,6 @@ export function EffectPanel({ chip, patch, theme, onChange, onUseForEvery, note 
   const value = effectiveEffect(patch, theme);
   const kinds = allowedKinds(chip);
   const kindIndex = Math.max(0, kinds.indexOf(value.kind));
-  const paceIndex = Math.max(0, PACES.indexOf(value.easing));
   const plan = useForEvery(patch, theme);
   const noun = NOUN[chip];
   const setKind = (kind: TransitionKind) => onChange(withField(patch, "kind", kind));
@@ -96,15 +95,7 @@ export function EffectPanel({ chip, patch, theme, onChange, onUseForEvery, note 
         </span>
       </ControlRow>
       <ControlRow label={t("effect.pace")}>
-        <span className="effect-pace v2-pace" role="radiogroup" aria-label={t("effect.pace")} data-testid="effect-pace">
-          {PACES.map((pace, index) => (
-            <button key={pace} type="button" role="radio" aria-label={PACE[pace][lang]} title={PACE[pace][lang]} aria-checked={value.easing === pace}
-              tabIndex={index === paceIndex ? 0 : -1} data-pace={pace} onClick={() => setPace(pace)}
-              onKeyDown={(e) => radioKeys(e, PACES.length, paceIndex, (next) => setPace(PACES[next]))}>
-              <svg viewBox="-1 -1 30 16" width="30" height="16" aria-hidden="true"><path d={pacePath(pace)} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-            </button>
-          ))}
-        </span>
+        <PacePicker value={value.easing} onChange={setPace} />
       </ControlRow>
       <ControlRow label={t("effect.skip")}>
         <Switch label={t("effect.skip")} checked={value.skippable} onChange={(on) => onChange(withField(patch, "skippable", on))} />
@@ -128,5 +119,25 @@ export function EffectPanel({ chip, patch, theme, onChange, onUseForEvery, note 
         )}
       </div>
     </section>
+  );
+}
+
+/** The four pace curves (§13.4), named with the catalog's words. */
+export function PacePicker({ value, onChange }: { value: Easing; onChange: (pace: Easing) => void }) {
+  useI18n();
+  const lang = getLocale() === "ru" ? "ru" : "en";
+  const paceIndex = Math.max(0, PACES.indexOf(value));
+  const setPace = onChange;
+  const current = value;
+  return (
+    <span className="effect-pace v2-pace" role="radiogroup" aria-label={t("effect.pace")} data-testid="effect-pace">
+          {PACES.map((pace, index) => (
+            <button key={pace} type="button" role="radio" aria-label={PACE[pace][lang]} title={PACE[pace][lang]} aria-checked={current === pace}
+              tabIndex={index === paceIndex ? 0 : -1} data-pace={pace} onClick={() => setPace(pace)}
+              onKeyDown={(e) => radioKeys(e, PACES.length, paceIndex, (next) => setPace(PACES[next]))}>
+              <svg viewBox="-1 -1 30 16" width="30" height="16" aria-hidden="true"><path d={pacePath(pace)} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+            </button>
+          ))}
+        </span>
   );
 }

@@ -2269,3 +2269,22 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell button.v2-chip-effect.open { background: var(--v2-here); color: #0d2236; }
 .v2-shell button.v2-chip-effect.open img { filter: none; }
 .v2-shell button.v2-chip-effect:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 1px; }
+/* R8 camera (design frame 09): the stage shows the whole picture, the blue frame is what the player sees. */
+.step-preview-stage.camera-aim .stage-overlay { visibility: hidden; }
+.camera-stage { position: absolute; inset: 0; z-index: 12; overflow: hidden; touch-action: none; user-select: none; }
+.camera-stage button.camera-frame { position: absolute; box-sizing: border-box; padding: 0; margin: 0; border: 2px solid var(--v2-here); border-radius: 0; background: transparent; box-shadow: 0 0 0 9999px #0008; cursor: move; }
+.camera-frame:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.camera-frame.dragging { cursor: grabbing; }
+.camera-tag { position: absolute; left: -2px; bottom: 100%; margin-bottom: 3px; padding: 2px 7px; border-radius: 3px; background: var(--v2-here); color: #0d2236; font: 600 11.5px var(--v2-font); white-space: nowrap; pointer-events: none; }
+.camera-corner { position: absolute; width: 10px; height: 10px; border: 2px solid var(--v2-here); background: #fff; box-sizing: border-box; }
+.camera-corner.nw { left: -6px; top: -6px; cursor: nwse-resize; }
+.camera-corner.ne { right: -6px; top: -6px; cursor: nesw-resize; }
+.camera-corner.sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.camera-corner.se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.camera-aim-again { position: absolute; left: 12px; top: 12px; z-index: 13; height: 26px; padding: 0 10px; border: 1px solid var(--v2-here); border-radius: 5px; background: var(--v2-chrome); color: var(--v2-ink); font: 12px var(--v2-font); cursor: pointer; }
+.camera-aim-fields { display: flex; gap: 10px; padding: 0 10px 2px; }
+.camera-aim-keys { display: block; padding: 0 10px 6px; color: var(--v2-mute); font-size: 11.5px; }
+.camera-aim-fields label { display: inline-flex; align-items: center; gap: 3px; color: var(--v2-mute); }
+.camera-aim-fields .v2-field { width: 58px; }
+.camera-actions { display: flex; gap: 6px; padding: 6px 10px; }
+.camera-actions .v2-button { flex: 1; }

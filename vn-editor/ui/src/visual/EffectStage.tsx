@@ -7,12 +7,19 @@ import { ScrubBar } from "./ScrubBar";
 import { useStage } from "./stageSession";
 import { autoplayFor, prefersReducedMotion, scrubModeFor, type EffectTarget } from "./effectTarget";
 
-export function EffectStage({ sceneId, effect, revision, onPlay }: {
+export function EffectStage({ sceneId, effect, revision, idle = false, knownDurationMs = 0, onWatch, onPlay }: {
   sceneId: string;
   effect: EffectTarget;
   /** Changes each time the stage was told to show the moment again (an edit,
    * a new moment): the effect is asked for again at the same time. */
   revision: unknown;
+  /** The stage shows something else (the camera frame): ask the player only
+   * once the bar is used. */
+  idle?: boolean;
+  /** How long it is before the player says (the camera step's own time). */
+  knownDurationMs?: number;
+  /** The bar was used. */
+  onWatch?: () => void;
   /** ▶ for what can't be scrubbed: the stage plays it as the game does. */
   onPlay: () => void;
 }) {
@@ -34,7 +41,7 @@ export function EffectStage({ sceneId, effect, revision, onPlay }: {
     setDuration(0);
     setTime(0);
     setFailed(false);
-    if (!scrubs || !client || !live) return;
+    if (!scrubs || !client || !live || idle) return;
     const request = ++asked.current;
     void client.scrub(sceneId, effect.stepId, 0).then((answer) => {
       if (request !== asked.current) return;
@@ -43,13 +50,13 @@ export function EffectStage({ sceneId, effect, revision, onPlay }: {
     });
     // A new chip or a new player starts again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sceneId, effect.stepId, effect.kind, client, scrubs, live]);
+  }, [sceneId, effect.stepId, effect.kind, client, scrubs, live, idle]);
 
   // The stage settled on the moment again: show the effect where it was.
   const timeRef = useRef(time);
   timeRef.current = time;
   useEffect(() => {
-    if (!scrubs || !client || !live || !revision) return;
+    if (!scrubs || !client || !live || !revision || idle) return;
     void client.scrub(sceneId, effect.stepId, timeRef.current).then((answer) => {
       if (answer?.ok) setDuration(answer.durationMs);
     });
@@ -57,6 +64,7 @@ export function EffectStage({ sceneId, effect, revision, onPlay }: {
   }, [revision]);
 
   const seek = (timeMs: number) => {
+    onWatch?.();
     setTime(timeMs);
     if (!client) return;
     void client.scrub(sceneId, effect.stepId, timeMs).then((answer) => {
@@ -69,9 +77,9 @@ export function EffectStage({ sceneId, effect, revision, onPlay }: {
     <ScrubBar
       key={`${effect.stepId}:${effect.kind}`}
       mode={mode}
-      durationMs={duration}
+      durationMs={duration || knownDurationMs}
       timeMs={time}
-      autoplay={autoplayFor(mode, prefersReducedMotion())}
+      autoplay={!idle && effect.kind !== "camera" && autoplayFor(mode, prefersReducedMotion())}
       onSeek={seek}
       onPlay={onPlay}
     />

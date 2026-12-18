@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cameraFrameRect, cameraFromFrameRect, clampCamera, clampToView, moveFrame, nudgeCamera, zoomFromCorner, USUAL_CAMERA } from "./cameraFrame";
+import { aimText, cameraFrameRect, cameraFromFrameRect, cameraOfStep, clampCamera, clampToView, moveFrame, nudgeCamera, withCamera, zoomFromCorner, zoomText, USUAL_CAMERA } from "./cameraFrame";
 
 const frame = { width: 1280, height: 720 };
 
@@ -92,5 +92,19 @@ describe("arrow keys", () => {
     expect(nudgeCamera(start, 1, 0, false, null, frame)).toEqual({ zoom: 2, x: 0.51, y: 0.5 });
     expect(nudgeCamera(start, 0, -1, true, null, frame)).toEqual({ zoom: 2, x: 0.5, y: 0.4 });
     expect(nudgeCamera(start, 0, -9, true, null, frame)).toEqual({ zoom: 2, x: 0.5, y: 0.25 });
+  });
+});
+
+describe("camera step values", () => {
+  it("keeps where the camera was for a field the step leaves out", () => {
+    expect(cameraOfStep({ zoom: 2 }, { zoom: 1.5, x: 0.3, y: 0.7 })).toEqual({ zoom: 2, x: 0.3, y: 0.7 });
+    expect(cameraOfStep({}, null)).toEqual(USUAL_CAMERA);
+    expect(cameraOfStep({ zoom: 20, x: -1 }, null)).toEqual({ zoom: 8, x: 0, y: 0.5 });
+  });
+  it("writes the frame's numbers into the step and says them plainly", () => {
+    expect(withCamera({ id: "c", type: "camera", duration_ms: 600 }, { zoom: 1.75, x: 0.4, y: 0.6 }))
+      .toEqual({ id: "c", type: "camera", duration_ms: 600, zoom: 1.75, x: 0.4, y: 0.6 });
+    expect(zoomText(1.75)).toBe("×1.75");
+    expect(aimText(0.405)).toBe("40.5%");
   });
 });

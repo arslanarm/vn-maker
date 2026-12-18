@@ -4,7 +4,11 @@ import { errorMessage } from "../errors";
 import type { AssetEntry } from "../api/types";
 import { previewFor } from "../assets/preview";
 import { t, type MessageKey } from "../i18n";
-import { EffectPanel } from "./EffectPanel";
+import { EffectPanel, PacePicker } from "./EffectPanel";
+import { CAMERA_ZOOM_MAX, CAMERA_ZOOM_MIN, cameraOfStep, clampCamera, USUAL_CAMERA, type CameraValues } from "./cameraFrame";
+import { useCameraBefore, writeCamera } from "./CameraStage";
+import { EFFECT_MS_MAX, msOfSeconds, secondsOf } from "./scrub";
+import type { Easing } from "../gen/Easing";
 import { cleanPatch, themeCategory, useForEvery, withPatch, withThemeDefault, type EffectChip, type EffectPatch, type ThemeTransition } from "./effectChoice";
 import { effectField } from "./effectTarget";
 import { useI18n } from "../I18nProvider";
@@ -22,7 +26,7 @@ import { InspectorPanel } from "../v2/SettingsPanels";
 import { setThemeGameState, setThemeScreen } from "../v2/stage";
 import { inspectorRows } from "../theme/inspector";
 import { themeForEditing } from "../theme/defaults";
-import { ControlRow, FreePlacePad, HintLine, ScopeNote, Segments, SliderNumber } from "../v2/controls";
+import { ControlRow, FreePlacePad, HintLine, NumberField, ScopeNote, Segments, SliderNumber, Switch, TimeSlider } from "../v2/controls";
 import { swallowNextClick } from "./clickGuard";
 import { openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage } from "./stageSession";
 import { guessPictureUse } from "./pictureUse";
@@ -54,6 +58,7 @@ export function StagePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex:
   if (target?.kind === "text") return <LinePanel sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "answer") return <ChoicePanel sceneId={sceneId} stepIndex={stepIndex} />;
   if (selectedId?.startsWith("game.") && !target && inspectorRows(selectedId).length > 0) return <EverySceneSettings owner={selectedId} />;
+  if (effect?.kind === "camera" && !selectedId) return <CameraSettings sceneId={sceneId} stepId={effect.stepId} />;
   if (effect && !selectedId && effect.kind !== "camera" && effect.kind !== "shake" && effect.kind !== "sceneEffect") return <EffectSettings sceneId={sceneId} chip={effect.kind} stepId={effect.stepId} />;
   return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
 }
@@ -106,6 +111,71 @@ function EffectSettings({ sceneId, chip, stepId }: { sceneId: string; chip: Effe
       </div>
       <EffectPanel chip={chip} patch={patch} theme={theme} onChange={write} onUseForEvery={useEvery}
         note={note?.for === key ? { kind: note.kind, onUndo: () => { useEditor.getState().undo(); setNote(null); } } : null} />
+    </section>
+  );
+}
+
+/** The camera step of a camera chip (frame 09): what dragging the frame
+ * does, as numbers, plus its time, pace and wait. */
+function CameraSettings({ sceneId, stepId }: { sceneId: string; stepId: string }) {
+  const snapshot = useEditor((state) => state.snapshot);
+  const mutateProject = useEditor((state) => state.mutateProject);
+  const draft = useStage((state) => state.cameraDraft);
+  const before = useCameraBefore(sceneId, stepId);
+  const scene = snapshot?.project.scenes[sceneId];
+  const index = scene ? scene.steps.findIndex((item) => item.id === stepId) : -1;
+  const step = index >= 0 ? scene!.steps[index] : undefined;
+  if (!scene || !step || step.type !== "camera") return null;
+  const camera = draft ?? cameraOfStep(step, before);
+  const aim = () => useStage.setState({ cameraView: "aim" });
+  const setCamera = (next: CameraValues) => { aim(); writeCamera(sceneId, stepId, clampCamera(next)); };
+  const setField = (patch: Partial<{ duration_ms: number; easing: Easing; wait: boolean }>) => {
+    aim();
+    mutateProject((project) => {
+      const target = project.scenes[sceneId];
+      if (!target) return project;
+      const steps = target.steps.map((item) => (item.id === stepId ? ({ ...item, ...patch } as typeof item) : item));
+      return { ...project, scenes: { ...project.scenes, [sceneId]: { ...target, steps } } };
+    });
+  };
+  const duration = Number(step.duration_ms ?? 0);
+  const pinned = duration > EFFECT_MS_MAX;
+  return (
+    <section className="stage-panel stage-camera" data-testid="stage-inspector" data-effect="camera">
+      <div className="stage-panel-head reach-here">
+        <h2>{t("effect.chip.camera")}</h2>
+        <button type="button" className="small" onClick={() => openEffect(null)} data-testid="stage-back">{t("stage.back")}</button>
+      </div>
+      <ScopeNote scope="here">{t("camera.scope")}</ScopeNote>
+      <ControlRow label={t("camera.zoom")}>
+        <span data-testid="camera-zoom">
+          <SliderNumber label={t("camera.zoom")} value={camera.zoom} min={CAMERA_ZOOM_MIN} max={CAMERA_ZOOM_MAX} step={0.05} unit="×" mark={1}
+            onChange={(zoom) => setCamera({ ...camera, zoom })} />
+        </span>
+      </ControlRow>
+      <ControlRow label={t("camera.aim")}>
+        <span className="camera-aim-fields" data-testid="camera-aim">
+          <label>↔<NumberField label={t("camera.across")} value={Math.round(camera.x * 1000) / 10} min={0} max={100} step={0.1} onChange={(x) => setCamera({ ...camera, x: x / 100 })} /><em>%</em></label>
+          <label>↕<NumberField label={t("camera.down")} value={Math.round(camera.y * 1000) / 10} min={0} max={100} step={0.1} onChange={(y) => setCamera({ ...camera, y: y / 100 })} /><em>%</em></label>
+        </span>
+      </ControlRow>
+      <small className="camera-aim-keys">{t("camera.aimKeys")}</small>
+      <ControlRow label={t("camera.takes")}>
+        <span className="effect-time" data-testid="camera-time" data-pinned={pinned ? "true" : undefined}>
+          <TimeSlider label={t("camera.takes")} value={secondsOf(duration)} max={pinned ? secondsOf(duration) : EFFECT_MS_MAX / 1000}
+            onChange={(seconds) => setField({ duration_ms: msOfSeconds(seconds) })} />
+        </span>
+      </ControlRow>
+      <ControlRow label={t("effect.pace")}>
+        <PacePicker value={(step.easing ?? "ease_in_out") as Easing} onChange={(easing) => setField({ easing })} />
+      </ControlRow>
+      <ControlRow label={t("camera.wait")}>
+        <Switch label={t("camera.wait")} checked={Boolean(step.wait)} onChange={(wait) => setField({ wait })} />
+      </ControlRow>
+      <div className="camera-actions">
+        <button type="button" className="v2-button" data-testid="camera-shake" onClick={() => { useEditor.getState().insertStep(sceneId, index + 1, "camera_shake"); openEffect(null); }}>{t("camera.shake")}</button>
+        <button type="button" className="v2-button" data-testid="camera-full" disabled={camera.zoom === 1 && camera.x === 0.5 && camera.y === 0.5} onClick={() => setCamera({ ...USUAL_CAMERA })}>{t("camera.full")}</button>
+      </div>
     </section>
   );
 }
