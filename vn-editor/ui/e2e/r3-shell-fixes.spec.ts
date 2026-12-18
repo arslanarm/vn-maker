@@ -199,8 +199,8 @@ test("F7: Export scrolls the finished result into view inside the window", async
     });
   });
   await page.getByRole("button", { name: "Export", exact: true }).click();
-  await page.getByLabel("Output folder").fill("/mock/exports");
-  await page.getByRole("button", { name: "Start export" }).click();
+  await page.getByRole("button", { name: "Choose folder…" }).click();
+  await page.getByRole("button", { name: "Export for browser" }).click();
   const result = page.locator('.export-result[role="status"]');
   await expect(result).toContainText("Export finished");
   await expect.poll(async () => {

@@ -8,6 +8,8 @@ import type { AnimationImportResult } from "../api/types";
 import { estimateAnimationMemory } from "../assets/animation";
 import { invalidateAllPreviews } from "../assets/preview";
 import { useEditor } from "../store";
+import { DetailsFold } from "../components/DetailsFold";
+import { ErrorNotice } from "../components/ErrorNotice";
 import { t, tp, getLocale } from "../i18n";
 import { errorMessage, errorPresentation } from "../errors";
 import { presentError } from "../problems/present";
@@ -265,6 +267,7 @@ export function LibraryScreen() {
   const [importMenuOpen, setImportMenuOpen] = useState(false);
   const [selectedCharacter, setSelectedCharacter] = useState<string | null>(null);
   const [selectedAsset, setSelectedAsset] = useState<string | null>(null);
+  const requestedAsset = useEditor((state) => state.requestedAsset ?? null);
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Kind>("image");
   const [files, setFiles] = useState<File[]>([]);
@@ -272,14 +275,28 @@ export function LibraryScreen() {
   const [nativeFiles, setNativeFiles] = useState<string[]>([]);
   const [nativeLicences, setNativeLicences] = useState<string[]>([]);
   const [report, setReport] = useState<ImportReport | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [errorAction, setErrorAction] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [audioError, setAudioError] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ asset: AssetEntry; refs: string[] } | null>(null);
   const [animationOpen, setAnimationOpen] = useState(false);
   const audioStop = useRef<(() => void) | null>(null);
   useEffect(() => () => audioStop.current?.(), []);
+  useEffect(() => {
+    if (error !== null && error !== t("assets.audioUnavailable")) setAudioError(false);
+  }, [error]);
+  useEffect(() => {
+    if (!requestedAsset) return;
+    const latest = useEditor.getState().snapshot;
+    const asset = latest?.assets.find((item) => item.path === requestedAsset);
+    if (latest && asset) {
+      setSection(assetSection(asset, latest.project, latest.theme, latest.screens));
+      setSelectedCharacter(null);
+      setSelectedAsset(requestedAsset);
+      useEditor.setState({ requestedAsset: null });
+    }
+  }, [requestedAsset]);
   useEffect(() => {
     if (!importMenuOpen) return;
     const onKey = (event: KeyboardEvent) => {
@@ -405,7 +422,7 @@ export function LibraryScreen() {
     const support = await loadAudioSupport(api);
     if (!support.available) {
       setError(t("assets.audioUnavailable"));
-      setErrorAction(null);
+      setAudioError(true);
       return;
     }
     const url = await api.assetPreview(asset.path);
@@ -417,7 +434,7 @@ export function LibraryScreen() {
       onStatus: (status) => {
         if (status.state === "unavailable") {
           setError(t("assets.audioUnavailable"));
-          setErrorAction(null);
+          setAudioError(true);
         }
       },
     });
@@ -448,9 +465,7 @@ export function LibraryScreen() {
       if (nextKind === "licence") setNativeLicences(paths);
       else setNativeFiles(paths);
     } catch (cause) {
-      const presented = errorPresentation(cause);
-      setError(presented?.message ?? errorMessage(cause));
-      setErrorAction(presented?.action?.label ?? null);
+      setError(cause);
     }
   }
 
@@ -518,9 +533,7 @@ export function LibraryScreen() {
         setNativeLicences([]);
       }
     } catch (cause) {
-      const presented = errorPresentation(cause);
-      setError(presented?.message ?? errorMessage(cause));
-      setErrorAction(presented?.action?.label ?? null);
+      setError(cause);
     }
   }
 
@@ -538,9 +551,7 @@ export function LibraryScreen() {
       setPendingDelete(null);
       await refresh();
     } catch (cause) {
-      const presented = errorPresentation(cause);
-      setError(presented?.message ?? errorMessage(cause));
-      setErrorAction(presented?.action?.label ?? null);
+      setError(cause);
     }
   }
 
@@ -560,9 +571,7 @@ export function LibraryScreen() {
       setNewName("");
       await refresh();
     } catch (cause) {
-      const presented = errorPresentation(cause);
-      setError(presented?.message ?? errorMessage(cause));
-      setErrorAction(presented?.action?.label ?? null);
+      setError(cause);
     }
   }
 
@@ -743,7 +752,8 @@ export function LibraryScreen() {
             ))}
           </ul>
         )}
-        {error && !open && <div className="error" role="alert">{error}{errorAction ? ` — ${errorAction}` : ""}</div>}
+        <ErrorNotice error={error} />
+        {audioError && !open && <DetailsFold details={{ code: "audio.preview.unavailable", raw: t("audio.unavailable") }} />}
       </main>
 
       <aside className="library-detail-panel" data-testid="library-detail">
@@ -853,7 +863,8 @@ export function LibraryScreen() {
                 )}
               </label>
             )}
-            {error && <div className="error" role="alert">{error}{errorAction ? ` — ${errorAction}` : ""}</div>}
+            <ErrorNotice error={error} />
+            {audioError && <DetailsFold details={{ code: "audio.preview.unavailable", raw: t("audio.unavailable") }} />}
             {report && (
               <div className="notice" role="status">
                 {t("assets.imported", { imported: report.imported.length, errors: report.errors.length, skipped: report.skipped.length })}
@@ -871,6 +882,7 @@ export function LibraryScreen() {
                     })}
                   </ul>
                 )}
+                {report.errors.length > 0 && <DetailsFold details={{ code: "asset.import", raw: report.errors.map((item) => { const p = presentError(item, getLocale()); return `${p.details.code}${p.details.path ? ` path: ${p.details.path}` : ""}${p.details.raw ? ` raw: ${p.details.raw}` : ""}`; }).join("\n") }} />}
                 {report.skipped.length > 0 && <ul>{report.skipped.map((item) => <li key={item}>{item}</li>)}</ul>}
               </div>
             )}

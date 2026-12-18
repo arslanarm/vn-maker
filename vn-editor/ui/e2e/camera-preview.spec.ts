@@ -4,7 +4,7 @@ test("step preview follows the selected step, edits and camera", async ({ page }
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await expect(page.getByTestId("step-preview")).toBeVisible();
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   await expect(player.locator("#still-scene")).toHaveAttribute("data-scene", "rooftop");

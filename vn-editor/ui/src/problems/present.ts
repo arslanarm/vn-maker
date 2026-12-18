@@ -300,7 +300,7 @@ export const TARGET_ACTIONS: Record<
   FixTargetKind,
   { en: string; ru: string; handler: string }
 > = {
-  story_field: { en: "Open scene step", ru: "Открыть шаг сцены", handler: "focusStoryField" },
+  story_field: { en: "Open this moment", ru: "Открыть этот момент", handler: "focusStoryField" },
   story_scene: { en: "Open scene", ru: "Открыть сцену", handler: "openStoryScene" },
   theme_field: { en: "Open Theme setting", ru: "Открыть настройку темы", handler: "focusThemeField" },
   theme_reset: { en: "Reset theme", ru: "Сбросить тему", handler: "resetTheme" },
@@ -584,4 +584,8 @@ export function presentError(error: AppError, locale: PlainLocale): PresentedErr
 /** En/ru target labels and handler names are exported for P3 navigation. */
 export function targetActionLabel(target: FixTarget, locale: PlainLocale): string {
   return errorTargetLabel(target, locale);
+}
+
+export function exportProblemsActionLabel(locale: PlainLocale): string {
+  return locale === "ru" ? "Открыть проблемы" : "Open Problems";
 }

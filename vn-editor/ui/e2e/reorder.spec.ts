@@ -18,7 +18,7 @@ test("steps and choice options reorder by drag and keyboard", async ({ page }) =
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("heading", { name: "Scenes" }).waitFor();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
 
   const stepOrder = () =>
     page.evaluate(() => {

@@ -159,13 +159,30 @@ export function SceneEditor() {
       // step forms bind the inner field name.
       const innerField = requestedField.replace(/^steps\[\d+\]\./, "");
       const exact = innerField.replace(/"/g, '\\"');
-      const target =
+      let target =
         root?.querySelector<HTMLElement>(`[data-issue-field="${exact}"]`) ??
         root?.querySelector<HTMLElement>(`[data-issue-field="${requestedField.replace(/"/g, '\\"')}"]`) ??
         root?.querySelector<HTMLElement>("input, select, textarea");
+      if (target && !target.matches("input, select, textarea, button, [contenteditable='true']")) {
+        target = target.querySelector<HTMLElement>("input, select, textarea, button") ?? target;
+      }
       if (target) {
         target.scrollIntoView({ block: "center" });
         target.focus();
+        const reveal = () => {
+          target.scrollIntoView({ block: "center" });
+          const scroller = target.closest<HTMLElement>(".scene-panel") ?? target.closest<HTMLElement>(".content");
+          if (scroller) {
+            const tr = target.getBoundingClientRect();
+            const cr = scroller.getBoundingClientRect();
+            const panel = document.querySelector<HTMLElement>('[data-testid="tutorial-panel"]')?.getBoundingClientRect();
+            const limit = Math.min(cr.bottom, panel ? panel.top : cr.bottom);
+            if (tr.bottom > limit) scroller.scrollTop += tr.bottom - limit + 8;
+            else if (tr.top < cr.top) scroller.scrollTop -= cr.top - tr.top + 8;
+          }
+        };
+        reveal();
+        requestAnimationFrame(reveal);
         target.classList.add("issue-focus");
         window.setTimeout(() => target.classList.remove("issue-focus"), 1600);
       }

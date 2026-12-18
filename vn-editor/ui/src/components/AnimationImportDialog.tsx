@@ -5,6 +5,10 @@ import { errorMessage, errorPresentation } from "../errors";
 import { t } from "../i18n";
 import { issueText } from "../problems/translate";
 import { useEditor } from "../store";
+import { ErrorNotice } from "./ErrorNotice";
+import { DetailsFold } from "./DetailsFold";
+import { presentIssue } from "../problems/present";
+import { getLocale } from "../i18n";
 import { slugify } from "../project/slug";
 
 interface FileInfo {
@@ -36,8 +40,7 @@ export function AnimationImportDialog({
   const [delaysEnabled, setDelaysEnabled] = useState(false);
   const [delays, setDelays] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [errorAction, setErrorAction] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [issues, setIssues] = useState<Awaited<ReturnType<typeof api.animationImport>>["issues"]>([]);
   const [previewIndex, setPreviewIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -101,9 +104,7 @@ export function AnimationImportDialog({
       }
     } catch (cause) {
       {
-        const presented = errorPresentation(cause);
-        setError(presented?.message ?? errorMessage(cause));
-        setErrorAction(presented?.action?.label ?? null);
+        setError(cause);
       }
       setFiles([]);
     }
@@ -176,9 +177,7 @@ export function AnimationImportDialog({
       onImported(result);
     } catch (cause) {
       {
-        const presented = errorPresentation(cause);
-        setError(presented?.message ?? errorMessage(cause));
-        setErrorAction(presented?.action?.label ?? null);
+        setError(cause);
       }
     } finally {
       setBusy(false);
@@ -300,10 +299,10 @@ export function AnimationImportDialog({
           </p>
         )}
         <p className="warning-text">{t("animation.fullscreenWarning")}</p>
-        {error && <div className="error" role="alert">{error}{errorAction ? ` — ${errorAction}` : ""}</div>}
+        <ErrorNotice error={error} />
         {issues.length > 0 && (
           <ul className="rich-problems" role="alert">
-            {issues.map((issue, index) => <li key={index}>{issueText(issue)}</li>)}
+            {issues.map((issue, index) => <li key={index}>{issueText(issue)}<DetailsFold details={presentIssue(issue, getLocale()).details} className="inline-details" /></li>)}
           </ul>
         )}
         <div className="row">

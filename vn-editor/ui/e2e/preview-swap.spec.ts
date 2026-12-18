@@ -9,7 +9,7 @@ function previewFrame(page: import("@playwright/test").Page): Frame {
 test("hot-swaps project/theme in the loaded preview without reloading the iframe", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".steps li button.step").filter({ hasText: "Nice" }).first().click();
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   await expect(player.locator("#still-line")).toContainText("Nice");
@@ -33,7 +33,7 @@ test("hot-swaps project/theme in the loaded preview without reloading the iframe
 test("invalid swap keeps the last good frame and reports an error", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".steps li button.step").filter({ hasText: "Nice" }).first().click();
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   await expect(player.locator("#still-line")).toContainText("Nice");
@@ -53,7 +53,7 @@ test("invalid swap keeps the last good frame and reports an error", async ({ pag
 test("screens edits fall back to reloading the step preview with the new screens.json", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".steps li button.step").filter({ hasText: "Nice" }).first().click();
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   await expect(player.locator("#still-line")).toContainText("Nice");

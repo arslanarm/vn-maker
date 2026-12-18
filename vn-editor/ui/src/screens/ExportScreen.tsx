@@ -3,15 +3,14 @@ import type { ExportReport, FontStatus, TargetInfo } from "../api/types";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { errorMessage, errorPresentation } from "../errors";
-import { presentError } from "../problems/present";
+import { exportProblemsActionLabel, presentError, targetActionLabel } from "../problems/present";
+import { navigateToTarget } from "../problems/navigate";
+import { DetailsFold } from "../components/DetailsFold";
 import type { FixTarget } from "../gen/FixTarget";
 import { useEditor } from "../store";
 
 const LABELS: Record<TargetInfo["target"], Parameters<typeof t>[0]> = {
-  linux: "export.linux",
-  windows: "export.windows",
-  web: "export.web",
-  macos: "export.macos",
+  linux: "export.targetName.linux", windows: "export.targetName.windows", web: "export.targetName.web", macos: "export.targetName.macos",
 };
 
 function formatSize(bytes: number): string {
@@ -20,8 +19,9 @@ function formatSize(bytes: number): string {
   return `${bytes} B`;
 }
 
-export function ExportScreen() {
-  const { api, snapshot, addIssues, saveIfDirty, setTab } = useEditor();
+export function ExportScreen({ onClose, active = true }: { onClose?: () => void; active?: boolean }) {
+  const { api, snapshot, addIssues, saveIfDirty } = useEditor();
+  const requestedExportTarget = useEditor((state) => state.requestedExportTarget ?? null);
   const { locale } = useI18n();
   const [targets, setTargets] = useState<TargetInfo[]>([]);
   const [font, setFont] = useState<FontStatus | null>(null);
@@ -38,221 +38,147 @@ export function ExportScreen() {
   useEffect(() => {
     void (async () => {
       try {
-        const [list, status, info] = await Promise.all([
-          api.exportTargets(),
-          api.fontStatus(),
-          api.info(),
-        ]);
+        const [list, status, info] = await Promise.all([api.exportTargets(), api.fontStatus(), api.info()]);
         setCanBuild(Boolean(info.can_build_templates));
         setTargets(list);
         setFont(status);
-        setTarget(list.find((item) => item.available)?.target ?? list[0]?.target ?? null);
-      } catch (cause) {
-        setError(cause);
-      }
+        setTarget((current) => current ?? (list.find((item) => item.available)?.target ?? list[0]?.target ?? null));
+      } catch (cause) { setError(cause); }
     })();
   }, [api]);
 
+  useEffect(() => { if (report) resultRef.current?.scrollIntoView({ block: "nearest" }); }, [report]);
   useEffect(() => {
-    if (!report) return;
-    resultRef.current?.scrollIntoView({ block: "nearest" });
-  }, [report]);
+    if (!requestedExportTarget || targets.length === 0) return;
+    if (targets.some((item) => item.target === requestedExportTarget && item.available)) setTarget(requestedExportTarget as TargetInfo["target"]);
+    useEditor.setState({ requestedExportTarget: null });
+  }, [requestedExportTarget, targets]);
+
 
   if (!snapshot) return null;
   const selected = targets.find((item) => item.target === target);
   const errors = snapshot.issues.filter((issue) => issue.severity === "error").length;
-  const canRun = !running && Boolean(target) && Boolean(selected?.available) && outDir.trim() !== "";
-  const staleTargets = targets
-    .filter((item) => !item.available && item.target !== "macos")
-    .map((item) => item.target);
-
+  const canRun = !running && Boolean(target) && Boolean(selected?.available) && outDir.trim() !== "" && errors === 0;
+  const staleTargets = targets.filter((item) => !item.available && item.target !== "macos").map((item) => item.target);
   const presented = error !== null ? errorPresentation(error) : null;
   const plainError = error !== null ? errorMessage(error) : null;
+  const targetName = target ? t(LABELS[target]) : t("export.targetName.web");
+  const checkAssets = !snapshot.issues.some((issue) => issue.kind === "missing_asset" || issue.kind === "theme_missing_asset" || issue.kind === "insert_missing_asset");
+  const checkScenes = !snapshot.issues.some((issue) => issue.kind === "unreachable_scene" || issue.kind === "dead_end");
+  const reason = errors > 0 ? t("export.needProblems", { count: errors }) : !selected?.available ? t("export.needTarget") : outDir.trim() === "" ? t("export.needFolder") : "";
 
+  const showErrorAction = presented?.action && (presented.code === "export.validation" || presented.action.target.kind !== "none");
+  const errorActionLabel = presented?.code === "export.validation"
+    ? exportProblemsActionLabel(locale)
+    : presented?.action ? targetActionLabel(presented.action.target, locale) : "";
   async function runErrorAction(target: FixTarget) {
-    if (presented?.code === "export.validation") {
-      setTab("problems");
-      return;
-    }
-    if (
-      target.kind === "export_target" &&
-      target.action === "build_templates" &&
-      canBuild
-    ) {
-      await buildTemplates();
-    }
+    if (presented?.code === "export.validation") { useEditor.getState().setTab("problems"); return; }
+    if (target.kind === "export_target" && target.action === "build_templates" && canBuild) await buildTemplates();
+    else navigateToTarget(target);
   }
-
-  async function pickFolder() {
-    const picked = await api.pickSaveFolder(t("export.pickFolder"));
-    if (picked) setOutDir(picked);
-  }
-
+  async function pickFolder() { const picked = await api.pickSaveFolder(t("export.pickFolder")); if (picked) setOutDir(picked); }
   async function buildTemplates() {
     if (staleTargets.length === 0) return;
-    setBuilding(true);
-    setError(null);
+    setBuilding(true); setError(null);
     try {
-      await api.buildTemplates(staleTargets, (message) =>
-        setLog((lines) => [...lines, message]),
-      );
-      const list = await api.exportTargets();
-      setTargets(list);
+      await api.buildTemplates(staleTargets, (message) => setLog((lines) => [...lines, message]));
+      const list = await api.exportTargets(); setTargets(list);
       setTarget((current) => current ?? list.find((item) => item.available)?.target ?? null);
-    } catch (cause) {
-      setError(cause);
-    } finally {
-      setBuilding(false);
-    }
+    } catch (cause) { setError(cause); } finally { setBuilding(false); }
   }
-
   async function runExport() {
     if (!canRun || !target) return;
     const runId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    setRunning(true);
-    setLog([]);
-    setReport(null);
-    setError(null);
+    setRunning(true); setLog([]); setReport(null); setError(null);
     try {
-      if (!(await saveIfDirty())) {
-        throw new Error(t("export.saveFailed"));
-      }
-      const result = await api.exportProject(
-        { run_id: runId, target, out_dir: outDir.trim() },
-        (message) => setLog((lines) => [...lines, message]),
-      );
-      setReport(result);
-      addIssues(result.warnings);
+      if (!(await saveIfDirty())) throw new Error(t("export.saveFailed"));
+      const result = await api.exportProject({ run_id: runId, target, out_dir: outDir.trim() }, (message) => setLog((lines) => [...lines, message]));
+      setReport(result); addIssues(result.warnings);
       if (target === "web") void useEditor.getState().recordTutorialAction("export_web");
-    } catch (cause) {
-      setError(cause);
-    } finally {
-      setRunning(false);
-    }
+    } catch (cause) { setError(cause); } finally { setRunning(false); }
   }
 
   return (
-    <section className="panel grow export">
-      <h2>{t("export.title")}</h2>
-      <p className="muted">
-        {t("export.hint")}
-      </p>
-
-      <fieldset className="targets">
-        <legend>{t("export.target")}</legend>
-        {targets.map((item) => (
-          <label key={item.target} className={item.available ? "" : "unavailable"}>
-            <input
-              type="radio"
-              name="export-target"
-              value={item.target}
-              checked={target === item.target}
-              disabled={!item.available}
-              onChange={() => setTarget(item.target)}
-            />
-            <span>{t(LABELS[item.target])}</span>
-            {!item.available && (
-              <span className="muted">
-                {" "}
-                —{" "}
-                {item.problem
-                  ? presentError(item.problem, locale).message
-                  : item.reason}
+    <section className={`v2-export-body-wrap${active ? "" : " hidden"}`} data-testid="export-screen">
+      <header className="v2-export-head">
+        <h2>{t("export.title")}</h2>
+        {onClose && <button type="button" className="v2-export-close" aria-label={t("common.close")} data-testid="export-close" onClick={onClose}>✕</button>}
+      </header>
+      <div className="v2-export-body" data-testid="export-body">
+        {!running && !report && (
+          <>
+            <fieldset className="targets v2-export-targets">
+              <legend>{t("export.target")}</legend>
+              {targets.map((item) => (
+                <label key={item.target} className={`v2-export-target${item.available ? "" : " unavailable"}`}>
+                  <input type="radio" name="export-target" value={item.target} checked={target === item.target} disabled={!item.available} onChange={() => setTarget(item.target)} />
+                  <span className="v2-export-target-text">
+                    <span className="v2-export-target-name">{t(("export.targetLabel." + item.target) as Parameters<typeof t>[0])}</span>
+                    {item.available && t(("export.targetDesc." + item.target) as Parameters<typeof t>[0]) && <span className="muted">{t(("export.targetDesc." + item.target) as Parameters<typeof t>[0])}</span>}
+                    {!item.available && <span className="muted">{staleTargets.includes(item.target) ? t("export.missingPart") : item.problem ? presentError(item.problem, locale).message : item.reason}</span>}
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            <section className="v2-export-checks" aria-label={t("export.checks")}>
+              <h3>{t("export.checks")}</h3>
+              <ul>
+                <li className={checkAssets ? "ok" : "bad"}>{checkAssets ? "✓" : "✕"} {checkAssets ? t("export.check.assets") : t("export.check.assetsMissing")}</li>
+                <li className={checkScenes ? "ok" : "bad"}>{checkScenes ? "✓" : "✕"} {checkScenes ? t("export.check.scenes") : t("export.check.scenesMissing")}</li>
+              </ul>
+              {errors > 0 && <p className="v2-export-warning" role="note">{tp("export.errorCount", errors)}</p>}
+              {canBuild && staleTargets.length > 0 && <button type="button" disabled={building || running} onClick={() => void buildTemplates()}>{building ? t("export.buildingTemplates") : t("export.buildTemplates")}</button>}
+            </section>
+            <label className="v2-export-save">
+              <span>{t("export.saveTo")}</span>
+              <span className="row">
+                <input
+                  aria-label={t("export.outputFolder")}
+                  value={outDir}
+                  readOnly
+                  placeholder={t("export.outputPlaceholder")}
+                  onClick={() => void pickFolder()}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      void pickFolder();
+                    }
+                  }}
+                />
+                <button type="button" onClick={() => void pickFolder()}>{t("export.chooseFolder")}</button>
               </span>
-            )}
-          </label>
-        ))}
-      </fieldset>
-
-      <div className="form">
-        <label>
-          {t("export.outputFolder")}
-          <span className="row">
-            <input
-              value={outDir}
-              onChange={(event) => setOutDir(event.target.value)}
-              placeholder="/path/to/exports"
-            />
-            <button type="button" onClick={() => void pickFolder()}>
-              {t("export.chooseFolder")}
-            </button>
-          </span>
-        </label>
-      </div>
-
-      <p className="muted">
-        {t("export.font", { font: font ? `${font.source === "full" ? t("export.fontSource.full") : font.source === "placeholder" ? t("export.fontSource.placeholder") : t("export.fontSource.missing")}${font.path ? ` (${font.path})` : ""}` : t("export.checking") })}
-      </p>
-      {errors > 0 && (
-        <p className="muted" role="note">
-          {tp("export.errorCount", errors)}
-        </p>
-      )}
-
-      <div className="row">
-        {canBuild && staleTargets.length > 0 && (
-          <button disabled={building || running} onClick={() => void buildTemplates()}>
-            {building ? t("export.buildingTemplates") : t("export.buildTemplates")}
-          </button>
+            </label>
+          </>
         )}
-        <button className="primary" disabled={!canRun} onClick={() => void runExport()}>
-          {running ? t("export.running") : t("export.start")}
-        </button>
-        {running && <span className="muted">{t("export.oneAtATime")}</span>}
+        {log.length > 0 && (
+          <ol className="progress" aria-label={t("export.progress")}>{log.map((message, index) => <li key={`${index}-${message}`}>{message}</li>)}</ol>
+        )}
+        {error !== null && (
+          <div className="error" role="alert" data-testid="export-error">
+            <span>{presented ? presented.message : plainError ?? t("error.unknown")}</span>
+            {showErrorAction && <button type="button" className="small export-error-action" onClick={() => void runErrorAction(presented.action!.target)}>{errorActionLabel}</button>}
+            <DetailsFold details={presented ? presented.details : { code: "error.unknown", raw: plainError ?? undefined }} />
+          </div>
+        )}
+        {report && (
+          <div className="export-result" role="status" ref={resultRef}>
+            <strong>{t("export.finished")}</strong>
+            <p>{report.output}</p>
+            <p className="muted">{t(("export.targetLabel." + report.target) as Parameters<typeof t>[0])} · {formatSize(report.bundle_size)}{report.warnings.length > 0 && ` · ${tp("export.warningCount", report.warnings.length)}`}{report.credits && report.credits.toLowerCase() !== "none" ? ` · ${t("export.credits", { credits: report.credits })}` : ""}</p>
+            <div className="row">
+              <button type="button" className="primary" onClick={() => void api.revealExport()}>{t("export.openFolder")}</button>
+              <button type="button" data-testid="export-again" onClick={() => { setReport(null); setLog([]); setError(null); }}>{t("export.again")}</button>
+            </div>
+          </div>
+        )}
       </div>
-
-      {log.length > 0 && (
-        <ol className="progress" aria-label={t("export.progress")}>
-          {log.map((message, index) => (
-            <li key={`${index}-${message}`}>{message}</li>
-          ))}
-        </ol>
-      )}
-
-      {error !== null && (
-        <div className="error" role="alert" data-testid="export-error">
-          <span>{presented ? presented.message : plainError ?? t("error.unknown")}</span>
-          {presented?.action && (
-            <>
-              {" "}
-              <button
-                type="button"
-                className="link"
-                onClick={() => void runErrorAction(presented.action!.target)}
-              >
-                {presented.action.label}
-              </button>
-            </>
-          )}
-          {presented && (presented.details.raw || presented.details.path) && (
-            <details className="error-details">
-              <summary>
-                {locale === "ru" ? "Подробности для сообщения об ошибке" : "Details for bug reports"}
-              </summary>
-              <code>{presented.details.code}</code>
-              {(presented.details.path || presented.details.raw) && (
-                <pre>{presented.details.raw ?? presented.details.path}</pre>
-              )}
-            </details>
-          )}
-        </div>
-      )}
-
-      {report && (
-        <div className="export-result" role="status" ref={resultRef}>
-          <strong>{t("export.finished")}</strong>
-          <p>{report.output}</p>
-          <p className="muted">
-            {t(LABELS[report.target])} · {formatSize(report.bundle_size)}
-            {report.warnings.length > 0 &&
-              ` · ${tp("export.warningCount", report.warnings.length)}`}
-            {` · ${t("export.credits", { credits: report.credits ?? t("common.none") })}`}
-          </p>
-          <button type="button" onClick={() => void api.revealExport()}>
-            {t("export.openFolder")}
-          </button>
-        </div>
-      )}
+      {(!report || running) && <footer className="v2-export-foot">
+        {!canRun && reason && !running && (
+          <span className="v2-export-reason" data-testid="export-disabled-reason">{reason}{errors > 0 && <button type="button" className="link" onClick={() => useEditor.getState().setTab("problems")}>{t("shell.tab.problems")}</button>}</span>
+        )}
+        {running && <span className="muted">{t("export.oneAtATime")}</span>}
+        <button type="button" className="primary" disabled={!canRun} onClick={() => void runExport()}>{running ? t("export.running") : t("export.startFor", { target: targetName })}</button>
+      </footer>}
     </section>
   );
 }

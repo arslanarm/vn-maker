@@ -159,7 +159,7 @@ test("characters, project meta and variables undo/redo as separate steps", async
 
 test("scenes: rename, add/delete scene, start flag, steps duplicate/reorder/delete and exit edits undo", async ({ page }) => {
   await openDemo(page);
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   const sceneTitle = page.getByLabel("Scene title");
   const originalTitle = await sceneTitle.inputValue();
   await sceneTitle.fill("QA Rooftop");
@@ -214,7 +214,7 @@ test("scenes: rename, add/delete scene, start flag, steps duplicate/reorder/dele
   await page.getByLabel("Scene title").fill("QA Scene");
   await heading(page).click();
   expect((await state(page)).snapshot.project.scenes[newId].title).toBe("QA Scene");
-  await page.getByRole("button", { name: /Hallway/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Hallway/ }).click();
   await page.getByRole("button", { name: "Set as start" }).click();
   await expect.poll(async () => (await state(page)).snapshot.project.meta.start_scene).toBe("hallway");
   await page.keyboard.press("Control+z");
@@ -334,9 +334,10 @@ test("non-undoable actions (tabs, selection, Save, asset import/delete, export t
   await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Pictures", exact: true }).click();
   await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
-  await page.getByRole("button", { name: /Hallway/ }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Hallway/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   expect((await state(page)).canUndo).toBe(false);
   expect((await state(page)).canRedo).toBe(false);
 
@@ -365,7 +366,7 @@ test("non-undoable actions (tabs, selection, Save, asset import/delete, export t
 
   // Edit, Save (no history step), then one undo returns the pre-save edit.
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.getByLabel("Scene title").fill("Saved then undone");
   await heading(page).click();
   await expect(undo(page)).toBeEnabled();
