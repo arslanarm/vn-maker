@@ -229,7 +229,6 @@ test("Arrange fits once: later selection and drag keep the user's zoom and pan",
   const beforeArrange = await positions();
   const nodesBefore = await nodeTransforms();
   const viewport = page.locator(".react-flow__viewport");
-  const beforeArrangeViewport = await mapTransform(page);
   await page.getByRole("button", { name: "Arrange" }).click();
   await expect.poll(async () => JSON.stringify(await positions())).not.toBe(JSON.stringify(beforeArrange));
   const afterArrange = await positions();
@@ -237,7 +236,10 @@ test("Arrange fits once: later selection and drag keep the user's zoom and pan",
     Object.keys(afterArrange).some((id) => afterArrange[id].x !== beforeArrange[id]?.x || afterArrange[id].y !== beforeArrange[id]?.y),
   ).toBe(true);
   await expect.poll(nodeTransforms).not.toEqual(nodesBefore);
-  await mapSettled(page, beforeArrangeViewport);
+  // The arranged positions can share the old bounds, so the fitted viewport may
+  // legitimately keep the same transform; wait for it to be stable, not changed.
+  await nextFrames();
+  await mapSettled(page);
   const arrangedViewport = await mapTransform(page);
 
   for (let index = 0; index < 3; index += 1) {

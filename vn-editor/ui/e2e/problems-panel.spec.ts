@@ -126,9 +126,9 @@ test("Problems: missing picture red frame button is clickable; missing sound is 
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
-  await page.evaluate(() => {
-    const s = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
-    s.mutateProject((p: any) => {
+  await page.evaluate(async () => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    store.getState().mutateProject((p: any) => {
       const scene = p.scenes.rooftop;
       return { ...p, scenes: { ...p.scenes, rooftop: { ...scene, steps: [
         ...scene.steps,
@@ -136,10 +136,14 @@ test("Problems: missing picture red frame button is clickable; missing sound is 
         { id: "bad_snd", type: "sound", asset: "assets/audio/missing_sound.ogg" },
       ] } } };
     });
-    const steps = s.snapshot.project.scenes.rooftop.steps;
+    // Let the debounced validation settle first, then append the two issues to
+    // the fresh snapshot; a late validation must not replace them mid-click.
+    await store.getState().validateNow();
+    const current = store.getState();
+    const steps = current.snapshot.project.scenes.rooftop.steps;
     const bgIndex = steps.findIndex((x: any) => x.id === "bad_bg");
     const sndIndex = steps.findIndex((x: any) => x.id === "bad_snd");
-    s.addIssues([
+    current.addIssues([
       { severity: "error", kind: "missing_asset", scene: "rooftop", step: bgIndex, field: "asset", message: "missing bg", params: { asset: "assets/images/missing_bg.png" }, target: { kind: "story_field", sceneId: "rooftop", stepIndex: bgIndex, field: "asset" } },
       { severity: "error", kind: "missing_asset", scene: "rooftop", step: sndIndex, field: "asset", message: "missing sound", params: { asset: "assets/audio/missing_sound.ogg" }, target: { kind: "story_field", sceneId: "rooftop", stepIndex: sndIndex, field: "asset" } },
     ]);
