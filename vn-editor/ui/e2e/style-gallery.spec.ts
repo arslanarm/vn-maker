@@ -315,11 +315,11 @@ test("styles: newer-version Details sits under the message and wraps inside a 26
   });
   const error = page.getByTestId("style-error");
   await error.locator("summary").click();
-  const details = page.getByTestId("style-error-details");
+  const details = page.getByTestId("details-fold");
   await expect(details).toHaveAttribute("open", "");
   await expect(details).toContainText("theme_version 5");
   const panel = await page.locator(".style-panel").boundingBox();
-  const message = await error.locator(".style-error-message").boundingBox();
+  const message = await error.locator(".error-notice-message").boundingBox();
   const detailsBox = await details.boundingBox();
   const preBox = await details.locator("pre").boundingBox();
   expect(panel).not.toBeNull();

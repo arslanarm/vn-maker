@@ -11,7 +11,7 @@ export function ErrorNotice({ error, testId, className = "error" }: { error: unk
   const target = presented?.action?.target;
   return (
     <div className={className} role="alert" data-testid={testId}>
-      <span>{message}</span>
+      <span className="error-notice-message">{message}</span>
       {presented?.action && target && targetIsFixable(target) && (
         <button type="button" className="link" onClick={() => navigateToTarget(target, {})}>{presented.action.label}</button>
       )}
