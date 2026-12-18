@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from "@dnd-kit/core";
+import { SortableContext, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
@@ -10,6 +12,7 @@ import { previewFor } from "../assets/preview";
 import { StillImage } from "../visual/StillImage";
 import { stillCard } from "../visual/stillRules";
 import { t, tp } from "../i18n";
+import { moveTarget, stepKeyIntent } from "./stepActions";
 
 export type StripMode = "moments" | "steps";
 type AddType = StepType | "caption";
@@ -35,7 +38,50 @@ function MomentStill({ scene, step, exit, fallback }: { scene: string; step: str
   return <StillImage card={exit ? stillCard.exitChoice(scene) : stillCard.moment(scene, step ?? "")} request={request} className="v2-moment-still" fallback={fallback} />;
 }
 
-export function MomentStrip({ scene, project, selectedStep, selectedMoment: selectedMomentProp, marks = [], mode, onSelectStep, onSelectMoment, onSelectScene, onInsert, onMode }: {
+/** One step in "Show every step": drag it, or Alt+↑/↓, Delete and the context
+ * menu on the focused card. */
+function StepCard({ step, index, active, variables, onSelect, onKey, onMenu }: {
+  step: Step;
+  index: number;
+  active: boolean;
+  variables: Project["meta"]["variables"];
+  onSelect: () => void;
+  onKey: (event: React.KeyboardEvent<HTMLButtonElement>) => void;
+  onMenu: (event: MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: step.id });
+  const style = {
+    transform: transform ? `translate3d(${transform.x}px, 0, 0)` : undefined,
+    transition,
+    opacity: isDragging ? 0.55 : undefined,
+  };
+  return (
+    <button
+      ref={setNodeRef}
+      style={style}
+      type="button"
+      {...attributes}
+      {...listeners}
+      // The card is a plain button to assistive tech; its keys are in its description.
+      role={undefined}
+      aria-roledescription={undefined}
+      aria-describedby={undefined}
+      aria-description={t("stage.stepKeys")}
+      data-testid={`strip-step-${index}`}
+      aria-label={`${t("scene.step")} ${index + 1}: ${t(stepKindKey(step.type))}`}
+      className={`v2-strip-card${active ? " active" : ""}${isDragging ? " dragging" : ""}`}
+      onClick={onSelect}
+      onKeyDown={onKey}
+      onContextMenu={onMenu}
+    >
+      <span>{index + 1}</span>
+      <b>{t(stepKindKey(step.type))}</b>
+      <em>{stepSummary(step, variables)}</em>
+    </button>
+  );
+}
+
+export function MomentStrip({ scene, project, selectedStep, selectedMoment: selectedMomentProp, marks = [], mode, onSelectStep, onSelectMoment, onSelectScene, onSelectEnding, onInsert, onMode, onMoveStep, onDuplicateStep, onDeleteStep }: {
   scene: Scene;
   project: Project;
   selectedStep: number;
@@ -45,8 +91,12 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
   onSelectStep: (index: number) => void;
   onSelectMoment?: (index: number) => void;
   onSelectScene: (id: string) => void;
+  onSelectEnding?: () => void;
   onInsert: (index: number, type: AddType) => void;
   onMode: (mode: StripMode) => void;
+  onMoveStep?: (from: number, to: number) => void;
+  onDuplicateStep?: (index: number) => void;
+  onDeleteStep?: (index: number) => void;
 }) {
   const steps = scene.steps as Step[];
   const moments = groupSceneMoments(steps, scene.exit);
@@ -54,6 +104,9 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
   const [menu, setMenu] = useState<{ slot: number; x: number; y: number; trigger: HTMLElement | null } | null>(null);
   const [previews, setPreviews] = useState<Record<string, string | null>>({});
   const menuRef = useRef<HTMLDivElement>(null);
+  const [stepMenu, setStepMenu] = useState<{ index: number; x: number; y: number; trigger: HTMLElement } | null>(null);
+  const stepMenuRef = useRef<HTMLDivElement>(null);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const scrollRef = useRef<HTMLDivElement>(null);
   const lanes = momentMusicLane(steps, scene.id);
   const next = nextScenes(scene);
@@ -87,6 +140,30 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
     return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onPointer, true); };
   }, [menu]);
   useEffect(() => {
+    if (!stepMenu) return;
+    stepMenuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    const close = (focusBack: boolean) => {
+      if (focusBack) stepMenu.trigger.focus();
+      setStepMenu(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      close(true);
+    };
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && stepMenuRef.current?.contains(target)) return;
+      close(false);
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer, true);
+    return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onPointer, true); };
+  }, [stepMenu]);
+  useEffect(() => {
+    if (mode !== "steps") setStepMenu(null);
+  }, [mode]);
+  useEffect(() => {
     const el = mode === "steps"
       ? document.querySelector<HTMLElement>(`[data-testid="strip-step-${selectedStep}"]`)
       : scrollRef.current?.querySelector<HTMLElement>(`[data-testid="moment-${selectedMoment}"]`);
@@ -106,6 +183,36 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
     const index = slot <= 0 ? 0 : Math.min(steps.length, (moments[slot - 1]?.end ?? steps.length - 1) + 1);
     onInsert(Math.min(index, steps.length), type);
     setMenu(null);
+  }
+  function stepKey(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
+    const intent = stepKeyIntent(event);
+    if (!intent) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (intent === "delete") {
+      onDeleteStep?.(index);
+      return;
+    }
+    const to = moveTarget(index, intent, steps.length);
+    if (to === null) return;
+    onMoveStep?.(index, to);
+    // The card keeps the focus where it went.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="strip-step-${to}"]`)?.focus());
+  }
+  function openStepMenu(event: MouseEvent<HTMLButtonElement>, index: number) {
+    event.preventDefault();
+    onSelectStep(index);
+    const r = event.currentTarget.getBoundingClientRect();
+    // A keyboard context menu has no pointer position: open it at the card.
+    const x = event.clientX || r.left + 8;
+    const y = event.clientY || r.top + 8;
+    setStepMenu({ index, x: Math.max(8, Math.min(x, window.innerWidth - 220)), y: Math.max(8, Math.min(y, window.innerHeight - 100)), trigger: event.currentTarget });
+  }
+  function stepMenuDo(run: () => void) {
+    const trigger = stepMenu?.trigger;
+    setStepMenu(null);
+    run();
+    trigger?.focus();
   }
   function switchMode() {
     setMenu(null);
@@ -129,15 +236,33 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
         </button>
       </div>
       {mode === "steps" ? (
-        <div className="v2-strip-cards" data-testid="strip-steps" aria-label={t("strip.stepsTitle")}>
-          {steps.map((step, index) => (
-            <button key={step.id} type="button" data-testid={`strip-step-${index}`} aria-label={`${t("scene.step")} ${index + 1}: ${t(stepKindKey(step.type))}`} className={index === selectedStep ? "v2-strip-card active" : "v2-strip-card"} onClick={() => onSelectStep(index)}>
-              <span>{index + 1}</span>
-              <b>{t(stepKindKey(step.type))}</b>
-              <em>{stepSummary(step, project.meta.variables)}</em>
-            </button>
-          ))}
-        </div>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={(event) => {
+            const from = steps.findIndex((item) => item.id === event.active.id);
+            const to = steps.findIndex((item) => item.id === event.over?.id);
+            if (from < 0 || to < 0 || from === to) return;
+            onMoveStep?.(from, to);
+          }}
+        >
+          <SortableContext items={steps.map((item) => item.id)} strategy={horizontalListSortingStrategy}>
+            <div className="v2-strip-cards" data-testid="strip-steps" aria-label={t("strip.stepsTitle")}>
+              {steps.map((step, index) => (
+                <StepCard
+                  key={step.id}
+                  step={step}
+                  index={index}
+                  active={index === selectedStep}
+                  variables={project.meta.variables}
+                  onSelect={() => onSelectStep(index)}
+                  onKey={(event) => stepKey(event, index)}
+                  onMenu={(event) => openStepMenu(event, index)}
+                />
+              ))}
+            </div>
+          </SortableContext>
+        </DndContext>
       ) : (
         <div className="v2-moments-scroll" data-testid="strip-moments" ref={scrollRef}>
           <div className="v2-moments-track">
@@ -204,7 +329,13 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
               </div>
             )}
             <div className="v2-next" data-testid="moment-next">
-              <b>{next.length ? t("strip.next") : t("strip.end")}</b>
+              {onSelectEnding ? (
+                <button type="button" className="v2-next-ending" data-testid="moment-ending" title={t("stage.ending")} onClick={onSelectEnding}>
+                  {next.length ? t("strip.next") : t("strip.end")}
+                </button>
+              ) : (
+                <b>{next.length ? t("strip.next") : t("strip.end")}</b>
+              )}
               {next.map(({ scene: id, answers }, index) => project.scenes[id] && (
                 <button
                   key={id}
@@ -226,6 +357,31 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
             </div>
           </div>
         </div>
+      )}
+      {stepMenu && createPortal(
+        <div
+          className="v2-add-menu v2-step-menu"
+          role="menu"
+          aria-label={t("stage.stepMenu", { number: stepMenu.index + 1, kind: t(stepKindKey(steps[stepMenu.index]?.type ?? "line")) })}
+          style={{ left: stepMenu.x, top: stepMenu.y }}
+          data-testid="strip-step-menu"
+          ref={stepMenuRef}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+            event.preventDefault();
+            const items = [...(stepMenuRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+            const current = items.indexOf(document.activeElement as HTMLButtonElement);
+            items[(current + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+          }}
+        >
+          <button type="button" role="menuitem" data-testid="strip-step-duplicate" onClick={() => stepMenuDo(() => onDuplicateStep?.(stepMenu.index))}>
+            {t("stage.duplicateStep")}
+          </button>
+          <button type="button" role="menuitem" className="danger" data-testid="strip-step-delete" onClick={() => stepMenuDo(() => onDeleteStep?.(stepMenu.index))}>
+            {t("stage.deleteStep")}
+          </button>
+        </div>,
+        document.body,
       )}
       {menu && createPortal(
         <div className="v2-add-menu" role="dialog" aria-label={menuTitle(menu.slot)} style={{ left: menu.x, top: menu.y }} data-testid="moment-add-menu" ref={menuRef} onKeyDown={menuKey}>
