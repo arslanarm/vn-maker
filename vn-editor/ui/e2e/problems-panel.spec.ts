@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
+import { addStep, showMoments } from "./v2";
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
 test("Problems beside stage: single list, selected card moves stage/strip, details fold, action navigates", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "+ Scene" }).click();
-  await page.locator(".add-step select").selectOption("line");
-  await page.getByRole("button", { name: "Add step" }).click();
+  await addStep(page, "line");
+  await showMoments(page);
   await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
   await expect(page.getByTestId("problems-panel")).toBeVisible();
   await expect(page.locator(".problems-tabs")).toHaveCount(0);
@@ -72,8 +73,8 @@ test("Problems: selection survives an unrelated edit, clears when fixed, and mar
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "+ Scene" }).click();
-  await page.locator(".add-step select").selectOption("line");
-  await page.getByRole("button", { name: "Add step" }).click();
+  await addStep(page, "line");
+  await showMoments(page);
   const newId = await page.evaluate(() => {
     const s = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
     return s.sceneId;
@@ -171,8 +172,8 @@ test("Problems: selecting an unreachable scene shows scene name only and selects
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "+ Scene" }).click();
-  await page.locator(".add-step select").selectOption("line");
-  await page.getByRole("button", { name: "Add step" }).click();
+  await addStep(page, "line");
+  await showMoments(page);
   await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
   const card = page.getByTestId("problem-card").filter({ hasText: /be reached from the start/i }).first();
   await expect(card).not.toContainText(/moment/i);
@@ -203,8 +204,8 @@ test("Problems: open error retranslates en↔ru without losing selection", async
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "+ Scene" }).click();
-  await page.locator(".add-step select").selectOption("line");
-  await page.getByRole("button", { name: "Add step" }).click();
+  await addStep(page, "line");
+  await showMoments(page);
   await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
   const card = page.getByTestId("problem-card").filter({ hasText: /be reached from the start/i }).first();
   await card.locator(".v2-problem-main").click();

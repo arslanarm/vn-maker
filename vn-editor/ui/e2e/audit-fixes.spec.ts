@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { panel, selectStep } from "./v2";
 
 async function openDemo(page: Page, lang: "en" | "ru" = "en") {
   await page.goto("/");
@@ -175,11 +176,10 @@ test("ru: asset rename rewrite and expression usage texts are translated", async
 
 test("v8 Show step: Y and Size edit without rewriting x/Position and survive save → reopen", async ({ page }) => {
   await openDemo(page);
-  const steps = page.locator(".steps li button.step");
-  await steps.nth(2).click(); // Rooftop: background, music, show
-  const y = page.getByLabel("Vertical position (0..3)", { exact: true });
-  const size = page.getByLabel("Size (10–400%)", { exact: true });
-  const position = page.locator('select[data-issue-field="position"]');
+  await selectStep(page, 2); // Rooftop: background, music, show
+  const y = panel(page).getByLabel("Vertical position (0..3)", { exact: true });
+  const size = panel(page).getByLabel("Size (10–400%)", { exact: true });
+  const position = panel(page).locator('select[data-issue-field="position"]');
   await expect(y).toBeVisible();
   await expect(size).toBeVisible();
   await expect(position).toHaveValue("center");
@@ -217,20 +217,19 @@ test("v8 Show step: Y and Size edit without rewriting x/Position and survive sav
   await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
   await page.locator(".scene-list").getByRole("button", { name: /Hallway/ }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".steps li button.step").nth(2).click();
-  await expect(page.locator('select[data-issue-field="position"]')).toHaveValue("center");
-  await expect(page.getByLabel("Vertical position (0..3)", { exact: true })).toHaveValue("1.25");
-  await expect(page.getByLabel("Size (10–400%)", { exact: true })).toHaveValue("150");
+  await selectStep(page, 2);
+  await expect(panel(page).locator('select[data-issue-field="position"]')).toHaveValue("center");
+  await expect(panel(page).getByLabel("Vertical position (0..3)", { exact: true })).toHaveValue("1.25");
+  await expect(panel(page).getByLabel("Size (10–400%)", { exact: true })).toHaveValue("150");
   expect((await stepState()).position).toEqual({ x: 0.5, y: 1.25 });
   expect((await stepState()).scale).toBe(1.5);
 });
 
 test("v8 Show step: Esc in Size/Y restores the previous value and leaves the project clean", async ({ page }) => {
   await openDemo(page);
-  const steps = page.locator(".steps li button.step");
-  await steps.nth(2).click(); // Rooftop: background, music, show
-  const y = page.getByLabel("Vertical position (0..3)", { exact: true });
-  const size = page.getByLabel("Size (10–400%)", { exact: true });
+  await selectStep(page, 2); // Rooftop: background, music, show
+  const y = panel(page).getByLabel("Vertical position (0..3)", { exact: true });
+  const size = panel(page).getByLabel("Size (10–400%)", { exact: true });
   const stepState = () =>
     page.evaluate(() => {
       const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
@@ -280,10 +279,10 @@ test("v8 Show step: existing custom x=1.2 opens and the slider stays in the core
       return { ...project, scenes: { ...project.scenes, rooftop: { ...scene, steps } } };
     });
   });
-  await page.locator(".steps li button.step").nth(2).click();
-  const position = page.locator('select[data-issue-field="position"]');
-  const slider = page.getByLabel("Custom position", { exact: true });
-  const value = page.getByLabel("Custom position value", { exact: true });
+  await selectStep(page, 2);
+  const position = panel(page).locator('select[data-issue-field="position"]');
+  const slider = panel(page).getByLabel("Custom position", { exact: true });
+  const value = panel(page).getByLabel("Custom position value", { exact: true });
   await expect(position).toHaveValue("custom");
   await expect(slider).toHaveValue("1.2");
   await expect(slider).toHaveAttribute("min", "-0.5");
@@ -301,7 +300,7 @@ test("v8 Show step: existing custom x=1.2 opens and the slider stays in the core
   await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
   await page.locator(".scene-list").getByRole("button", { name: /Hallway/ }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".steps li button.step").nth(2).click();
-  await expect(page.getByLabel("Custom position", { exact: true })).toHaveValue("1.4");
+  await selectStep(page, 2);
+  await expect(panel(page).getByLabel("Custom position", { exact: true })).toHaveValue("1.4");
   expect((await stepPosition()).x).toBe(1.4);
 });

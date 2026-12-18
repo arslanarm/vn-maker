@@ -1,4 +1,5 @@
 import { expect, test, type Frame } from "@playwright/test";
+import { addStep, panel } from "./v2";
 
 function mockFrame(page: import("@playwright/test").Page): Frame {
   const frame = page.frames().find((item) => item.url().includes("mock-player"));
@@ -16,14 +17,13 @@ async function addHotspotsStep(page: import("@playwright/test").Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".add-step select").selectOption("hotspots");
-  await page.getByRole("button", { name: "Add step" }).click();
-  await page.getByTestId("add-hotspot-hotspots").click();
+  await addStep(page, "hotspots");
+  await panel(page).getByTestId("add-hotspot-hotspots").click();
 }
 
 test("draw rect on preview, aspect switch keeps normalized coords, numeric fields sync", async ({ page }) => {
   await addHotspotsStep(page);
-  const item = page.locator(".hotspot-item").first();
+  const item = panel(page).locator(".hotspot-item").first();
   await item.getByTestId("hotspot-draw-rect").click();
   const overlay = page.getByTestId("hotspot-edit-overlay");
   await expect(overlay).toHaveAttribute("data-tool", "rect");
@@ -79,7 +79,7 @@ test("draw rect on preview, aspect switch keeps normalized coords, numeric field
 
 test("drag polygon point, add points, enforce 64-point limit", async ({ page }) => {
   await addHotspotsStep(page);
-  const item = page.locator(".hotspot-item").first();
+  const item = panel(page).locator(".hotspot-item").first();
   await item.getByLabel("Area shape").selectOption("polygon");
   await item.getByTestId("hotspot-draw-polygon").click();
   const overlay = page.getByTestId("hotspot-edit-overlay");
@@ -157,7 +157,7 @@ test("drag polygon point, add points, enforce 64-point limit", async ({ page }) 
 
 test("polygon tool adds a point after double-click finish and re-select", async ({ page }) => {
   await addHotspotsStep(page);
-  const item = page.locator(".hotspot-item").first();
+  const item = panel(page).locator(".hotspot-item").first();
   await item.getByLabel("Area shape").selectOption("polygon");
   await item.getByTestId("hotspot-draw-polygon").click();
   const overlay = page.getByTestId("hotspot-edit-overlay");
@@ -186,7 +186,7 @@ test("polygon tool adds a point after double-click finish and re-select", async 
 
 test("click adds a point after a drag released outside the overlay", async ({ page }) => {
   await addHotspotsStep(page);
-  const item = page.locator(".hotspot-item").first();
+  const item = panel(page).locator(".hotspot-item").first();
   await item.getByLabel("Area shape").selectOption("polygon");
   await item.getByTestId("hotspot-draw-polygon").click();
   const overlay = page.getByTestId("hotspot-edit-overlay");
@@ -213,7 +213,7 @@ test("click adds a point after a drag released outside the overlay", async ({ pa
 
 test("single click selects the polygon tool again after double-click finishes a polygon", async ({ page }) => {
   await addHotspotsStep(page);
-  const item = page.locator(".hotspot-item").first();
+  const item = panel(page).locator(".hotspot-item").first();
   await item.getByLabel("Area shape").selectOption("polygon");
   await item.getByTestId("hotspot-draw-polygon").click();
   const overlay = page.getByTestId("hotspot-edit-overlay");
@@ -236,7 +236,7 @@ test("single click selects the polygon tool again after double-click finishes a 
 });
 test("view nav arrow switches view, hint/show-all work, once hides, target stamp sets sprite", async ({ page }) => {
   await addHotspotsStep(page);
-  const item = page.locator(".hotspot-item").first();
+  const item = panel(page).locator(".hotspot-item").first();
   await item.locator('input[type="checkbox"]').nth(1).check(); // once
   const frame = await waitMockFrame(page);
   await expect(frame.locator('[data-hotspot="hotspot_1"]')).toBeVisible();
@@ -263,12 +263,12 @@ test("view nav arrow switches view, hint/show-all work, once hides, target stamp
   })).toEqual({ kind: "sprite", character: "anna" });
 
   // Views: two views, right nav link on view 1 switches preview away from view 1.
-  await page.locator(".hotspots-form").getByRole("button", { name: "Multiple views…" }).click();
-  await page.getByTestId("add-hotspot-view").click();
+  await panel(page).locator(".hotspots-form").getByRole("button", { name: "Multiple views…" }).click();
+  await panel(page).getByTestId("add-hotspot-view").click();
   await page.waitForTimeout(300);
-  const view1 = page.getByTestId("hotspot-view-0");
+  const view1 = panel(page).getByTestId("hotspot-view-0");
   await view1.getByLabel("Navigation links Right").selectOption("view_2");
-  await expect(page.getByTestId("nav-preview-0")).toContainText("→ view_2");
+  await expect(panel(page).getByTestId("nav-preview-0")).toContainText("→ view_2");
   await expect(frame.locator('.still-nav-arrow[data-nav="right"]')).toBeVisible();
   await frame.locator('.still-nav-arrow[data-nav="right"]').click();
   await expect(frame.locator('.still-nav-arrow[data-nav="right"]')).toHaveCount(0);
