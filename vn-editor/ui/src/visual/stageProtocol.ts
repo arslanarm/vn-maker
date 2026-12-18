@@ -13,6 +13,8 @@ export interface StageCapabilities {
   momentStills: number;
   /** Answers measured on their buttons (`op: "choice_text"`). */
   choiceText: number;
+  /** A step's effect part-way (`vn-preview-scrub`, `effect_scrub_version`). */
+  effectScrub: number;
 }
 
 export function parseStageCapabilities(data: unknown): StageCapabilities | null {
@@ -30,6 +32,7 @@ export function parseStageCapabilities(data: unknown): StageCapabilities | null 
     storyElements: version("story_elements"),
     momentStills: version("moment_stills"),
     choiceText: version("choice_text"),
+    effectScrub: version("effect_scrub"),
   };
 }
 
@@ -77,6 +80,11 @@ export interface StillAnswer {
   bytes: ArrayBuffer | null;
 }
 
+/** The stage shows a step's effect `timeMs` in; `durationMs` is its length
+ * as the player resolved it (theme defaults included), 0 when the step has
+ * nothing that moves. */
+export type ScrubAnswer = { ok: true; timeMs: number; durationMs: number } | { ok: false; error: string };
+
 export interface FontAnswer {
   hash: string;
   /** Null when the editor already holds `hash`. */
@@ -88,6 +96,7 @@ const ANSWERS = new Set([
   "vn-preview-live-result",
   "vn-preview-moment-still-result",
   "vn-preview-font-result",
+  "vn-preview-scrub-result",
 ]);
 
 type Answer = Record<string, unknown>;
@@ -100,6 +109,8 @@ export class StageClient {
   private pending = new Map<number, { resolve: (answer: Answer | null) => void; timer: number }>();
   private patchInFlight = false;
   private nextPatch: { patch: StagePatch; done: Array<(ack: PatchAck | null) => void> } | null = null;
+  private scrubInFlight = false;
+  private nextScrub: { message: object; done: Array<(answer: ScrubAnswer | null) => void> } | null = null;
 
   constructor(
     private post: (message: object) => void,
@@ -151,6 +162,27 @@ export class StageClient {
       for (const resolve of done) resolve(ack);
     }
     this.patchInFlight = false;
+  }
+
+  /** Show `step`'s effect `timeMs` in. Like patches, only the newest waiting
+   * scrub is sent, so dragging the bar never builds up a queue. */
+  scrub(scene: string, step: string, timeMs: number): Promise<ScrubAnswer | null> {
+    return new Promise((resolve) => {
+      this.nextScrub = { message: { type: "vn-preview-scrub", scene, step, t_ms: timeMs }, done: [...(this.nextScrub?.done ?? []), resolve] };
+      void this.pumpScrubs();
+    });
+  }
+
+  private async pumpScrubs(): Promise<void> {
+    if (this.scrubInFlight) return;
+    this.scrubInFlight = true;
+    while (this.nextScrub) {
+      const { message, done } = this.nextScrub;
+      this.nextScrub = null;
+      const answer = parseScrub(await this.request(message));
+      for (const resolve of done) resolve(answer);
+    }
+    this.scrubInFlight = false;
   }
 
   /** Everything on the stage now, the lowest first. */
@@ -252,4 +284,13 @@ export async function measureAnswer(
     if (Date.now() > until) return null;
     await new Promise((resolve) => setTimeout(resolve, 80));
   }
+}
+
+export function parseScrub(answer: Answer | null): ScrubAnswer | null {
+  if (!answer) return null;
+  if (typeof answer.error === "string") return { ok: false, error: answer.error };
+  const timeMs = Number(answer.t_ms);
+  const durationMs = Number(answer.duration_ms);
+  if (!Number.isFinite(timeMs) || !Number.isFinite(durationMs)) return null;
+  return { ok: true, timeMs, durationMs };
 }

@@ -28,6 +28,9 @@ describe("stage capabilities", () => {
     // Answers measured on their buttons: only a player that says so.
     expect(parseStageCapabilities(r2)?.choiceText).toBe(0);
     expect(parseStageCapabilities({ ...r2, choice_text: 1 })?.choiceText).toBe(1);
+    // The scrub bar: only a player with effect_scrub_version 1.
+    expect(parseStageCapabilities(r2)?.effectScrub).toBe(0);
+    expect(parseStageCapabilities({ ...r2, effect_scrub: 1 })?.effectScrub).toBe(1);
     for (const flag of ["visual_query", "text_overlay", "live_patch", "story_elements"]) {
       expect(stageMode(parseStageCapabilities({ ...r2, [flag]: undefined })), flag).toBe("still");
     }
@@ -51,6 +54,21 @@ describe("stage client", () => {
       { ok: true, revision: 4, frameMs: 2 },
       { ok: true, revision: 5, frameMs: 3 },
       { ok: true, revision: 5, frameMs: 3 },
+    ]);
+  });
+
+  it("scrubs with one request in flight and only the newest waiting one", async () => {
+    const { sent, client } = setup();
+    const answers = [100, 200, 300].map((t) => client.scrub("s", "enter", t));
+    expect(sent.map((m) => [m.type, m.scene, m.step, m.t_ms])).toEqual([["vn-preview-scrub", "s", "enter", 100]]);
+    client.handle({ type: "vn-preview-scrub-result", seq: sent[0].seq, t_ms: 100, duration_ms: 400 });
+    await settled();
+    expect(sent.map((m) => m.t_ms)).toEqual([100, 300]);
+    client.handle({ type: "vn-preview-scrub-result", seq: sent[1].seq, error: "step `enter` has no effect to show part-way" });
+    expect(await Promise.all(answers)).toEqual([
+      { ok: true, timeMs: 100, durationMs: 400 },
+      { ok: false, error: "step `enter` has no effect to show part-way" },
+      { ok: false, error: "step `enter` has no effect to show part-way" },
     ]);
   });
 

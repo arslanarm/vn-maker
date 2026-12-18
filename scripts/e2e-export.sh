@@ -140,6 +140,12 @@ if "control_sounds_version" not in template:
 if int(template["control_sounds_version"]) != 1:
     print(f"template.json declares control sounds v{template['control_sounds_version']}, expected 1")
     sys.exit(1)
+if "effect_scrub_version" not in template:
+    print("template.json has no effect_scrub_version")
+    sys.exit(1)
+if int(template["effect_scrub_version"]) != 1:
+    print(f"template.json declares effect scrub v{template['effect_scrub_version']}, expected 1")
+    sys.exit(1)
 theme_version = int(template["theme_version"])
 if format_version < project:
     print(f"template.json supports format v{format_version}, project is v{project}")

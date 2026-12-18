@@ -398,12 +398,15 @@ async fn run_loaded(
         });
         let sw = screen_width();
         let sh = screen_height();
-        let fx_instant = crate::effects::instant_for(
-            crate::preview::still(),
-            persistent.settings.reduce_motion,
-            is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl),
-            ui.skip_mode,
-        );
+        // A scrub is an explicit editor request: its effect stays part-way,
+        // whatever reduce motion says.
+        let fx_instant = scrub_at().is_none()
+            && crate::effects::instant_for(
+                crate::preview::still(),
+                persistent.settings.reduce_motion,
+                is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl),
+                ui.skip_mode,
+            );
         effects_set_instant(fx_instant);
         if fx_instant {
             effects_finish_if_active();
@@ -489,6 +492,10 @@ async fn run_loaded(
                 &mut swap_count,
             );
             apply_still_request(project, &mut story, &mut ui, &fonts, &theme, &layout);
+            #[cfg(target_arch = "wasm32")]
+            if crate::preview::visual_edit_enabled() {
+                apply_scrub_request(project, &mut story, &mut ui, &theme);
+            }
         }
         let fullscreen_platform = if crate::options::fullscreen_enabled() {
             FullscreenPlatform::Native
@@ -5631,6 +5638,8 @@ fn apply_still_request<'a>(
     if !request.still {
         return false;
     }
+    // Another moment: the scrubbed effect is over.
+    scrub_clear();
     let moment = if request.exit {
         still_exit_choice(project, &request.scene, fonts, theme, layout)
     } else {
@@ -5667,6 +5676,273 @@ fn apply_still_request<'a>(
             false
         }
     }
+}
+
+// ---- The editor's scrub bar (preview only, `effect_scrub_version`) ----
+//
+// The stage shows one step's effect part-way: the moment before is built
+// settled, the step starts its effects exactly as in play (theme defaults
+// included), and every animation is advanced by `t` ms and then held there.
+// Frames advance nothing while a scrub is shown; the next still request ends
+// it. Reduce motion and skip don't apply: the editor asked for this frame.
+
+thread_local! {
+    /// How far into the scrubbed effect the stage stands, in ms.
+    static SCRUB_AT: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
+}
+
+fn scrub_at() -> Option<f64> {
+    SCRUB_AT.with(|cell| cell.get())
+}
+
+fn scrub_clear() {
+    SCRUB_AT.with(|cell| cell.set(None));
+}
+
+/// The clock camera moves and shakes run on, in seconds. While scrubbing it
+/// is the scrub time, so an effect started at 0 stands where `t` puts it.
+fn anim_clock() -> f64 {
+    match scrub_at() {
+        Some(ms) => ms / 1000.0,
+        None => get_time(),
+    }
+}
+
+/// The story with the step `step_id` just applied, its effects `t_ms` in, and
+/// the effect's length in ms (0 when the step starts nothing that moves).
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn scrub_moment<'a>(
+    project: &'a vn_core::Project,
+    scene_id: &str,
+    step_id: &str,
+    t_ms: f64,
+    transitions: &vn_core::theme::Transitions,
+) -> Result<(Story<'a>, f64), String> {
+    let scene = project
+        .scenes
+        .get(scene_id)
+        .ok_or_else(|| format!("unknown scene `{scene_id}`"))?;
+    let index = scene
+        .steps
+        .iter()
+        .position(|step| step.id() == step_id)
+        .ok_or_else(|| format!("unknown step `{step_id}`"))?;
+    let base = Story::start_at(project, scene_id).map_err(|error| error.to_string())?;
+    let mut story = if index == 0 {
+        base.with_transition_defaults(transitions)
+    } else {
+        let before = vn_core::story::visual_state_at(project, scene_id, index - 1)
+            .map_err(|error| error.to_string())?;
+        let mut state = base.state().clone();
+        state.step = index;
+        state.step_id = Some(step_id.to_string());
+        state.visual = before.visual;
+        state.backlog = before.line.into_iter().collect();
+        state.pending = None;
+        state.finished = false;
+        Story::from_state(project, state)
+            .map_err(|error| error.to_string())?
+            .with_transition_defaults(transitions)
+    };
+    // Settle whatever was running, then stand in the moment before.
+    let before = story.visual().clone();
+    scene_transition_finish();
+    bg_transition_reset();
+    CURRENT_BG.with(|cell| *cell.borrow_mut() = before.background.clone());
+    sprite_anims_reset();
+    sprites_sync(&before);
+    inserts_reset(&before);
+    effects_reset(&before.effects);
+    camera_snap(before.camera);
+    SCRUB_AT.with(|cell| cell.set(Some(0.0)));
+
+    let event = story.advance();
+    if story.state().step != index + 1 {
+        // The step makes no event of its own (or the story moved on).
+        scrub_clear();
+        return Err(format!("step `{step_id}` has no effect to show part-way"));
+    }
+    let defaults = vn_core::transitions::TransitionDefaults::from_theme(transitions);
+    scrub_start(event, &before, &defaults);
+    let length = scrub_length();
+    let t = if t_ms.is_finite() {
+        t_ms.clamp(0.0, length)
+    } else {
+        0.0
+    };
+    bg_transition_tick(t, false);
+    sprite_anims_tick(t, false);
+    inserts_tick(t, false);
+    effects_tick(t);
+    SCRUB_AT.with(|cell| cell.set(Some(t)));
+    Ok((story, length))
+}
+
+/// Start the step's effects as `pump` does, never instant.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn scrub_start(
+    event: Event,
+    before: &vn_core::story::VisualState,
+    defaults: &vn_core::transitions::TransitionDefaults,
+) {
+    match event {
+        Event::Background { transition, .. } => {
+            if transition.kind != vn_core::model::TransitionKind::None
+                && transition.duration_ms > 0.0
+            {
+                bg_transition_start(before.background.clone(), &transition, false);
+            }
+        }
+        Event::Show {
+            character,
+            expression,
+            position,
+            scale,
+            asset,
+            transition,
+            move_transition,
+            expression_transition,
+        } => sprite_show(
+            character,
+            expression,
+            position,
+            scale,
+            asset,
+            &transition,
+            &move_transition,
+            &expression_transition,
+            false,
+        ),
+        Event::Hide {
+            character,
+            transition,
+        } => sprite_hide(character, &transition, false),
+        Event::InsertShow {
+            insert,
+            asset,
+            character,
+            expression,
+            position,
+            width,
+            height,
+            style,
+            z,
+            transition,
+        } => insert_show(
+            vn_core::model::InsertState {
+                insert,
+                asset,
+                character,
+                expression,
+                position,
+                width,
+                height,
+                style,
+                z,
+            },
+            transition,
+            &vn_core::transitions::insert_fallback(Some(&defaults.show)),
+            false,
+        ),
+        Event::InsertHide { insert, transition } => insert_hide(
+            &insert,
+            transition,
+            &vn_core::transitions::insert_fallback(Some(&defaults.hide)),
+            false,
+        ),
+        Event::Camera {
+            zoom,
+            x,
+            y,
+            duration_ms,
+            easing,
+            ..
+        } => camera_animate(zoom, x, y, duration_ms, easing, false),
+        Event::CameraShake {
+            strength,
+            duration_ms,
+        } => camera_shake(strength, duration_ms),
+        Event::SceneEffect {
+            effects,
+            duration_ms,
+            easing,
+        } => effects_start(effects, duration_ms, easing, false),
+        _ => {}
+    }
+}
+
+/// The longest effect now running, in ms.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn scrub_length() -> f64 {
+    let running = |t: &crate::element_transitions::ElementTransition| {
+        if t.finished {
+            0.0
+        } else {
+            t.transition.duration_ms
+        }
+    };
+    let sprites = SPRITE_ANIMS.with(|cell| {
+        cell.borrow()
+            .values()
+            .map(|anim| running(&anim.trans).max(anim.expr.as_ref().map_or(0.0, running)))
+            .fold(0.0, f64::max)
+    });
+    let inserts = INSERTS.with(|cell| {
+        cell.borrow()
+            .iter()
+            .map(|anim| running(&anim.trans))
+            .fold(0.0, f64::max)
+    });
+    let background =
+        BG_TRANSITION.with(|cell| cell.borrow().as_ref().map_or(0.0, |bg| bg.duration_ms));
+    let effects = EFFECTS.with(|cell| cell.borrow().running_ms());
+    let camera = CAMERA.with(|cell| {
+        let cam = cell.borrow();
+        (cam.duration * 1000.0).max(cam.shake.map_or(0.0, |(_, duration, _)| duration * 1000.0))
+    });
+    [sprites, inserts, background, effects, camera]
+        .into_iter()
+        .fold(0.0, f64::max)
+}
+
+/// Serve one `vn-preview-scrub` request: show the step part-way, answer with
+/// the effect's length.
+#[cfg(target_arch = "wasm32")]
+fn apply_scrub_request<'a>(
+    project: &'a vn_core::Project,
+    story: &mut Story<'a>,
+    ui: &mut Ui,
+    theme: &Theme,
+) {
+    use crate::preview::{emit_visual_result, take_stage_request, StageQueue};
+    let Some(text) = take_stage_request(StageQueue::Scrub) else {
+        return;
+    };
+    let Ok(request) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return;
+    };
+    let mut answer = serde_json::json!({
+        "type": "vn-preview-scrub-result",
+        "seq": request["seq"],
+    });
+    let scene = request["scene"].as_str().unwrap_or_default();
+    let step = request["step"].as_str().unwrap_or_default();
+    let t_ms = request["t_ms"].as_f64().unwrap_or(0.0);
+    match scrub_moment(project, scene, step, t_ms, &theme.transitions) {
+        Ok((moment, length)) => {
+            *story = moment;
+            // The effect alone: no line or menu over it.
+            ui.story_screen = StoryScreen::Blank;
+            ui.still_choice_options = Vec::new();
+            ui.menu = None;
+            crate::visual_query::reset_text_hidden();
+            crate::visual_query::bump_revision();
+            answer["duration_ms"] = serde_json::json!(length);
+            answer["t_ms"] = serde_json::json!(scrub_at().unwrap_or(0.0));
+        }
+        Err(error) => answer["error"] = serde_json::json!(error),
+    }
+    emit_visual_result(&answer.to_string());
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -7783,12 +8059,13 @@ fn camera_animate(zoom: f64, x: f64, y: f64, duration_ms: u32, easing: Easing, w
     CAMERA.with(|cell| {
         let mut cam = cell.borrow_mut();
         let to = CameraState { zoom, x, y };
-        cam.wait_until = if wait && !crate::preview::still() && duration_ms > 0 {
-            get_time() + duration_ms as f64 / 1000.0
+        let still = crate::preview::still() && scrub_at().is_none();
+        cam.wait_until = if wait && !still && duration_ms > 0 {
+            anim_clock() + duration_ms as f64 / 1000.0
         } else {
             0.0
         };
-        if duration_ms == 0 || crate::preview::still() {
+        if duration_ms == 0 || still {
             cam.current = to;
             cam.from = to;
             cam.to = to;
@@ -7796,7 +8073,7 @@ fn camera_animate(zoom: f64, x: f64, y: f64, duration_ms: u32, easing: Easing, w
         } else {
             cam.from = cam.current;
             cam.to = to;
-            cam.start = get_time();
+            cam.start = anim_clock();
             cam.duration = duration_ms as f64 / 1000.0;
             cam.easing = easing;
         }
@@ -7805,7 +8082,7 @@ fn camera_animate(zoom: f64, x: f64, y: f64, duration_ms: u32, easing: Easing, w
 
 fn camera_shake(strength: f64, duration_ms: u32) {
     CAMERA.with(|cell| {
-        cell.borrow_mut().shake = Some((strength, duration_ms as f64 / 1000.0, get_time()));
+        cell.borrow_mut().shake = Some((strength, duration_ms as f64 / 1000.0, anim_clock()));
     });
 }
 
@@ -7822,7 +8099,7 @@ fn camera_snap(state: CameraState) {
 }
 
 fn camera_waiting() -> bool {
-    CAMERA.with(|cell| cell.borrow().wait_until > get_time())
+    CAMERA.with(|cell| cell.borrow().wait_until > anim_clock())
 }
 
 /// Finish a `wait` camera move immediately (skip, Ctrl, still).
@@ -7838,7 +8115,7 @@ fn camera_finish() {
 }
 
 fn camera_view() -> (CameraState, f64, f64) {
-    let now = get_time();
+    let now = anim_clock();
     CAMERA.with(|cell| {
         let mut cam = cell.borrow_mut();
         if cam.duration > 0.0 {
@@ -8148,24 +8425,31 @@ fn draw_world_content(
     if live {
         CURRENT_BG.with(|cell| *cell.borrow_mut() = visual.background.clone());
     }
+    // While the editor scrubs, the effects stand still where it put them.
+    let scrubbing = scrub_at().is_some();
+    let tick_ms = if scrubbing {
+        0.0
+    } else {
+        get_frame_time() as f64 * 1000.0
+    };
     let bg_comp = if live {
-        bg_transition_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag())
+        bg_transition_tick(tick_ms, effects_instant_flag())
     } else {
         None
     };
     if live {
-        sprite_anims_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
+        sprite_anims_tick(tick_ms, effects_instant_flag());
         inserts_tick(
-            get_frame_time() as f64 * 1000.0,
-            effects_instant_flag() || persistent.settings.reduce_motion,
+            tick_ms,
+            effects_instant_flag() || (persistent.settings.reduce_motion && !scrubbing),
         );
     }
     let bg_from = if live { bg_transition_from() } else { None };
     if live {
-        if crate::preview::still() {
+        if crate::preview::still() && !scrubbing {
             effects_reset(&visual.effects);
         }
-        effects_tick(get_frame_time() as f64 * 1000.0);
+        effects_tick(tick_ms);
     }
     let (requested, shake_x, shake_y) = if let Some(cam) = camera_override {
         (cam, shake.0, shake.1)
@@ -18035,5 +18319,168 @@ mod tests {
         assert!((width - 1280.0 * 0.8).abs() < 0.001);
         assert_eq!(size, 32);
         assert_eq!(spacing, 0.0);
+    }
+
+    // ---- The editor's scrub bar: a step's effect part-way ----
+
+    fn scrub_project() -> vn_core::Project {
+        use std::collections::BTreeMap;
+        let mut files = BTreeMap::new();
+        files.insert(
+            "project.json".to_string(),
+            format!(
+                r#"{{"format_version":{},"title":"T","start_scene":"s"}}"#,
+                vn_core::FORMAT_VERSION
+            ),
+        );
+        files.insert(
+            "characters/anna.json".to_string(),
+            r#"{"id":"anna","display_name":"Anna","expressions":{"neutral":"a.png","smile":"b.png"}}"#
+                .to_string(),
+        );
+        files.insert(
+            "scenes/s.json".to_string(),
+            r#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[
+                {"id":"bg","type":"background","asset":"bg_a.png"},
+                {"id":"enter","type":"show","character":"anna","expression":"neutral","position":"center",
+                 "transition":{"kind":"fade","duration_ms":400,"easing":"linear"}},
+                {"id":"bg2","type":"background","asset":"bg_b.png",
+                 "transition":{"kind":"dissolve","duration_ms":600,"easing":"linear"}},
+                {"id":"cam","type":"camera","zoom":2.0,"x":0.25,"y":0.25,"duration_ms":1000,"easing":"linear"},
+                {"id":"move","type":"show","character":"anna","expression":"neutral","position":"left",
+                 "move_transition":{"kind":"slide","duration_ms":500,"easing":"linear"}},
+                {"id":"say","type":"line","text":"Hi"}
+            ],"exit":{"type":"end"}}"#
+                .to_string(),
+        );
+        vn_core::Project::from_files(files).unwrap()
+    }
+
+    fn anna_frame() -> Option<crate::element_transitions::ElementState> {
+        SPRITE_ANIMS.with(|cell| cell.borrow().get("anna").map(|anim| anim.current()))
+    }
+
+    #[test]
+    fn scrub_shows_an_entrance_at_start_middle_and_end() {
+        let project = scrub_project();
+        let theme = Theme::default();
+        let (_, length) = scrub_moment(&project, "s", "enter", 0.0, &theme.transitions).unwrap();
+        assert_eq!(length, 400.0);
+        assert_eq!(scrub_at(), Some(0.0));
+        assert!(
+            anna_frame().unwrap().alpha.abs() < 1e-6,
+            "not there yet at 0"
+        );
+
+        scrub_moment(&project, "s", "enter", 200.0, &theme.transitions).unwrap();
+        assert!((anna_frame().unwrap().alpha - 0.5).abs() < 1e-4, "half-way");
+
+        // The end is the settled moment: Anna fully there, where play leaves her.
+        let (story, _) = scrub_moment(&project, "s", "enter", 400.0, &theme.transitions).unwrap();
+        assert!(anna_frame().is_none_or(|frame| (frame.alpha - 1.0).abs() < 1e-6));
+        let settled = vn_core::story::visual_state_at(&project, "s", 1)
+            .unwrap()
+            .visual;
+        assert_eq!(story.visual(), &settled);
+        // Past the end stays at the end.
+        scrub_moment(&project, "s", "enter", 9000.0, &theme.transitions).unwrap();
+        assert_eq!(scrub_at(), Some(400.0));
+        scrub_clear();
+    }
+
+    #[test]
+    fn scrub_twice_gives_the_same_frame() {
+        let project = scrub_project();
+        let theme = Theme::default();
+        let (first, _) = scrub_moment(&project, "s", "move", 250.0, &theme.transitions).unwrap();
+        let a = anna_frame().unwrap();
+        let first = first.visual().clone();
+        // Something else ran in between: a later scrub settles it first.
+        scrub_moment(&project, "s", "enter", 100.0, &theme.transitions).unwrap();
+        let (second, _) = scrub_moment(&project, "s", "move", 250.0, &theme.transitions).unwrap();
+        assert_eq!(&first, second.visual());
+        assert_eq!(a, anna_frame().unwrap());
+        scrub_clear();
+    }
+
+    #[test]
+    fn scrub_moves_a_character_from_where_it_stood() {
+        let project = scrub_project();
+        let theme = Theme::default();
+        let (_, length) = scrub_moment(&project, "s", "move", 0.0, &theme.transitions).unwrap();
+        assert_eq!(length, 500.0);
+        let anim = SPRITE_ANIMS.with(|cell| cell.borrow().get("anna").unwrap().trans.clone());
+        assert_eq!(anim.current, anim.from);
+        scrub_moment(&project, "s", "move", 250.0, &theme.transitions).unwrap();
+        let mid = anna_frame().unwrap();
+        assert!(
+            (mid.x - (anim.from.x + anim.to.x) / 2.0).abs() < 1e-4,
+            "mid x={}",
+            mid.x
+        );
+        scrub_moment(&project, "s", "move", 500.0, &theme.transitions).unwrap();
+        assert!(anna_frame().is_none_or(|frame| (frame.x - anim.to.x).abs() < 1e-4));
+        scrub_clear();
+    }
+
+    #[test]
+    fn scrub_blends_backgrounds_from_the_old_one() {
+        let project = scrub_project();
+        let theme = Theme::default();
+        let (story, length) =
+            scrub_moment(&project, "s", "bg2", 300.0, &theme.transitions).unwrap();
+        assert_eq!(length, 600.0);
+        assert_eq!(story.visual().background.as_deref(), Some("bg_b.png"));
+        BG_TRANSITION.with(|cell| {
+            let bg = cell.borrow();
+            let bg = bg.as_ref().expect("blending");
+            assert_eq!(bg.from, "bg_a.png");
+            assert_eq!(bg.elapsed_ms, 300.0);
+        });
+        scrub_moment(&project, "s", "bg2", 600.0, &theme.transitions).unwrap();
+        assert!(
+            BG_TRANSITION.with(|cell| cell.borrow().is_none()),
+            "settled at the end"
+        );
+        scrub_clear();
+    }
+
+    #[test]
+    fn scrub_aims_the_camera_part_way() {
+        let project = scrub_project();
+        let theme = Theme::default();
+        let (_, length) = scrub_moment(&project, "s", "cam", 0.0, &theme.transitions).unwrap();
+        assert_eq!(length, 1000.0);
+        assert_eq!(camera_view().0, CameraState::default());
+        scrub_moment(&project, "s", "cam", 500.0, &theme.transitions).unwrap();
+        let mid = camera_view().0;
+        assert!(
+            (mid.zoom - 1.5).abs() < 1e-9 && (mid.x - 0.375).abs() < 1e-9,
+            "{mid:?}"
+        );
+        // Held there: drawing more frames does not move it.
+        assert_eq!(camera_view().0, mid);
+        scrub_moment(&project, "s", "cam", 1000.0, &theme.transitions).unwrap();
+        assert_eq!(
+            camera_view().0,
+            CameraState {
+                zoom: 2.0,
+                x: 0.25,
+                y: 0.25
+            }
+        );
+        scrub_clear();
+    }
+
+    #[test]
+    fn scrub_of_a_step_without_motion_has_no_length() {
+        let project = scrub_project();
+        let theme = Theme::default();
+        let (_, length) = scrub_moment(&project, "s", "say", 100.0, &theme.transitions).unwrap();
+        assert_eq!(length, 0.0);
+        assert_eq!(scrub_at(), Some(0.0));
+        let missing = scrub_moment(&project, "s", "nope", 0.0, &theme.transitions).unwrap_err();
+        assert!(missing.contains("unknown step"), "{missing}");
+        scrub_clear();
     }
 }
