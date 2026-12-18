@@ -866,7 +866,7 @@ const credits = scope("extras.credits", "extras.credits", tx("Headings", "Заг
 letters(credits, "heading_style", tx("the headings in the credits", "заголовков в титрах"), { lines: true });
 letters(credits, "body_style", tx("the names in the credits", "имён в титрах"), { lines: true, part: tx("Names", "Имена") });
 const moving = scope("extras.credits", "extras.credits", tx("Movement", "Движение"));
-moving("auto_scroll", tx("Scroll automatically", "Прокручивать автоматически"), tx("The credits move by themselves to the end. The player can still scroll them. Off for players who reduce motion", "Титры движутся сами до конца. Игрок может листать их и сам. Не работает, если игрок уменьшил движение"), toggle, { find: ["scroll autoscroll move credits", "прокрутка автопрокрутка движение титры"] });
+moving("auto_scroll", tx("Scroll automatically", "Прокручивать автоматически"), tx("The credits move by themselves to the end. The player can still scroll them. Off for players who reduce motion", "Титры движутся сами до конца. Игрок может листать их и сам. Не работает, если игрок уменьшил движение"), toggle, { find: ["scroll autoscroll move credits speed", "прокрутка автопрокрутка движение титры скорость"] });
 moving("scroll_speed", tx("Scrolling speed", "Скорость прокрутки"), tx("How fast the credits move", "Насколько быстро движутся титры"), { ...px(1, 500, W.time), unit: tx("px/s", "px/с") }, { onlyWhen: "extras.credits.auto_scroll" });
 
 tabs("help.tabs", "help.tabs", { items: false });
@@ -975,11 +975,11 @@ function shadow(s: { at: Scope }, o: { what: Text; inactive?: Text }) {
 
 const CAPTION = "game.caption.*";
 const caption = scope("captions.styles.*", CAPTION, tx("Letters", "Буквы"));
-caption("font", tx("Font", "Шрифт"), tx("The font of words written straight on the scene", "Шрифт надписи прямо поверх сцены"), { control: "font", options: FONT_ROLES, search: W.font }, { whenEmpty: FONT_ROLES.dialogue });
-caption("size", tx("Letter size", "Размер букв"), tx("How big a caption is", "Насколько крупная надпись"), px(12, 240, W.letters));
-caption("color", tx("Text colour", "Цвет текста"), tx("The colour of a caption", "Цвет надписи"), color);
+caption("font", tx("Font", "Шрифт"), tx("The font of words written straight on the scene", "Шрифт субтитра прямо поверх сцены"), { control: "font", options: FONT_ROLES, search: W.font }, { whenEmpty: FONT_ROLES.dialogue });
+caption("size", tx("Letter size", "Размер букв"), tx("How big a caption is", "Насколько крупный субтитр"), px(12, 240, W.letters));
+caption("color", tx("Text colour", "Цвет текста"), tx("The colour of a caption", "Цвет субтитра"), color);
 caption("letter_spacing", tx("Space between letters", "Между буквами"), tx("Less than 0 brings the letters closer", "Меньше 0 сближает буквы"), px(-20, 80, words("letter spacing tracking", "разрядка интервал буквы")));
-caption("line_spacing", tx("Space between lines", "Между строками"), tx("Extra gap between the lines of a caption", "Дополнительный промежуток между строками надписи"), px(0, 200, W.lines));
+caption("line_spacing", tx("Space between lines", "Между строками"), tx("Extra gap between the lines of a caption", "Дополнительный промежуток между строками субтитра"), px(0, 200, W.lines));
 caption("align", tx("Lines stand", "Строки стоят"), tx("Which side the lines are lined up on", "По какой стороне выровнены строки"), pick(ALIGN, W.align));
 const captionEdge = within(caption, "outline", tx("Outline", "Обводка"));
 const noOutline = { join: "captions.styles.*.outline", whenEmpty: tx("No outline", "Без обводки") };
@@ -987,17 +987,17 @@ captionEdge("color", tx("Outline colour", "Цвет обводки"), tx("The li
 captionEdge("width", tx("Outline thickness", "Толщина обводки"), tx("How thick the line around the letters is", "Толщина линии вокруг букв"), { ...px(0, 20, W.border), control: "border" }, noOutline);
 shadow(caption, { what: tx("the letters", "буквами") });
 const captionPlace = scope("captions.styles.*", CAPTION, tx("Place", "Место"));
-place(captionPlace, "position", tx("the caption", "надпись"));
-captionPlace("max_width", tx("Width", "Ширина"), tx("How much of the screen width a caption can take before a new line", "Какую часть ширины экрана занимает надпись, прежде чем перейти на новую строку"), percent(0.05, 1));
-captionPlace("max_height", tx("Height", "Высота"), tx("A longer caption continues after a click", "Длинная надпись продолжится после щелчка"), percent(0.05, 1));
+place(captionPlace, "position", tx("the caption", "субтитр"));
+captionPlace("max_width", tx("Width", "Ширина"), tx("How much of the screen width a caption can take before a new line", "Какую часть ширины экрана занимает субтитр, прежде чем перейти на новую строку"), percent(0.05, 1));
+captionPlace("max_height", tx("Height", "Высота"), tx("A longer caption continues after a click", "Длинный субтитр продолжится после щелчка"), percent(0.05, 1));
 const captionFrame = scope("captions.styles.*.frame", CAPTION, tx("Frame", "Рамка"));
 const at = ALL.length;
-captionFrame("image", tx("Picture frame", "Рамка-картинка"), tx("Your own drawing behind the caption", "Ваш рисунок под надписью"), picture);
+captionFrame("image", tx("Picture frame", "Рамка-картинка"), tx("Your own drawing behind the caption", "Ваш рисунок под субтитром"), picture);
 captionFrame("mode", tx("How the picture fits", "Как вписать картинку"), tx("Keep the corners, show the whole picture, or stretch all of it", "Сохранить углы, показать картинку целиком или растянуть всю"), pick({ nine_slice: tx("Keep the corners", "Сохранить углы"), fit: tx("Show whole", "Показать целиком"), stretch: tx("Stretch", "Растянуть") }, W.edges));
 pictureEdges(captionFrame, "slice");
 inside(captionFrame, "padding", tx("the words", "слов"), 500);
-captionFrame("color", tx("Colour", "Цвет"), tx("The fill behind a caption without a picture", "Заливка под надписью, если нет картинки"), color, { whenEmpty: tx("Black", "Чёрный") });
-captionFrame("opacity", tx("See-through", "Прозрачность"), tx("How much of the scene shows through behind the words", "Насколько сквозь фон надписи видно сцену"), seeThrough);
+captionFrame("color", tx("Colour", "Цвет"), tx("The fill behind a caption without a picture", "Заливка под субтитром, если нет картинки"), color, { whenEmpty: tx("Black", "Чёрный") });
+captionFrame("opacity", tx("See-through", "Прозрачность"), tx("How much of the scene shows through behind the words", "Насколько сквозь фон субтитра видно сцену"), seeThrough);
 for (const entry of ALL.slice(at)) entry.whenEmpty ??= tx("No frame", "Без рамки");
 
 const INSERT = "game.insert.*";

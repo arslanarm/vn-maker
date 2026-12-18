@@ -159,3 +159,26 @@ describe("sounds on a moment card", () => {
     expect(soundBadge(2)).toBe("♪2");
   });
 });
+
+import { playStart } from "./moments";
+describe("Play starts at the selected moment (item 9)", () => {
+  const scene = { steps: [bg("a"), line("b"), bg("c"), line("d"), line("e")], exit: { type: "end" } } as const;
+  it("starts at the moment's first step and names the moment", () => {
+    expect(playStart(scene as any, 3, false)).toEqual({ stepId: "c", moment: 2 });
+    expect(playStart(scene as any, 2, false)).toEqual({ stepId: "c", moment: 2 });
+    expect(playStart(scene as any, 4, false)).toEqual({ stepId: "e", moment: 3 });
+  });
+  it("starts the first moment at the scene start", () => {
+    expect(playStart(scene as any, 0, false)).toEqual({ stepId: null, moment: 1 });
+    expect(playStart(scene as any, 1, false)).toEqual({ stepId: null, moment: 1 });
+  });
+  it("falls back to the scene start for an end choice of its own, no steps, or a stale index", () => {
+    const ending = { steps: [line("a"), line("b")], exit: { type: "choice", options: [{ text: "x", target: "one" }] } };
+    expect(playStart(ending as any, 1, true)).toEqual({ stepId: null, moment: null });
+    expect(playStart(ending as any, 1, false)).toEqual({ stepId: "b", moment: 2 });
+    expect(playStart({ steps: [], exit: { type: "choice", options: [{ text: "x", target: "one" }] } } as any, 0, true)).toEqual({ stepId: null, moment: null });
+    expect(playStart({ steps: [], exit: { type: "end" } } as any, 0, false)).toEqual({ stepId: null, moment: null });
+    expect(playStart(scene as any, 9, false)).toEqual({ stepId: null, moment: null });
+    expect(playStart(scene as any, -1, false)).toEqual({ stepId: null, moment: null });
+  });
+});

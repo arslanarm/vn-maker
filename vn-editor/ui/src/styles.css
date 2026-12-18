@@ -994,7 +994,11 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-stage .theme-preview > .row { top: calc(100% + 12px); left: 6px; right: auto; z-index: 40; }
 .v2-shell .v2-stage .theme-preview > .row + .row { top: calc(100% + 12px); left: 360px; }
 .v2-shell .v2-stage .step-preview-head, .v2-shell .v2-stage .step-preview-aspects { top: calc(100% + 12px); bottom: auto; z-index: 40; background: transparent; padding: 0; }
-.v2-shell .v2-stage .step-preview-head { left: 6px; }
+/* The title lines up with the moment cards (strip padding 8 px + border 1 px),
+   not with the stage, which is centred and narrower on wide windows:
+   (stage width - column width) / 2 brings it back to the column's edge. */
+.v2-shell .v2-center { container-type: inline-size; }
+.v2-shell .v2-stage .step-preview-head { left: calc((100% - 100cqw) / 2 + 9px); }
 .v2-shell .v2-stage .step-preview-aspects { left: auto; right: 6px; }
 .v2-shell .v2-stage .step-preview-head > *, .v2-shell .v2-stage .step-preview-aspects > * { pointer-events: auto; }
 .v2-shell .v2-stage .step-preview-head button, .v2-shell .v2-stage .step-preview-aspects button, .v2-shell .v2-stage .theme-preview > .row button, .v2-shell .v2-stage .theme-preview > .row select { background: var(--v2-raise); color: var(--v2-ink); border: 1px solid var(--v2-line); }
@@ -2148,6 +2152,9 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-theme { position: relative; border-bottom: 1px solid var(--v2-line); }
 .v2-shell .v2-panel .content .stage-theme > button.small { position: absolute; right: var(--v2-panel-edge); top: 1px; z-index: 2; height: 22px; }
 .stage-theme .v2-inspector-scroll { max-height: 420px; overflow: auto; }
+/* F22: the Dialogue box / Quick menu header keeps the panel's 10 px edges (§13.5). */
+.stage-theme > .stage-panel-head { box-sizing: border-box; height: 34px; padding: 0 var(--v2-panel-edge); }
+.v2-shell .v2-panel .content .stage-theme > .stage-panel-head h2 { margin: 0; min-width: 0; font-size: var(--v2-title); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v2-shell .v2-panel .content :is(.stage-panel, .stage-theme) button.small { height: var(--v2-button); padding: 0 8px; font-size: 12px; white-space: nowrap; }
 .stage-panel .v2-row-label { flex: 0 0 auto; }
 .stage-panel .v2-row > .v2-slider-row { flex: 1 1 0; }
@@ -2233,3 +2240,13 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-format .v2-segment { flex: 1 1 auto; white-space: nowrap; }
 /* Long step names wrap inside their segment; the font keeps its size. */
 .v2-shell .stage-format .v2-segment { flex: 1 1 auto; min-width: min-content; height: auto; min-height: 20px; padding: 2px 3px; white-space: normal; line-height: 1.15; }
+
+/* Deletes (§3 p. 5: colour means reach or state, so not every × is red).
+   1. Undoable deletes in panels (`danger`): neutral at rest, red text when pointed at or focused, no fill.
+   2. Deletes without Undo and confirmations (`danger strong`): red text and outline at rest, red fill when pointed at.
+   3. Disabled ones stay grey. */
+.v2-shell button.danger:not(.strong) { color: var(--v2-ink); border-color: var(--v2-line); }
+.v2-shell button.danger:not(.strong):not(:disabled):is(:hover, :focus-visible) { color: var(--v2-bad); }
+.v2-shell button.danger.strong:not(:disabled) { color: var(--v2-bad); border: 1px solid var(--v2-bad); background: transparent; }
+.v2-shell button.danger.strong:not(:disabled):hover { background: var(--v2-bad-bg); color: var(--v2-bad); }
+.v2-shell .style-delete-dialog button.danger { height: 26px; }

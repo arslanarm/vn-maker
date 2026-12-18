@@ -250,7 +250,7 @@ export function CharactersScreen({
           <>
             <div className="row spread">
               <h2>{current.display_name}</h2>
-              <button className="danger small" onClick={() => removeCharacter(current.id, false)}>{t("characters.delete")}</button>
+              <button className="danger small strong" onClick={() => removeCharacter(current.id, false)}>{t("characters.delete")}</button>
             </div>
             {appearedScenes.length > 0 && (
               <div className="character-reach-banner" data-testid="character-reach-banner">
@@ -409,7 +409,7 @@ export function CharactersScreen({
                   <div className="reference-warning">
                     <p>{t("characters.usedBy")}</p>
                     <ul>{pendingDelete.refs.map((ref) => <li key={ref}>{ref}</li>)}</ul>
-                    <button className="danger" onClick={() => removeCharacter(current.id, true)}>{t("characters.deleteAnyway")}</button>
+                    <button className="danger strong" onClick={() => removeCharacter(current.id, true)}>{t("characters.deleteAnyway")}</button>
                     <button onClick={() => setPendingDelete(null)}>{t("characters.keep")}</button>
                   </div>
                 )}
@@ -478,7 +478,7 @@ export function CharactersScreen({
             <div className="row">
               {pendingExpression.refs.length === 0 && (
                 <button
-                  className="danger"
+                  className="danger strong"
                   data-testid="expression-remove-confirm"
                   onClick={() => removeExpression(pendingExpression.id, pendingExpression.name)}
                 >

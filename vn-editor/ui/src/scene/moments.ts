@@ -84,6 +84,28 @@ export function firstMomentStep(scene: { steps: Step[]; exit: import("../gen/Sce
   return stepForMoment(groupSceneMoments(scene.steps, scene.exit), 0);
 }
 
+/**
+ * Where Play starts for the selected moment: the moment's first step, so the
+ * whole moment plays, and its 1-based number for the label. The scene start
+ * (`stepId: null`) for the first moment, an end choice of its own, a scene
+ * without steps or an index outside the scene; `moment` is null when the label
+ * has no moment to name.
+ */
+export function playStart(
+  scene: { steps: Step[]; exit: import("../gen/Scene").Scene["exit"] },
+  stepIndex: number,
+  exitSelected: boolean,
+): { stepId: string | null; moment: number | null } {
+  const moments = groupSceneMoments(scene.steps, scene.exit);
+  if (scene.steps.length === 0 || moments.length === 0) return { stepId: null, moment: null };
+  if (exitSelected && moments[moments.length - 1]?.exitOnly) return { stepId: null, moment: null };
+  if (!Number.isInteger(stepIndex) || stepIndex < 0 || stepIndex >= scene.steps.length) return { stepId: null, moment: null };
+  const index = momentForStep(moments, stepIndex);
+  const moment = moments[index];
+  if (!moment || moment.exitOnly) return { stepId: null, moment: null };
+  return { stepId: index === 0 ? null : scene.steps[moment.start]?.id ?? null, moment: index + 1 };
+}
+
 export function momentPreviewStep(moments: Moment[], momentIndex: number): number {
   return stepForMoment(moments, momentIndex);
 }

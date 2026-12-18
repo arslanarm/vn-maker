@@ -151,13 +151,18 @@ test("Enter makes the next line by the same speaker; Shift+Enter breaks the line
   await expect.poll(async () => (await lines(page))[1].text).toBe("and three");
 });
 
-test("the speaker is changed on the name plate", async ({ page }) => {
-  await openScene(page);
+for (const locale of ["en", "ru"] as const) test(`the speaker is changed on the name plate (${locale})`, async ({ page }) => {
+  // No speaker is called plainly "Narrator" / «Рассказчик», on one line, in both lists.
+  const narrator = locale === "ru" ? "Рассказчик" : "Narrator";
+  await openScene(page, { locale });
   await typeInLine(page);
   await page.getByTestId("stage-speaker").click();
-  await page.getByTestId("stage-speaker-menu").getByRole("option", { name: "No name (narrator)" }).click();
+  const option = page.getByTestId("stage-speaker-menu").getByRole("option", { name: narrator, exact: true });
+  await expect(option).toHaveText(narrator);
+  await option.click();
   await expect.poll(async () => (await lines(page))[0].speaker).toBeUndefined();
   await expect(page.getByTestId("stage-panel-speaker")).toHaveValue("");
+  await expect(page.getByTestId("stage-panel-speaker").locator('option[value=""]')).toHaveText(narrator);
   // Narration has no name plate and nothing to click for it on the stage:
   // the panel's speaker list changes it back.
   await expect(page.getByTestId("stage-speaker")).toHaveCount(0);
