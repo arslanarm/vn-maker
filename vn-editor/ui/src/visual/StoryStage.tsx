@@ -19,6 +19,8 @@ import { removeStep } from "./stageLines";
 import { currentCharacter, importOntoStage, moveCharacter, moveInsert, undoNote, useStage } from "./stageSession";
 import { StageTyping, type LineFallback } from "./StageTyping";
 import { cycleHit, hitsAt, outlineRect, reachOf, storyTarget, type Reach } from "./storyElements";
+import { stageTab } from "./keyboardRegions";
+import { focusPanel } from "./regionFocus";
 import {
   CORNERS,
   boxAt,
@@ -507,10 +509,14 @@ export function StoryStage({
       return;
     }
     if (event.key === "Tab" && selected) {
+      const next = stageTab(selectable.map((hit) => hit.id), selected.id, event.shiftKey);
+      if (next === "panel") {
+        // After the last thing: its settings in the panel. The selection stays.
+        if (focusPanel()) event.preventDefault();
+        return;
+      }
       event.preventDefault();
-      const at = selectable.indexOf(selected);
-      const next = selectable[(at + (event.shiftKey ? -1 : 1) + selectable.length) % selectable.length];
-      overlay.current?.querySelector<HTMLElement>(`[data-stage-item="${CSS.escape(next.id)}"]`)?.focus({ preventScroll: true });
+      if (next) overlay.current?.querySelector<HTMLElement>(`[data-stage-item="${CSS.escape(next.item)}"]`)?.focus({ preventScroll: true });
       return;
     }
     const kind = selected && storyTarget(selected);

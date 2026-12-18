@@ -64,6 +64,19 @@ Point at something on the stage to see its name, and click to select it. Click
 the same place again to select what lies underneath; **Esc** lets go. From the
 keyboard, **Tab** goes from one thing to the next.
 
+#### Without a mouse
+
+| Key | What it does |
+| --- | --- |
+| **Tab** / **Shift+Tab** on the stage | Selects the next or the previous thing. After the last one, **Tab** goes to its settings in the panel. |
+| **Enter** on a selected thing | Types in a line or an answer. For anything else it goes to its settings in the panel. |
+| **Shift+Tab** at the top of the panel | Goes back to the selected thing on the stage. |
+| **Esc** in the panel | Goes back to the selected thing on the stage. It stays selected. |
+| **Esc** on the stage | Lets go of the selected thing. While you type, the first **Esc** stops typing and the second lets go. |
+| **Esc** in the strip of moments | Lets go of the selected thing, as on the stage. |
+| **F6** / **Shift+F6** | Moves between the parts of the window: the stage, the strip of moments, the panel and the top bar. |
+| **Page Up** / **Page Down** | The previous or the next moment. |
+
 - A **blue** outline means the change belongs to this moment and lasts until
   something changes it again. Earlier moments keep their look.
 - A **violet** outline means the thing is the same in every scene, like the
