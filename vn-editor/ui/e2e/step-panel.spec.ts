@@ -227,6 +227,41 @@ for (const locale of ["en", "ru"] as const) {
     await expect(panel.getByTestId("stage-panel-speaker")).toBeVisible();
   });
 
+  test(`one line's speaker never comes back on another line (${locale})`, async ({ page }) => {
+    await openDemo(page, locale);
+    await everyStep(page);
+    const lines = (await steps(page)).map((s, i) => ({ ...s, i })).filter((s) => s.type === "line");
+    const a = lines.find((s) => s.speaker)!;
+    const b = lines.find((s) => s.i !== a.i)!;
+    // B is a caption with no speaker of its own.
+    await page.evaluate((id) => {
+      const s = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+      s.mutateProject((project: any) => {
+        const scene = project.scenes[s.sceneId];
+        const steps = scene.steps.map((step: any) => {
+          if (step.id !== id) return step;
+          const { speaker: _speaker, ...rest } = step;
+          return { ...rest, presentation: "caption", caption_style: "default" };
+        });
+        return { ...project, scenes: { ...project.scenes, [s.sceneId]: { ...scene, steps } } };
+      });
+    }, b.id);
+    await expect.poll(async () => (await steps(page))[b.i].presentation).toBe("caption");
+
+    const panel = page.getByTestId("stage-inspector");
+    const showAs = panel.getByRole("radiogroup", { name: text.showAs });
+    await page.getByTestId(`strip-step-${a.i}`).click();
+    await showAs.getByRole("radio", { name: text.caption }).click();
+    await expect.poll(async () => (await steps(page))[a.i].presentation).toBe("caption");
+
+    await page.getByTestId(`strip-step-${b.i}`).click();
+    await expect(showAs.getByRole("radio", { name: text.caption })).toHaveAttribute("aria-checked", "true");
+    await showAs.getByRole("radio", { name: text.box }).click();
+    await expect.poll(async () => (await steps(page))[b.i].presentation ?? null).toBeNull();
+    expect((await steps(page))[b.i].speaker ?? null).toBeNull();
+    await expect(panel.getByTestId("stage-panel-speaker")).toBeVisible();
+  });
+
   test(`"Then the story goes to" opens how the scene ends, its kind as segments (${locale})`, async ({ page }) => {
     await openDemo(page, locale);
     const before = await exitType(page);

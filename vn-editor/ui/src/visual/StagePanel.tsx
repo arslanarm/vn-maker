@@ -345,7 +345,7 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
           <option value="">{t("stage.noName")}</option>
         </select>
       </ControlRow>}
-      <LineShowAs sceneId={sceneId} step={step} />
+      <LineShowAs key={step.id} sceneId={sceneId} step={step} />
       {asText && <LineAsText key={step.id} text={step.text} onText={write} />}
       {doc && asText ? (
         // Formatting works on the stage; the box takes the words as text.
@@ -400,8 +400,9 @@ function LineShowAs({ sceneId, step }: { sceneId: string; step: Extract<Step, { 
   const styles = Object.keys(((theme as { captions?: { styles?: Record<string, unknown> } } | null | undefined)?.captions?.styles ?? {}));
   if (!styles.includes("default")) styles.unshift("default");
   const style = line.caption_style && styles.includes(line.caption_style) ? line.caption_style : "default";
-  // A caption has no speaker; switching back brings the last one back.
-  const remembered = useRef<string | null>(null);
+  // A caption has no speaker; switching back brings this line's last one back.
+  // Keyed by the step (see LinePanel), so one line's speaker never reaches another.
+  const remembered = useRef<string | null>(step.speaker ?? null);
   const change = (edit: (current: LineStepData) => LineStepData) =>
     useEditor.getState().mutateProject((project) => {
       const scene = project.scenes[sceneId];
