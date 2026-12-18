@@ -606,6 +606,26 @@
           notifyError("Preview swap failed: " + (error && error.message ? error.message : String(error)));
           return false;
         }
+        // Like the native player's validate_swap: a project/theme with errors
+        // refuses the swap and keeps the last good frame; the editor then
+        // reloads and shows the preview validation error.
+        let validator = null;
+        try {
+          validator = window.parent && window.parent !== window ? window.parent.__vnMockValidateSwap : null;
+        } catch (e) {
+          validator = null;
+        }
+        if (typeof validator !== "function") return acceptSwap(data, project, theme);
+        Promise.resolve(validator(projectText, themeText)).then(
+          (problem) => {
+            if (problem) notifyError("Preview swap failed: " + problem);
+            else acceptSwap(data, project, theme);
+          },
+          (error) => notifyError("Preview swap failed: " + (error && error.message ? error.message : String(error))),
+        );
+        return true;
+      }
+      function acceptSwap(data, project, theme) {
         lastGoodProject = project;
         lastGoodTheme = theme;
         if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));

@@ -736,7 +736,12 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .style-panel { align-content: start; }
 .style-error { display: grid; gap: 0.4rem; align-items: start; min-width: 0; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
 .style-error-message, .style-error .error-notice-message { display: block; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.style-error .v2-details, .style-error .style-error-details { display: block; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.style-error .v2-details, /* Errors in narrow dialogs (animation import): text, then the fold below it. */
+.stacked-error { display: grid; gap: 0.4rem; align-items: start; min-width: 0; }
+.stacked-error .error-notice-message { display: block; min-width: 0; white-space: normal; overflow-wrap: break-word; }
+.stacked-error .v2-details { display: block; width: 100%; min-width: 0; box-sizing: border-box; }
+.stacked-error .v2-details pre { margin: 0; padding: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.style-error .style-error-details { display: block; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
 .style-error .v2-details summary { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .style-error .v2-details pre { margin: 0; padding: 6px; min-width: 0; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 .style-error .style-error-details { display: block; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
@@ -1234,6 +1239,19 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-all-row .v2-field, .v2-all-row .v2-swatch { height: 22px; }
 .v2-all-row .v2-number { width: 56px; }
 .v2-all-owner { display: block; margin: 2px 0 1px; font-size: 10.5px; line-height: 1.25; color: #c9b5ff; }
+/* A row with a problem: a 2px stripe on its left (red error, amber warning)
+   while the problem exists; controls keep their place. */
+.v2-setting-row.has-issue, .v2-setting-row.has-warning { position: relative; }
+.v2-setting-row.has-issue::before, .v2-setting-row.has-warning::before {
+  content: ""; position: absolute; left: -6px; top: 0; bottom: 0; width: 2px; border-radius: 1px; background: var(--v2-bad);
+}
+.v2-setting-row.has-warning::before { background: var(--v2-warn); }
+.v2-setting-issues { margin: 2px 0 4px; min-width: 0; }
+.v2-setting-issue + .v2-setting-issue { margin-top: 4px; }
+.v2-setting-issues .theme-issue, .v2-setting-issues .screens-issue { margin: 0; font-size: 11.5px; line-height: 1.3; overflow-wrap: break-word; word-break: normal; }
+.v2-shell .v2-setting-row .v2-setting-issues p.error-text, .v2-setting-row .v2-setting-issues p.error-text { color: var(--v2-bad); }
+.v2-shell .v2-setting-row .v2-setting-issues p.theme-warning, .v2-shell .v2-setting-row .v2-setting-issues p.screens-warning,
+.v2-setting-row .v2-setting-issues p.theme-warning, .v2-setting-row .v2-setting-issues p.screens-warning { color: var(--v2-warn); }
 .v2-setting-hint { margin: 0 0 3px; font-size: 10.5px; line-height: 1.25; color: var(--v2-mute); display: flex; gap: 6px; flex-wrap: wrap; }
 .v2-setting-hint em { color: #c9b5ff; font-style: normal; }
 .v2-inactive-note { margin: 1px 0 3px; font-size: 10.5px; color: var(--v2-mute); }

@@ -1264,7 +1264,8 @@ export const mockApi: EditorApi = {
             }
             finish(importStyleText(text));
           } catch (error) {
-            fail(error);
+            // Keep the chosen file's name for the Details fold (native does the same).
+            fail(error && typeof error === "object" && !Array.isArray(error) && !(error instanceof Error) ? { ...(error as object), path: file.name } : error);
           }
         })();
       });
@@ -1684,6 +1685,23 @@ if (typeof window !== "undefined") {
     simulateDiskEdit: mockSimulateDiskEdit,
     markRecoveryOtherInstance: mockMarkRecoveryOtherInstance,
   };
+}
+
+/**
+ * The mock player's `swap_project` check, like the native player's
+ * `validate_swap`: the first project or theme error refuses the swap
+ * (null = the swap is valid). Called from `public/mock-player/index.html`.
+ */
+export async function mockValidateSwap(projectJson: string, themeJson: string): Promise<string | null> {
+  const project = JSON.parse(projectJson) as Project;
+  const themeValue = JSON.parse(themeJson || "null") as Theme | null;
+  const report = await validate(project, themeValue, null, snapshot?.assets ?? []);
+  const first = [...report.issues, ...report.theme_issues].find((issue) => issue.severity === "error");
+  return first ? first.message : null;
+}
+
+if (typeof window !== "undefined") {
+  (window as unknown as { __vnMockValidateSwap?: typeof mockValidateSwap }).__vnMockValidateSwap = mockValidateSwap;
 }
 
 export function mockSavedProject(): Project | null {

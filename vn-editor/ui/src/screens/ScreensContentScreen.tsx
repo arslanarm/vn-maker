@@ -44,6 +44,7 @@ import { AssetPicker } from "../components/AssetPicker";
 import { ConditionsEditor } from "../components/ConditionsEditor";
 import { issueText } from "../problems/translate";
 import { presentIssue } from "../problems/present";
+import { screensIssuesForField } from "../problems/fieldIssues";
 import { getLocale } from "../i18n";
 import { DetailsFold } from "../components/DetailsFold";
 import { t, tp } from "../i18n";
@@ -70,18 +71,8 @@ function focusBase(field: string): string {
   return field;
 }
 
-function matchesField(issueField: string, field: string): boolean {
-  return (
-    issueField === field ||
-    issueField.startsWith(`${field}.`) ||
-    issueField.startsWith(`${field}[`)
-  );
-}
-
-function FieldIssues({ issues, field }: { issues: Issue[]; field: string }) {
-  const list = issues.filter(
-    (issue) => issue.kind.startsWith("screens_") && matchesField(issue.field, field),
-  );
+function FieldIssues({ issues, field, exact = false }: { issues: Issue[]; field: string; exact?: boolean }) {
+  const list = screensIssuesForField(issues, field, exact);
   if (list.length === 0) return null;
   return (
     <div className="screens-issues">
@@ -608,7 +599,7 @@ export function ScreensContentScreen() {
                     {t("screens.addRow")}
                   </button>
                 </div>
-                <FieldIssues issues={issues} field={`${base}.rows`} />
+                <FieldIssues issues={issues} field={`${base}.rows`} exact />
                 {rows.length === 0 && <p className="muted">{t("screens.emptyRows")}</p>}
                 {rows.map((row, rowIndex) => {
                   const rowBase = `${base}.rows[${rowIndex}]`;
@@ -730,7 +721,7 @@ export function ScreensContentScreen() {
                     {t("screens.addBlock")}
                   </button>
                 </div>
-                <FieldIssues issues={issues} field={`${base}.sections`} />
+                <FieldIssues issues={issues} field={`${base}.sections`} exact />
                 {blocks.length === 0 && <p className="muted">{t("screens.emptyBlocks")}</p>}
                 {blocks.map((block, blockIndex) => {
                   const blockBase = `${base}.sections[${blockIndex}]`;

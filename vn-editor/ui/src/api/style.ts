@@ -10,6 +10,8 @@ export interface LocalizedStyleError {
   code: string;
   message: string;
   raw?: string;
+  /** The chosen style file's name, for the Details fold. */
+  path?: string;
 }
 
 function issuesOf(error: unknown): Record<string, unknown>[] {
@@ -128,13 +130,36 @@ export function styleErrorMessage(error: unknown): string {
   return errorMessage(error);
 }
 
+/** The style file name a host/mock error carries (`path` or `params.file`). */
+export function styleErrorPath(error: unknown): string {
+  if (typeof error !== "object" || error === null || Array.isArray(error)) return "";
+  const record = error as Record<string, unknown>;
+  if (typeof record.path === "string" && record.path) return record.path;
+  const params = record.params;
+  if (params && typeof params === "object" && typeof (params as Record<string, unknown>).file === "string") {
+    return (params as Record<string, string>).file;
+  }
+  return "";
+}
+
+const RAW_STYLE_CODES = new Set(["style.newer_version", "style.parse"]);
+
+/**
+ * Localized main message + the technical text for the Details fold. For
+ * `style.newer_version` and `style.parse` the raw backend/parser error and the
+ * file name are kept, so a bug report has more than the plain sentence.
+ */
 export function localizeStyleError(error: unknown): LocalizedStyleError {
   const code = styleErrorCode(error);
   const raw = styleErrorRaw(error);
+  const message = styleErrorMessage(error);
+  const path = styleErrorPath(error);
+  const keepRaw = RAW_STYLE_CODES.has(code) && raw && raw !== message;
   return {
     code,
-    message: styleErrorMessage(error),
-    ...(code === "style.newer_version" && raw ? { raw } : {}),
+    message,
+    ...(keepRaw ? { raw } : {}),
+    ...(path ? { path } : {}),
   };
 }
 

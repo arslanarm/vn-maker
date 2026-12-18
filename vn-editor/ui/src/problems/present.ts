@@ -351,6 +351,8 @@ addError("asset.import.invalid_name", "The animation name isn’t allowed. Use a
 addError("asset.import.unsupported_source", "“{name}” isn’t a supported animation file. Choose a GIF, APNG, WebP or PNG file.", "«{name}» не подходит для анимации. Выберите файл GIF, APNG, WebP или PNG.");
 addError("asset.import.bad_frame", "“{name}” isn’t a PNG or WebP frame. Choose PNG or WebP images.", "«{name}» не является кадром PNG или WebP. Выберите изображения PNG или WebP.");
 addError("asset.import.mixed_frames", "“{name}” has a different size from the first frame. Make all frames the same size.", "Размер «{name}» отличается от первого кадра. Сделайте все кадры одного размера.");
+addError("asset.import.video_unsupported", "“{name}” is a video. Animations can’t use video: choose a GIF, APNG or WebP file, or PNG/WebP frames.", "«{name}» — это видео. Анимация не может быть из видео: выберите файл GIF, APNG или WebP либо кадры PNG/WebP.");
+addError("asset.import.undecodable", "“{name}” couldn’t be opened as a picture. The file may be damaged. Choose another file.", "«{name}» не удалось открыть как картинку. Возможно, файл повреждён. Выберите другой файл.");
 addError("asset.import.too_many_files", "An animated file import takes exactly one file. Choose one file.", "Для импорта анимированного файла нужен ровно один файл. Выберите один файл.");
 addError("asset.import.invalid_animation", "The animation settings or frames aren’t valid. Check the values and try again.", "Настройки или кадры анимации некорректны. Проверьте значения и попробуйте снова.");
 addError("asset.import.failed", "The file couldn’t be imported. Check the project folder and try again.", "Файл не удалось импортировать. Проверьте папку проекта и попробуйте снова.");
