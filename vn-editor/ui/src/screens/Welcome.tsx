@@ -4,6 +4,7 @@ import { useI18n } from "../I18nProvider";
 import { LanguageSwitch } from "../components/LanguageSwitch";
 import { HelpMenu } from "../components/TutorialUI";
 import { useEditor } from "../store";
+import { DetailsFold } from "../components/DetailsFold";
 
 const RESOLUTIONS = [
   { label: "1280 × 720 (16:9)", width: 1280, height: 720 },
@@ -13,7 +14,7 @@ const RESOLUTIONS = [
 
 export function Welcome() {
   useI18n();
-  const { recent, infoMock, saving, error, openPath, create, startTutorial, openExample, clearNotices } = useEditor();
+  const { recent, infoMock, saving, error, errorDetails, openPath, create, startTutorial, openExample, clearNotices } = useEditor();
   const [title, setTitle] = useState("");
   const [parent, setParent] = useState("/tmp/vn-editor-project");
   const [resolution, setResolution] = useState(0);
@@ -41,7 +42,7 @@ export function Welcome() {
           <h1>{t("welcome.makeTitle")}</h1>
           <p className="v2-welcome-tagline">{t("welcome.makeTagline")}</p>
         </header>
-        {error && <div className="error" role="alert">{error} <button onClick={clearNotices}>{t("common.dismiss")}</button></div>}
+        {error && <div className="error" role="alert"><span>{error}</span> <button onClick={clearNotices}>{t("common.dismiss")}</button>{errorDetails && <DetailsFold details={errorDetails} />}</div>}
         {recent.length > 0 && (
           <section className="v2-welcome-recents" data-testid="welcome-recents">
             <ul className="recent">
