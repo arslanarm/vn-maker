@@ -107,7 +107,11 @@ export function StageTextField({
   const lastRange = useRef<[number, number]>([0, 0]);
   const callbacks = useRef({ onChange, onEnter, onClose, onSelect, onFallback, onRemove, onMove });
   callbacks.current = { onChange, onEnter, onClose, onSelect, onFallback, onRemove, onMove };
+  // The player that draws the line now: a reloaded preview is a new one.
   const hide = useRef(onHide ?? ((hidden: boolean) => void client.text(hidden)));
+  hide.current = onHide ?? ((hidden: boolean) => void client.text(hidden));
+  /** The caret was placed: a reloaded preview must not move it again. */
+  const placed = useRef(false);
   /** Rows the field shows now: an answer stays centred on its button. */
   const [rows, setRows] = useState<number | undefined>(undefined);
 
@@ -297,7 +301,11 @@ export function StageTextField({
 
   useEffect(() => {
     if (!ready) return;
+    // Also when the preview was reloaded while typing: the new player draws
+    // the line's letters again under the field.
     hide.current(true);
+    if (placed.current) return () => hide.current(false);
+    placed.current = true;
     const node = field.current!;
     node.focus({ preventScroll: true });
     let at = doc.current.text.length;
@@ -315,7 +323,7 @@ export function StageTextField({
     selection?.removeAllRanges();
     selection?.addRange(rangeIn(node, at, at));
     return () => hide.current(false);
-    // Opened once.
+    // The caret is placed once; the player is hidden again for each new one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, client]);
 
