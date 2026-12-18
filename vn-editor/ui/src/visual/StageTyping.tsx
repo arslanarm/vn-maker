@@ -71,8 +71,8 @@ export function StageTyping({
   box: VisualRect | null;
   onClose: () => void;
   onFallback: (reason: LineFallback) => void;
-  /** Enter made the next line: type there. */
-  onNext: (stepId: string) => void;
+  /** Enter made the next line (at step `index`): type there. */
+  onNext: (stepId: string, index: number) => void;
 }) {
   const client = useStage((state) => state.client);
   const project = useEditor((state) => state.snapshot?.project);
@@ -121,6 +121,12 @@ export function StageTyping({
     remeasure.current = window.setTimeout(() => {
       void measureShown(source, true).then((answer) => {
         if (!answer || answer.source !== source) return;
+        // Typed past one page: the field can't show the rest where the
+        // player draws it, so the line goes to the panel (QA F5).
+        if (onSeveralPages(answer)) {
+          onFallback("pages");
+          return;
+        }
         const moved = (["x", "y", "w"] as const).some((key) => Math.abs(answer.rect[key] - metrics.rect[key]) > 1e-4) ||
           answer.font.baseline !== metrics.font.baseline ||
           JSON.stringify(answer.name_rect) !== JSON.stringify(metrics.name_rect);
@@ -188,7 +194,7 @@ export function StageTyping({
           store.mutateProject(() => split.project);
           const index = split.project.scenes[sceneId].steps.findIndex((item) => item.id === split.stepId);
           setSceneStepIndex(index);
-          onNext(split.stepId);
+          onNext(split.stepId, index);
         }}
         onClose={close}
         onFallback={onFallback}

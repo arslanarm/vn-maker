@@ -18,11 +18,12 @@ import { ThemeScreen } from "./ThemeScreen";
 import { ScreenPreview } from "./ScreenPreview";
 import { ScreenCards } from "./ScreenCards";
 import { stills } from "../visual/stills";
+import { useStage } from "../visual/stageSession";
 import { escapeIn, nextRegion, panelShiftTabBack } from "../visual/keyboardRegions";
 import { focusRegion, focusStage, isFirstInPanel, presentRegions, regionOf } from "../visual/regionFocus";
 import type { PreviewGameState, PreviewScreenId } from "./preview-intent";
 import { StageContext } from "../v2/stage";
-import { setSceneStepIndex, useSceneStepIndex, useThemeGameState, useThemeScreen } from "../v2/stage";
+import { setSceneStepIndex, useSceneExitSelected, useSceneStepIndex, useThemeGameState, useThemeScreen } from "../v2/stage";
 import { stepKindKey, stepSummary } from "../scene/model";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import { MomentStrip, type StripMode } from "../scene/MomentStrip";
@@ -47,7 +48,7 @@ export function Shell() {
   const screenPrefix = locale === "ru" ? "Экран предпросмотра" : "Preview screen";
   const [prevTab, setPrevTab] = useState<Tab>("scenes");
   const [stripMode, setStripMode] = useState<StripMode>("moments");
-  const [exitSelected, setExitSelected] = useState(false);
+  const [exitSelected, setExitSelected] = useSceneExitSelected();
   const [pendingDrop, setPendingDrop] = useState<File[] | null>(null);
   const {
     snapshot,
@@ -469,7 +470,14 @@ export function Shell() {
                       onSelectStep={(index) => { setSceneStepIndex(index); setExitSelected(false); }}
                       onSelectMoment={selectMoment}
                       onSelectScene={(id) => { selectScene(id); setSceneView("editor"); }}
-                      onInsert={(index, type) => { useEditor.getState().insertStep(activeScene.id, index, type); setSceneStepIndex(index); }}
+                      onInsert={(index, type) => {
+                        useEditor.getState().insertStep(activeScene.id, index, type);
+                        setSceneStepIndex(index);
+                        setExitSelected(false);
+                        // A new line is typed on the stage straight away (QA F11).
+                        const added = useEditor.getState().snapshot?.project.scenes[activeScene.id]?.steps[index];
+                        if (added?.type === "line") useStage.setState({ typeNew: added.id });
+                      }}
                       onMode={setStripMode}
                     />
                   ) : tab === "theme" || tab === "scenes" ? (

@@ -28,7 +28,7 @@ import { homeOnStage } from "./StageAnswers";
 import { choiceKey } from "./answerFit";
 import { addAnswer, answers, answerToNewScene, moveAnswer, removeAnswer, setAnswerText, setDestination } from "./stageChoices";
 import { FormatControls, type FormatEdit } from "./StageFormat";
-import { lineAt, removeStep, setLineText, setSpeaker } from "./stageLines";
+import { lineAt, lineTextRows, removeStep, setLineText, setSpeaker } from "./stageLines";
 import { parseLine, retype, styleIn, writeLine } from "./stageRich";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import type { Project } from "../gen/Project";
@@ -233,6 +233,14 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
   const project = useEditor((state) => state.snapshot?.project);
   const field = useStage((state) => state.textField);
   const step = project ? lineAt(project, sceneId, stepIndex) : null;
+  const asText = useStage((state) => step !== null && state.lineText === step.id);
+  // Another line, or none: its words close as text.
+  useEffect(() => {
+    const id = step?.id;
+    return () => {
+      if (id && useStage.getState().lineText === id) useStage.setState({ lineText: null });
+    };
+  }, [step?.id]);
   if (!project || !step) return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
   const doc = parseLine(step.text);
   const write = (text: string) => useEditor.getState().mutateProject((current) => setLineText(current, sceneId, step.id, text));
@@ -241,7 +249,7 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
     : (change) => {
         if (doc) write(writeLine(change(doc, 0, doc.text.length)));
       };
-  const askText = () => useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: "text" });
+  const askText = () => useStage.setState({ lineText: step.id, lineTextReason: null });
   return (
     <section className="stage-panel" data-testid="stage-inspector" data-line={step.id}>
       <Head title={t("stage.line")} />
@@ -257,7 +265,14 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
           <option value="">{t("stage.noName")}</option>
         </select>
       </ControlRow>
-      {doc ? (
+      {asText && <LineAsText key={step.id} text={step.text} onText={write} />}
+      {doc && asText ? (
+        // Formatting works on the stage; the box takes the words as text.
+        <fieldset className="stage-format-off" disabled>
+          <FormatControls state={styleIn(doc, 0, doc.text.length)} edit={edit} wait={0} words={false} variant="panel" />
+          <p className="stage-format-hint" data-testid="stage-format-as-text">{t("stage.format.asText")}</p>
+        </fieldset>
+      ) : doc ? (
         <FormatControls state={field?.state ?? styleIn(doc, 0, doc.text.length)} edit={edit} wait={field ? field.wait : null} words={field ? field.words : true} variant="panel" />
       ) : (
         <p className="stage-format-hint">{t("stage.fallback.tags")}</p>
@@ -279,6 +294,51 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
       <HintLine />
       <p className="stage-format-hint">{t("stage.lineKeys")}</p>
     </section>
+  );
+}
+
+/** The words of the line as written, tags and all: where a line the stage
+ * can't type is edited. It opens in full view with its first words showing
+ * (QA F5). */
+function LineAsText({ text, onText }: { text: string; onText: (text: string) => void }) {
+  const area = useRef<HTMLTextAreaElement>(null);
+  const reason = useStage((state) => state.lineTextReason);
+  useEffect(() => {
+    const node = area.current;
+    if (!node) return;
+    node.focus({ preventScroll: true });
+    node.setSelectionRange(0, 0);
+    node.scrollTop = 0;
+    node.scrollIntoView({ block: "nearest" });
+  }, []);
+  return (
+    <label className="stage-line-text">
+      <span data-testid="stage-line-text-why">{reason ? t(`stage.asText.${reason}`) : t("stage.lineAsText")}</span>
+      <textarea
+        ref={area}
+        className="v2-field"
+        aria-label={t("stage.lineAsText")}
+        value={text}
+        rows={lineTextRows(text)}
+        spellCheck={false}
+        data-testid="stage-line-text"
+        onChange={(event) => onText(event.target.value)}
+        onKeyDown={(event) => {
+          const key = event.key.toLowerCase();
+          if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === "z" || key === "y")) {
+            // One history with the stage and the panel, not the box's own.
+            event.preventDefault();
+            const store = useEditor.getState();
+            if (key === "y" || event.shiftKey) store.redo();
+            else store.undo();
+            return;
+          }
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          useStage.setState({ lineText: null });
+        }}
+      />
+    </label>
   );
 }
 

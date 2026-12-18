@@ -53,8 +53,10 @@ The strip shows one card per moment:
   only the picture;
 - a line under the cards shows how long each piece of music plays;
 - the last row, **Then the story goes to** (Дальше история идёт сюда), has a
-  button for each scene that can follow. Click one to open that scene. If nothing
-  follows, it says **End of the story** (Конец истории).
+  button for each scene that can follow. A scene reached by answers names them,
+  like **“Climb down” → Hallway**; in a narrow window the button shows only the
+  scene, and the answers are in its tooltip. Click one to open that scene. If
+  nothing follows, it says **End of the story** (Конец истории).
 
 Click a card to see that moment on the stage.
 
@@ -165,16 +167,23 @@ Click the name plate to choose who says the line, or **No name (narrator)**
 (Без имени (рассказчик)) for no one. A line of narration has no name plate, so
 change its speaker with **Speaker** (Кто говорит) in the panel.
 
-Some lines are typed in the panel instead, and the stage says why:
+Some lines are typed in a box in the panel instead, right under **Speaker**, and
+the stage says why:
 
 - the line is longer than one page of the dialogue box;
 - the game's font could not be loaded here;
 - the line has tags the stage cannot show as formatting;
 - the line is a caption rather than a line in the dialogue box.
 
+A line above the box says why too. The box shares the stage's **Undo**, and
+**Selected words** is greyed out there, since formatting works on the stage.
+**Edit as text** (Править как текст) opens the same box for any line.
+
 ### Answers of a choice
 
-When a moment shows a choice, click an answer to type it on its button.
+When a moment shows a choice, click an answer to type it on its button. This
+includes the choice that ends a scene: it is on the stage in the scene's last
+moment.
 The words appear in the button's own font, size and colour from the theme,
 centred as players will see them. With a player template from before this
 feature, or a font the editor cannot load, the answer is typed in a dark box
@@ -213,7 +222,9 @@ groups:
 | **Feeling and logic** (Чувства и логика) | **Music** (Музыка), **Sound effect** (Звуковой эффект), **Camera** (Камера), **Blur, dim, tint** (Размытие, затемнение, оттенок), **Shake** (Тряска), **Remember something** (Запомнить значение), **Jump to scene** (Переход к сцене) |
 
 The new step goes right after the moment you chose and is selected at once, so
-you can fill it in in the panel.
+you can fill it in in the panel. A new **Line** is typed right on the stage: the
+cursor waits in the empty dialogue box with **Type the line here** (Напишите
+реплику здесь).
 
 ### Seeing every step
 

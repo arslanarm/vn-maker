@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "../gen/Project";
-import { lineStep, removeStep, setLineText, setSpeaker, splitLineStep } from "./stageLines";
+import { lineStep, lineTextRows, removeStep, setLineText, setSpeaker, splitLineStep } from "./stageLines";
 
 const project = {
   meta: { title: "T", start_scene: "a" },
@@ -39,5 +39,15 @@ describe("lines on the stage", () => {
 
   it("removes a line", () => {
     expect(removeStep(project, "a", "s1").scenes.a.steps.map((step) => step.id)).toEqual(["s2"]);
+  });
+});
+
+describe("the line as text in the panel", () => {
+  it("shows all of a short line and the start of a long one", () => {
+    expect(lineTextRows("")).toBe(3);
+    expect(lineTextRows("One two three")).toBe(3);
+    expect(lineTextRows("a\nb\nc\nd")).toBe(4);
+    expect(lineTextRows("x".repeat(34 * 5))).toBe(5);
+    expect(lineTextRows("x".repeat(2000))).toBe(8);
   });
 });

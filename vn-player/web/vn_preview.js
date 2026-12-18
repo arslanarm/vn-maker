@@ -239,6 +239,8 @@
     var params = new URLSearchParams();
     params.set("scene", data.scene);
     if (typeof data.step === "string" && data.step) params.set("step", data.step);
+    // The choice the scene ends with: one past its last step.
+    if (data.exit === true) params.set("exit", "1");
     params.set("still", "1");
     params.set("audio", "0");
     pendingStill.push("?" + params.toString());

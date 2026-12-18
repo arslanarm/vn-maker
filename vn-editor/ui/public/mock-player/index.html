@@ -142,6 +142,22 @@
           .replace(/\u0000/g, "{");
       }
 
+      // A line longer than this is on several pages: like the player, the mock
+      // shows the first page and the player's text reply says where it ends.
+      const MOCK_PAGE_LETTERS = 240;
+      function firstPage(runs, fallbackText) {
+        const plain = Array.isArray(runs) && runs.length ? runs.map((run) => run.text).join("") : stripTags(fallbackText);
+        if (plain.length <= MOCK_PAGE_LETTERS) return { runs, text: fallbackText };
+        if (!Array.isArray(runs) || runs.length === 0) return { runs, text: plain.slice(0, MOCK_PAGE_LETTERS) };
+        const kept = [];
+        let left = MOCK_PAGE_LETTERS;
+        for (const run of runs) {
+          if (left <= 0) break;
+          kept.push({ ...run, text: run.text.slice(0, left) });
+          left -= run.text.length;
+        }
+        return { runs: kept, text: fallbackText };
+      }
       function renderRuns(parent, runs, fallbackText) {
         if (!Array.isArray(runs) || runs.length === 0) {
           parent.appendChild(document.createTextNode(stripTags(fallbackText)));
@@ -455,7 +471,8 @@
           if (caption && state.line.caption_style) line.dataset.captionStyle = state.line.caption_style;
           const text = document.createElement("span");
           text.className = "still-text";
-          renderRuns(text, state.line.runs, state.line.text);
+          const page = firstPage(state.line.runs, state.line.text);
+          renderRuns(text, page.runs, page.text);
           // Tests: ADV quotes around a spoken line, as the player draws them.
           if (localStorage.getItem("vn-mock-adv-quotes") === "1" && !caption && state.line.speaker_name) {
             text.prepend(document.createTextNode("«"));
@@ -601,13 +618,16 @@
         return true;
       }
       window.addEventListener("message", function (event) {
-        const data = event.data || {};
+        let data = event.data || {};
         if (data.type === "preview_capabilities_request") {
           postCapabilities();
         } else if (data.type === "swap_project") {
           handleSwap(data);
         } else if (data.type === "show_state") {
           if (data.scene) currentSceneId = data.scene;
+          // Tests: a template from before the scene's end choice on the stage
+          // ignores `exit` and shows the moment of its step, without answers.
+          if (data.state && data.exit && localStorage.getItem("vn-mock-no-exit") === "1") data = Object.assign({}, data, { state: Object.assign({}, data.state, { choice: [] }) });
           if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
         } else if (data.type === "play_state") {
           playMotion(data);
@@ -639,7 +659,9 @@
           if (data.exit) return { name: "exit choice", content: [steps, project.scenes[data.scene].exit], theme };
           const index = steps.findIndex((step) => step.id === data.step);
           if (index < 0) return null;
-          return { name: steps[index].text || steps[index].type, content: steps.slice(0, index + 1), theme };
+          // Letters only, like the player draws them: no formatting tags.
+          const words = (steps[index].text || "").replace(/\{[^{}]*\}/g, "");
+          return { name: words || steps[index].type, content: steps.slice(0, index + 1), theme };
         }
         async function answer(data) {
           const reply = { type: "vn-preview-moment-still-result", seq: data.seq };
@@ -660,7 +682,8 @@
           context.fillRect(0, 0, canvas.width, canvas.height);
           context.fillStyle = "#f6e7cf";
           context.font = canvas.width / 12 + "px sans-serif";
-          context.fillText(what.name.slice(0, 24), canvas.width / 16, canvas.height / 2);
+          // Low on the picture: the card's number sits in its top-left corner.
+          context.fillText(what.name.slice(0, 24), canvas.width / 16, canvas.height * 0.72);
           const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.8));
           const bytes = await blob.arrayBuffer();
           window.parent.postMessage(Object.assign(reply, { bytes }), "*", [bytes]);
@@ -755,8 +778,9 @@
         if (!params.get("screen")) {
           window.addEventListener("message", function (event) {
             if (event.source !== window.parent) return;
-            const data = event.data || {};
+            let data = event.data || {};
             if (data.type !== "show_state" || !data.state) return;
+            if (data.exit && localStorage.getItem("vn-mock-no-exit") === "1") data = Object.assign({}, data, { state: Object.assign({}, data.state, { choice: [] }) });
             screen = "game";
             state = Array.isArray(data.state.choice) && data.state.choice.length
               ? "choice"

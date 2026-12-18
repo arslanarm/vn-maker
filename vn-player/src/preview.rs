@@ -350,6 +350,8 @@ pub struct PreviewStart {
     pub audio: bool,
     /// `?still=1` renders a still frame (no timers/typewriter/audio/animation).
     pub still: bool,
+    /// `?exit=1`: the choice the scene ends with, one past its last step.
+    pub exit: bool,
 }
 
 /// Screen shown directly by an editor preview (`?screen=<id>`).
@@ -523,6 +525,7 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
     let mut step = None;
     let mut audio = true;
     let mut still = false;
+    let mut exit = false;
     for pair in query.split('&') {
         let Some((key, value)) = pair.split_once('=') else {
             continue;
@@ -533,6 +536,7 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
             "step" => step = Some(value),
             "audio" => audio = value != "0" && value != "false",
             "still" => still = value == "1" || value == "true",
+            "exit" => exit = value == "1" || value == "true",
             _ => {}
         }
     }
@@ -543,6 +547,7 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
         step,
         audio: audio && !still,
         still,
+        exit,
     })
 }
 
@@ -915,7 +920,8 @@ mod tests {
                 scene: "hallway".into(),
                 step: None,
                 audio: true,
-                still: false
+                still: false,
+                exit: false
             })
         );
         assert_eq!(
@@ -924,7 +930,8 @@ mod tests {
                 scene: "rooftop".into(),
                 step: Some("step_2".into()),
                 audio: true,
-                still: false
+                still: false,
+                exit: false
             })
         );
         assert_eq!(
@@ -933,7 +940,8 @@ mod tests {
                 scene: "rooftop".into(),
                 step: None,
                 audio: true,
-                still: false
+                still: false,
+                exit: false
             })
         );
     }
@@ -953,7 +961,8 @@ mod tests {
                 scene: "a b".into(),
                 step: Some("s-1".into()),
                 audio: true,
-                still: false
+                still: false,
+                exit: false
             })
         );
         assert_eq!(parse_query("?scene=a+b").unwrap().scene, "a b");
@@ -969,6 +978,14 @@ mod tests {
         let still = parse_query("?scene=a&step=s2&still=1").unwrap();
         assert!(still.still);
         assert!(!still.audio);
+    }
+
+    #[test]
+    fn parses_the_end_choice_flag() {
+        assert!(parse_query("?scene=a&exit=1&still=1").unwrap().exit);
+        assert!(parse_query("?scene=a&exit=true").unwrap().exit);
+        assert!(!parse_query("?scene=a&exit=0").unwrap().exit);
+        assert!(!parse_query("?scene=a&step=s2").unwrap().exit);
     }
 
     #[test]

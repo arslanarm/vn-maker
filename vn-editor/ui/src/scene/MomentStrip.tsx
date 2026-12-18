@@ -5,7 +5,7 @@ import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import type { StepType } from "./model";
 import { plainWords, stepKindKey, stepSummary } from "./model";
-import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentSounds, momentThumbnail, nextSceneTargets, soundBadge, stepForMoment } from "./moments";
+import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentSounds, momentThumbnail, nextScenes, soundBadge, stepForMoment } from "./moments";
 import { previewFor } from "../assets/preview";
 import { StillImage } from "../visual/StillImage";
 import { stillCard } from "../visual/stillRules";
@@ -55,7 +55,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
   const menuRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const lanes = momentMusicLane(steps, scene.id);
-  const next = nextSceneTargets(scene);
+  const next = nextScenes(scene);
   const thumbs = moments.map((m) => momentThumbnail(m, steps));
   const bgKey = thumbs.map((x) => x.background).filter(Boolean).join("|");
   useEffect(() => {
@@ -152,7 +152,10 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                   ? t("strip.add.choice")
                   : wait?.type === "jump"
                     ? `→ ${project.scenes[wait.to]?.title ?? wait.to}`
-                    : wait ? stepSummary(wait, project.meta.variables) : t("strip.add.choice");
+                    : wait?.type === "background"
+                      // The picture's name, not its path (QA F18).
+                      ? cleanAssetName(wait.asset) || t("summary.noImage")
+                      : wait ? stepSummary(wait, project.meta.variables) : t("strip.add.choice");
                 const speaker = wait?.type === "line" ? characterName(project as any, wait.speaker) : "";
                 const lineText = wait?.type === "line" ? (plainWords(wait.text) || t("summary.emptyLine")) : summary;
                 const picUrl = thumb.background ? previews[thumb.background] : null;
@@ -200,8 +203,23 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
             )}
             <div className="v2-next" data-testid="moment-next">
               <b>{next.length ? t("strip.next") : t("strip.end")}</b>
-              {next.map((id, index) => project.scenes[id] && (
-                <button key={id} type="button" data-testid={`moment-next-${id}`} aria-label={`${t("strip.nextScene")} ${index + 1}`} onClick={() => onSelectScene(id)}>{project.scenes[id].title}</button>
+              {next.map(({ scene: id, answers }, index) => project.scenes[id] && (
+                <button
+                  key={id}
+                  type="button"
+                  className={answers.length ? "via" : undefined}
+                  title={answers.length ? t("strip.viaAnswers", { answers: answers.map((answer) => t("strip.answerQuoted", { answer })).join(", "), scene: project.scenes[id].title }) : undefined}
+                  data-testid={`moment-next-${id}`}
+                  aria-label={`${t("strip.nextScene")} ${index + 1}`}
+                  aria-description={answers.length ? t("strip.viaAnswers", { answers: answers.map((answer) => t("strip.answerQuoted", { answer })).join(", "), scene: project.scenes[id].title }) : undefined}
+                  onClick={() => onSelectScene(id)}
+                >
+                  {answers.length > 0 && (
+                    // Which answers lead there; a compact strip keeps it in the tooltip.
+                    <span className="v2-next-via">{t("strip.viaAnswers", { answers: answers.map((answer) => t("strip.answerQuoted", { answer })).join(", "), scene: "" }).trim()} </span>
+                  )}
+                  {project.scenes[id].title}
+                </button>
               ))}
             </div>
           </div>

@@ -59,6 +59,7 @@ import type { HelpSection } from "../gen/HelpSection";
 import type { JukeboxTrack } from "../gen/JukeboxTrack";
 import type { Achievement } from "../gen/Achievement";
 import type { SplashEntry } from "../gen/SplashEntry";
+import { leaveStage } from "../visual/stageLeave";
 
 export type Tab = "scenes" | "map" | "project" | "library" | "theme" | "problems" | "export";
 export type SceneView = "editor" | "graph";
@@ -1344,6 +1345,8 @@ export function createEditorStore(api: EditorApi) {
     async startPreview() {
       const { snapshot, sceneId } = get();
       if (!snapshot || isEditingBlocked()) return;
+      // Typing on the stage closes while the story plays.
+      leaveStage();
       const scene = sceneId ?? snapshot.project.meta.start_scene;
       try {
         const info = await get().api.previewStart({

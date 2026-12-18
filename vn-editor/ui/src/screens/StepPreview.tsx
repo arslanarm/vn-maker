@@ -11,6 +11,9 @@ import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import { connectStills, disconnectStills, stills } from "../visual/stills";
 import { StoryStage } from "../visual/StoryStage";
+import { leaveStage } from "../visual/stageLeave";
+import { useSceneExitSelected } from "../v2/stage";
+import { groupSceneMoments, showsExitChoice } from "../scene/moments";
 import { firstPicture } from "../visual/stageProtocol";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 
@@ -82,6 +85,13 @@ export function StepPreview({
   const contentKey = useRef("");
   const loadedScreens = useRef("");
   const pointerDown = useRef(false);
+  // The scene's end choice has no step: the player is asked for the moment
+  // one past the last step, where its answers are on the stage.
+  const [exitSelected] = useSceneExitSelected();
+  const exit = showsExitChoice(groupSceneMoments(scene.steps, scene.exit), stepIndex, exitSelected);
+  const shownIndex = exit ? scene.steps.length : stepIndex;
+  const exitRef = useRef(exit);
+  exitRef.current = exit;
 
   const projectWidth = Number((snapshot?.theme?.screen as Record<string, unknown> | undefined)?.base_width ?? 1280);
   const projectHeight = Number((snapshot?.theme?.screen as Record<string, unknown> | undefined)?.base_height ?? 720);
@@ -102,7 +112,7 @@ export function StepPreview({
     const target = stateAtRef.current;
     if (!target) return;
     frameFor(slot)?.contentWindow?.postMessage(
-      { type: "show_state", scene: scene.id, step: step?.id, still: true, state: target, mock: infoMock },
+      { type: "show_state", scene: scene.id, step: step?.id, ...(exitRef.current ? { exit: true } : {}), still: true, state: target, mock: infoMock },
       "*",
     );
   }
@@ -222,8 +232,8 @@ export function StepPreview({
       }
       void (async () => {
         try {
-          const next = await visualStateAt(project, scene.id, stepIndex);
-          const prev = stepIndex > 0 ? await visualStateAt(project, scene.id, stepIndex - 1) : null;
+          const next = await visualStateAt(project, scene.id, shownIndex);
+          const prev = shownIndex > 0 ? await visualStateAt(project, scene.id, shownIndex - 1) : null;
           if (cancelled || generation.current !== seq) return;
           // Enrich the mock/real player state with wasm-parsed rich runs and
           // resolved caption metadata (the source of truth is the line step).
@@ -402,10 +412,11 @@ export function StepPreview({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [projectJson, themeJson, screensJson, scene.id, step?.id, stepIndex, api, snapshot?.project, infoMock, hotspotViewIndex, hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool, reloadTick]);
+  }, [projectJson, themeJson, screensJson, scene.id, step?.id, stepIndex, shownIndex, api, snapshot?.project, infoMock, hotspotViewIndex, hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool, reloadTick]);
 
   async function playMotion() {
     if (!step || playing) return;
+    leaveStage();
     const duration = Number((step as { duration_ms?: number }).duration_ms ?? 0);
     setPlaying(true);
     if (infoMock) {
@@ -473,6 +484,7 @@ export function StepPreview({
             <button
               className="small"
               onClick={() => {
+                leaveStage();
                 if (infoMock && stateAt) {
                   const displayed = visibleSlotRef.current;
                   frameFor(displayed)?.contentWindow?.postMessage(
@@ -549,6 +561,7 @@ export function StepPreview({
                 sceneId={scene.id}
                 stepIndex={stepIndex}
                 stateAt={stateAt}
+                choiceShown={exit || step?.type === "choice"}
                 iframeRef={visibleSlot === "a" ? frameA : frameB}
                 frameUrl={slotUrls[visibleSlot] ? `${visibleSlot}:${slotUrls[visibleSlot]}` : ""}
               />

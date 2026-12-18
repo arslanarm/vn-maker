@@ -26,6 +26,25 @@ export function useSceneStepIndex(): [number, (next: number) => void] {
   return [value, setSceneStepIndex];
 }
 
+/** The scene's own end choice is the selected moment (it has no step of
+ * its own, so the step index alone can't say so). */
+let exitSelected = false;
+const exitListeners = new Set<() => void>();
+export function getSceneExitSelected() { return exitSelected; }
+export function setSceneExitSelected(next: boolean) {
+  if (exitSelected === next) return;
+  exitSelected = next;
+  exitListeners.forEach((l) => l());
+}
+export function useSceneExitSelected(): [boolean, (next: boolean) => void] {
+  const value = useSyncExternalStore(
+    (cb) => { exitListeners.add(cb); return () => exitListeners.delete(cb); },
+    () => exitSelected,
+    () => exitSelected,
+  );
+  return [value, setSceneExitSelected];
+}
+
 let themeScreen: any = "title";
 const screenListeners = new Set<() => void>();
 export function setThemeScreen(next: any) { if (themeScreen === next) return; themeScreen = next; screenListeners.forEach((l) => l()); }
