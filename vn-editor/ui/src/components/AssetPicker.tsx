@@ -462,8 +462,8 @@ export function AssetPicker({
                       {t("assetPicker.allFolders")}
                     </button>
                     {folders.map((item) => (
-                      <button key={item} type="button" role="option" aria-selected={folder === item} onClick={() => { setFolder(item); setFolderOpen(false); }}>
-                        {item}
+                      <button key={item} type="button" role="option" aria-selected={folder === item} title={item} onClick={() => { setFolder(item); setFolderOpen(false); }}>
+                        {item.split("/").pop() || item}
                       </button>
                     ))}
                   </div>
@@ -571,7 +571,7 @@ export function AssetPicker({
                   </p>
                 )}
                 <p className="muted">
-                  {selected ? selected : t("assetPicker.selectAsset")}
+                  {selected ? selected.split("/").pop() || selected : t("assetPicker.selectAsset")}
                   {previewInfo.width ? ` · ${previewInfo.width}×${previewInfo.height}` : ""}
                 </p>
                 <div className="row">

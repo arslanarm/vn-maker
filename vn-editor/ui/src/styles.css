@@ -1358,6 +1358,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .export-error-action { min-height: 26px; height: 26px; padding: 0 10px; line-height: 1; white-space: nowrap; font-size: 13px; font-weight: 400; }
 .v2-shell .v2-banners .notice, .v2-shell .v2-banners .error {
   position: static;
+  white-space: normal;
   transform: none;
   width: 100%;
   max-width: none;
@@ -1373,7 +1374,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   gap: 6px 10px;
 }
 .v2-shell .v2-banners .link { font-size: 13px; font-weight: 400; }
-.v2-shell .v2-banners .v2-details { flex: 1 1 100%; width: 100%; min-width: 0; }
+.v2-shell .v2-banners .v2-details { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 @media (max-width: 1360px) {
   .v2-shell .v2-banners { top: 46px; }
 }

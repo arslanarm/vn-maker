@@ -456,19 +456,14 @@ export function Shell() {
             source={errorSource}
             text={errorPreviewSource ? errorText : errorSource ? null : error}
             action={errorProblems ? (
-              <>
-                {" "}
-                <a
-                  href="#problems"
-                  className="link"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    setTab("problems");
-                  }}
-                >
-                  {t("preview.openProblems")}
-                </a>
-              </>
+              <button
+                type="button"
+                className="small export-error-action"
+                data-testid="error-banner-action"
+                onClick={() => setTab("problems")}
+              >
+                {t("preview.openProblems")}
+              </button>
             ) : undefined}
             onDismiss={clearNotices}
           />

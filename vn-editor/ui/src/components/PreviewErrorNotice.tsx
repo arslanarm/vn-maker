@@ -40,16 +40,13 @@ export function PreviewErrorNotice({
       {showProblems && (
         <>
           {" "}
-          <a
-            href="#problems"
-            className="link"
-            onClick={(event) => {
-              event.preventDefault();
-              setTab("problems");
-            }}
+          <button
+            type="button"
+            className="small export-error-action"
+            onClick={() => setTab("problems")}
           >
             {t("preview.openProblems")}
-          </a>
+          </button>
         </>
       )}
       {!showProblems && action && (
