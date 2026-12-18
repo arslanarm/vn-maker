@@ -207,10 +207,187 @@ pub fn write_style_file(path: &Path, canonical: &str) -> Result<PathBuf, StyleHo
     result.map(|()| path)
 }
 
+/// "My styles" live in the editor's own data folder, not in a project: one
+/// normal `.vnstyle.json` file per style.
+pub const MY_STYLES_DIR: &str = "styles";
+
+/// A stored style as the gallery shows it: the style, or why it can't be used.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct StoredStyle {
+    pub file: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preset: Option<StylePreset>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub issues: Vec<Issue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<StoredStyleError>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct StoredStyleError {
+    pub code: String,
+    pub message: String,
+}
+
+/// The file a style is stored in: `<id>.vnstyle.json`. Only plain ids make a
+/// file name, so a style can never point outside the folder.
+pub fn stored_style_file(id: &str) -> Result<String, StyleHostError> {
+    let plain = !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-');
+    if !plain {
+        return Err(StyleHostError::Parse(format!(
+            "Style id `{id}` can't be used as a file name."
+        )));
+    }
+    Ok(format!("{id}.vnstyle.json"))
+}
+
+fn is_stored_style_name(name: &str) -> bool {
+    name.strip_suffix(".vnstyle.json")
+        .is_some_and(|id| stored_style_file(id).is_ok())
+}
+
+/// Every stored style, by file name. Each goes through the import path
+/// (migration, refusal of a newer version); a broken file becomes an error
+/// entry and doesn't hide the others.
+pub fn list_stored_styles(dir: &Path, assets: &AssetIndex) -> Vec<StoredStyle> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| is_stored_style_name(name))
+        .collect();
+    names.sort();
+    names
+        .into_iter()
+        .map(|file| match read_style_file(&dir.join(&file), assets) {
+            Ok(result) => StoredStyle {
+                file,
+                preset: Some(result.preset),
+                issues: result.issues,
+                error: None,
+            },
+            Err(error) => StoredStyle {
+                file,
+                preset: None,
+                issues: Vec::new(),
+                error: Some(StoredStyleError {
+                    code: error.to_app_error().code,
+                    message: error.message().to_string(),
+                }),
+            },
+        })
+        .collect()
+}
+
+/// Validate and store a style; a style with the same id is replaced.
+pub fn store_style(dir: &Path, style_json: &str) -> Result<String, StyleHostError> {
+    let canonical = prepare_style_save(style_json)?;
+    let preset = StylePreset::from_json(&canonical).map_err(classify_format_error)?;
+    let file = stored_style_file(&preset.id)?;
+    std::fs::create_dir_all(dir)
+        .map_err(|error| StyleHostError::Io(format!("Cannot create the styles folder: {error}")))?;
+    write_style_file(&dir.join(&file), &canonical)?;
+    Ok(file)
+}
+
+/// Remove a stored style. A file that is already gone is not an error.
+pub fn remove_stored_style(dir: &Path, file: &str) -> Result<(), StyleHostError> {
+    if !is_stored_style_name(file) {
+        return Err(StyleHostError::Io(format!(
+            "`{file}` is not a stored style."
+        )));
+    }
+    match std::fs::remove_file(dir.join(file)) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(StyleHostError::Io(format!(
+            "Cannot delete the style: {error}"
+        ))),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use vn_core::validate::{IssueKind, Severity};
+
+    #[test]
+    fn stored_styles_survive_and_broken_ones_do_not_hide_the_rest() {
+        let dir = temp_dir("stored");
+        let assets = AssetIndex::from_paths(std::iter::empty::<&str>());
+        assert!(list_stored_styles(&dir.join("missing"), &assets).is_empty());
+
+        let file = store_style(
+            &dir,
+            &valid_style(r##"{"dialogue":{"box":{"color":"#112233"}}}"##),
+        )
+        .unwrap();
+        assert_eq!(file, "my_style.vnstyle.json");
+        // Same id again replaces the file instead of failing.
+        store_style(
+            &dir,
+            &valid_style(r##"{"dialogue":{"box":{"color":"#445566"}}}"##),
+        )
+        .unwrap();
+        // A broken file and a style from a newer editor sit beside it.
+        std::fs::write(dir.join("broken.vnstyle.json"), "{").unwrap();
+        std::fs::write(
+            dir.join("future.vnstyle.json"),
+            r#"{"style_version":1,"theme_version":999,"id":"future","name":"Future","license":"MIT","theme":{}}"#,
+        )
+        .unwrap();
+        std::fs::write(dir.join("notes.txt"), "not a style").unwrap();
+
+        let listed = list_stored_styles(&dir, &assets);
+        let files: Vec<&str> = listed.iter().map(|style| style.file.as_str()).collect();
+        assert_eq!(
+            files,
+            [
+                "broken.vnstyle.json",
+                "future.vnstyle.json",
+                "my_style.vnstyle.json"
+            ]
+        );
+        assert_eq!(listed[0].error.as_ref().unwrap().code, "style.parse");
+        assert!(listed[0].preset.is_none());
+        let future = listed[1].error.as_ref().unwrap();
+        assert!(
+            future.message.contains("newer"),
+            "a newer style is refused with the plain message: {}",
+            future.message
+        );
+        let mine = listed[2].preset.as_ref().unwrap();
+        assert_eq!(mine.id, "my_style");
+        assert!(mine.to_json().unwrap().contains("#445566"));
+        assert_eq!(mine.theme_version, Some(vn_core::theme::THEME_VERSION));
+
+        remove_stored_style(&dir, "my_style.vnstyle.json").unwrap();
+        remove_stored_style(&dir, "my_style.vnstyle.json").unwrap();
+        assert!(!dir.join("my_style.vnstyle.json").exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn stored_style_names_stay_inside_the_folder() {
+        assert_eq!(
+            stored_style_file("night_2").unwrap(),
+            "night_2.vnstyle.json"
+        );
+        for id in ["", "../x", "a/b", "A", "a.b", "a\\b"] {
+            assert!(stored_style_file(id).is_err(), "{id:?} must be refused");
+        }
+        let dir = temp_dir("names");
+        std::fs::write(dir.join("keep.txt"), "x").unwrap();
+        assert!(remove_stored_style(&dir, "../keep.txt").is_err());
+        assert!(remove_stored_style(&dir, "keep.txt").is_err());
+        assert!(dir.join("keep.txt").exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     fn valid_style(theme: &str) -> String {
         format!(

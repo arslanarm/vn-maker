@@ -40,6 +40,7 @@ import type {
   ImportReport,
   RenameReport,
   StyleImportResult,
+  StoredStyle,
   StylePreset,
   TutorialBaseline,
   TutorialInfo,
@@ -392,6 +393,37 @@ export function projectFileList(
     ...(theme ? ["theme.json"] : []),
     ...(hasScreens ? ["screens.json"] : []),
   ];
+}
+
+/** The browser keeps "My styles" in localStorage, one style file text per name. */
+const MY_STYLES_KEY = "vn-editor-my-styles";
+
+function readMyStyles(): Record<string, string> {
+  try {
+    const value = JSON.parse(localStorage.getItem(MY_STYLES_KEY) ?? "{}") as unknown;
+    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeMyStyles(stored: Record<string, string>) {
+  localStorage.setItem(MY_STYLES_KEY, JSON.stringify(stored));
+}
+
+/** The import path every style takes: migration, refusal of a newer version,
+ * then a check against the project's files. */
+function importStyleText(text: string): StyleImportResult {
+  const preset = parseStyleJson<StylePreset>(wasmParseStyle(text));
+  const canonical = JSON.stringify(preset);
+  const assets = [
+    ...(snapshot?.assets.map((asset) => asset.path) ?? []),
+    ...creditsPaths,
+  ];
+  const issuesJson = wasmValidateStyle(canonical, assets);
+  const issues = JSON.parse(issuesJson) as Issue[] | { error?: string };
+  if (!Array.isArray(issues)) throw new Error(issues.error ?? t("error.validator"));
+  return { preset, issues };
 }
 
 function parseStyleJson<T>(text: string): T {
@@ -1230,16 +1262,7 @@ export const mockApi: EditorApi = {
             if (new TextEncoder().encode(text).length > MAX_STYLE_IMPORT_BYTES) {
               throw { code: "style.too_large" };
             }
-            const preset = parseStyleJson<StylePreset>(wasmParseStyle(text));
-            const canonical = JSON.stringify(preset);
-            const assets = [
-              ...(snapshot?.assets.map((asset) => asset.path) ?? []),
-              ...creditsPaths,
-            ];
-            const issuesJson = wasmValidateStyle(canonical, assets);
-            const issues = JSON.parse(issuesJson) as Issue[] | { error?: string };
-            if (!Array.isArray(issues)) throw new Error(issues.error ?? t("error.validator"));
-            finish({ preset, issues });
+            finish(importStyleText(text));
           } catch (error) {
             fail(error);
           }
@@ -1249,6 +1272,35 @@ export const mockApi: EditorApi = {
       document.body.appendChild(input);
       input.click();
     });
+  },
+  async myStylesList() {
+    await ensureWasm();
+    const stored = readMyStyles();
+    return Object.keys(stored).sort().map((file): StoredStyle => {
+      try {
+        return { file, ...importStyleText(stored[file]) };
+      } catch (error) {
+        const failure = localizeStyleError(error);
+        return { file, error: { code: failure.code, message: failure.raw ?? failure.message } };
+      }
+    });
+  },
+  async myStylesSave(styleJson) {
+    await ensureWasm();
+    if (new TextEncoder().encode(styleJson).length > MAX_STYLE_IMPORT_BYTES) {
+      throw localizeStyleError({ code: "style.too_large" });
+    }
+    const canonical = wasmParseStyle(styleJson);
+    const { id } = parseStyleJson<StylePreset>(canonical);
+    if (!/^[a-z0-9_-]{1,64}$/.test(id)) throw localizeStyleError({ code: "style.parse", message: `Style id \`${id}\` can't be used as a file name.` });
+    const file = `${id}.vnstyle.json`;
+    writeMyStyles({ ...readMyStyles(), [file]: canonical });
+    return file;
+  },
+  async myStylesDelete(file) {
+    const stored = readMyStyles();
+    delete stored[file];
+    writeMyStyles(stored);
   },
   async bundledStylePresets() {
     await ensureWasm();

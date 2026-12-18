@@ -297,6 +297,24 @@
           "markdownDescription": "Enables the font_status command without any pre-configured scope."
         },
         {
+          "description": "Enables the my_styles_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-my-styles-delete",
+          "markdownDescription": "Enables the my_styles_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the my_styles_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-my-styles-list",
+          "markdownDescription": "Enables the my_styles_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the my_styles_save command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-my-styles-save",
+          "markdownDescription": "Enables the my_styles_save command without any pre-configured scope."
+        },
+        {
           "description": "Enables the preview_error command without any pre-configured scope.",
           "type": "string",
           "const": "allow-preview-error",
@@ -547,6 +565,24 @@
           "type": "string",
           "const": "deny-font-status",
           "markdownDescription": "Denies the font_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the my_styles_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-my-styles-delete",
+          "markdownDescription": "Denies the my_styles_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the my_styles_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-my-styles-list",
+          "markdownDescription": "Denies the my_styles_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the my_styles_save command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-my-styles-save",
+          "markdownDescription": "Denies the my_styles_save command without any pre-configured scope."
         },
         {
           "description": "Denies the preview_error command without any pre-configured scope.",

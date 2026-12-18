@@ -152,6 +152,14 @@ export interface StyleImportResult {
   issues: Issue[];
 }
 
+/** A style kept in "My styles" between sessions, or why its file can't be used. */
+export interface StoredStyle {
+  file: string;
+  preset?: StylePreset;
+  issues?: Issue[];
+  error?: { code: string; message: string };
+}
+
 export interface EditorInfo {
   version: string;
   data_dir: string;
@@ -287,6 +295,11 @@ export interface EditorApi {
   /** Save a full StylePreset document (metadata plus `theme` patch) as canonical `.vnstyle.json`; resolves the chosen file name or `"cancelled"`. */
   styleSave(styleJson: string): Promise<string>;
   styleImport(): Promise<StyleImportResult | null>;
+  /** "My styles", kept by the editor (not the project) between sessions. */
+  myStylesList(): Promise<StoredStyle[]>;
+  /** Stores a style document; resolves its file name. A style with the same id is replaced. */
+  myStylesSave(styleJson: string): Promise<string>;
+  myStylesDelete(file: string): Promise<void>;
   bundledStylePresets(): Promise<StylePreset[]>;
   tutorialInfo(locale?: string): Promise<TutorialInfo>;
   tutorialStart(locale?: string): Promise<ProjectSnapshot>;
