@@ -2467,3 +2467,11 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-ending-panel > .v2-segments .v2-segment { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 /* The transition picker's thumbnail has no picture here, only a stray "—": the kind select says it. */
 .stage-step-form .transition-thumb { display: none; }
+
+/* #yyv7m7pe: under a scene chip's settings, which scenes the bar blends and,
+   when a setting that comes first plays instead, which (a neutral hint: nothing is wrong). */
+.scene-change-lines { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.scene-change-lines small { color: var(--v2-mute); font-size: 11.5px; line-height: 1.35; }
+.scene-change-override { display: flex; align-items: flex-start; gap: 8px; }
+.scene-change-override small { flex: 1 1 auto; min-width: 0; }
+.scene-change-override .v2-button { flex: none; height: 26px; }

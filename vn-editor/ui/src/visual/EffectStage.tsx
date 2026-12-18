@@ -2,8 +2,11 @@
 // (design frame 08). The player draws the effect part-way; the bar is editor
 // chrome and never part of a still or a thumbnail.
 
-import { useEffect, useRef, useState } from "react";
-import { ScrubBar } from "./ScrubBar";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useEditor } from "../store";
+import { ScrubBar, type ScrubMode } from "./ScrubBar";
+import { sceneChangeScrub } from "./sceneScrub";
+import type { ScrubAnswer } from "./stageProtocol";
 import { useStage } from "./stageSession";
 import { autoplayFor, prefersReducedMotion, scrubModeFor, type EffectTarget } from "./effectTarget";
 
@@ -26,17 +29,37 @@ export function EffectStage({ sceneId, effect, revision, idle = false, knownDura
   const client = useStage((state) => state.client);
   const stageMode = useStage((state) => state.mode);
   const playerScrubs = useStage((state) => state.effectScrub);
+  const playerScrubsScenes = useStage((state) => state.sceneScrub);
+  const project = useEditor((state) => state.snapshot?.project);
   const [duration, setDuration] = useState(0);
   const [time, setTime] = useState(0);
   const [failed, setFailed] = useState(false);
+  // The player said how long the effect is (a scene change may be instant).
+  const [answered, setAnswered] = useState(false);
   const asked = useRef(0);
   const live = stageMode !== "pending";
-  const asksPlayer = scrubModeFor(effect.kind, stageMode === "live" && playerScrubs) === "scrub";
-  // A player that could not answer shows the greyed bar of an old one.
-  const playerMode = asksPlayer && failed ? "old" : scrubModeFor(effect.kind, asksPlayer);
-  // A camera move of 0 s jumps at once: nothing to scrub (frame 09).
-  const mode = effect.kind === "camera" && playerMode === "scrub" && knownDurationMs === 0 ? "instant" : playerMode;
+  const isScene = effect.kind === "sceneIn" || effect.kind === "sceneOut";
+  // Which two moments a scene chip blends (`scene_transition_scrub_version`).
+  const change = useMemo(
+    () => (isScene && project ? sceneChangeScrub(project as never, sceneId, effect.kind as "sceneIn" | "sceneOut") : null),
+    [isScene, project, sceneId, effect.kind],
+  );
+  const asksPlayer = scrubModeFor(effect.kind, stageMode === "live" && playerScrubs, playerScrubsScenes) === "scrub";
+  // A player that could not answer shows the greyed bar of an old one; a
+  // scene change it could not show is watched with ▶ as before.
+  const playerMode: ScrubMode = asksPlayer && failed ? (isScene ? "scene" : "old") : scrubModeFor(effect.kind, asksPlayer, playerScrubsScenes);
+  // A camera move of 0 s jumps at once: nothing to scrub (frame 09). So does a
+  // scene change without an effect.
+  const mode: ScrubMode = effect.kind === "camera" && playerMode === "scrub" && knownDurationMs === 0
+    ? "instant"
+    : isScene && playerMode === "scrub" && answered && duration === 0 ? "sceneInstant" : playerMode;
   const scrubs = asksPlayer;
+  const ask = (timeMs: number): Promise<ScrubAnswer | null> => {
+    if (!client) return Promise.resolve(null);
+    if (!isScene) return client.scrub(sceneId, effect.stepId, timeMs);
+    if (!change) return Promise.resolve({ ok: false, error: "no scene change" });
+    return client.scrubScene(change, timeMs);
+  };
 
   const timeRef = useRef(time);
   timeRef.current = time;
@@ -54,15 +77,17 @@ export function EffectStage({ sceneId, effect, revision, idle = false, knownDura
       setTime(0);
       timeRef.current = 0;
       setFailed(false);
+      setAnswered(false);
     }
     if (!scrubs || !client || !live || idle) return;
     // Asking the (maybe new) player again: an earlier player's failure no longer counts.
     setFailed(false);
     const request = ++asked.current;
-    void client.scrub(sceneId, effect.stepId, timeRef.current).then((answer) => {
+    void ask(timeRef.current).then((answer) => {
       if (request !== asked.current) return;
       if (!answer || !answer.ok) { setFailed(true); return; }
       setDuration(answer.durationMs);
+      setAnswered(true);
     });
     // A new chip starts again; a new player shows the same time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -71,8 +96,8 @@ export function EffectStage({ sceneId, effect, revision, idle = false, knownDura
   // The stage settled on the moment again: show the effect where it was.
   useEffect(() => {
     if (!scrubs || !client || !live || !revision || idle) return;
-    void client.scrub(sceneId, effect.stepId, timeRef.current).then((answer) => {
-      if (answer?.ok) setDuration(answer.durationMs);
+    void ask(timeRef.current).then((answer) => {
+      if (answer?.ok) { setDuration(answer.durationMs); setAnswered(true); }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revision]);
@@ -82,7 +107,7 @@ export function EffectStage({ sceneId, effect, revision, idle = false, knownDura
     onWatch?.();
     setTime(timeMs);
     if (!client) return;
-    void client.scrub(sceneId, effect.stepId, timeMs).then((answer) => {
+    void ask(timeMs).then((answer) => {
       if (answer?.ok && answer.durationMs !== duration) setDuration(answer.durationMs);
     });
   };

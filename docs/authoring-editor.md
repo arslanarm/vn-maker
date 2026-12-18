@@ -248,11 +248,26 @@ on the stage. The mark turns blue and the panel shows its settings:
 Under the stage a bar shows the effect part-way, drawn by the game itself. Drag
 along it to see any moment of the effect, or press ▶ to play it. When the
 computer asks for reduced motion, the effect does not play by itself when you
-open it; dragging and ▶ still work. **Scene starts** (Начало сцены), **Scene
-ends** (Конец сцены), **Shake** (Тряска) and **Scene effect** (Эффект сцены, blur,
-dim or tint) have ▶ only and
-a grey bar that says why. An older player template shows a still picture and a
-grey bar; the settings in the panel still work.
+open it; dragging and ▶ still work. **Shake** (Тряска) and **Scene effect**
+(Эффект сцены, blur, dim or tint) have ▶ only and a grey bar that says why.
+
+**Scene starts** (Начало сцены) and **Scene ends** (Конец сцены) scrub the scene
+change: the stage blends the last moment of the scene the story leaves into the
+first moment of the scene it enters. "Scene ends" shows the way into the first
+scene this one leads to (through the first answer, if it ends with a choice).
+"Scene starts" shows the way in from the first scene that leads here; the start
+scene comes in from the transition colour. The bar plays the transition the game
+would really use, so another scene's ending or an answer's own transition can
+win over this one (see [transitions](authoring-transitions.md#scene-changes-and-priority)).
+Under the settings a grey line says which scenes are shown, e.g. **Shown: coming
+from “Rooftop” (first of 3 scenes)** (Показано: переход из «Rooftop» (первая из 3
+сцен)). When a setting that comes first plays instead of this one, a second line
+names it, and **Open** (Открыть) takes you there. If the change has no effect, the
+grey bar says it is instant.
+
+An older player template shows a still picture and a grey bar; the settings in
+the panel still work. A template from before scene-change scrubbing keeps ▶ only
+for **Scene starts** and **Scene ends**.
 
 **Use for every entrance** (Для всех появлений), and the same button for the
 other kinds, makes this effect the game's usual one and lets this step follow it.

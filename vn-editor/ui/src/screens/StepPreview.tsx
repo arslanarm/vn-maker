@@ -122,7 +122,7 @@ export function StepPreview({
   useEffect(() => {
     // A chip that scrubs asks the player for its own picture; the others (and the
     // camera, which opens aiming) get the settled moment.
-    const scrubsItself = effect != null && effect.kind !== "camera" && scrubModeFor(effect.kind, true) === "scrub";
+    const scrubsItself = effect != null && effect.kind !== "camera" && scrubModeFor(effect.kind, true, useStage.getState().sceneScrub) === "scrub";
     if (hadEffect.current && hadEffect.current !== effectKey && !scrubsItself && slotUrlsRef.current[visibleSlotRef.current]) sendStateTo(visibleSlotRef.current);
     hadEffect.current = effectKey;
     // eslint-disable-next-line react-hooks/exhaustive-deps
