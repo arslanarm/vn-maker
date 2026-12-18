@@ -1403,6 +1403,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-moment-card { width: 138px; min-height: 112px; flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 4px; border: 1px solid var(--v2-line); border-radius: 6px; background: var(--v2-raise); color: var(--v2-mute); text-align: left; cursor: pointer; position: relative; overflow: hidden; }
 .v2-shell .v2-moment-card.active { border-color: var(--v2-here); box-shadow: inset 0 0 0 1px var(--v2-here); color: var(--v2-ink); }
 .v2-shell .v2-moment-n { position: absolute; left: 6px; top: 6px; z-index: 1; background: #000b; border-radius: 3px; padding: 0 4px; font-size: 10px; line-height: 15px; color: #fff; }
+.v2-shell .v2-moment-sound { position: absolute; right: 6px; top: 6px; z-index: 1; background: #000b; border-radius: 3px; padding: 0 4px; font-size: 10px; line-height: 15px; color: #fff; font-style: normal; }
 .v2-shell .v2-moment-pic { height: 62px; border-radius: 4px; background: linear-gradient(135deg, #31353b, #22262b); color: var(--v2-mute); font-size: 10.5px; display: flex; align-items: center; justify-content: center; padding: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v2-shell .v2-moment-tx { font-size: 11px; line-height: 1.25; color: var(--v2-ink); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .v2-shell .v2-moment-chips { display: flex; flex-wrap: wrap; gap: 2px; }
@@ -1831,6 +1832,9 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-faces, .shelf-tiles { display: grid; grid-template-columns: repeat(auto-fill, 80px); gap: 8px 4px; }
 .shelf-tiles.of-pictures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .shelf-scroll { max-height: 250px; overflow: auto; }
+.shelf-scroll.files-over { outline: 2px dashed var(--v2-here); outline-offset: -2px; border-radius: 6px; }
+.shelf-new-character { align-self: flex-start; }
+.stage-name { display: grid; gap: 4px; font-size: 12px; color: var(--v2-mute); }
 .v2-shell .v2-panel .content :is(.stage-faces button, .shelf-tile) { display: grid; gap: 3px; padding: 3px; align-content: start; min-width: 0; height: auto; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--v2-ink); font-size: 11px; text-align: center; cursor: pointer; }
 .v2-shell .v2-panel .content .shelf-tile { cursor: grab; touch-action: none; position: relative; }
 .v2-shell .v2-panel .content :is(.stage-faces button, .shelf-tile):hover { background: var(--v2-raise); }

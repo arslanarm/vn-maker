@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { previewFor } from "../assets/preview";
 import { errorMessage } from "../errors";
-import { t } from "../i18n";
+import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { characterName, cleanAssetName } from "../scene/moments";
 import type { VisualStateAt } from "../scene/visual-state";
@@ -21,6 +21,8 @@ import { StageTyping, type LineFallback } from "./StageTyping";
 import { cycleHit, hitsAt, outlineRect, reachOf, storyTarget, type Reach } from "./storyElements";
 import { stageTab } from "./keyboardRegions";
 import { StageNote } from "./StageNote";
+import { planFileDrop, type DraggedFile } from "./fileDrop";
+import { chosenUse } from "./pictureUse";
 import { focusPanel } from "./regionFocus";
 import {
   CORNERS,
@@ -103,7 +105,16 @@ export function StoryStage({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [ghost, setGhost] = useState<string | null>(null);
-  const [files, setFiles] = useState(false);
+  /** Files dragged over the stage from the computer, with Shift held or not. */
+  const [files, setFileDrag] = useState<{ files: DraggedFile[]; shift: boolean } | null>(null);
+  const setFiles = (over: { files: DraggedFile[]; shift: boolean } | false) =>
+    setFileDrag((before) => {
+      if (!over) return null;
+      const same = before && before.shift === over.shift && before.files.length === over.files.length
+        && before.files.every((file, index) => file.name === over.files[index].name && file.type === over.files[index].type);
+      return same ? before : over;
+    });
+  const nativeFiles = useRef<DraggedFile[]>([]);
   const [importError, setImportError] = useState<string | null>(null);
   /** Counts changes made in every scene; 0: no note. */
   const [note, setNote] = useState(0);
@@ -605,40 +616,74 @@ export function StoryStage({
   }, [dropAt?.x, dropAt === null]);
 
   const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer.types).includes("Files");
+  // While dragging, a browser shows each file's type but not its name.
+  const draggedFiles = (event: DragEvent): DraggedFile[] =>
+    Array.from(event.dataTransfer.items).filter((item) => item.kind === "file").map((item) => ({ type: item.type }));
   function onFiles(event: DragEvent<HTMLDivElement>) {
     if (!hasFiles(event)) return;
     event.preventDefault();
     event.stopPropagation();
-    dropFiles(Array.from(event.dataTransfer.files));
+    dropFiles(Array.from(event.dataTransfer.files), event.shiftKey);
   }
-  function dropFiles(dropped: Array<File | string>) {
+  function dropFiles(dropped: Array<File | string>, shift: boolean) {
     setFiles(false);
     setImportError(null);
-    void importOntoStage(dropped, USUAL_PLACE).catch((cause) => setImportError(errorMessage(cause)));
+    void importOntoStage(dropped, USUAL_PLACE, shift).catch((cause) => setImportError(errorMessage(cause)));
   }
+  // The desktop app's drag carries no keys: listen for Shift while files are over the stage.
+  const shiftHeld = useRef(false);
+  useEffect(() => {
+    const key = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Shift") return;
+      shiftHeld.current = event.type === "keydown";
+      setFileDrag((before) => (before ? { ...before, shift: shiftHeld.current } : before));
+    };
+    window.addEventListener("keydown", key);
+    window.addEventListener("keyup", key);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", key);
+    };
+  }, []);
   const api = useEditor((state) => state.api);
   useEffect(() => api.onFileDrag?.((event) => {
     const point = event.type === "leave" ? null : pointOf({ clientX: event.x, clientY: event.y });
     const over = point !== null && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1;
-    if (event.type !== "drop") setFiles(over);
-    else if (over) dropFiles(event.paths);
+    if (event.type === "over" && event.paths) nativeFiles.current = event.paths.map((name) => ({ name }));
+    if (event.type !== "drop") setFiles(over && { files: nativeFiles.current, shift: shiftHeld.current });
+    else if (over) dropFiles(event.paths, shiftHeld.current);
     else setFiles(false);
     // `dropFiles` only touches refs, setters and the store.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [api]);
 
   let dropLabel: string | null = null;
-  if (files) dropLabel = t("stage.drop.files");
-  else if (dropAt && shelfDrag) {
+  const filePlan = files ? planFileDrop(files.files) : null;
+  // A picture from the shelf: what it becomes, by its look and Shift.
+  const pictureUse = shelfDrag?.item.kind === "picture" ? chosenUse(shelfDrag.guess ?? "background", shelfDrag.shift) : null;
+  if (filePlan) {
+    dropLabel =
+      filePlan.kind === "import" ? tp("stage.drop.importFiles", filePlan.count)
+      : filePlan.kind === "picture" ? t("stage.drop.filePicture")
+      : filePlan.kind === "sound" ? (filePlan.name ? t("stage.drop.sound", { name: filePlan.name }) : t("stage.drop.fileSound"))
+      : t("stage.drop.fileNone");
+  } else if (dropAt && shelfDrag) {
     const { item } = shelfDrag;
     if (item.kind === "character") {
       const who = characterName(snapshot?.project ?? {}, item.character);
       dropLabel = t(stateAt?.visual.sprites[item.character] ? "stage.drop.characterHere" : "stage.drop.character", { name: who });
+    } else if (item.kind === "picture") {
+      dropLabel = pictureUse === "character"
+        ? t("stage.drop.pictureCharacter", { name: cleanAssetName(item.asset) })
+        : t("stage.drop.pictureBackground");
     } else dropLabel = t(`stage.drop.${item.kind}` as const, { name: cleanAssetName(item.asset) });
   }
-  const dropBox = dropAt && shelfDrag?.item.kind === "character"
+  const dropBox = dropAt && shelfDrag && (shelfDrag.item.kind === "character" || pictureUse === "character")
     ? newCharacterBox(dropAt, shelfDrag.aspect, stageAspect, camera)
     : null;
+  const dropFill = filePlan?.kind === "picture" || filePlan?.kind === "import"
+    || shelfDrag?.item.kind === "background" || pictureUse === "background";
+  useEffect(() => useStage.setState({ stageAspect }), [stageAspect]);
 
   // ---- answers -------------------------------------------------------------
 
@@ -708,7 +753,7 @@ export function StoryStage({
       onKeyDown={onKeyDown}
       onKeyUp={(event) => { if (event.key.startsWith("Arrow")) closeNudge(); }}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setLeaving(false); }}
-      onDragOver={(event) => { if (hasFiles(event)) { event.preventDefault(); setFiles(true); } }}
+      onDragOver={(event) => { if (hasFiles(event)) { event.preventDefault(); setFiles({ files: draggedFiles(event), shift: event.shiftKey }); } }}
       onDragLeave={() => setFiles(false)}
       onDrop={onFiles}
     >
@@ -769,7 +814,7 @@ export function StoryStage({
         />
       )}
       {dropLabel && (
-        <div className={`stage-drop${files || shelfDrag?.item.kind === "background" ? " fill" : ""}`} data-testid="stage-drop">
+        <div className={`stage-drop${dropFill ? " fill" : ""}`} data-testid="stage-drop" data-files={filePlan?.kind}>
           <span>{dropLabel}</span>
         </div>
       )}

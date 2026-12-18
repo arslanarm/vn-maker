@@ -5,7 +5,7 @@ import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import type { StepType } from "./model";
 import { plainWords, stepKindKey, stepSummary } from "./model";
-import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentThumbnail, nextSceneTargets, stepForMoment } from "./moments";
+import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentSounds, momentThumbnail, nextSceneTargets, soundBadge, stepForMoment } from "./moments";
 import { previewFor } from "../assets/preview";
 import { StillImage } from "../visual/StillImage";
 import { stillCard } from "../visual/stillRules";
@@ -144,6 +144,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
               {moments.map((moment, index) => {
                 const thumb = thumbs[index];
                 const chips = momentChips(moment, steps, t as any, project as any);
+                const sounds = momentSounds(moment, steps);
                 if (moment.exitChoice) chips.push({ kind: "choice", label: tp("strip.ways", moment.exitChoice) });
                 const wait = moment.exitOnly ? undefined : steps[moment.end];
                 const plainChoice = Boolean(moment.exitChoice) || wait?.type === "choice";
@@ -160,6 +161,11 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                   <div className="v2-moment-col" key={moment.stepIds.join("|") || `exit-${index}`}>
                     <button type="button" data-testid={`moment-${index}`} className={index === selectedMoment ? "v2-moment-card active" : "v2-moment-card"} onClick={() => onSelectMoment ? onSelectMoment(index) : onSelectStep(stepForMoment(moments, index))}>
                       <span className="v2-moment-n">{index + 1}</span>
+                      {sounds.length > 0 && (
+                        <span className="v2-moment-sound" role="img" data-testid={`moment-sound-${index}`} aria-label={tp("strip.sounds", sounds.length, { names: sounds.join(", ") })} title={tp("strip.sounds", sounds.length, { names: sounds.join(", ") })}>
+                          {soundBadge(sounds.length)}
+                        </span>
+                      )}
                       <span className="v2-moment-pic" data-bg={thumb.background ?? ""} data-wait={thumb.waiting ?? ""}>
                         <MomentStill
                           scene={scene.id}

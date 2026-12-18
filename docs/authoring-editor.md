@@ -95,8 +95,25 @@ keyboard, **Tab** goes from one thing to the next.
 
 When nothing is selected, the panel shows **Put on the stage** (Добавить на
 сцену): your pictures, characters and sounds. Drag one onto the stage, or click
-it to add it to this moment. You can also drop pictures and sounds from a folder
-onto the stage: they are copied into the project first.
+it to add it to this moment.
+
+A picture goes on the stage as what it looks like. A picture with see-through
+edges, or one much narrower than the stage, comes in as a character where you
+let it go. If no character wears that picture yet, a new one is made and named
+after the file (`anna_neutral` becomes "Anna neutral"). The panel opens on it, so
+you can type a better name. An opaque picture shaped like the stage becomes the
+background from this moment on. Hold **Shift** while dragging to use the picture
+the other way. The label on the stage always says what will happen.
+
+To make a character without leaving the stage, open **Characters** (Персонажи)
+and press **+ Character** (+ Персонаж). Pick a picture or import one. You can
+also drop a picture from a folder onto that tab.
+
+You can also drop files from a folder onto the stage. They are copied into the
+project first. One picture or sound goes on this moment, like one from the
+panel, and **Shift** works the same. Two or more files only go into the panel,
+and nothing changes on the stage. After a sound is added, a note says which
+moment it is in, and the moment's card shows ♪.
 
 If the stage says the player is older, build or install newer player templates.
 Until then the picture does not move under the pointer, but the panel still

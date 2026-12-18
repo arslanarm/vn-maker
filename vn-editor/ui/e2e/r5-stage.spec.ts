@@ -258,10 +258,10 @@ for (const [locale, labels] of Object.entries({
     const shelf = page.getByTestId("stage-shelf");
     const label = page.getByTestId("stage-drop");
     const current = (await steps(page)).find((step) => step.type === "background")!.asset;
-    const background = shelf.locator(`[data-shelf-item^="background:"]:not([data-shelf-item$="${current}"])`).first();
-    const asset = (await background.getAttribute("data-shelf-item"))!.slice("background:".length);
+    const background = shelf.locator(`[data-shelf-item^="picture:"][data-shelf-item*="/bg_"]:not([data-shelf-item$="${current}"])`).first();
+    const asset = (await background.getAttribute("data-shelf-item"))!.slice("picture:".length);
     await dragTile(page, background, stage, 0.5, 0.4);
-    await expect(label).toHaveText(labels.background);
+    await expect(label).toContainText(labels.background);
     await page.mouse.up();
     await expect(label).toHaveCount(0);
     expect((await steps(page)).filter((step) => step.type === "background").map((step) => step.asset)).toEqual([asset]);
@@ -301,17 +301,22 @@ test("Esc or a release outside the stage drops nothing", async ({ page }) => {
 
 test("a picture dropped from a folder is imported and becomes the background", async ({ page }) => {
   const stage = await openStage(page);
-  const transfer = await page.evaluateHandle(() => {
-    const bytes = Uint8Array.from(
-      atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nQAAAABJRU5ErkJggg=="),
-      (char) => char.charCodeAt(0),
-    );
+  const transfer = await page.evaluateHandle(async () => {
+    // Opaque and the stage's shape: a background by its look.
+    const canvas = document.createElement("canvas");
+    canvas.width = 32;
+    canvas.height = 18;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#6af";
+    context.fillRect(0, 0, 32, 18);
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((made) => resolve(made!), "image/png"));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
     const data = new DataTransfer();
     data.items.add(new File([bytes], "dropped_sky.png", { type: "image/png" }));
     return data;
   });
   await stage.dispatchEvent("dragover", { dataTransfer: transfer });
-  await expect(page.getByTestId("stage-drop")).toContainText("Import");
+  await expect(page.getByTestId("stage-drop")).toContainText("as the background or a character");
   await stage.dispatchEvent("drop", { dataTransfer: transfer });
   await expect.poll(async () => (await steps(page)).find((step) => step.type === "background")?.asset).toContain("dropped_sky");
   await expect(stage).toBeVisible();

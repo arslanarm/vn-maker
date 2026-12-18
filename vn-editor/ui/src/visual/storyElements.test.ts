@@ -145,6 +145,26 @@ describe("dropping from the shelf", () => {
     expect(later.stepIndex).toBe(3);
   });
 
+  it("puts a picture on as the background or as a character, in one edit", () => {
+    const base = { ...project([line("s1")]), characters: {} } as Project;
+    const asBackground = dropOnMoment(base, "s", 0, { kind: "picture", asset: "a/park.jpg", use: "background" }, usual)!;
+    expect(asBackground.project.scenes.s!.steps[0]).toMatchObject({ type: "background", asset: "a/park.jpg" });
+    expect(asBackground.project.characters).toEqual({});
+
+    const here = { x: 0.3, y: 0.95, scale: 1 };
+    const asCharacter = dropOnMoment(base, "s", 0, { kind: "picture", asset: "a/anna_neutral.png", use: "character" }, here)!;
+    expect(asCharacter.project.characters.anna_neutral).toEqual({
+      id: "anna_neutral", display_name: "Anna neutral", expressions: { neutral: "a/anna_neutral.png" },
+    });
+    expect(asCharacter.project.scenes.s!.steps[0]).toMatchObject({
+      type: "show", character: "anna_neutral", expression: "neutral", position: { x: 0.3, y: 0.95 },
+    });
+
+    // The same picture again: the same character, no second one.
+    const again = dropOnMoment(asCharacter.project, "s", asCharacter.stepIndex, { kind: "picture", asset: "a/anna_neutral.png", use: "character" }, usual)!;
+    expect(Object.keys(again.project.characters)).toEqual(["anna_neutral"]);
+  });
+
   it("finds where a moment's setup ends", () => {
     const steps = [line("a"), show, line("c")];
     expect(setupEnd(steps, { start: 1, end: 2 })).toBe(2);

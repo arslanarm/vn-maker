@@ -5,6 +5,7 @@ import type { Step } from "../gen/Step";
 import { freshStepId, positionPoint } from "../scene/model";
 import { groupMoments, isWaitStep, momentForStep } from "../scene/moments";
 import { SPRITE_DEFAULT_SCALE, SPRITE_DEFAULT_Y } from "../scene/spriteLimits";
+import { characterForPicture, type PictureUse } from "./pictureUse";
 import type { Placement } from "./storyPlacement";
 import { USUAL_X } from "./storyPlacement";
 import type { VisualElementHit, VisualRect } from "./types";
@@ -223,6 +224,8 @@ function addToMoment(
 /** Something from the shelf. */
 export type ShelfItem =
   | { kind: "background"; asset: string }
+  /** A picture from the shelf: a background or a character, decided on the drop. */
+  | { kind: "picture"; asset: string; use?: PictureUse }
   | { kind: "character"; character: string; expression: string; asset: string }
   | { kind: "music"; asset: string }
   | { kind: "sound"; asset: string };
@@ -235,6 +238,17 @@ export function dropOnMoment(
   place: Placement,
 ): SceneEdit | null {
   switch (item.kind) {
+    case "picture": {
+      if (item.use !== "character") {
+        return dropOnMoment(project, sceneId, stepIndex, { kind: "background", asset: item.asset }, place);
+      }
+      const wearer = characterForPicture(project, item.asset);
+      const withCharacter = wearer.created
+        ? { ...project, characters: { ...project.characters, [wearer.character]: wearer.created } }
+        : project;
+      const character = { kind: "character", character: wearer.character, expression: wearer.expression, asset: item.asset } as const;
+      return dropOnMoment(withCharacter, sceneId, stepIndex, character, place);
+    }
     case "background":
       return editInMoment<Extract<Step, { type: "background" }>>(
         project,

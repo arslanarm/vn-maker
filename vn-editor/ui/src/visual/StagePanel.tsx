@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { AssetThumb } from "../components/AssetPicker";
+import { AssetPicker, AssetThumb } from "../components/AssetPicker";
+import { errorMessage } from "../errors";
 import type { AssetEntry } from "../api/types";
 import { previewFor } from "../assets/preview";
 import { t } from "../i18n";
@@ -20,7 +21,9 @@ import { inspectorRows } from "../theme/inspector";
 import { themeForEditing } from "../theme/defaults";
 import { ControlRow, FreePlacePad, HintLine, ScopeNote, Segments, SliderNumber } from "../v2/controls";
 import { swallowNextClick } from "./clickGuard";
-import { addFromShelf, currentCharacter, moveCharacter, moveInsert, undoNote, useStage } from "./stageSession";
+import { addFromShelf, characterFromPicture, currentCharacter, importCharacters, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage } from "./stageSession";
+import { guessPictureUse } from "./pictureUse";
+import { shapeOfPicture } from "./pictureShape";
 import { homeOnStage } from "./StageAnswers";
 import { addAnswer, answers, answerToNewScene, moveAnswer, removeAnswer, setAnswerText, setDestination } from "./stageChoices";
 import { FormatControls, type FormatEdit } from "./StageFormat";
@@ -94,6 +97,14 @@ function CharacterPanel({ character, sceneId, stepIndex }: { character: string; 
   // Re-read when the player reports new places.
   useStage((state) => state.characters);
   const dragged = useStage((state) => state.dragged);
+  const made = useStage((state) => state.madeCharacter);
+  const nameField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (made !== character || !nameField.current) return;
+    nameField.current.focus();
+    nameField.current.select();
+    useStage.setState({ madeCharacter: null });
+  }, [made, character]);
   const current = currentCharacter(character);
   if (!project || !current) return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
   const placement = dragged?.character === character ? dragged.place : current.box.placement;
@@ -107,6 +118,16 @@ function CharacterPanel({ character, sceneId, stepIndex }: { character: string; 
     <section className="stage-panel" data-testid="stage-inspector" data-character={character}>
       <Head title={name} />
       <ScopeNote scope="here">{t("stage.reach.character", { name })}</ScopeNote>
+      <label className="stage-name">
+        <span>{t("characters.displayName")}</span>
+        <input
+          ref={nameField}
+          className="v2-field"
+          data-testid="stage-character-name"
+          value={project.characters[character]?.display_name ?? ""}
+          onChange={(event) => renameCharacter(character, event.target.value)}
+        />
+      </label>
       <h3>{t("stage.expression")}</h3>
       <div className="stage-faces">
         {expressions.map(([expression, asset]) => (
@@ -385,6 +406,24 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
   const select = useEditor((state) => state.setVisualSelectedId);
   const [tab, setTab] = useState<ShelfTab>("pictures");
   const [query, setQuery] = useState("");
+  const [filesOver, setFilesOver] = useState(false);
+  const [shelfError, setShelfError] = useState<string | null>(null);
+  // The desktop app hands over dropped files itself, with a window point.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const api = useEditor((state) => state.api);
+  useEffect(() => {
+    if (tab !== "characters") return;
+    return api.onFileDrag?.((event) => {
+      const box = scrollRef.current?.getBoundingClientRect();
+      const over = event.type !== "leave" && !!box
+        && event.x >= box.left && event.x <= box.right && event.y >= box.top && event.y <= box.bottom;
+      setFilesOver(event.type !== "drop" && over);
+      if (event.type === "drop" && over) {
+        setShelfError(null);
+        void importCharacters(event.paths).catch((cause) => setShelfError(errorMessage(cause)));
+      }
+    });
+  }, [api, tab]);
   const groups = useMemo<{ title: string | null; tiles: Tile[] }[]>(() => {
     if (!snapshot) return [];
     const { assets, project, theme, screens } = snapshot;
@@ -426,7 +465,7 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
         const used = assetReferences(project, theme, screens, asset.path);
         return used.length === 0 || used.some((reference) => reference.kind === "scene") || /(^|\/)bg|background/i.test(asset.path);
       })
-      .map((asset): Tile => ({ item: { kind: "background", asset: asset.path }, name: cleanAssetName(asset.path), thumb: asset }));
+      .map((asset): Tile => ({ item: { kind: "picture", asset: asset.path }, name: cleanAssetName(asset.path), thumb: asset }));
     return [{ title: null, tiles }];
   }, [snapshot, tab]);
   if (!snapshot) return null;
@@ -460,7 +499,39 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
         onChange={setTab}
       />
       <input type="search" className="v2-field" value={query} placeholder={t("shelf.search")} aria-label={t("shelf.search")} onChange={(event) => setQuery(event.target.value)} />
-      <div className="shelf-scroll">
+      {tab === "characters" && (
+        <AssetPicker
+          label={t("shelf.newCharacterTitle")}
+          kind="image"
+          assets={snapshot.assets}
+          value={null}
+          onChange={(asset) => { if (asset) characterFromPicture(asset); }}
+          trigger={(open) => (
+            <button type="button" className="small shelf-new-character" title={t("shelf.newCharacterTitle")} onClick={open} data-testid="shelf-new-character">
+              {t("shelf.newCharacter")}
+            </button>
+          )}
+        />
+      )}
+      <div
+        ref={scrollRef}
+        className={`shelf-scroll${filesOver ? " files-over" : ""}`}
+        data-testid="shelf-scroll"
+        onDragOver={(event) => {
+          if (tab !== "characters" || !Array.from(event.dataTransfer.types).includes("Files")) return;
+          event.preventDefault();
+          setFilesOver(true);
+        }}
+        onDragLeave={() => setFilesOver(false)}
+        onDrop={(event) => {
+          if (tab !== "characters" || !Array.from(event.dataTransfer.types).includes("Files")) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setFilesOver(false);
+          setShelfError(null);
+          void importCharacters(Array.from(event.dataTransfer.files)).catch((cause) => setShelfError(errorMessage(cause)));
+        }}
+      >
         {shown.map((group, index) => (
           <div key={group.title ?? index}>
             {group.title && group.tiles.length > 0 && <h3>{group.title}</h3>}
@@ -470,6 +541,7 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
           </div>
         ))}
         {shown.every((group) => group.tiles.length === 0) && <p className="muted">{t("shelf.empty")}</p>}
+        {shelfError && <p className="error" role="alert">{shelfError}</p>}
       </div>
       <p className="muted shelf-hint">{t("shelf.hint")}</p>
     </section>
@@ -487,6 +559,21 @@ function ShelfTile({ tile }: { tile: Tile }) {
     setDragging(false);
     useStage.setState({ shelfDrag: null });
   };
+  useEffect(() => {
+    if (!dragging) return;
+    // Shift switches a picture's use while it is carried, without moving.
+    const onShift = (event: KeyboardEvent) => {
+      if (event.key !== "Shift") return;
+      const drag = useStage.getState().shelfDrag;
+      if (drag && drag.shift !== event.shiftKey) useStage.setState({ shelfDrag: { ...drag, shift: event.shiftKey } });
+    };
+    window.addEventListener("keydown", onShift);
+    window.addEventListener("keyup", onShift);
+    return () => {
+      window.removeEventListener("keydown", onShift);
+      window.removeEventListener("keyup", onShift);
+    };
+  }, [dragging]);
   useEffect(() => {
     if (!dragging) return;
     const onEscape = (event: KeyboardEvent) => {
@@ -509,8 +596,18 @@ function ShelfTile({ tile }: { tile: Tile }) {
       setDragging(true);
       const picture = root.current?.querySelector("img");
       const aspect = picture && picture.naturalHeight > 0 ? picture.naturalWidth / picture.naturalHeight : 0.5;
-      useStage.setState({ shelfDrag: { item: tile.item, image: picture?.currentSrc || null, aspect, x: event.clientX, y: event.clientY, alt: event.altKey } });
-      if (tile.item.kind === "character" && !tile.item.asset.endsWith(".anim.json")) {
+      useStage.setState({ shelfDrag: { item: tile.item, image: picture?.currentSrc || null, aspect, x: event.clientX, y: event.clientY, alt: event.altKey, shift: event.shiftKey, guess: null } });
+      if (tile.item.kind === "picture") {
+        const item = tile.item;
+        void shapeOfPicture(item.asset).then((shape) => {
+          const drag = useStage.getState().shelfDrag;
+          if (drag?.item !== item) return;
+          const guess = guessPictureUse(shape, useStage.getState().stageAspect);
+          const aspect = shape ? shape.width / shape.height : drag.aspect;
+          useStage.setState({ shelfDrag: { ...drag, guess, aspect } });
+        });
+      }
+      if ((tile.item.kind === "character" || tile.item.kind === "picture") && !tile.item.asset.endsWith(".anim.json")) {
         void previewFor(tile.item.asset).then((image) => {
           const drag = useStage.getState().shelfDrag;
           if (image && drag?.item === tile.item) useStage.setState({ shelfDrag: { ...drag, image } });
@@ -519,17 +616,28 @@ function ShelfTile({ tile }: { tile: Tile }) {
       return;
     }
     const drag = useStage.getState().shelfDrag;
-    if (drag) useStage.setState({ shelfDrag: { ...drag, x: event.clientX, y: event.clientY, alt: event.altKey } });
+    if (drag) useStage.setState({ shelfDrag: { ...drag, x: event.clientX, y: event.clientY, alt: event.altKey, shift: event.shiftKey } });
   }
 
   function onPointerUp() {
     if (!start.current) return;
-    const place = useStage.getState().dropPlace;
+    const { dropPlace: place, shelfDrag: carried } = useStage.getState();
     const dropped = dragging;
     stop();
     if (!dropped) return;
     swallowNextClick();
-    if (place) addFromShelf(tile.item, place);
+    if (!place) return;
+    put(place, carried?.shift ?? false, carried?.guess ?? null);
+  }
+
+  /** On the stage: a picture as the label said, anything else as it is. */
+  function put(place: Placement, shift: boolean, guess: import("./pictureUse").PictureUse | null) {
+    const item = tile.item;
+    if (item.kind !== "picture") {
+      addFromShelf(item, place);
+      return;
+    }
+    void pictureUseOf(item.asset, shift, guess).then((use) => addFromShelf({ ...item, use }, place));
   }
 
   const drag = useStage((state) => (dragging ? state.shelfDrag : null));
@@ -551,13 +659,13 @@ function ShelfTile({ tile }: { tile: Tile }) {
       onPointerUp={onPointerUp}
       onPointerCancel={stop}
       onDragStart={(event) => event.preventDefault()}
-      onClick={() => addFromShelf(tile.item, USUAL_PLACE)}
+      onClick={(event) => put(USUAL_PLACE, event.shiftKey, null)}
     >
       {tile.thumb ? <AssetThumb asset={tile.thumb} lazy /> : <span className="shelf-note" aria-hidden="true">♪</span>}
       <span>{tile.name}</span>
       {drag && (
         <span className="shelf-carried" style={{ left: drag.x, top: drag.y }} aria-hidden="true">
-          {drag.image && tile.item.kind === "background" ? <img src={drag.image} alt="" /> : tile.name}
+          {drag.image && (tile.item.kind === "background" || tile.item.kind === "picture") ? <img src={drag.image} alt="" /> : tile.name}
         </span>
       )}
     </button>

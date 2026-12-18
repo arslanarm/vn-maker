@@ -2,7 +2,8 @@
  * the edits they make. One edit is one undo step. */
 import { create } from "zustand";
 import type { AssetSource } from "../api/types";
-import { t } from "../i18n";
+import { t, tp } from "../i18n";
+import { characterName, cleanAssetName, groupMoments, momentForStep } from "../scene/moments";
 import { useEditor } from "../store";
 import { getSceneStepIndex, setSceneStepIndex } from "../v2/stage";
 import type { StageClient } from "./stageProtocol";
@@ -16,7 +17,10 @@ import {
   type SceneEdit,
   type ShelfItem,
 } from "./storyElements";
-import { boxAt, newCharacterBox, type Placement, type SpriteBox } from "./storyPlacement";
+import { boxAt, newCharacterBox, USUAL_PLACE, type Placement, type SpriteBox } from "./storyPlacement";
+import { characterForPicture, chosenUse, guessPictureUse, type PictureUse } from "./pictureUse";
+import { shapeOfPicture } from "./pictureShape";
+import { fileKind, planFileDrop } from "./fileDrop";
 
 export interface StageCharacter {
   box: SpriteBox;
@@ -31,6 +35,10 @@ interface ShelfDrag {
   x: number;
   y: number;
   alt: boolean;
+  /** Shift held: a picture takes its other use. */
+  shift: boolean;
+  /** What a picture would be by itself, once its shape is read. */
+  guess: PictureUse | null;
 }
 
 interface StageSession {
@@ -45,6 +53,10 @@ interface StageSession {
   dropPlace: Placement | null;
   /** The line being typed on the stage, for the panel's formatting controls. */
   textField: { api: TextFieldApi; state: FormatState; wait: number; words: boolean; x: number } | null;
+  /** Width over height of the stage. */
+  stageAspect: number;
+  /** A character just made from a picture: the panel puts the cursor in its name. */
+  madeCharacter: string | null;
   /** A note under the stage that offers Undo. */
   note: { text: string; action?: { label: string; run: () => void } } | null;
 }
@@ -57,6 +69,8 @@ export const useStage = create<StageSession>(() => ({
   shelfDrag: null,
   dropPlace: null,
   textField: null,
+  stageAspect: 16 / 9,
+  madeCharacter: null,
   note: null,
 }));
 
@@ -114,36 +128,110 @@ export async function moveInsert(insert: string, position: { x: number; y: numbe
   if (done) await useStage.getState().client?.patch({ inserts: { [insert]: position } });
 }
 
-export function addFromShelf(item: ShelfItem, place: Placement): void {
+/** Puts a shelf item on this moment. Says which character came in, if one did. */
+export function addFromShelf(item: ShelfItem, place: Placement): { character: string | null } | null {
   const data = project();
-  if (!data) return;
+  if (!data) return null;
+  const made = item.kind === "picture" && item.use === "character" ? characterForPicture(data, item.asset) : null;
+  const character = item.kind === "character" ? item.character : made?.character ?? null;
   const done = commit((sceneId, stepIndex) => dropOnMoment(data, sceneId, stepIndex, item, place));
-  if (done && item.kind === "character") {
-    useEditor.getState().setVisualSelectedId(`game.sprite.${item.character}`);
-  }
+  if (!done) return null;
+  if (made?.created) useStage.setState({ madeCharacter: made.character });
+  if (character) useEditor.getState().setVisualSelectedId(`game.sprite.${character}`);
+  if (item.kind === "sound") soundNote(item.asset);
+  return { character };
 }
 
-/** Copy files into the project, then put them on this moment: a picture
- * becomes the background, a sound plays. The desktop app gives paths. */
-export async function importOntoStage(files: Array<File | string>, place: Placement): Promise<void> {
-  const ofKind = (pattern: RegExp) => files.filter((file) => pattern.test(typeof file === "string" ? file : file.name));
-  const groups = { image: ofKind(/\.(png|jpe?g|webp)$/i), audio: ofKind(/\.(ogg|wav|mp3|flac)$/i) };
+/** A sound can't be seen on the stage, so say where it went. */
+function soundNote(asset: string) {
+  const { sceneId } = useEditor.getState();
+  const steps = (sceneId && project()?.scenes[sceneId]?.steps) || [];
+  const moment = momentForStep(groupMoments(steps), getSceneStepIndex());
+  undoNote(t("stage.note.sound", { name: cleanAssetName(asset), moment: moment + 1 }));
+}
+
+export function renameCharacter(character: string, name: string) {
+  useEditor.getState().mutateProject((data) => {
+    const before = data.characters[character];
+    if (!before || before.display_name === name) return data;
+    return { ...data, characters: { ...data.characters, [character]: { ...before, display_name: name } } };
+  });
+}
+
+/** What a picture is used for here: its own guess, or the other with Shift. */
+export async function pictureUseOf(asset: string, shift: boolean, guess: PictureUse | null = null): Promise<PictureUse> {
+  const known = guess ?? guessPictureUse(await shapeOfPicture(asset), useStage.getState().stageAspect);
+  return chosenUse(known, shift);
+}
+
+/** Copies the pictures and sounds among the files into the project. */
+async function importFiles(files: Array<File | string>, kinds: Array<"image" | "audio">): Promise<string[]> {
+  const named = files.map((file) => ({ file, name: typeof file === "string" ? file : file.name }));
   const { api } = useEditor.getState();
-  for (const kind of ["image", "audio"] as const) {
-    if (groups[kind].length === 0) continue;
+  const imported: string[] = [];
+  for (const kind of kinds) {
+    const group = named.filter((entry) => fileKind(entry) === kind);
+    if (group.length === 0) continue;
     const sources = await Promise.all(
-      groups[kind].map(async (file): Promise<AssetSource> =>
+      group.map(async ({ file }): Promise<AssetSource> =>
         typeof file === "string"
           ? { kind: "path", path: file }
           : { kind: "bytes", name: file.name, bytes: Array.from(new Uint8Array(await file.arrayBuffer())) }),
     );
     const report = await api.assetsImport({ kind, sources });
     if (report.errors.length > 0) throw report.errors[0];
-    await useEditor.getState().refreshAssets();
-    // Several pictures at once: they are all in the shelf, the first is shown.
-    const added = kind === "image" ? report.imported.slice(0, 1) : report.imported;
-    for (const asset of added) {
-      addFromShelf({ kind: kind === "image" ? "background" : "sound", asset }, place);
-    }
+    imported.push(...report.imported);
   }
+  if (imported.length > 0) await useEditor.getState().refreshAssets();
+  return imported;
+}
+
+/** A new character wearing the picture comes in at the usual place and is
+ * selected, so its name can be typed in the panel. */
+export function characterFromPicture(asset: string): boolean {
+  return addFromShelf({ kind: "picture", asset, use: "character" }, USUAL_PLACE) !== null;
+}
+
+/** Pictures dropped on the Characters shelf: each one becomes a character. */
+export async function importCharacters(files: Array<File | string>): Promise<void> {
+  const pictures = await importFiles(files, ["image"]);
+  if (pictures.length === 1) {
+    characterFromPicture(pictures[0]);
+    return;
+  }
+  const data = project();
+  if (!data || pictures.length === 0) return;
+  let next = data;
+  for (const asset of pictures) {
+    const { created } = characterForPicture(next, asset);
+    if (created) next = { ...next, characters: { ...next.characters, [created.id]: created } };
+  }
+  if (next === data) return;
+  useEditor.getState().mutateProject(() => next);
+  undoNote(tp("stage.note.characters", pictures.length));
+}
+
+/** Copy files into the project. One file then goes on this moment like a
+ * shelf item; several only go to the shelf. The desktop app gives paths. */
+export async function importOntoStage(files: Array<File | string>, place: Placement, shift = false): Promise<void> {
+  const named = files.map((file) => ({ file, name: typeof file === "string" ? file : file.name }));
+  const plan = planFileDrop(named);
+  if (plan.kind === "none") return;
+  const imported = await importFiles(files, ["image", "audio"]);
+  if (plan.kind === "import") {
+    // An import can't be undone, so the note has no Undo.
+    useStage.setState({ note: { text: tp("stage.note.imported", imported.length) } });
+    return;
+  }
+  const [asset] = imported;
+  if (!asset) return;
+  if (plan.kind === "sound") {
+    addFromShelf({ kind: "sound", asset }, place);
+    return;
+  }
+  const use = await pictureUseOf(asset, shift);
+  const added = addFromShelf({ kind: "picture", asset, use }, place);
+  if (!added) return;
+  if (use === "background") undoNote(t("stage.note.background"));
+  else undoNote(t("stage.note.character", { name: characterName(project() ?? {}, added.character) }));
 }
