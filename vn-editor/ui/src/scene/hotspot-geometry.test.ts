@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clientPointToNormalized, deletePolygonVertex, insertVertex, moveArea, moveVertex, normalizedRect, normalizedToPercent, polygonBounds, polygonFromStroke, rectToPolygon, selfIntersects } from "./hotspot-geometry";
+import { clientPointToNormalized, insertVertex, moveArea, moveVertex, normalizedRect, normalizedToPercent, polygonFromStroke, rectToPolygon, selfIntersects } from "./hotspot-geometry";
 
 describe("hotspot preview coordinate conversion", () => {
   it.each([
