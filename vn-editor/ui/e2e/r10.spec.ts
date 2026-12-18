@@ -82,9 +82,10 @@ test("A-38 (R10): Play from here tooltip and accessible name include the scene",
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
   const play = page.locator("header").getByRole("button", { name: /Play from here:/ });
   await expect(play).toBeVisible();
-  await expect(play).toHaveAttribute("title", "Play from here: Rooftop");
-  await expect(play).toHaveAttribute("aria-label", "Play from here: Rooftop");
+  // F15 (#saacb2uc): in Scenes the label also names the selected moment.
+  await expect(play).toHaveAttribute("title", "Play from here: Rooftop, moment 1");
+  await expect(play).toHaveAttribute("aria-label", "Play from here: Rooftop, moment 1");
   await expect(play).toHaveText("Play from here");
   await page.locator(".scene-list").getByRole("button", { name: /Talking with Anna/ }).click();
-  await expect(play).toHaveAttribute("aria-label", "Play from here: Talking with Anna");
+  await expect(play).toHaveAttribute("aria-label", "Play from here: Talking with Anna, moment 1");
 });

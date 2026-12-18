@@ -270,7 +270,7 @@ A tutorial screen is just ordinary steps with the right theme styles:
 The look of hotspots is the same in the whole game. Open **Screens** (Экраны),
 choose **In-game** (В игре), press **All settings…** (Все настройки…) and search
 for *hotspot*. The same settings are under **Advanced editors… → Hotspots &
-captions** (Дополнительные редакторы… → Точки и подписи).
+captions** (Дополнительные редакторы… → Активные зоны и субтитры).
 
 | Part | What you can set |
 | --- | --- |

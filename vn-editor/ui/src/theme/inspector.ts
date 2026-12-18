@@ -103,6 +103,12 @@ export function settingShown(setting: Setting, document: unknown): boolean {
   return !setting.onlyWhen || getValueAtPath(document, setting.onlyWhen) === true;
 }
 
+/** A field the editor was asked to open (a problem's "where to fix") shows even
+ * when its switch is off; otherwise the usual `settingShown` rule. */
+export function settingShownOrFocused(setting: Setting, document: unknown, focusPath: string | null | undefined): boolean {
+  return (Boolean(focusPath) && setting.path === focusPath) || settingShown(setting, document);
+}
+
 export function inspectorSettings(owner: string): Setting[] {
   return inspectorRows(owner).flatMap((row) => row.settings);
 }
@@ -409,7 +415,7 @@ export function inspectorOwnerLabel(owner: string, ru: boolean): string {
   if (owner === "game.dialogue.box") return ru ? "Окно диалога" : "Dialogue box";
   if (owner === "game.dialogue.text") return ru ? "Текст диалога" : "Dialogue text";
   if (owner === "game.dialogue.name") return ru ? "Имя говорящего" : "Name plate";
-  if (owner.startsWith("game.caption.")) return ru ? "Надпись" : "Caption";
+  if (owner.startsWith("game.caption.")) return ru ? "Субтитр" : "Caption";
   if (owner.startsWith("game.insert.")) return ru ? "Вставка" : "Insert";
   if (owner.startsWith("title.decoration.")) return ru ? "Декорация" : "Decoration";
   try {
@@ -429,8 +435,8 @@ export function inspectorOwnerLabel(owner: string, ru: boolean): string {
     help: ["Help", "Справка"],
     extras: ["Extras", "Дополнительно"],
     save_slots: ["Save slots", "Слоты сохранения"],
-    hotspots: ["Hotspots", "Зоны"],
-    captions: ["Captions", "Подписи"],
+    hotspots: ["Hotspots", "Активные зоны"],
+    captions: ["Captions", "Субтитры"],
     toasts: ["Toasts", "Уведомления"],
     fonts: ["Fonts", "Шрифты"],
     transitions: ["Transitions", "Переходы"],
@@ -448,6 +454,27 @@ export function settingOwnerText(setting: Setting, ru: boolean): string {
   return owner;
 }
 
+/**
+ * Words that find every setting of an owner, including the names it had before
+ * («Точки», «Горячие зоны», «Надпись»), so old habits still reach it.
+ */
+const OWNER_SEARCH_WORDS: { matches: (setting: Setting) => boolean; words: string }[] = [
+  {
+    matches: (setting) => setting.path.startsWith("hotspots.") || (setting.owner ?? "").startsWith("game.hotspots"),
+    words: "hotspots hotspot активные зоны зона точки точка горячие горячая хотспоты хотспот",
+  },
+  {
+    matches: (setting) => setting.path.startsWith("captions.") || (setting.owner ?? "").startsWith("game.caption"),
+    words: "captions caption субтитры субтитр надпись надписи подпись подписи кадр врезка",
+  },
+];
+
+export function ownerSearchWords(setting: Setting): string {
+  return OWNER_SEARCH_WORDS.filter((entry) => entry.matches(setting))
+    .map((entry) => entry.words)
+    .join(" ");
+}
+
 export function searchSettings(query: string, ru: boolean, currentOwner?: string | null): Setting[] {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return [];
@@ -463,6 +490,7 @@ export function searchSettings(query: string, ru: boolean, currentOwner?: string
       setting.hint.ru,
       ...setting.search.en,
       ...setting.search.ru,
+      ownerSearchWords(setting),
     ]
       .join(" ")
       .toLowerCase();
