@@ -10,6 +10,7 @@ import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import type { StepChoiceOption } from "../gen/StepChoiceOption";
 import type { Variable } from "../gen/Variable";
+import type { VariableKind } from "../gen/VariableKind";
 import type { Theme } from "../api/types";
 import { formatCondition } from "../graph/condition";
 import { variableLabel } from "../variables/variables";
@@ -133,6 +134,11 @@ export const COMPARE_OPS: { op: CompareOp; label: string }[] = [
   { op: "gt", label: ">" },
   { op: "ge", label: "≥" },
 ];
+
+/** Yes/No variables only compare equal or not: <, ≤, >, ≥ make no sense. */
+export function compareOpsForKind(kind: VariableKind | undefined): { op: CompareOp; label: string }[] {
+  return kind === "bool" ? COMPARE_OPS.filter((item) => item.op === "eq" || item.op === "ne") : COMPARE_OPS;
+}
 
 let nextId = 1;
 

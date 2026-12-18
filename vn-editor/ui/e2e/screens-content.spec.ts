@@ -36,7 +36,7 @@ test("screens content: edit help, add achievement with condition and jukebox tra
   const condition = achievement.locator('[data-screens-field="achievements[3].condition"] .condition-row');
   await expect(condition).toHaveCount(1);
   await condition.locator("select").first().selectOption("met_anna");
-  await condition.locator("select").nth(2).selectOption("true");
+  await condition.getByRole("radio", { name: "yes" }).click();
 
   // Add a jukebox track with an audio asset.
   await page.locator('[data-screens-add="jukebox"]').click();

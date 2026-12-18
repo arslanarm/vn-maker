@@ -82,3 +82,21 @@ export async function stopTyping(page: Page) {
   await page.locator(".stage-text-field").press("Escape");
   await expect(page.getByTestId("stage-text")).toHaveCount(0);
 }
+
+/** Open the answer's condition fold (creating an empty condition if absent). */
+export async function answerConditionEditor(page: Page, index: number) {
+  const button = panel(page).getByTestId(`stage-answer-condition-${index}`);
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  const editor = panel(page).getByTestId(`stage-answer-condition-editor-${index}`);
+  await expect(editor).toBeVisible();
+  return editor;
+}
+
+/** Open the answer's condition fold; choosing a variable in its draft row creates the condition. */
+export async function addAnswerCondition(page: Page, index: number) {
+  return answerConditionEditor(page, index);
+}
+
+/** The answer condition's variable select, through its validation field. */
+export const answerConditionField = (page: Page, index: number, suffix = "all[0].variable") =>
+  panel(page).locator(`[data-issue-field="options[${index}].condition.${suffix}"]`);

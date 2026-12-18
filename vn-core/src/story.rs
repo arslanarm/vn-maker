@@ -2603,10 +2603,13 @@ pub fn visual_state_at(
             assumed.push("stopped after too many transitions".into());
             break;
         }
-        let before = story.state.step;
         let event = story.advance();
+        // Silent steps (set, and others that do not stop the player) are
+        // consumed inside one advance, so `before` can be earlier than the
+        // step that actually produced the event.
+        let event_step = story.state.step.saturating_sub(1);
         match event {
-            Event::Choice { options } if before == step_index => {
+            Event::Choice { options } if event_step == step_index => {
                 return Ok(StateAt {
                     scene: story.state.scene.clone(),
                     step: step_index,
@@ -2620,11 +2623,11 @@ pub fn visual_state_at(
             }
             Event::Choice { .. } => {
                 assumed.push(format!(
-                    "step {before}: took the first visible choice option"
+                    "step {event_step}: took the first visible choice option"
                 ));
                 let _ = story.choose(0);
             }
-            Event::Hotspots { .. } if before == step_index => {
+            Event::Hotspots { .. } if event_step == step_index => {
                 return Ok(StateAt {
                     scene: story.state.scene.clone(),
                     step: step_index,
@@ -2637,10 +2640,10 @@ pub fn visual_state_at(
                 });
             }
             Event::Hotspots { .. } => {
-                assumed.push(format!("step {before}: took the first visible hotspot"));
+                assumed.push(format!("step {event_step}: took the first visible hotspot"));
                 let _ = story.choose_hotspot(0);
             }
-            Event::Line { .. } if before == step_index => {
+            Event::Line { .. } if event_step == step_index => {
                 return Ok(StateAt {
                     scene: story.state.scene.clone(),
                     step: step_index,
@@ -2657,7 +2660,7 @@ pub fn visual_state_at(
         }
         if story.state.scene != scene_id {
             assumed.push(format!(
-                "step {before} jumped to scene \"{}\"",
+                "step {event_step} jumped to scene \"{}\"",
                 story.state.scene
             ));
             break;
