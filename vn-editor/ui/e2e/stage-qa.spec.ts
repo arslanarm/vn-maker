@@ -260,3 +260,22 @@ for (const locale of ["en", "ru"] as const) {
     await expect(page.getByTestId("moment-1")).toHaveClass(/active/);
   });
 }
+
+for (const locale of ["en", "ru"] as const) {
+  test(`F21: the strip's footer says which answers lead to a scene (${locale})`, async ({ page }) => {
+    await openScene(page, locale);
+    // "Stay" goes on here; only "Climb down" leaves, for the demo's next scene.
+    const next = page.locator('[data-testid^="moment-next-"]');
+    const quoted = locale === "ru" ? "«Climb down»" : "“Climb down”";
+    await expect(next.filter({ hasText: quoted })).toHaveCount(1);
+    await expect(next.filter({ hasText: quoted })).toHaveText(new RegExp(`${quoted}.* → `));
+    const before = await next.count();
+    // A new scene from the other answer names that answer.
+    await page.getByTestId("moment-1").click();
+    await expect(page.locator('[data-stage-item="game.choice.0"]')).toBeAttached({ timeout: 15_000 });
+    await page.getByTestId("stage-destination-0").getByRole("button").click();
+    await page.getByTestId("stage-new-scene").click();
+    await expect(next).toHaveCount(before + 1);
+    await expect(next.filter({ hasText: locale === "ru" ? "«Stay» → Stay" : "“Stay” → Stay" })).toHaveCount(1);
+  });
+}

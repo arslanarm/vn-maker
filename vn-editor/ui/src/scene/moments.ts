@@ -180,3 +180,39 @@ export function momentMusicLane(steps: Step[], sceneId: string) {
 export function nextSceneTargets(scene: { steps: Step[]; exit: import("../gen/Scene").Scene["exit"] }): string[] {
   return [...new Set(sceneTargets(scene as any))];
 }
+
+/** Where the story can go after a scene, and which answers lead there. A
+ * scene reached only through some answers names them; one reached anyway (the
+ * scene's own ending, a jump, a hotspot) names none (QA F21). */
+export interface NextScene {
+  scene: string;
+  /** The words of the answers that lead there; empty: not only through answers. */
+  answers: string[];
+}
+
+const ANSWER_LETTERS = 24;
+/** An answer's words without formatting, shortened for the strip's footer. */
+export function shortAnswer(text: string): string {
+  const plain = text.replace(/\{[^{}]*\}/g, "").replace(/\s+/g, " ").trim();
+  return plain.length > ANSWER_LETTERS ? `${plain.slice(0, ANSWER_LETTERS - 1).trimEnd()}…` : plain;
+}
+
+export function nextScenes(scene: { steps: Step[]; exit: import("../gen/Scene").Scene["exit"] }): NextScene[] {
+  const found = new Map<string, { answers: string[]; anyway: boolean }>();
+  const add = (to: string, answer: string | null) => {
+    const entry = found.get(to) ?? { answers: [], anyway: false };
+    if (answer === null) entry.anyway = true;
+    else if (!entry.answers.includes(answer)) entry.answers.push(answer);
+    found.set(to, entry);
+  };
+  for (const step of scene.steps) {
+    if (step.type === "choice") {
+      for (const option of step.options) {
+        if (typeof option.then === "object" && option.then !== null && "goto" in option.then) add(option.then.goto, shortAnswer(option.label));
+      }
+    } else for (const to of sceneTargets({ steps: [step], exit: { type: "end" } } as never)) add(to, null);
+  }
+  if (scene.exit.type === "choice") for (const option of scene.exit.options) add(option.target, shortAnswer(option.text));
+  else for (const to of sceneTargets({ steps: [], exit: scene.exit } as never)) add(to, null);
+  return [...found].map(([to, entry]) => ({ scene: to, answers: entry.anyway ? [] : entry.answers }));
+}

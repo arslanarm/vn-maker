@@ -5,7 +5,7 @@ import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import type { StepType } from "./model";
 import { plainWords, stepKindKey, stepSummary } from "./model";
-import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentThumbnail, nextSceneTargets, stepForMoment } from "./moments";
+import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentThumbnail, nextScenes, stepForMoment } from "./moments";
 import { previewFor } from "../assets/preview";
 import { StillImage } from "../visual/StillImage";
 import { stillCard } from "../visual/stillRules";
@@ -55,7 +55,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
   const menuRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const lanes = momentMusicLane(steps, scene.id);
-  const next = nextSceneTargets(scene);
+  const next = nextScenes(scene);
   const thumbs = moments.map((m) => momentThumbnail(m, steps));
   const bgKey = thumbs.map((x) => x.background).filter(Boolean).join("|");
   useEffect(() => {
@@ -194,8 +194,16 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
             )}
             <div className="v2-next" data-testid="moment-next">
               <b>{next.length ? t("strip.next") : t("strip.end")}</b>
-              {next.map((id, index) => project.scenes[id] && (
-                <button key={id} type="button" data-testid={`moment-next-${id}`} aria-label={`${t("strip.nextScene")} ${index + 1}`} onClick={() => onSelectScene(id)}>{project.scenes[id].title}</button>
+              {next.map(({ scene: id, answers }, index) => project.scenes[id] && (
+                <button
+                  key={id}
+                  type="button"
+                  data-testid={`moment-next-${id}`}
+                  aria-label={`${t("strip.nextScene")} ${index + 1}: ${answers.length ? t("strip.viaAnswers", { answers: answers.map((answer) => t("strip.answerQuoted", { answer })).join(", "), scene: project.scenes[id].title }) : project.scenes[id].title}`}
+                  onClick={() => onSelectScene(id)}
+                >
+                  {answers.length ? t("strip.viaAnswers", { answers: answers.map((answer) => t("strip.answerQuoted", { answer })).join(", "), scene: project.scenes[id].title }) : project.scenes[id].title}
+                </button>
               ))}
             </div>
           </div>

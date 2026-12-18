@@ -87,7 +87,7 @@ describe("step → moments", () => {
   });
 });
 
-import { cleanAssetName, momentChips, momentMusicLane, momentThumbnail, nextSceneTargets } from "./moments";
+import { cleanAssetName, momentChips, momentMusicLane, momentThumbnail, nextScenes, nextSceneTargets, shortAnswer } from "./moments";
 import { setCurrentLocale, tp } from "../i18n";
 describe("moments extras", () => {
   it("builds cleaner chips, carried background thumbnail and play-stop-play music lane", () => {
@@ -125,5 +125,25 @@ describe("moments extras", () => {
     expect(nextSceneTargets({ steps: [{ id: "h", type: "hotspots", complete: "all_required", hotspots: [{ id: "x", cursor: "pointer", effects: [], once: false, required: false, tooltip: null, hover_image: null, condition: null, area: null, target: null, then: { goto: "hot" } }] } as any], exit: { type: "end" } })).toEqual(["hot"]);
     expect(nextSceneTargets({ steps: [line("a")], exit: { type: "choice", options: [{ text: "x", target: "one" }, { text: "y", target: "two" }] } })).toEqual(["one", "two"]);
     expect(nextSceneTargets({ steps: [], exit: { type: "end" } })).toEqual([]);
+  });
+});
+
+describe("the strip's footer names where each answer goes (QA F21)", () => {
+  const choice = (options: Array<[string, unknown]>) => ({ id: "c", type: "choice", options: options.map(([label, then]) => ({ label, then })) }) as any;
+  it("names the answers that lead to a scene", () => {
+    expect(nextScenes({ steps: [choice([["Stay", "continue"], ["Climb down", { goto: "down" }]])], exit: { type: "end" } }))
+      .toEqual([{ scene: "down", answers: ["Climb down"] }]);
+    expect(nextScenes({ steps: [line("a")], exit: { type: "choice", options: [{ text: "Say {b}hello{/b}", target: "talk" }, { text: "Leave", target: "hall" }, { text: "Run", target: "hall" }] } }))
+      .toEqual([{ scene: "talk", answers: ["Say hello"] }, { scene: "hall", answers: ["Leave", "Run"] }]);
+  });
+  it("names none for a scene the story reaches anyway", () => {
+    expect(nextScenes({ steps: [choice([["Stay", "continue"], ["Climb down", { goto: "hall" }]])], exit: { type: "goto", scene: "hall" } }))
+      .toEqual([{ scene: "hall", answers: [] }]);
+    expect(nextScenes({ steps: [{ id: "j", type: "jump", to: "roof" } as any], exit: { type: "end" } })).toEqual([{ scene: "roof", answers: [] }]);
+    expect(nextScenes({ steps: [], exit: { type: "end" } })).toEqual([]);
+  });
+  it("shortens long answers", () => {
+    expect(shortAnswer("Stay here on the roof a little longer")).toBe("Stay here on the roof a…");
+    expect(shortAnswer("  Short  ")).toBe("Short");
   });
 });
