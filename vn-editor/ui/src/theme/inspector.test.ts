@@ -9,7 +9,9 @@ import {
   allSettingsForOwner,
   foldInactiveSettingRows,
   inspectorFocusKey,
+  inspectorOwnerLabel,
   inspectorRows,
+  settingShownOrFocused,
   inspectorSettings,
   materializePath,
   searchSettings,
@@ -25,6 +27,7 @@ import {
   updateSettingDocument,
 } from "./inspector";
 import type { Theme } from "../api/types";
+import { setCurrentLocale } from "../i18n";
 
 initSync({ module: fs.readFileSync(new URL("../wasm/vn_core_wasm_bg.wasm", import.meta.url)) });
 
@@ -50,6 +53,48 @@ describe("credits that scroll by themselves", () => {
     const rows = inspectorRows("extras.credits.main").map((row) => row.key);
     expect(rows.indexOf("extras.credits.scroll_speed")).toBe(rows.indexOf("extras.credits.auto_scroll") + 1);
     expect(rows).toContain("credits[].sections[].body");
+  });
+
+  it("is found by speed and скорость even while the switch is off", () => {
+    for (const [query, ru] of [["speed", false], ["скорость", true]] as const) {
+      const paths = searchSettings(query, ru).map((item) => item.path);
+      expect(paths, query).toContain("extras.credits.auto_scroll");
+    }
+  });
+
+  it("shows the speed when a problem points at it, even with the switch off", () => {
+    const speed = settingFor("extras.credits.scroll_speed")!;
+    const theme = structuredClone(themeForEditing(null)) as any;
+    expect(theme.extras.credits.auto_scroll).toBe(false);
+    expect(settingShownOrFocused(speed, theme, "extras.credits.scroll_speed")).toBe(true);
+    expect(settingShownOrFocused(speed, theme, "extras.credits.auto_scroll")).toBe(false);
+    expect(settingShownOrFocused(speed, theme, null)).toBe(false);
+    expect(inspectorFocusKey("extras.credits.main", "extras.credits.scroll_speed", theme)).toBe("extras.credits.scroll_speed");
+  });
+});
+
+describe("hotspots and captions are found by their old names too", () => {
+  const found = (query: string) => searchSettings(query, true).map((item) => item.path);
+  it("finds hotspots by «активные зоны», «точки», «горячие зоны» and «хотспот»", () => {
+    for (const query of ["активные зоны", "точки", "горячие зоны", "хотспот"]) {
+      const paths = found(query);
+      expect(paths.some((path) => path.startsWith("hotspots.")), query).toBe(true);
+      expect(paths.every((path) => !path.startsWith("captions.")), query).toBe(true);
+    }
+  });
+  it("finds captions by «субтитр», «надпись» and «подпись»", () => {
+    for (const query of ["субтитр", "надпись", "подпись"]) {
+      expect(found(query).some((path) => path.startsWith("captions.")), query).toBe(true);
+    }
+  });
+  it("names the owners with the agreed words", () => {
+    setCurrentLocale("ru");
+    try {
+      expect(inspectorOwnerLabel("game.hotspots.overlay", true)).toBe("Активные зоны");
+      expect(inspectorOwnerLabel("game.caption.default", true)).toBe("Субтитр");
+    } finally {
+      setCurrentLocale("en");
+    }
   });
 });
 

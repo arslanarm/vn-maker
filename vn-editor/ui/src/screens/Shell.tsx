@@ -33,7 +33,7 @@ import { setSceneStepIndex, useSceneExitSelected, useSceneStepIndex, useThemeGam
 import { stepKindKey, stepSummary } from "../scene/model";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import { MomentStrip, type StripMode } from "../scene/MomentStrip";
-import { groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
+import { groupSceneMoments, momentForStep, playStart, stepForMoment } from "../scene/moments";
 import { getSceneStepIndex } from "../v2/stage";
 import { themeForEditing } from "../theme/defaults";
 
@@ -373,7 +373,11 @@ export function Shell() {
   const hasExitOnly = Boolean(sceneMoments[sceneMoments.length - 1]?.exitOnly);
   const selectedMoment = hasExitOnly && exitSelected ? sceneMoments.length - 1 : momentForStep(sceneMoments, sceneStep);
   const playScene = activeScene ?? (project.meta.start_scene ? project.scenes[project.meta.start_scene] : undefined);
-  const playLabel = t("shell.playFromHereAt", { scene: playScene?.title ?? "" });
+  // Names the moment Play starts at (the same rule as startPreview: only on Scenes).
+  const playMoment = tab === "scenes" && activeScene ? playStart(activeScene, sceneStep, exitSelected).moment : null;
+  const playLabel = playMoment
+    ? t("shell.playFromHereAtMoment", { scene: playScene?.title ?? "", n: playMoment })
+    : t("shell.playFromHereAt", { scene: playScene?.title ?? "" });
   function selectMoment(index: number) {
     const moment = sceneMoments[index];
     if (!moment) return;

@@ -229,7 +229,7 @@ function AssetDetail({
           <button type="button" className="small" onClick={() => void onPlay()}>{t("assets.play")}</button>
         )}
         <button type="button" className="small" onClick={onRenameStart}>{t("common.rename")}</button>
-        <button type="button" className="small danger" onClick={onDelete}>{t("common.delete")}</button>
+        <button type="button" className="small danger strong" onClick={onDelete}>{t("common.delete")}</button>
       </div>
       {renaming && (
         <div className="library-detail-rename">
@@ -778,9 +778,8 @@ export function LibraryScreen() {
             />
             {pendingDelete?.asset.path === selectedAssetEntry.path && (
               <div className="reference-warning">
-                <p>{t("assets.usedBy")}</p>
-                <ul>{pendingDelete.refs.map((ref) => <li key={ref}>{ref}</li>)}</ul>
-                <button type="button" className="danger" onClick={() => void remove(selectedAssetEntry, true)}>{t("assets.deleteAnyway")}</button>
+                <p data-testid="delete-used-count">{tp("assets.usedInPlaces", pendingDelete.refs.length)}</p>
+                <button type="button" className="danger strong" onClick={() => void remove(selectedAssetEntry, true)}>{t("assets.deleteAnyway")}</button>
                 <button type="button" onClick={() => setPendingDelete(null)}>{t("assets.keep")}</button>
               </div>
             )}

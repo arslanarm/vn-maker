@@ -39,8 +39,10 @@ test("assets: import, use in a character, and refuse deleting a referenced file"
   await detail.getByRole("button", { name: "Delete" }).click();
   const warning = detail.locator(".reference-warning");
   await expect(warning).toBeVisible();
-  await expect(warning.getByText("Used by:")).toBeVisible();
-  await expect(warning.getByText(/character/)).toBeVisible();
+  // One line in the confirmation; the list of uses stays on the card (#dwdu8szq).
+  await expect(warning.getByTestId("delete-used-count")).toHaveText("This file is used in 1 place.");
+  await expect(warning.locator("li")).toHaveCount(0);
+  await expect(detail.locator(".library-usage").getByText(/character/)).toBeVisible();
   await expect(detail.getByRole("button", { name: "Delete anyway" })).toBeVisible();
 });
 
