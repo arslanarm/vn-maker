@@ -88,7 +88,7 @@ for (const locale of ["en", "ru"] as const) {
     await expect(all.getByTestId("all-setting-options.groups[].items")).toHaveCount(0);
 
     await block.getByRole("button", { name: text.remove(text.skipUnread) }).click();
-    expect(await groupItems(page)).toEqual(["display.fullscreen", "skip.after_choices"]);
+    await expect.poll(() => groupItems(page)).toEqual(["display.fullscreen", "skip.after_choices"]);
     await expect(block.locator(".theme-issue").filter({ hasText: text.omitted })).toBeVisible();
     // Focus stays in the list for the next key.
     await expect(block.locator("[data-list-row]").nth(1)).toBeFocused();
@@ -101,13 +101,13 @@ for (const locale of ["en", "ru"] as const) {
     const first = block.locator('[data-list-row="display.fullscreen"]');
     await first.focus();
     await page.keyboard.press("Alt+ArrowDown");
-    expect(await groupItems(page)).toEqual(["skip.unread", "display.fullscreen", "skip.after_choices"]);
+    await expect.poll(() => groupItems(page)).toEqual(["skip.unread", "display.fullscreen", "skip.after_choices"]);
     await expect(block.locator('[data-list-row="display.fullscreen"]')).toBeFocused();
     await block.getByRole("button", { name: text.down(text.skipUnread) }).click();
-    expect(await groupItems(page)).toEqual(["display.fullscreen", "skip.unread", "skip.after_choices"]);
+    await expect.poll(() => groupItems(page)).toEqual(["display.fullscreen", "skip.unread", "skip.after_choices"]);
     await block.locator('[data-list-row="skip.unread"]').focus();
     await page.keyboard.press("Delete");
-    expect(await groupItems(page)).toEqual(["display.fullscreen", "skip.after_choices"]);
+    await expect.poll(() => groupItems(page)).toEqual(["display.fullscreen", "skip.after_choices"]);
 
     // Add it back from the picker, which names settings in words.
     const add = block.getByTestId("list-options-add");
@@ -127,7 +127,7 @@ for (const locale of ["en", "ru"] as const) {
     await expect(block.locator('[data-list-row="skip.unread"]')).toHaveAttribute("aria-current", "true");
     await expect(inspector).not.toContainText(locale === "ru" ? "нет основных настроек" : "no main settings");
     await block.getByRole("button", { name: text.down(text.skipUnread) }).click();
-    expect(await groupItems(page)).toEqual(["display.fullscreen", "skip.after_choices", "skip.unread"]);
+    await expect.poll(() => groupItems(page)).toEqual(["display.fullscreen", "skip.after_choices", "skip.unread"]);
     // Removing the picked setting keeps the group open on its neighbour.
     await block.getByRole("button", { name: text.remove(text.skipUnread) }).click();
     await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "options.widget.skip.after_choices");

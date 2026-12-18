@@ -73,7 +73,9 @@ export function ListBlock({
   const snapshotTheme = useEditor((state) => state.snapshot?.theme);
   const revision = useEditor((state) => state.historyRevision);
   const rowsRef = useRef<HTMLOListElement | null>(null);
-  const pendingFocus = useRef<number | null>(null);
+  // Focus goes back to a row once the list shows the edit (a render may come first, e.g. from the note).
+  const pendingFocus = useRef<{ index: number; before: string } | null>(null);
+  const keys = items.map((item) => item.key).join("\n");
   const canMove = ordered && Boolean(onMove);
 
   // The note lives until the next edit or Undo.
@@ -82,9 +84,9 @@ export function ListBlock({
   }, [note, revision, snapshotTheme]);
 
   useEffect(() => {
-    if (pendingFocus.current === null) return;
+    if (pendingFocus.current === null || pendingFocus.current.before === keys) return;
     const rows = rowsRef.current?.querySelectorAll<HTMLElement>("[data-list-row]");
-    const index = Math.min(pendingFocus.current, (rows?.length ?? 0) - 1);
+    const index = Math.min(pendingFocus.current.index, (rows?.length ?? 0) - 1);
     pendingFocus.current = null;
     if (rows && index >= 0) rows[index].focus();
   });
@@ -93,7 +95,7 @@ export function ListBlock({
     const item = items[index];
     if (!item || item.keepReason || !onRemove) return;
     onRemove(index);
-    pendingFocus.current = index;
+    pendingFocus.current = { index, before: keys };
     if (removedText) {
       // Read after the commit so the note survives its own edit.
       const state = useEditor.getState();
@@ -103,7 +105,7 @@ export function ListBlock({
   const move = (from: number, to: number) => {
     if (!onMove || to < 0 || to >= items.length) return;
     onMove(from, to);
-    pendingFocus.current = to;
+    pendingFocus.current = { index: to, before: keys };
   };
 
   return (
