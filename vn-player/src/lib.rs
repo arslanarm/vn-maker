@@ -22,6 +22,8 @@ pub fn display_text(text: &str) -> String {
     vn_core::rich::plain_text(text)
 }
 
+pub mod control_sounds;
+pub mod credits_scroll;
 pub mod headless;
 pub mod ingame;
 pub mod jukebox;
@@ -69,6 +71,8 @@ mod premult;
 pub mod runtime;
 #[cfg(feature = "runtime")]
 pub mod sprite_bounds;
+#[cfg(feature = "runtime")]
+pub mod stage;
 #[cfg(feature = "runtime")]
 pub mod visual_query;
 

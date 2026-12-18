@@ -246,6 +246,21 @@ describe("visual result validation", () => {
 });
 
 describe("visual sprite visible_rect parsing", () => {
+  it("accepts story elements past the stage, but not theme elements", () => {
+    const answer = (source: string) => parseVisualResult({
+      type: "vn-preview-visual-result", seq: 1, op: "elements", screen: "game", state: "normal", revision: 1, layout,
+      elements: [
+        { id: "game.camera", source: "scene", interactive: false, rect: { x: 0, y: 0, w: 1, h: 1 } },
+        { id: "game.sprite.anna", source, rect: { x: -0.3, y: 0.1, w: 0.8, h: 1.9 } },
+      ],
+    });
+    const elements = answer("scene")?.elements ?? [];
+    expect(elements).toHaveLength(2);
+    expect(hitElementAt(elements, 0.2, 0.5)?.id).toBe("game.sprite.anna");
+    expect(hitElementAt(elements, 0.9, 0.5), "the camera frame never takes a click").toBeNull();
+    expect(answer("theme")).toBeNull();
+  });
+
   it("keeps finite visible_rect even when it extends past the stage", () => {
     const parsed = parseVisualResult({
       type: "vn-preview-visual-result",

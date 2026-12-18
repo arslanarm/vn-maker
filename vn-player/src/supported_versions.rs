@@ -42,6 +42,16 @@ pub const SUPPORTED_HOTSPOT_STYLING_VERSION: u32 = 1;
 #[allow(dead_code)]
 pub const SUPPORTED_CREDITS_STYLING_VERSION: u32 = 1;
 
+/// Narrow gate for credits that move by themselves
+/// (`extras.credits.auto_scroll`).
+#[allow(dead_code)]
+pub const SUPPORTED_CREDITS_AUTOSCROLL_VERSION: u32 = 1;
+
+/// Narrow gate for tabs and small controls that play their own sounds
+/// (`menus.control_sounds`).
+#[allow(dead_code)]
+pub const SUPPORTED_CONTROL_SOUNDS_VERSION: u32 = 1;
+
 /// Narrow gate for character placement/scale (`show` position `y`, `scale`).
 #[allow(dead_code)]
 pub const SUPPORTED_CHARACTER_PLACEMENT_VERSION: u32 = 1;

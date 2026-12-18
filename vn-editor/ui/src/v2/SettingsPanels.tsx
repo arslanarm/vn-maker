@@ -19,6 +19,7 @@ import {
   materializePath,
   ownerPatternMatches,
   searchSettings,
+  settingShown,
   settingChanged,
   settingHint,
   settingHintRange,
@@ -807,6 +808,7 @@ export function InspectorPanel({
   onScreens,
   onOpenAllSettings,
   focusPath,
+  head = true,
 }: {
   theme: Theme;
   screens: Screens | null;
@@ -817,12 +819,16 @@ export function InspectorPanel({
   onScreens: (next: Screens) => void;
   onOpenAllSettings: () => void;
   focusPath?: string | null;
+  /** False when the stage's panel draws the header itself. */
+  head?: boolean;
 }) {
   const ru = getLocale() === "ru";
   const sample = useMemo(() => firstStoryLine(project), [project]);
-  const rows = useMemo(() => inspectorRows(owner), [owner]);
-  const groups = useMemo(() => groupInspectorRows(owner, rows, ru), [owner, rows, ru]);
   const currentScreens = screens ?? emptyScreens();
+  const rows = inspectorRows(owner).filter((row) =>
+    row.settings.every((setting) => settingShown(setting, setting.file === "screens" ? currentScreens : theme)),
+  );
+  const groups = groupInspectorRows(owner, rows, ru);
   const focus = (path: string | null, kind: "theme" | "screens") => {
     window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: path ? { kind, path } : null }));
   };
@@ -848,9 +854,11 @@ export function InspectorPanel({
   }, [focusKey, owner]);
   return (
     <section className="v2-inspector" data-testid="v2-inspector" data-owner={owner}>
-      <header className="v2-panel-head">
-        <h3>{inspectorOwnerLabel(owner, ru)}</h3>
-      </header>
+      {head && (
+        <header className="v2-panel-head">
+          <h3>{inspectorOwnerLabel(owner, ru)}</h3>
+        </header>
+      )}
       <div className="v2-scope-band">{ru ? "Каждая сцена игры" : "Changes every scene"}</div>
       <div className="v2-inspector-scroll">
         {rows.length === 0 ? (
@@ -930,8 +938,13 @@ export function AllSettingsPanel({
   useEffect(() => {
     if (focusPath) setQuery("");
   }, [focusPath]);
+  const currentScreens = screens ?? emptyScreens();
   const grouped = useMemo(() => {
-    const list = query.trim() ? searchSettings(query, ru, owner) : allSettingsForFocus(owner, focusPath ?? null);
+    const found = query.trim() ? searchSettings(query, ru, owner) : allSettingsForFocus(owner, focusPath ?? null);
+    // A field the editor was asked to open shows even when its switch is off.
+    const list = found.filter(
+      (setting) => setting.path === focusPath || settingShown(setting, setting.file === "screens" ? currentScreens : theme),
+    );
     const groups: { key: string; settings: Setting[]; part: string }[] = [];
     const byKey = new Map<string, (typeof groups)[number]>();
     for (const setting of list) {
@@ -945,8 +958,7 @@ export function AllSettingsPanel({
       group.settings.push(setting);
     }
     return groups;
-  }, [focusPath, query, owner, ru]);
-  const currentScreens = screens ?? emptyScreens();
+  }, [currentScreens, focusPath, query, owner, ru, theme]);
   const focus = (path: string | null, kind: "theme" | "screens") => {
     window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: path ? { kind, path } : null }));
   };

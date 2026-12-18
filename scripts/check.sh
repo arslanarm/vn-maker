@@ -20,7 +20,7 @@ echo "==> web bundle has no blocking alert()"
 scripts/check-web-alerts.sh
 
 echo "==> web loading overlay formatting tests"
-node --test vn-player/web/vn_loader.test.mjs
+node --test vn-player/web/vn_loader.test.mjs vn-player/web/vn_preview.test.mjs
 
 echo "==> cargo test (workspace)"
 cargo test --workspace

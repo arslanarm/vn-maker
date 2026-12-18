@@ -1,0 +1,149 @@
+/** Answers of a choice, edited on the stage. A choice is either a step in the
+ * middle of a scene (an answer can go on with the scene) or the end of a scene
+ * (every answer leads to a scene). Pure: no DOM, no store. */
+import type { Project } from "../gen/Project";
+import type { Scene } from "../gen/Scene";
+import { createScene, updateScene } from "../scene/model";
+
+export type ChoiceHome = { kind: "step"; sceneId: string; stepId: string } | { kind: "exit"; sceneId: string };
+
+/** Where an answer leads: another scene, or on with this one. */
+export type Destination = { scene: string } | "continue";
+
+export interface Answer {
+  text: string;
+  to: Destination;
+  /** It has a condition: shown only when something is remembered. */
+  conditional: boolean;
+}
+
+/** The choice that the player draws with these answers, from the field the
+ * player reports for its buttons (`options[1].label`, `exit.options[0].text`). */
+export function choiceHome(project: Project, sceneId: string, stepId: string | undefined, field: string | undefined): ChoiceHome | null {
+  const scene = project.scenes[sceneId];
+  if (!scene || !field) return null;
+  if (field.startsWith("exit.options[")) return scene.exit.type === "choice" ? { kind: "exit", sceneId } : null;
+  const step = stepId ? scene.steps.find((item) => item.id === stepId) : undefined;
+  return step?.type === "choice" ? { kind: "step", sceneId, stepId: step.id } : null;
+}
+
+/** Which answer a button is, from the same field. */
+export function answerIndex(field: string | undefined): number | null {
+  const match = field ? /options\[(\d+)\]/.exec(field) : null;
+  return match ? Number(match[1]) : null;
+}
+
+export function answers(project: Project, home: ChoiceHome): Answer[] {
+  const scene = project.scenes[home.sceneId];
+  if (!scene) return [];
+  if (home.kind === "exit") {
+    return scene.exit.type === "choice"
+      ? scene.exit.options.map((option) => ({ text: option.text, to: { scene: option.target }, conditional: Boolean(option.condition) }))
+      : [];
+  }
+  const step = scene.steps.find((item) => item.id === home.stepId);
+  if (step?.type !== "choice") return [];
+  return step.options.map((option) => ({
+    text: option.label,
+    to: option.then === "continue" ? "continue" : { scene: option.then.goto },
+    conditional: Boolean(option.condition),
+  }));
+}
+
+type Lists = {
+  exit: Extract<Scene["exit"], { type: "choice" }>["options"];
+  step: Extract<Scene["steps"][number], { type: "choice" }>["options"];
+};
+
+/** Change the list of answers of either kind of choice. */
+function editAnswers(
+  project: Project,
+  home: ChoiceHome,
+  edit: <T extends Lists["exit"][number] | Lists["step"][number]>(options: T[], make: (from?: T) => T) => T[],
+): Project {
+  return updateScene(project, home.sceneId, (scene) => {
+    if (home.kind === "exit") {
+      if (scene.exit.type !== "choice") return scene;
+      const fallback = scene.exit.options[0]?.target ?? scene.id;
+      const options = edit(scene.exit.options, (from) => ({ text: "", target: from?.target ?? fallback }));
+      return { ...scene, exit: { ...scene.exit, options } };
+    }
+    return {
+      ...scene,
+      steps: scene.steps.map((step) =>
+        step.id === home.stepId && step.type === "choice"
+          ? { ...step, options: edit(step.options, () => ({ label: "", then: "continue" as const })) }
+          : step,
+      ),
+    };
+  });
+}
+
+export function setAnswerText(project: Project, home: ChoiceHome, index: number, text: string): Project {
+  return editAnswers(project, home, (options) =>
+    options.map((option, at) => (at !== index ? option : "label" in option ? { ...option, label: text } : { ...option, text })),
+  );
+}
+
+/** Enter: a new empty answer after `index`. In a scene's last choice it leads
+ * where the answer before it leads; in the middle of a scene it goes on. */
+export function addAnswer(project: Project, home: ChoiceHome, index: number): Project {
+  return editAnswers(project, home, (options, make) => [
+    ...options.slice(0, index + 1),
+    make(options[index]),
+    ...options.slice(index + 1),
+  ]);
+}
+
+/** A choice keeps at least one answer: removing the last one does nothing. */
+export function removeAnswer(project: Project, home: ChoiceHome, index: number): Project {
+  if (answers(project, home).length <= 1) return project;
+  return editAnswers(project, home, (options) => options.filter((_, at) => at !== index));
+}
+
+export function moveAnswer(project: Project, home: ChoiceHome, from: number, to: number): Project {
+  return editAnswers(project, home, (options) => {
+    if (from === to || from < 0 || to < 0 || from >= options.length || to >= options.length) return options;
+    const next = [...options];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    return next;
+  });
+}
+
+/** A scene's last choice cannot go on with the scene: there is nothing after it. */
+export function setDestination(project: Project, home: ChoiceHome, index: number, to: Destination): Project {
+  if (home.kind === "exit" && to === "continue") return project;
+  return editAnswers(project, home, (options) =>
+    options.map((option, at) => {
+      if (at !== index) return option;
+      if ("label" in option) return { ...option, then: to === "continue" ? ("continue" as const) : { goto: to.scene } };
+      return { ...option, target: (to as { scene: string }).scene };
+    }),
+  );
+}
+
+/** A title for the scene an answer opens: the answer's words, short. */
+export function newSceneTitle(answer: string, taken: string[], fallback: string): string {
+  const plain = answer.replace(/\{\{/g, "\u0000").replace(/\{[^}]*\}/g, "").replace(/\u0000/g, "{").replace(/\s+/g, " ").trim();
+  const words = plain.length > 40 ? `${plain.slice(0, 39).replace(/\s+\S*$/, "")}…` : plain;
+  const base = words || fallback;
+  const used = new Set(taken.map((title) => title.toLocaleLowerCase()));
+  if (!used.has(base.toLocaleLowerCase())) return base;
+  let number = 2;
+  while (used.has(`${base} (${number})`.toLocaleLowerCase())) number += 1;
+  return `${base} (${number})`;
+}
+
+/** "New scene" from an answer: the scene is made beside this one on the Map
+ * and the answer leads to it. */
+export function answerToNewScene(project: Project, home: ChoiceHome, index: number, fallbackTitle: string): { project: Project; sceneId: string } {
+  const from = project.scenes[home.sceneId];
+  const answer = answers(project, home)[index];
+  if (!from || !answer) return { project, sceneId: home.sceneId };
+  const scene = createScene(project);
+  const title = newSceneTitle(answer.text, Object.values(project.scenes).map((item) => item.title), fallbackTitle);
+  const position = { x: from.graph_pos.x + 280, y: from.graph_pos.y + index * 120 };
+  const added: Project = { ...project, scenes: { ...project.scenes, [scene.id]: { ...scene, title, graph_pos: position } } };
+  return { project: setDestination(added, home, index, { scene: scene.id }), sceneId: scene.id };
+}

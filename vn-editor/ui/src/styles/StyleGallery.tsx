@@ -4,13 +4,16 @@ import type { Issue } from "../gen/Issue";
 import { styleErrorCode, styleErrorMessage, styleErrorRaw } from "../api/style";
 import { useEditor } from "../store";
 import { getLocale, t } from "../i18n";
-import { StagePortal } from "../v2/stage";
+import { StagePortal, useThemeGameState, useThemeScreen } from "../v2/stage";
+import { StillImage } from "../visual/StillImage";
+import { stillCard } from "../visual/stillRules";
+import type { PreviewGameState, PreviewScreenId } from "../screens/preview-intent";
+import { styledTheme, useStyleStills } from "./styleStills";
 import {
   BUNDLED_STYLE_IDS,
   STYLE_LICENSES,
   activeStylePreset,
   buildStylePresetFromTheme,
-  mergeStylePreset,
   presetDisplayDescription,
   presetDisplayName,
   styleHasBlockingIssues,
@@ -106,17 +109,12 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
       return;
     }
     let cancelled = false;
-    void mergeStylePreset(active, theme, assetPaths)
+    void styledTheme(active, theme, assetPaths, snapshotTheme)
       .then((result) => {
         if (cancelled || current !== token.current) return;
-        const mergedTheme = { ...result.theme } as Theme;
-        // Styles never carry content words: keep the project's strings exactly.
-        const rawStrings = snapshotTheme?.strings;
-        if (rawStrings !== undefined) mergedTheme.strings = rawStrings;
-        else if (snapshotTheme !== null) delete mergedTheme.strings;
-        setMerged({ id: active.id, theme: mergedTheme, issues: result.issues });
+        setMerged({ id: active.id, theme: result.theme, issues: result.issues });
         setPreviewError(null);
-        onPreview(mergedTheme);
+        onPreview(result.theme);
       })
       .catch((err: unknown) => {
         if (cancelled || current !== token.current) return;
@@ -165,6 +163,9 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
   }, [cancelDraft, closeSaveDialog, hovered, saveOpen, selected]);
 
   const allPresets = useMemo(() => [...bundled, ...myStyles], [bundled, myStyles]);
+  const [screen] = useThemeScreen<PreviewScreenId>();
+  const [gameState] = useThemeGameState<PreviewGameState>();
+  const stillRequests = useStyleStills(allPresets, theme, assetPaths, snapshotTheme, screen, gameState);
   const appliedPreset = useMemo(
     () => activeStylePreset(snapshotTheme ?? theme, allPresets),
     [snapshotTheme, theme, allPresets],
@@ -306,31 +307,12 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
           onFocus={() => setHovered(preset)}
           onBlur={() => setHovered((current) => (current?.id === preset.id ? null : current))}
         >
-          <span
+          <StillImage
+            card={stillCard.style(preset.id, screen, gameState)}
+            request={stillRequests.get(preset.id) ?? null}
             className="style-card-thumb"
-            aria-hidden="true"
-            style={{
-              background: swatchColor(preset, "title.background_color", "#1a0e18"),
-              fontFamily: styleFontFamily(preset),
-            }}
-          >
-            <span
-              className="style-thumb-title"
-              style={{ color: swatchColor(preset, "title.title_text.color", "#e4eaf8") }}
-            >
-              Aa
-            </span>
-            <span
-              className="style-thumb-window"
-              style={{
-                background: swatchColor(preset, "dialogue.box.color", "#080a12"),
-                color: swatchColor(preset, "dialogue.text.color", "#f6e7cf"),
-                borderColor: swatchColor(preset, "dialogue.box.border.color", "#7896d2"),
-              }}
-            >
-              The day begins…
-            </span>
-          </span>
+            fallback={drawnWindow(preset)}
+          />
           <strong>
             {presetDisplayName(preset, !local)}
             {isApplied && (
@@ -540,6 +522,36 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
         </div>
       )}
     </div>
+  );
+}
+
+/** Drawn stand-in for a style card without a still. */
+function drawnWindow(preset: StylePreset) {
+  return (
+    <span
+      className="style-thumb-drawn"
+      style={{
+        background: swatchColor(preset, "title.background_color", "#1a0e18"),
+        fontFamily: styleFontFamily(preset),
+      }}
+    >
+      <span
+        className="style-thumb-title"
+        style={{ color: swatchColor(preset, "title.title_text.color", "#e4eaf8") }}
+      >
+        Aa
+      </span>
+      <span
+        className="style-thumb-window"
+        style={{
+          background: swatchColor(preset, "dialogue.box.color", "#080a12"),
+          color: swatchColor(preset, "dialogue.text.color", "#f6e7cf"),
+          borderColor: swatchColor(preset, "dialogue.box.border.color", "#7896d2"),
+        }}
+      >
+        The day begins…
+      </span>
+    </span>
   );
 }
 

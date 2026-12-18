@@ -1,0 +1,9 @@
+{
+  "theme_version": 4,
+  "extras": {
+    "credits": {
+      "auto_scroll": true,
+      "scroll_speed": 60.0
+    }
+  }
+}

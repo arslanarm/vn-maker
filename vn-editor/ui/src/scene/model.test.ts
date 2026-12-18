@@ -430,3 +430,10 @@ describe("v8 sprite placement semantics", () => {
   });
 
 });
+
+describe("plainWords", () => {
+  it("shows a line's words without its tags", async () => {
+    const { plainWords } = await import("./model");
+    expect(plainWords("{b}One{/b} two {{x} {w=0.5}three")).toBe("One two {x} three");
+  });
+});

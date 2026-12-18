@@ -1,62 +1,164 @@
-/** Prototype geometry for the Editor v2 stage text overlay (R1 spike).
- * The player reports the dialogue text rect (normalized), wrap width and font
- * metrics in its 1280x720 layout units; the editor scales them into the iframe
- * CSS box and draws a contenteditable field at exactly that rectangle. */
+/** Geometry and styles of the editor's text field over the player's dialogue
+ * text. The player reports the text rectangle normalized to the iframe; font
+ * sizes, line height and baseline are already CSS pixels of that iframe. */
+
+export interface StageFontFaces {
+  regular: string | null;
+  bold: string | null;
+  italic: string | null;
+  bold_italic: string | null;
+}
+
+export interface StageTextSpan {
+  /** Character range in the text without tags. */
+  start: number;
+  end: number;
+  bold: boolean;
+  italic: boolean;
+  /** The font has no such face: the player fakes it. */
+  faux_bold: boolean;
+  faux_italic: boolean;
+  underline: boolean;
+  strike: boolean;
+  color: string | null;
+  /** Percent of the line's letter size. */
+  size: number;
+  font: string | null;
+}
 
 export interface StageTextMetrics {
   rect: { x: number; y: number; w: number; h: number };
-  name_rect?: { x: number; y: number; w: number; h: number } | null;
+  name_rect: { x: number; y: number; w: number; h: number } | null;
   wrap_width: number;
+  hidden: boolean;
+  /** The line as written, with its rich tags. */
+  source: string;
+  /** ADV quotes the player draws around a spoken line (not part of it).
+   * Missing from players before R6. */
+  quote_open?: string;
+  quote_close?: string;
   font: {
     family: string | null;
+    color: string;
     size: number;
     line_height: number;
+    ascent: number;
+    descent: number;
+    /** First baseline, from the top of `rect`. */
+    baseline: number;
     name_size: number;
     name_line_height: number;
   };
+  /** Ask the player for its bytes with `StageClient.font`. */
+  font_file: string;
+  font_faces: Record<"dialogue" | "name" | "ui", StageFontFaces>;
+  /** The player's own line breaks. */
+  lines: Array<{ start: number; end: number; width: number }>;
+  spans: StageTextSpan[];
 }
 
-export interface StageTextStyle {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-  fontSize: number;
-  lineHeight: number;
-  wrapWidth: number;
+/** How many times bigger to lay the field out, before scaling it back down.
+ * WebKitGTK rounds every letter's advance to a whole pixel: a line drifts by up
+ * to 20 px and wraps elsewhere. Enlarged, that rounding is a hundredth of a
+ * pixel. Browsers that place letters exactly (Chromium) stay at 1, where their
+ * letters sit closest to the player's. Call it after the font has loaded. */
+export function stageTextZoom(element: HTMLElement, fontFamily: string, fontSize: number): number {
+  const probe = element.ownerDocument.createElement("span");
+  const width = (zoom: number) => {
+    probe.style.cssText =
+      "position:absolute;visibility:hidden;white-space:pre;font-kerning:none;text-rendering:geometricPrecision";
+    probe.style.fontFamily = fontFamily;
+    probe.style.fontSize = `${fontSize * zoom}px`;
+    return probe.getBoundingClientRect().width / zoom;
+  };
+  const sample = "aeinorst";
+  element.append(probe);
+  const drift = Math.max(
+    ...[...sample].map((letter) => {
+      probe.textContent = letter.repeat(20);
+      return Math.abs(width(1) - width(ROUNDED_TEXT_ZOOM)) / 20;
+    }),
+  );
+  probe.remove();
+  return drift > 0.05 ? ROUNDED_TEXT_ZOOM : 1;
 }
 
-/** Place player text metrics in the preview's CSS box. The player reports the
- * rect normalized to the iframe, while font sizes, line heights and wrap width
- * are already CSS pixels for the current window/scale (not base 1280 px). */
+const ROUNDED_TEXT_ZOOM = 32;
+
+/** Distance from the top of a laid out text block to its first baseline.
+ * Browsers round the line box each in their own way, so measure it rather than
+ * calculate it. Call it after the field's font has loaded. */
+/** Where the letters start inside a block from `stageTextStyle`: its
+ * whole-pixel place plus the padding that carries the rest. */
+export function letterOrigin(style: { left: number; top: number; paddingLeft: number; paddingTop: number }, zoom = 1) {
+  return { left: style.left + style.paddingLeft / zoom, top: style.top + style.paddingTop / zoom };
+}
+
+/** The first baseline from the top of the block's letters (padding left out). */
+export function measureFirstBaseline(element: HTMLElement, padding = 0): number {
+  const probe = element.ownerDocument.createElement("span");
+  probe.style.cssText = "display:inline-block;width:0;height:0";
+  element.prepend(probe);
+  const baseline = probe.getBoundingClientRect().bottom - element.getBoundingClientRect().top - padding;
+  probe.remove();
+  return baseline;
+}
+
+/** Style of the field's text block, relative to the iframe. Apply it, then
+ * apply it again with the block's own `measureFirstBaseline`: its first
+ * baseline then lands on the player's. Without a measurement the place is an
+ * estimate (off by up to two pixels). */
 export function stageTextStyle(
   metrics: StageTextMetrics,
   frame: { width: number; height: number },
-): StageTextStyle {
+  measuredBaseline?: number,
+  zoom = 1,
+) {
+  const { font } = metrics;
+  const cssBaseline =
+    measuredBaseline ?? (font.line_height - font.ascent - font.descent) / 2 + font.ascent;
+  const left = metrics.rect.x * frame.width;
+  const top = metrics.rect.y * frame.height + font.baseline - cssBaseline;
+  // The box sits on whole pixels and the rest of the way is padding inside it:
+  // WebKitGTK draws a scaled box from a whole pixel, which put every letter
+  // about 0.3 px off the player's. The letters land on the exact place.
+  const x = Math.floor(left);
+  const y = Math.floor(top);
   return {
-    left: metrics.rect.x * frame.width,
-    top: metrics.rect.y * frame.height,
-    width: metrics.rect.w * frame.width,
-    height: metrics.rect.h * frame.height,
-    fontSize: metrics.font.size,
-    lineHeight: metrics.font.line_height,
-    wrapWidth: metrics.wrap_width,
+    left: x,
+    top: y,
+    paddingLeft: (left - x) * zoom,
+    paddingTop: (top - y) * zoom,
+    boxSizing: "content-box" as const,
+    width: metrics.wrap_width * zoom,
+    fontSize: font.size * zoom,
+    lineHeight: `${font.line_height * zoom}px`,
+    ...(zoom === 1 ? {} : { transform: `scale(${1 / zoom})`, transformOrigin: "0 0" }),
+    color: font.color,
+    // The player places letters one by one: no kerning, no ligatures.
+    fontKerning: "none" as const,
+    fontVariantLigatures: "none" as const,
+    textRendering: "geometricPrecision" as const,
+    whiteSpace: "pre-wrap" as const,
   };
 }
 
-export interface RenderedTextBox {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-/** Signed drift between the editor's rendered text box and the player's. */
-export function textOverlayDrift(expected: RenderedTextBox, rendered: RenderedTextBox) {
+/** Style of one rich run inside that block; `fontSize` is the player's
+ * (`metrics.font.size`), `zoom` the block's. */
+export function stageSpanStyle(span: StageTextSpan, fontSize: number, zoom = 1) {
+  const size = Math.max(1, Math.round((fontSize * span.size) / 100));
+  const lines = [span.underline && "underline", span.strike && "line-through"].filter(Boolean);
   return {
-    dx: rendered.x - expected.x,
-    dy: rendered.y - expected.y,
-    dw: rendered.w - expected.w,
-    dh: rendered.h - expected.h,
+    fontSize: size * zoom,
+    // A bigger or smaller run must not move the baseline of its line.
+    lineHeight: 0,
+    fontWeight: span.bold && !span.faux_bold ? 700 : 400,
+    // Without an italic face the browser slants the letters about as much as the
+    // player does (0.25 against 0.24). `oblique 13.5deg` would not slant at all.
+    fontStyle: span.italic ? "italic" : "normal",
+    // The player fakes bold by drawing the letters twice, not by widening them.
+    ...(span.faux_bold ? { textShadow: `${Math.max(0.5, size * 0.04) * zoom}px 0 0 currentColor` } : {}),
+    ...(span.color ? { color: span.color } : {}),
+    ...(lines.length > 0 ? { textDecoration: lines.join(" ") } : {}),
   };
 }

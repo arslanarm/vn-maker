@@ -1,0 +1,331 @@
+import { expect, test, type Page } from "@playwright/test";
+
+type Step = { id: string; type: string; speaker?: string; text?: string; options?: Array<{ label: string; then: unknown }> };
+type Store = {
+  getState(): {
+    sceneId: string;
+    snapshot: { project: { scenes: Record<string, { title: string; steps: Step[]; graph_pos: unknown }> } };
+    mutateProject(f: (p: never) => unknown): void;
+  };
+};
+
+const store = (page: Page) => page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().sceneId);
+async function steps(page: Page): Promise<Step[]> {
+  return page.evaluate(() => {
+    const state = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState();
+    return state.snapshot.project.scenes[state.sceneId].steps;
+  });
+}
+const lines = async (page: Page) => (await steps(page)).filter((step) => step.type === "line");
+
+/** A scene with one line by Anna, then a choice, in the given language. */
+async function openScene(page: Page, { locale = "en", text = "One two three" } = {}) {
+  await page.addInitScript((lang) => localStorage.setItem("vn-editor-locale", lang), locale);
+  await page.goto("/");
+  await page.getByRole("button", { name: locale === "ru" ? "Открыть демо-проект" : "Open demo project" }).click();
+  await page.waitForFunction(() => Boolean((window as unknown as { __VN_EDITOR_STORE__?: Store }).__VN_EDITOR_STORE__?.getState().sceneId));
+  await store(page);
+  await page.evaluate((line) => {
+    const { sceneId, mutateProject } = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState();
+    mutateProject((project: never) => {
+      const all = project as unknown as { scenes: Record<string, { steps: Step[] }> };
+      const others = Object.keys(all.scenes).filter((id) => id !== sceneId);
+      const backgrounds = all.scenes[sceneId].steps.filter((step) => step.type === "background").slice(0, 1);
+      return {
+        ...all,
+        scenes: {
+          ...all.scenes,
+          [sceneId]: {
+            ...all.scenes[sceneId],
+            steps: [
+              ...backgrounds,
+              { type: "line", id: "one", speaker: "anna", text: line },
+              { type: "choice", id: "ask", options: [{ label: "Stay", then: "continue" }, { label: "Climb down", then: { goto: others[0] } }] },
+              { type: "line", id: "after", text: "After." },
+            ],
+          },
+        },
+      };
+    });
+  }, text);
+  const stage = page.getByTestId("story-stage");
+  await page.getByTestId("moment-0").click();
+  await expect(stage).toHaveAttribute("data-stage-mode", "live", { timeout: 30_000 });
+  await expect(page.locator('[data-stage-item="game.dialogue.text"]')).toBeAttached();
+  return stage;
+}
+
+async function typeInLine(page: Page) {
+  await page.locator('[data-stage-item="game.dialogue.text"]').focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("stage-text")).toHaveAttribute("data-ready", "true");
+  return page.locator(".stage-text-field");
+}
+
+const frame = (page: Page) => page.frameLocator("iframe:not([hidden])").first();
+
+for (const locale of ["en", "ru"] as const) {
+  test(`type in a line where the player reads it, then undo (${locale})`, async ({ page }) => {
+    await openScene(page, { locale });
+    const field = await typeInLine(page);
+    await expect(field).toHaveText("One two three");
+    await expect(page.getByTestId("stage-caret")).toBeVisible();
+    await page.keyboard.type(" four");
+    await expect.poll(async () => (await lines(page))[0].text).toBe("One two three four");
+    // One history for the stage and the panel: Ctrl+Z in the field undoes the typing.
+    await page.keyboard.press("Control+z");
+    await expect.poll(async () => (await lines(page))[0].text).toBe("One two three");
+    await expect(field).toHaveText("One two three");
+    await expect(field).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("stage-text")).toHaveCount(0);
+  });
+
+  test(`a line whose font can't be loaded is typed in the panel (${locale})`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("vn-mock-broken-font", "1"));
+    await openScene(page, { locale });
+    await page.locator('[data-stage-item="game.dialogue.text"]').focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("stage-note")).toContainText(locale === "ru" ? "Шрифт игры не удалось загрузить" : "The game's font couldn't be loaded");
+    await expect(page.locator(".v2-panel textarea").first()).toBeFocused();
+    await expect(page.getByTestId("stage-text")).toHaveCount(0);
+  });
+
+}
+
+test("bold a word on the stage and see it in the player", async ({ page }) => {
+  await openScene(page);
+  await typeInLine(page);
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Shift+ArrowRight");
+  const bar = page.getByTestId("stage-format-bar");
+  await bar.getByRole("button", { name: "Bold" }).click();
+  await expect.poll(async () => (await lines(page))[0].text).toBe("{b}One{/b} two three");
+  await expect(bar.getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "true");
+  // Formatting, never code: the field shows letters only.
+  await expect(page.locator(".stage-text-field")).toHaveText("One two three");
+  const line = page.locator(".stage-text-field");
+  await expect(line.locator("span").first()).toHaveCSS("text-shadow", /px/);
+  // The bar and its "More" never cover the line being typed.
+  await bar.getByRole("button", { name: "More" }).click();
+  const field = (await line.boundingBox())!;
+  for (const part of [bar, page.getByTestId("stage-format-more")]) {
+    const box = (await part.boundingBox())!;
+    const apart = box.y + box.height <= field.y || box.y >= field.y + field.height || box.x + box.width <= field.x || box.x >= field.x + field.width;
+    expect(apart).toBe(true);
+  }
+  await bar.getByRole("button", { name: "More" }).click();
+  // Pointing at the bar points at nothing on the stage under it.
+  await bar.hover();
+  await expect(page.getByTestId("stage-hover")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("stage-text")).toHaveCount(0);
+  const bold = frame(page).locator("#still-line .rich-run").first();
+  await expect(bold).toHaveText("One");
+  await expect(bold).toHaveCSS("font-weight", "700");
+  // The same control is in the panel.
+  await expect(page.getByTestId("stage-format-panel").getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "mixed");
+});
+
+test("Enter makes the next line by the same speaker; Shift+Enter breaks the line", async ({ page }) => {
+  await openScene(page);
+  await typeInLine(page);
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("x");
+  await expect.poll(async () => (await lines(page))[0].text).toBe("One two three\nx");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await lines(page)).map((step) => [step.speaker, step.text])).toEqual([
+    ["anna", "One two"],
+    ["anna", "three"],
+    [undefined, "After."],
+  ]);
+  // Typing goes on in the new line, from its start.
+  await expect(page.getByTestId("stage-text")).toHaveAttribute("data-ready", "true");
+  await expect(page.locator(".stage-text-field")).toHaveText("three");
+  await page.keyboard.type("and ");
+  await expect.poll(async () => (await lines(page))[1].text).toBe("and three");
+});
+
+test("the speaker is changed on the name plate", async ({ page }) => {
+  await openScene(page);
+  await typeInLine(page);
+  await page.getByTestId("stage-speaker").click();
+  await page.getByTestId("stage-speaker-menu").getByRole("option", { name: "No name (narrator)" }).click();
+  await expect.poll(async () => (await lines(page))[0].speaker).toBeUndefined();
+  await expect(page.getByTestId("stage-panel-speaker")).toHaveValue("");
+  // Narration has no name plate and nothing to click for it on the stage:
+  // the panel's speaker list changes it back.
+  await expect(page.getByTestId("stage-speaker")).toHaveCount(0);
+  await page.getByTestId("stage-panel-speaker").selectOption("anna");
+  await expect.poll(async () => (await lines(page))[0].speaker).toBe("anna");
+  await expect(page.getByTestId("stage-speaker")).toHaveCount(1);
+});
+
+test("Delete removes the selected line, with Undo", async ({ page }) => {
+  await openScene(page);
+  await page.locator('[data-stage-item="game.dialogue.text"]').focus();
+  await page.keyboard.press("Delete");
+  await expect.poll(async () => (await lines(page)).length).toBe(1);
+  await page.getByTestId("stage-note").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(async () => (await lines(page)).length).toBe(2);
+});
+
+async function openChoice(page: Page) {
+  await page.getByTestId("moment-1").click();
+  await expect(page.locator('[data-stage-item="game.choice.1"]')).toBeAttached({ timeout: 15_000 });
+}
+
+test("answers are typed on their buttons; Enter adds one", async ({ page }) => {
+  await openScene(page);
+  await openChoice(page);
+  const button = (await page.locator('[data-stage-item="game.choice.0"]').boundingBox())!;
+  await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+  const field = page.getByTestId("stage-answer-field");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Stay");
+  await field.fill("Stay a bit");
+  const options = async () => (await steps(page)).find((step) => step.id === "ask")!.options!;
+  await expect.poll(async () => (await options()).map((option) => option.label)).toEqual(["Stay a bit", "Climb down"]);
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await options()).length).toBe(3);
+  await expect(page.getByTestId("stage-answer-field")).toBeFocused();
+  await page.keyboard.type("Wait");
+  await expect.poll(async () => (await options()).map((option) => option.label)).toEqual(["Stay a bit", "Wait", "Climb down"]);
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect.poll(async () => (await options()).map((option) => option.label)).toEqual(["Wait", "Stay a bit", "Climb down"]);
+  await expect(page.getByTestId("stage-destination-0")).toContainText("Continue here");
+});
+
+test("New scene from an answer links it, offers to open it, and the Map shows the arrow", async ({ page }) => {
+  await openScene(page);
+  await openChoice(page);
+  await page.getByTestId("stage-destination-1").getByRole("button").click();
+  await page.getByTestId("stage-new-scene").click();
+  await expect(page.getByTestId("stage-note")).toContainText("Scene “Climb down” made and linked.");
+  const made = await page.evaluate(() => {
+    const { snapshot, sceneId } = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState();
+    const choice = snapshot.project.scenes[sceneId].steps.find((step) => step.id === "ask")!;
+    const to = (choice.options![1].then as { goto: string }).goto;
+    return { to, title: snapshot.project.scenes[to]?.title };
+  });
+  expect(made.title).toBe("Climb down");
+  await expect(page.getByTestId("stage-destination-1")).toContainText("Climb down");
+  await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
+  await expect(page.getByTestId(`scene-node-${made.to}`)).toBeVisible();
+  await expect(page.locator(".graph-edge-label", { hasText: "Climb down" })).toHaveCount(1);
+});
+
+test("New scene in Russian, and Open goes there", async ({ page }) => {
+  await openScene(page, { locale: "ru" });
+  await openChoice(page);
+  await page.getByTestId("stage-destination-0").getByRole("button").click();
+  await page.getByTestId("stage-new-scene").click();
+  await expect(page.getByTestId("stage-note")).toContainText("Сцена «Stay» создана и связана.");
+  await page.getByTestId("stage-note").getByRole("button", { name: "Открыть" }).click();
+  await expect(page.getByLabel("Название сцены")).toHaveValue("Stay");
+});
+
+test("the bar sits over the selected words; without words only the pause works; speed has names", async ({ page }) => {
+  const stage = await openScene(page, { text: "One two three four five six seven" });
+  await typeInLine(page);
+  const bar = page.getByTestId("stage-format-bar");
+  // Only a caret: the buttons that need words are greyed out, the pause is not.
+  await expect(bar.getByRole("button", { name: "Bold" })).toBeDisabled();
+  await expect(bar.getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "false");
+  await bar.getByRole("button", { name: "More" }).click();
+  const more = page.getByTestId("stage-format-more");
+  await expect(more.getByRole("radio", { name: "Fast", exact: true })).toBeDisabled();
+  await expect(more.getByRole("slider", { name: "Pause before the next word" })).toBeEnabled();
+  await bar.getByRole("button", { name: "More" }).click();
+  // Select "seven" at the end: the bar moves over it and stays in the stage.
+  await page.keyboard.press("End");
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press("Shift+ArrowLeft");
+  await expect(bar.getByRole("button", { name: "Bold" })).toBeEnabled();
+  const range = await page.evaluate(() => {
+    const box = window.getSelection()!.getRangeAt(0).getBoundingClientRect();
+    return { x: box.x + box.width / 2 };
+  });
+  const area = (await stage.boundingBox())!;
+  await expect.poll(async () => {
+    const box = (await bar.boundingBox())!;
+    const inside = box.x >= area.x && box.x + box.width <= area.x + area.width;
+    const centred = Math.abs(box.x + box.width / 2 - range.x) < 2 || box.x + box.width >= area.x + area.width - 8;
+    return inside && centred;
+  }).toBe(true);
+  await bar.getByRole("button", { name: "More" }).click();
+  await more.getByRole("radio", { name: "Fast", exact: true }).click();
+  await expect.poll(async () => (await lines(page))[0].text).toBe("One two three four five six {speed=2}seven{/speed}");
+  await expect(more.getByRole("radio", { name: "Fast", exact: true })).toHaveAttribute("aria-checked", "true");
+  await more.getByRole("radio", { name: "Shake" }).click();
+  await more.getByRole("radio", { name: "Strong" }).click();
+  await expect.poll(async () => (await lines(page))[0].text).toContain("{shake=16}");
+  // In the panel too, each set of steps is one full-width row.
+  const panel = page.getByTestId("stage-format-panel");
+  for (const group of ["Typing speed", "Letters move", "Strength"]) {
+    const tops = await panel.getByRole("radiogroup", { name: group }).getByRole("radio").evaluateAll((radios) => radios.map((radio) => Math.round(radio.getBoundingClientRect().top)));
+    expect(new Set(tops).size).toBe(1);
+  }
+  // A long name wraps inside its segment; the letters keep their size.
+  await expect(panel.getByRole("radio", { name: "Very fast" })).toHaveCSS("font-size", "12px");
+  // ...and no name is cut off.
+  const cut = await panel.getByRole("radio").evaluateAll((radios) => radios.filter((radio) => radio.scrollWidth > radio.clientWidth + 1).map((radio) => radio.textContent));
+  expect(cut).toEqual([]);
+});
+
+test("the last answer stays; answers are reordered by dragging in the panel", async ({ page }) => {
+  await openScene(page);
+  await openChoice(page);
+  const options = async () => (await steps(page)).find((step) => step.id === "ask")!.options!.map((option) => option.label);
+  // A selected answer shows the choice in the panel.
+  await page.locator('[data-stage-item="game.choice.0"]').focus();
+  await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-choice", "step");
+  await page.getByTestId("stage-answer-grip-1").dragTo(page.getByTestId("stage-panel-answer-0"));
+  await expect.poll(options).toEqual(["Climb down", "Stay"]);
+  await page.getByTestId("stage-panel-answer-1").getByRole("button", { name: "Remove answer" }).click();
+  await expect.poll(options).toEqual(["Climb down"]);
+  const remove = page.getByTestId("stage-panel-answer-0").getByRole("button", { name: "Remove answer" });
+  await expect(remove).toBeDisabled();
+  await expect(page.getByTestId("stage-inspector")).toContainText("A choice needs at least one answer.");
+  // On the stage too: Backspace on the empty last answer keeps it.
+  const button = (await page.locator('[data-stage-item="game.choice.0"]').boundingBox())!;
+  await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+  await page.getByTestId("stage-answer-field").fill("");
+  await page.keyboard.press("Backspace");
+  await expect(page.getByTestId("stage-note")).toContainText("A choice needs at least one answer.");
+  await expect.poll(async () => (await options()).length).toBe(1);
+});
+
+test("an ADV line keeps the player's quotes around the field, outside the typed words", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("vn-mock-adv-quotes", "1"));
+  await openScene(page);
+  const field = await typeInLine(page);
+  await expect(field).toHaveText("One two three");
+  const quotes = await field.evaluate((node) => [getComputedStyle(node, "::before").content, getComputedStyle(node, "::after").content]);
+  expect(quotes).toEqual(['"«"', '"»"']);
+  // The first letter of the field sits on the player's first letter, after its quote.
+  const editor = await field.evaluate((node) => {
+    const range = document.createRange();
+    range.setStart(node.firstChild!.firstChild!, 0);
+    range.setEnd(node.firstChild!.firstChild!, 1);
+    return range.getBoundingClientRect().left;
+  });
+  const frameBox = (await page.locator("iframe:not([hidden])").first().boundingBox())!;
+  const player = await frame(page).locator("#still-line .still-text").evaluate((node) => {
+    const range = document.createRange();
+    const text = node.childNodes[1];
+    range.setStart(text.firstChild ?? text, 0);
+    range.setEnd(text.firstChild ?? text, 1);
+    return range.getBoundingClientRect().left;
+  });
+  expect(Math.abs(editor - (frameBox.x + player))).toBeLessThan(1);
+  await page.keyboard.press("Home");
+  await page.keyboard.type("Oh. ");
+  await expect.poll(async () => (await lines(page))[0].text).toBe("Oh. One two three");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("stage-text")).toHaveCount(0);
+});

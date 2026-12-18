@@ -1,0 +1,138 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { firstPicture, parseStageCapabilities, stageMode, StageClient, stillVersion } from "./stageProtocol";
+
+type Sent = Record<string, unknown> & { seq: number };
+
+function setup(timeoutMs?: number) {
+  const sent: Sent[] = [];
+  const client = new StageClient((message) => sent.push(message as Sent), timeoutMs);
+  return { sent, client };
+}
+const ack = (seq: number, rest: object) => ({ type: "vn-preview-live-result", seq, revision: 4, ...rest });
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+afterEach(() => vi.useRealTimers());
+
+describe("stage capabilities", () => {
+  const r2 = {
+    type: "vn-preview-capabilities", visual_query: 1, text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 1,
+  };
+  it("edits live only with every R2 flag, else falls back to a still and the panel", () => {
+    expect(stageMode(parseStageCapabilities(r2))).toBe("live");
+    // A template from before R2, one without visual_edit, and no answer at all.
+    expect(stageMode(parseStageCapabilities({ type: r2.type, swap_project: true, visual_query: 1 }))).toBe("still");
+    expect(stageMode(parseStageCapabilities({ type: r2.type, swap_project: true }))).toBe("still");
+    expect(stageMode(null)).toBe("still");
+    for (const flag of ["visual_query", "text_overlay", "live_patch", "story_elements"]) {
+      expect(stageMode(parseStageCapabilities({ ...r2, [flag]: undefined })), flag).toBe("still");
+    }
+  });
+  it("ignores other messages", () => {
+    expect(parseStageCapabilities({ type: "vn-preview-ready" })).toBeNull();
+    expect(parseStageCapabilities("text")).toBeNull();
+  });
+});
+
+describe("stage client", () => {
+  it("keeps one patch in flight and only the newest waiting one", async () => {
+    const { sent, client } = setup();
+    const acks = [0.1, 0.2, 0.3].map((x) => client.patch({ sprites: { anna: { x } } }));
+    expect(sent.map((m) => m.patch)).toEqual([{ sprites: { anna: { x: 0.1 } } }]);
+    client.handle(ack(sent[0].seq, { frame_ms: 2 }));
+    await settled();
+    expect(sent.map((m) => m.patch)).toEqual([{ sprites: { anna: { x: 0.1 } } }, { sprites: { anna: { x: 0.3 } } }]);
+    client.handle(ack(sent[1].seq, { revision: 5, frame_ms: 3 }));
+    expect(await Promise.all(acks)).toEqual([
+      { ok: true, revision: 4, frameMs: 2 },
+      { ok: true, revision: 5, frameMs: 3 },
+      { ok: true, revision: 5, frameMs: 3 },
+    ]);
+  });
+
+  it("reports a refused patch and goes on", async () => {
+    const { sent, client } = setup();
+    const bad = client.patch({ camera: { zoom: 99 } });
+    client.handle(ack(sent[0].seq, { error: "camera `zoom` = 99 is outside 1..=8" }));
+    expect(await bad).toEqual({ ok: false, error: "camera `zoom` = 99 is outside 1..=8" });
+    void client.patch({ camera: { zoom: 2 } });
+    expect(sent).toHaveLength(2);
+  });
+
+  it("does not hang on a silent player", async () => {
+    vi.useFakeTimers();
+    const { client } = setup(100);
+    const answers = Promise.all([client.patch({ camera: { zoom: 2 } }), client.text(true), client.font("f")]);
+    await vi.advanceTimersByTimeAsync(101);
+    expect(await answers).toEqual([null, null, null]);
+  });
+
+  it("has no text field without a line in the box", async () => {
+    const { sent, client } = setup();
+    const text = client.text(true);
+    expect(sent[0]).toMatchObject({ type: "vn-preview-visual", op: "text", hide_text: true });
+    client.handle({ type: "vn-preview-visual-result", seq: sent[0].seq, op: "text", text: { rect: null, hidden: true } });
+    expect(await text).toBeNull();
+  });
+
+  it("returns font bytes and stills, and tells a refusal from no answer", async () => {
+    const { sent, client } = setup();
+    const bytes = new ArrayBuffer(3);
+    const font = (answer: object) => {
+      const result = client.font("assets/f.ttf", "h");
+      const request = sent[sent.length - 1];
+      expect(request).toMatchObject({ type: "vn-preview-font", file: "assets/f.ttf", have: "h" });
+      client.handle({ type: "vn-preview-font-result", seq: request.seq, file: "assets/f.ttf", ...answer });
+      return result;
+    };
+    expect(await font({ hash: "n", bytes })).toEqual({ hash: "n", bytes });
+    expect(await font({ hash: "h", unchanged: true })).toEqual({ hash: "h", bytes: null });
+    expect(await font({ hash: "n", error: "too large" })).toBeNull();
+    const still = (answer: object) => {
+      const result = client.still({ scene: "s", step: "l1", have: "k" });
+      client.handle({ type: "vn-preview-moment-still-result", seq: sent[sent.length - 1].seq, ...answer });
+      return result;
+    };
+    expect(await still({ key: "n", bytes })).toEqual({ key: "n", bytes });
+    expect(await still({ key: "k", unchanged: true })).toEqual({ key: "k", bytes: null });
+    expect(await still({ error: "unknown scene" })).toBe("refused");
+  });
+
+  it("answers everything when the preview goes away", async () => {
+    const { client } = setup();
+    const text = client.text(false);
+    client.dispose();
+    expect(await text).toBeNull();
+  });
+
+  it("needs version 2 of the player's stills for screens and for a theme of their own", () => {
+    expect(stillVersion({ scene: "s", step: "a" })).toBe(1);
+    expect(stillVersion({ screen: "title" })).toBe(2);
+    expect(stillVersion({ scene: "s", exit: true })).toBe(2);
+    expect(stillVersion({ scene: "s", step: "a", theme: null })).toBe(2);
+  });
+});
+
+describe("firstPicture", () => {
+  function frame() {
+    const sent: Array<Record<string, unknown>> = [];
+    const source = { postMessage: (message: Record<string, unknown>) => sent.push(message) } as unknown as Window;
+    const answer = (data: object) => window.dispatchEvent(new MessageEvent("message", { data, source: source as never }));
+    let shown = false;
+    void firstPicture(source, 1000).then(() => { shown = true; });
+    return { sent, answer, shown: () => settled().then(() => shown) };
+  }
+  it("waits until the player answers from a drawn frame", async () => {
+    const { sent, answer, shown } = frame();
+    answer({ type: "vn-preview-capabilities", visual_query: 1 });
+    expect(await shown()).toBe(false);
+    const seq = sent.find((message) => message.op === "elements")!.seq;
+    answer({ type: "vn-preview-visual-result", seq, screen: "game", elements: [] });
+    expect(await shown()).toBe(true);
+  });
+  it("does not wait for an older player", async () => {
+    const { answer, shown } = frame();
+    answer({ type: "vn-preview-capabilities", swap_project: true });
+    expect(await shown()).toBe(true);
+  });
+});

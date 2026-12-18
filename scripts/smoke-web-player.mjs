@@ -495,6 +495,175 @@ async function runVisualEditSmoke(browser) {
   }
 }
 
+/** Editor v2 stage in the real player: story elements of the step on screen,
+ * live patches, text metrics, fonts and off-screen stills. */
+async function runStageSmoke(browser) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  try {
+    await page.goto(`http://127.0.0.1:${PORT}/demo/`);
+    const project = JSON.parse(fs.readFileSync(path.join(ROOT, "examples/demo/project.json"), "utf8"));
+    const start = project.meta?.start_scene ?? project.start_scene;
+    const scene = JSON.parse(fs.readFileSync(path.join(ROOT, `examples/demo/scenes/${start}.json`), "utf8"));
+    const show = scene.steps.findIndex((step) => step.type === "show");
+    const line = scene.steps.slice(show).find((step) => step.type === "line");
+    const result = await page.evaluate(
+      async ({ sceneId, stepId, character }) => {
+        const frame = document.createElement("iframe");
+        frame.src = `/demo/index.html?scene=${sceneId}&step=${stepId}&still=1&audio=0&visual_edit=1`;
+        frame.style.cssText = "position:fixed;inset:0;z-index:9;border:0;width:1280px;height:720px";
+        const waiting = new Map();
+        const ready = new Promise((resolve) => {
+          window.addEventListener("message", (event) => {
+            if (event.source !== frame.contentWindow || !event.data) return;
+            if (event.data.type === "vn-preview-capabilities") resolve(event.data);
+            waiting.get(event.data.seq)?.(event.data);
+          });
+        });
+        document.body.appendChild(frame);
+        let seq = 0;
+        const ask = (message) =>
+          new Promise((resolve, reject) => {
+            seq += 1;
+            const timer = setTimeout(() => reject(new Error(`no answer to ${JSON.stringify(message)}`)), 20000);
+            waiting.set(seq, (data) => {
+              clearTimeout(timer);
+              resolve(data);
+            });
+            frame.contentWindow.postMessage({ ...message, seq }, "*");
+          });
+        const caps = await ready;
+        const elements = async () => (await ask({ type: "vn-preview-visual", op: "elements" })).elements;
+        const patch = (value) => ask({ type: "vn-preview-live-patch", patch: value });
+        const before = await elements();
+        const id = `game.sprite.${character}`;
+        const moved = await patch({ sprites: { [character]: { x: 1.2, y: 1.1, scale: 1.5 } } });
+        const after = await elements();
+        const refused = await patch({ sprites: { [character]: { scale: 50 } }, camera: { zoom: 2 } });
+        const unchanged = await elements();
+        const text = (await ask({ type: "vn-preview-visual", op: "text", hide_text: true })).text;
+        const font = await ask({ type: "vn-preview-font", file: text.font_file });
+        const sameFont = await ask({ type: "vn-preview-font", file: text.font_file, have: font.hash });
+        const noFont = await ask({ type: "vn-preview-font", file: "project.json" });
+        const still = (extra) =>
+          ask({ type: "vn-preview-moment-still", scene: sceneId, step: stepId, ...extra });
+        const first = await still({});
+        const again = await still({ have: first.key });
+        const unknown = await still({ step: "no-such-step" });
+        // Whole screens and a theme of the still's own (moment_stills 2).
+        const screen = (id, extra) => ask({ type: "vn-preview-moment-still", screen: id, large: true, ...extra });
+        const screens = [];
+        for (const id of ["title", "settings", "save", "load", "extras", "help", "splash", "game", "pause", "backlog"]) {
+          const answer = await screen(id);
+          screens.push({ id, key: answer.key, error: answer.error, size: answer.bytes?.byteLength ?? 0 });
+        }
+        const blurred = { menus: { chrome: { backdrop: { game_frame_blur: 12 } } } };
+        const themed = [await screen("pause", { theme: null }), await screen("pause", { theme: blurred })];
+        const themedKeys = themed.map((answer) => (answer.bytes ? answer.key : answer.error));
+        const badScreens = [
+          (await screen("nope")).error,
+          (await screen("title", { theme: { title: { background: "assets/no-such.png" } } })).error,
+        ];
+        const exit = await ask({ type: "vn-preview-moment-still", scene: sceneId, exit: true });
+        const noExit = await ask({ type: "vn-preview-moment-still", scene: "no-such-scene", exit: true });
+        const exitChoice = { key: exit.key, size: exit.bytes?.byteLength ?? 0, refused: noExit.error };
+        const hidden = (await ask({ type: "vn-preview-visual", op: "text" })).text.hidden;
+        const find = (list) => list.find((element) => element.id === id);
+        return {
+          caps, moved, refused, text, hidden, unknown, again, screens, exitChoice, themedKeys, badScreens,
+          sprite: [find(before), find(after), find(unchanged)],
+          font: font.bytes?.byteLength ?? 0,
+          sameFont: sameFont.unchanged === true && !sameFont.bytes,
+          noFont: noFont.error,
+          stillBase64: btoa(String.fromCharCode(...new Uint8Array(first.bytes ?? []))),
+          still: { key: first.key, head: [...new Uint8Array(first.bytes ?? []).slice(0, 2)], size: first.bytes?.byteLength },
+        };
+      },
+      { sceneId: start, stepId: line.id, character: scene.steps[show].character },
+    );
+    const check = (ok, what) => {
+      if (!ok) throw new Error(`stage: ${what}: ${JSON.stringify(result).slice(0, 2000)}`);
+    };
+    const { caps } = result;
+    check(caps.text_overlay && caps.live_patch && caps.story_elements && caps.moment_stills === 2, "capabilities");
+    const [before, after, unchanged] = result.sprite;
+    check(before?.source === "scene" && before.scene_id === start && before.step_id === scene.steps[show].id, "mapping");
+    check(before.visible_rect, "visible_rect");
+    check(typeof result.moved.frame_ms === "number" && !result.moved.error, "live patch ack");
+    check(after.values.x === 1.2 && after.values.scale === 1.5 && after.rect.h > before.rect.h * 1.4, "patched character");
+    check(result.refused.error && JSON.stringify(unchanged) === JSON.stringify(after), "refused patch changed the stage");
+    check(result.text.rect && result.text.font.ascent > 0 && result.text.lines.length > 0, "text metrics");
+    check(result.font > 1000 && result.sameFont && result.noFont, "font bytes");
+    check(result.still.head[0] === 0xff && result.still.head[1] === 0xd8 && result.still.size <= 32 * 1024, "still");
+    // Render targets are read bottom row first: the still must be the right way up.
+    const shot = (await page.locator("iframe").screenshot()).toString("base64");
+    const [upright, flipped] = await page.evaluate(
+      async ([live, still]) => {
+        const pixels = async (url, flip) => {
+          const image = new Image();
+          image.src = url;
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = 64;
+          canvas.height = 36;
+          const context = canvas.getContext("2d");
+          if (flip) context.setTransform(1, 0, 0, -1, 0, 36);
+          context.drawImage(image, 0, 0, 64, 36);
+          return context.getImageData(0, 0, 64, 36).data;
+        };
+        const stage = await pixels(`data:image/png;base64,${live}`, false);
+        const difference = async (flip) => {
+          const other = await pixels(`data:image/jpeg;base64,${still}`, flip);
+          return stage.reduce((sum, value, index) => sum + Math.abs(value - other[index]), 0) / stage.length;
+        };
+        return [await difference(false), await difference(true)];
+      },
+      [shot, result.stillBase64],
+    );
+    check(upright * 2 < flipped, `still orientation (upright ${upright}, flipped ${flipped})`);
+    // Moving to another step: the elements must describe it, not the first line.
+    const jump = { scene: "talk", step: "s3" };
+    const jumped = await page.evaluate(async ({ scene, step }) => {
+      const frame = document.querySelector("iframe");
+      const ask = (seq) =>
+        new Promise((resolve) => {
+          const listen = (event) => {
+            if (event.data?.seq !== seq) return;
+            window.removeEventListener("message", listen);
+            resolve(event.data);
+          };
+          window.addEventListener("message", listen);
+          frame.contentWindow.postMessage({ type: "vn-preview-visual", op: "elements", seq }, "*");
+        });
+      frame.contentWindow.postMessage({ type: "show_state", scene, step, still: true }, "*");
+      for (let seq = 5000; ; seq += 1) {
+        const answer = await ask(seq);
+        if (answer.scene === scene || seq === 5100) {
+          const sprites = answer.elements.filter((element) => element.kind === "sprite");
+          return { scene: answer.scene, step: answer.step_id, sprites: sprites.map((s) => [s.scene_id, s.step_id]) };
+        }
+      }
+    }, jump);
+    check(
+      jumped.scene === jump.scene &&
+        jumped.step === jump.step &&
+        jumped.sprites.length > 0 &&
+        jumped.sprites.every(([scene, step]) => scene === "talk" && ["s1", "s2"].includes(step)),
+      `elements after show_state: ${JSON.stringify(jumped)}`,
+    );
+    check(result.again.unchanged === true && result.unknown.error, "still answers");
+    check(result.exitChoice.size > 1000 && result.exitChoice.key !== result.still.key && result.exitChoice.refused, "exit choice");
+    check(result.screens.every(({ size }) => size > 1000 && size <= 120 * 1024), "screen stills");
+    check(new Set(result.screens.map(({ key }) => key)).size === 10, "screen stills have keys of their own");
+    const pause = result.screens.find(({ id }) => id === "pause").key;
+    check(new Set([pause, ...result.themedKeys]).size === 3, "a still's own theme");
+    check(result.badScreens.every(Boolean), "refused stills");
+    check(result.hidden === true, "a still must keep the stage's hidden text");
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   prepare();
   const server = await serve(WORK);
@@ -519,6 +688,8 @@ async function main() {
     console.log("ok: without visual_edit=1 no visual_query capability and no answers");
     await runVisualEditSmoke(browser);
     console.log("ok: with visual_edit=1 capability is declared and visual query is answered");
+    await runStageSmoke(browser);
+    console.log("ok: stage (story elements, live patches, text metrics, font bytes, moment stills)");
     if (consoleErrors.length > 0) {
       throw new Error(`console errors / glBindTexture warnings:\n${consoleErrors.join("\n")}`);
     }

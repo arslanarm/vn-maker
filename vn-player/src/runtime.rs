@@ -156,7 +156,7 @@ async fn run_loaded(
 
     let bundle: &'static Bundle = Box::leak(Box::new(bundle));
     crate::visual_query::reset_text_hidden();
-    let mut fonts = match load_font_roles(bundle) {
+    let mut fonts = match load_font_roles(bundle, bundle.theme()) {
         Ok(fonts) => fonts,
         Err(error) => {
             eprintln!("{error}");
@@ -300,9 +300,10 @@ async fn run_loaded(
             &theme,
             &layout,
         ) {
-            Ok((next, screen)) => {
-                story = next;
-                ui.story_screen = screen;
+            Ok(moment) => {
+                story = moment.story;
+                ui.story_screen = moment.screen;
+                ui.still_choice_options = moment.choice_options;
             }
             Err(error) => {
                 eprintln!("could not build still frame: {error}");
@@ -310,6 +311,7 @@ async fn run_loaded(
             }
         }
         camera_snap(story.visual().camera);
+        inserts_reset(story.visual());
     } else if start_scene.is_some() {
         pump(
             &mut story,
@@ -326,93 +328,15 @@ async fn run_loaded(
     } else {
         start_title_music(&theme, &mut audio, music_gain(&persistent.settings));
         let initial = match preview_screen {
-            Some((crate::preview::PreviewScreen::Title, _)) => Menu::Title {
-                selected: 0,
-                has_continue: true,
-                has_load: true,
-            },
-            Some((crate::preview::PreviewScreen::Settings, _)) => Menu::Settings {
-                selected: 0,
-                back: Back::Title,
-                drag: None,
-            },
-            Some((crate::preview::PreviewScreen::Help, _)) => Menu::Help {
-                tab: 0,
-                back: Back::Title,
-            },
-            Some((crate::preview::PreviewScreen::Extras, _)) => {
-                let durations = bundle
-                    .screens()
-                    .map(|screens| jukebox_durations(screens, bundle))
-                    .unwrap_or_default();
-                Menu::Extras {
-                    tab: 0,
-                    page: 0,
-                    selected: 0,
-                    credits_scroll: 0,
-                    jukebox: JukeboxState::new(),
-                    durations,
-                    back: Back::Title,
-                }
-            }
-            Some((
-                crate::preview::PreviewScreen::Save | crate::preview::PreviewScreen::Load,
-                _,
-            )) => {
-                let is_save = matches!(
-                    preview_screen,
-                    Some((crate::preview::PreviewScreen::Save, _))
-                );
-                let count = manual_slot_count(&theme);
-                let sample = |index: usize| SaveSlot {
-                    format_version: vn_core::save::SAVE_FORMAT_VERSION,
-                    story_state: story.state().clone(),
-                    scene_title: "Sample scene".into(),
-                    line_preview: Some("A sample preview line.".into()),
-                    timestamp: 1_700_000_000 - index as i64 * 3600,
-                    thumbnail: None,
-                };
-                let slots: Vec<Option<SaveSlot>> = (0..count)
-                    .map(|index| (index == 0 || index == 2 || index == 5).then(|| sample(index)))
-                    .collect();
-                let thumbs: Vec<Option<Texture2D>> = (0..count).map(|_| None).collect();
-                if is_save {
-                    Menu::Save {
-                        selected: 0,
-                        slots,
-                        thumbs,
-                        scroll: 0,
-                        page: default_save_page(&theme),
-                        auto_slot: Some(sample(0)),
-                        quick_slot: Some(sample(1)),
-                        auto_thumb: None,
-                        quick_thumb: None,
-                        back: Back::Title,
-                    }
-                } else {
-                    Menu::Load {
-                        selected: 0,
-                        slots,
-                        thumbs,
-                        scroll: 0,
-                        page: default_save_page(&theme),
-                        auto_slot: Some(sample(0)),
-                        quick_slot: Some(sample(1)),
-                        auto_thumb: None,
-                        quick_thumb: None,
-                        back: Back::Title,
-                    }
-                }
-            }
-            Some((crate::preview::PreviewScreen::Splash, _)) => bundle
-                .screens()
-                .and_then(screens_ui::splash_start)
-                .map(|state| Menu::Splash {
-                    index: state.index,
-                    elapsed_ms: state.elapsed_ms,
-                })
-                .unwrap_or_else(|| open_title(&store)),
-            _ => bundle
+            Some((screen, _)) => preview_menu(
+                screen,
+                bundle,
+                &theme,
+                &story,
+                crate::preview::credits_tab(),
+            )
+            .unwrap_or_else(|| open_title(&store)),
+            None => bundle
                 .screens()
                 .and_then(|screens| {
                     screens_ui::should_show_splash(Some(screens), false, true)
@@ -428,19 +352,12 @@ async fn run_loaded(
         ui.menu = Some(initial);
     }
 
-    if let Some((screen, _)) = preview_screen {
-        match screen {
-            crate::preview::PreviewScreen::Pause => {
-                ui.menu = Some(Menu::Pause { selected: 0 });
-            }
-            crate::preview::PreviewScreen::Backlog => {
-                ui.menu = Some(Menu::Backlog {
-                    scroll: 0,
-                    back: Back::Title,
-                });
-            }
-            _ => {}
-        }
+    if let Some((
+        screen @ (crate::preview::PreviewScreen::Pause | crate::preview::PreviewScreen::Backlog),
+        _,
+    )) = preview_screen
+    {
+        ui.menu = preview_menu(screen, bundle, &theme, &story, false);
     }
 
     preload_scene_animations(&bundle, project, story.current_scene(), &mut ui.textures);
@@ -451,6 +368,12 @@ async fn run_loaded(
     #[cfg(target_arch = "wasm32")]
     let visual_asset_dims_cache: RefCell<HashMap<String, Option<(f32, f32)>>> =
         RefCell::new(HashMap::new());
+    #[cfg(target_arch = "wasm32")]
+    let mut live_acks: Vec<(u64, f64)> = Vec::new();
+    #[cfg(target_arch = "wasm32")]
+    let mut still_cache = crate::stage::StillCache::default();
+    #[cfg(target_arch = "wasm32")]
+    let mut still_fonts: Option<(vn_core::theme::Fonts, FontRoles)> = None;
     let mut preview_drawer_opened = false;
     let mut last_text_scale = persistent.settings.text_scale;
     let mut last_scene = story.current_scene().to_string();
@@ -543,7 +466,16 @@ async fn run_loaded(
         }
         #[cfg(target_arch = "wasm32")]
         if crate::preview::visual_edit_enabled() {
-            apply_live_patch(&mut theme, &mut layout);
+            apply_live_patches(
+                &bundle,
+                &mut theme,
+                &mut layout,
+                &mut story,
+                &mut ui.story_screen,
+                &fonts,
+                persistent.settings.text_scale as f64,
+                &mut live_acks,
+            );
         }
         if crate::preview::still() {
             apply_swap_request(
@@ -687,7 +619,22 @@ async fn run_loaded(
             ui.drawer.reset();
         }
 
+        if crate::preview::still() {
+            if let Some(menu) = &mut ui.menu {
+                screens_ui::preview_credits_scroll(
+                    menu,
+                    bundle.screens(),
+                    &theme,
+                    &fonts,
+                    &layout,
+                    persistent.settings.reduce_motion,
+                    dt as f64 * 1000.0,
+                );
+            }
+        }
+
         let hidden_consume = hide_step.consume || ui.ui_hidden;
+        crate::control_sounds::begin_frame();
         let intent = if fullscreen_intent.toggle && crate::options::fullscreen_enabled() {
             Intent::ToggleFullscreen
         } else if swallow_confirm {
@@ -759,10 +706,16 @@ async fn run_loaded(
 
         // Themed hover/click sounds for the current screen: at most one per
         // frame, only on a real activation or on entering a new button.
-        let activated = is_mouse_button_pressed(MouseButton::Left)
-            || is_key_pressed(KeyCode::Space)
-            || is_key_pressed(KeyCode::Enter)
-            || is_key_pressed(KeyCode::KpEnter);
+        // Buttons act when the mouse is released over them, so their click
+        // sound plays then too.
+        let controls = crate::control_sounds::take();
+        let activated = sound_activation(
+            is_mouse_button_pressed(MouseButton::Left),
+            is_mouse_button_released(MouseButton::Left),
+            is_key_pressed(KeyCode::Space)
+                || is_key_pressed(KeyCode::Enter)
+                || is_key_pressed(KeyCode::KpEnter),
+        );
         let hover = hover_target(
             &ui,
             &theme,
@@ -770,9 +723,17 @@ async fn run_loaded(
             bundle.screens(),
             &quick_enabled,
             quick_shown,
+            controls.hover,
         );
-        let (sound, next_hover) =
-            next_hover_state(&intent, &ui, &theme, activated, hover, ui.last_hover);
+        let (sound, next_hover) = next_hover_state(
+            &intent,
+            &ui,
+            &theme,
+            activated,
+            controls.click,
+            hover,
+            ui.last_hover,
+        );
         if let Some(path) = sound {
             audio.play_effect(path, sound_gain(&persistent.settings));
         }
@@ -1037,6 +998,28 @@ async fn run_loaded(
             );
             let name_size = visual_layout.font_size(theme.dialogue.name.text.size);
             let measure_name = |text: &str| measure_name_text(name_font, name_size, text);
+            let patched = !live_acks.is_empty();
+            for (seq, started) in live_acks.drain(..) {
+                let ack = crate::stage::live_ack(
+                    seq,
+                    crate::visual_query::revision(),
+                    Ok((get_time() - started) * 1000.0),
+                );
+                crate::preview::emit_visual_result(&ack.to_string());
+            }
+            let view = (visual_screen == "game").then(|| stage_view(&story, &ui));
+            let asset_dims = |path: &str| {
+                if let Some(cached) = visual_asset_dims_cache.borrow().get(path) {
+                    return *cached;
+                }
+                let dims = ui.textures.logical_dims(&bundle, path);
+                visual_asset_dims_cache
+                    .borrow_mut()
+                    .insert(path.to_string(), dims);
+                dims
+            };
+            let sprite_bounds = |path: &str| ui.textures.opaque_bounds(&bundle, path);
+            let insert_dims = |id: &str| DRAWN_INSERTS.with(|c| c.borrow().get(id).copied());
             crate::visual_query::service_bridge(
                 &theme,
                 project,
@@ -1045,10 +1028,41 @@ async fn run_loaded(
                 &visual_state,
                 (sw, sh),
                 &mut visual_logo_cache,
-                &measure_name,
-                &visual_asset_dims_cache,
-                &ui.textures,
+                crate::visual_query::QueryEnv {
+                    view: view.as_ref(),
+                    measure_name: Some(&measure_name),
+                    asset_dims: Some(&asset_dims),
+                    sprite_bounds: Some(&sprite_bounds),
+                    insert_dims: Some(&insert_dims),
+                },
+                &|| {
+                    text_overlay(
+                        &ui.story_screen,
+                        &fonts,
+                        &bundle,
+                        &theme,
+                        &layout,
+                        persistent.settings.text_scale as f64,
+                    )
+                },
             );
+            if crate::preview::visual_edit_enabled() {
+                service_font_requests(&bundle);
+                // One still per frame, and none while a drag is being drawn.
+                if !patched && crate::preview::still() {
+                    service_still(
+                        project,
+                        &bundle,
+                        &mut ui.textures,
+                        &fonts,
+                        &theme,
+                        &persistent,
+                        &mut still_cache,
+                        &mut still_fonts,
+                        (sw, sh),
+                    );
+                }
+            }
         }
         next_frame().await;
         if !loader_ready_sent {
@@ -1084,6 +1098,9 @@ fn visual_preview_context(
                     Some(crate::preview::PreviewState::Toast) => "toast".to_string(),
                     _ => "normal".to_string(),
                 },
+                crate::preview::PreviewScreen::Extras if crate::preview::credits_tab() => {
+                    "credits".to_string()
+                }
                 _ => id.clone(),
             };
             (id, state)
@@ -1267,7 +1284,7 @@ impl FontRoles {
 
 /// Load the role fonts from the theme, each with whole-font fallback to the
 /// built-in subset (macroquad has no per-glyph fallback).
-fn load_font_roles(bundle: &Bundle) -> Result<FontRoles, String> {
+fn load_font_roles(bundle: &Bundle, theme: Option<&Theme>) -> Result<FontRoles, String> {
     let builtin = || {
         load_ttf_font_from_bytes(FONT_BYTES)
             .map_err(|error| format!("The built-in font could not be loaded: {error}"))
@@ -1315,7 +1332,6 @@ fn load_font_roles(bundle: &Bundle) -> Result<FontRoles, String> {
         }
     };
 
-    let theme = bundle.theme();
     let dialogue_spec = theme.and_then(|t| t.fonts.dialogue.as_ref());
     let name_spec = theme.and_then(|t| t.fonts.name.as_ref());
     let ui_spec = theme.and_then(|t| t.fonts.ui.as_ref());
@@ -1440,6 +1456,8 @@ fn load_font_roles(bundle: &Bundle) -> Result<FontRoles, String> {
 
 struct Ui {
     story_screen: StoryScreen,
+    /// Shown options of a still choice (a still has no pending choice).
+    still_choice_options: Vec<usize>,
     menu: Option<Menu>,
     textures: Textures,
     /// Last hovered (section, index) for hover sounds.
@@ -1487,6 +1505,7 @@ impl Ui {
     fn new(width: f32) -> Self {
         Ui {
             story_screen: StoryScreen::Blank,
+            still_choice_options: Vec::new(),
             menu: None,
             textures: Textures::new(),
             last_hover: None,
@@ -1552,14 +1571,14 @@ enum Menu {
         back: Back,
     },
     Credits {
-        scroll: usize,
+        scroll: crate::credits_scroll::CreditsScroll,
         back: Back,
     },
     Extras {
         tab: usize,
         page: usize,
         selected: usize,
-        credits_scroll: usize,
+        credits_scroll: crate::credits_scroll::CreditsScroll,
         jukebox: JukeboxState,
         durations: Vec<f64>,
         back: Back,
@@ -1685,6 +1704,103 @@ enum Intent {
     QuickLoad,
     CloseMenu,
     HotspotAct(usize),
+}
+
+/// The menu an editor preview shows for `screen`: sample saves, the first splash
+/// entry. `None` for the game itself and for a project without splash screens.
+fn preview_menu(
+    screen: crate::preview::PreviewScreen,
+    bundle: &Bundle,
+    theme: &Theme,
+    story: &Story,
+    credits_tab: bool,
+) -> Option<Menu> {
+    use crate::preview::PreviewScreen;
+    let sample = |index: usize| SaveSlot {
+        format_version: vn_core::save::SAVE_FORMAT_VERSION,
+        story_state: story.state().clone(),
+        scene_title: "Sample scene".into(),
+        line_preview: Some("A sample preview line.".into()),
+        timestamp: 1_700_000_000 - index as i64 * 3600,
+        thumbnail: None,
+    };
+    let count = manual_slot_count(theme);
+    let slots = || -> Vec<Option<SaveSlot>> {
+        (0..count)
+            .map(|index| matches!(index, 0 | 2 | 5).then(|| sample(index)))
+            .collect()
+    };
+    let thumbs = || -> Vec<Option<Texture2D>> { (0..count).map(|_| None).collect() };
+    Some(match screen {
+        PreviewScreen::Game => return None,
+        PreviewScreen::Title => Menu::Title {
+            selected: 0,
+            has_continue: true,
+            has_load: true,
+        },
+        PreviewScreen::Settings => Menu::Settings {
+            selected: 0,
+            back: Back::Title,
+            drag: None,
+        },
+        PreviewScreen::Help => Menu::Help {
+            tab: 0,
+            back: Back::Title,
+        },
+        PreviewScreen::Extras => Menu::Extras {
+            tab: bundle.screens().map_or(0, |screens| {
+                screens_ui::preview_extras_tab(
+                    &screens_ui::extras_collections(screens),
+                    credits_tab,
+                )
+            }),
+            page: 0,
+            selected: 0,
+            credits_scroll: Default::default(),
+            jukebox: JukeboxState::new(),
+            durations: bundle
+                .screens()
+                .map(|screens| jukebox_durations(screens, bundle))
+                .unwrap_or_default(),
+            back: Back::Title,
+        },
+        PreviewScreen::Save => Menu::Save {
+            selected: 0,
+            slots: slots(),
+            thumbs: thumbs(),
+            scroll: 0,
+            page: default_save_page(theme),
+            auto_slot: Some(sample(0)),
+            quick_slot: Some(sample(1)),
+            auto_thumb: None,
+            quick_thumb: None,
+            back: Back::Title,
+        },
+        PreviewScreen::Load => Menu::Load {
+            selected: 0,
+            slots: slots(),
+            thumbs: thumbs(),
+            scroll: 0,
+            page: default_save_page(theme),
+            auto_slot: Some(sample(0)),
+            quick_slot: Some(sample(1)),
+            auto_thumb: None,
+            quick_thumb: None,
+            back: Back::Title,
+        },
+        PreviewScreen::Splash => {
+            let state = bundle.screens().and_then(screens_ui::splash_start)?;
+            Menu::Splash {
+                index: state.index,
+                elapsed_ms: state.elapsed_ms,
+            }
+        }
+        PreviewScreen::Pause => Menu::Pause { selected: 0 },
+        PreviewScreen::Backlog => Menu::Backlog {
+            scroll: 0,
+            back: Back::Title,
+        },
+    })
 }
 
 fn open_title(store: &Store) -> Menu {
@@ -1984,9 +2100,17 @@ fn menu_input(
     settings: &Settings,
     unlocked: &std::collections::BTreeSet<String>,
 ) -> Intent {
+    let chrome = chrome_drawn(menu);
+    let close_clicked = chrome && chrome_close_clicked(theme, layout);
+    if close_clicked {
+        crate::control_sounds::note_click(crate::control_sounds::Control::CloseButton);
+    }
+    if chrome && chrome_side_tab_clicked(theme, layout) {
+        crate::control_sounds::note_click(crate::control_sounds::Control::SideTab);
+    }
     let back_pressed = is_key_pressed(KeyCode::Escape)
         || is_mouse_button_pressed(MouseButton::Right)
-        || chrome_close_clicked(theme, layout);
+        || close_clicked;
 
     match menu {
         Menu::Title {
@@ -2068,7 +2192,7 @@ fn menu_input(
             if back_pressed {
                 return Intent::CloseMenu;
             }
-            screens_ui::credits_input(scroll, screens, theme, layout, fonts)
+            screens_ui::credits_input(scroll, screens, theme, layout, fonts, settings, dt_ms)
         }
         Menu::Extras {
             tab,
@@ -2215,9 +2339,13 @@ fn menu_input(
             if is_key_pressed(KeyCode::Tab) {
                 let backward = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
                 switch_tab(if backward { -1 } else { 1 }, &mut tab);
+                if tab_count > 1 {
+                    crate::control_sounds::note_click(crate::control_sounds::Control::OptionsTab);
+                }
                 return Intent::None;
             }
             if let Some(index) = clicked_section(&tab_rects, BTN_TABS) {
+                crate::control_sounds::note_click(crate::control_sounds::Control::OptionsTab);
                 SETTINGS_TAB.with(|c| c.set(index));
                 *selected = crate::options::focus_rows(&geom)
                     .first()
@@ -3026,6 +3154,10 @@ fn slot_pages_input(
     if is_key_pressed(KeyCode::PageDown) {
         target_page += 1;
     }
+    // The page keys work the arrows; the wheel only scrolls.
+    if target_page != *page as isize && pages.len() > 1 {
+        crate::control_sounds::note_click(crate::control_sounds::Control::PageArrow);
+    }
     let (_, wheel) = mouse_wheel();
     if wheel.abs() > 0.0 {
         target_page -= wheel.signum() as isize;
@@ -3060,11 +3192,13 @@ fn slot_pages_input(
     if let Some(encoded) = clicked_target(BTN_PAGES, target) {
         match encoded {
             PAGE_HIT_PREV => {
+                crate::control_sounds::note_click(crate::control_sounds::Control::PageArrow);
                 *page = (*page + pages.len() - 1) % pages.len();
                 *selected = 0;
                 return Intent::None;
             }
             PAGE_HIT_NEXT => {
+                crate::control_sounds::note_click(crate::control_sounds::Control::PageArrow);
                 *page = (*page + 1) % pages.len();
                 *selected = 0;
                 return Intent::None;
@@ -3522,7 +3656,13 @@ fn apply<'a>(
             set_menu(ui, Some(Menu::Help { tab: 0, back }));
         }
         Intent::OpenCredits(back) => {
-            set_menu(ui, Some(Menu::Credits { scroll: 0, back }));
+            set_menu(
+                ui,
+                Some(Menu::Credits {
+                    scroll: Default::default(),
+                    back,
+                }),
+            );
         }
         Intent::OpenExtras(back) => {
             let durations = bundle
@@ -3539,7 +3679,7 @@ fn apply<'a>(
                     tab: 0,
                     page: 0,
                     selected: 0,
-                    credits_scroll: 0,
+                    credits_scroll: Default::default(),
                     jukebox: JukeboxState::new(),
                     durations,
                     back,
@@ -4570,6 +4710,14 @@ fn make_still_screen(
     StoryScreen::Blank
 }
 
+/// A frozen story moment: the story, its screen and which options of the choice
+/// step are shown.
+struct StillMoment<'a> {
+    story: Story<'a>,
+    screen: StoryScreen,
+    choice_options: Vec<usize>,
+}
+
 fn still_story_at<'a>(
     project: &'a vn_core::Project,
     scene: &str,
@@ -4577,7 +4725,7 @@ fn still_story_at<'a>(
     fonts: &FontRoles,
     theme: &Theme,
     layout: &UiLayout,
-) -> Result<(Story<'a>, StoryScreen), String> {
+) -> Result<StillMoment<'a>, String> {
     let scene_ref = project
         .scene(scene)
         .ok_or_else(|| format!("unknown scene `{scene}`"))?;
@@ -4589,6 +4737,19 @@ fn still_story_at<'a>(
             .ok_or_else(|| format!("unknown step `{id}` in scene `{scene}`"))?,
         None => 0,
     };
+    still_story_at_index(project, scene_ref, index, fonts, theme, layout)
+}
+
+/// `index` one past the last step is the choice the scene ends with.
+fn still_story_at_index<'a>(
+    project: &'a vn_core::Project,
+    scene_ref: &vn_core::model::Scene,
+    index: usize,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> Result<StillMoment<'a>, String> {
+    let scene = scene_ref.id.as_str();
     let at = vn_core::story::visual_state_at(project, scene, index)
         .map_err(|error| error.to_string())?;
     let base = Story::start_at(project, scene).map_err(|error| error.to_string())?;
@@ -4607,7 +4768,11 @@ fn still_story_at<'a>(
         .map_err(|error| error.to_string())?
         .with_transition_defaults(&theme.transitions);
     let screen = make_still_screen(at.line, at.choice, fonts, theme, layout);
-    Ok((story, screen))
+    Ok(StillMoment {
+        story,
+        screen,
+        choice_options: at.choice_options,
+    })
 }
 
 /// Build the frozen story + screen for an in-game preview state from the pure
@@ -4701,50 +4866,728 @@ fn apply_swap_request(
     true
 }
 
-/// Apply one preview-only live patch to the running theme/layout (spike).
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-fn apply_live_patch(theme: &mut Theme, layout: &mut UiLayout) {
-    let Some(text) = crate::preview::take_live_patch() else {
-        return;
-    };
-    let emit_error = |seq: u64, error: &str| {
-        let ack = serde_json::json!({
-            "type": "vn-preview-live-result",
-            "seq": seq,
-            "revision": crate::visual_query::revision(),
-            "error": error,
+/// Apply every queued live patch before the frame is drawn. Applied patches go
+/// to `acks` with their start time and are answered once the frame is drawn; a
+/// refused patch is answered at once and changes nothing.
+#[cfg(target_arch = "wasm32")]
+#[allow(clippy::too_many_arguments)]
+fn apply_live_patches(
+    bundle: &Bundle,
+    theme: &mut Theme,
+    layout: &mut UiLayout,
+    story: &mut Story<'static>,
+    screen: &mut StoryScreen,
+    fonts: &FontRoles,
+    text_scale: f64,
+    acks: &mut Vec<(u64, f64)>,
+) {
+    use crate::preview::{take_stage_request, StageQueue};
+    let mut assets = None;
+    while let Some(text) = take_stage_request(StageQueue::LivePatch) {
+        let started = get_time();
+        let Ok(request) = serde_json::from_str::<serde_json::Value>(&text) else {
+            continue;
+        };
+        let Some(seq) = request.get("seq").and_then(serde_json::Value::as_u64) else {
+            continue;
+        };
+        let assets = assets.get_or_insert_with(|| {
+            vn_core::AssetIndex::from_paths(bundle.paths().map(str::to_string))
         });
-        crate::preview::emit_visual_result(&ack.to_string());
-    };
-    let request: serde_json::Value = match serde_json::from_str(&text) {
-        Ok(value) => value,
-        Err(error) => {
-            emit_error(0, &format!("invalid live patch JSON: {error}"));
-            return;
+        let patch = request.get("patch").unwrap_or(&serde_json::Value::Null);
+        match crate::stage::apply_patch(theme, story.visual(), assets, patch) {
+            Ok(outcome) => {
+                if let Some(next) = outcome.theme {
+                    *theme = next;
+                    *layout = UiLayout::new(theme, screen_width(), screen_height());
+                    clear_caption_cache();
+                    // A resized box wraps its text again.
+                    relayout_dialogue_line(screen, fonts, theme, layout, text_scale);
+                    if let (true, StoryScreen::Line(dialogue)) =
+                        (crate::preview::still(), &mut *screen)
+                    {
+                        dialogue.reveal_all();
+                    }
+                }
+                if let Some(next) = outcome.visual {
+                    *story.visual_mut() = next;
+                    if outcome.camera_changed {
+                        camera_snap(story.visual().camera);
+                    }
+                    if outcome.inserts_changed {
+                        inserts_reset(story.visual());
+                    }
+                }
+                crate::visual_query::bump_revision();
+                acks.push((seq, started));
+            }
+            Err(error) => {
+                let revision = crate::visual_query::revision();
+                let ack = crate::stage::live_ack(seq, revision, Err(&error));
+                crate::preview::emit_visual_result(&ack.to_string());
+            }
         }
+    }
+}
+
+/// What the player shows right now, for the editor's story elements.
+#[cfg(target_arch = "wasm32")]
+fn stage_view(story: &Story, ui: &Ui) -> crate::stage::StageView {
+    use crate::stage::{StageFrame, StageView};
+    let frame = match &ui.story_screen {
+        StoryScreen::Blank => StageFrame::Blank,
+        StoryScreen::Line(dialogue) => StageFrame::Line {
+            speaker_name: dialogue.speaker.clone(),
+            caption: dialogue.caption,
+            lines: dialogue.pages.get(dialogue.page).map_or(0, Vec::len),
+        },
+        StoryScreen::Choice { options, .. } => {
+            let shown = story
+                .state()
+                .pending
+                .as_ref()
+                .map(|pending| &pending.options)
+                .unwrap_or(&ui.still_choice_options);
+            StageFrame::Choice(if shown.len() == options.len() {
+                shown.clone()
+            } else {
+                (0..options.len()).collect()
+            })
+        }
+        StoryScreen::End { .. } => StageFrame::End,
     };
-    let seq = request
-        .get("seq")
-        .and_then(serde_json::Value::as_u64)
-        .unwrap_or(0);
-    let Some(patch) = request.get("patch") else {
-        emit_error(seq, "live patch is missing `patch`");
+    StageView::from_state(story.state(), frame)
+}
+
+/// Name of the built-in font in `font_file` (it is not a project file).
+#[cfg(target_arch = "wasm32")]
+const BUILTIN_FONT: &str = "builtin";
+
+/// Metrics of the dialogue box line on screen; `None` for anything else.
+#[cfg(target_arch = "wasm32")]
+fn text_overlay(
+    screen: &StoryScreen,
+    fonts: &FontRoles,
+    bundle: &Bundle,
+    theme: &Theme,
+    layout: &UiLayout,
+    text_scale: f64,
+) -> Option<crate::visual_query::TextOverlay> {
+    use vn_core::theme::FontRole;
+    let StoryScreen::Line(dialogue) = screen else {
+        return None;
+    };
+    if dialogue.caption {
+        return None;
+    }
+    let speaker = dialogue.has_speaker();
+    let size = dialogue.text_size;
+    // ADV centres its block on the lines of the page: measure it the same way.
+    let (first_baseline, line_height) = if theme.dialogue.mode == DialogueMode::Adv {
+        let geometry = AdvGeometry::new(theme, layout, speaker, text_scale);
+        let lines = dialogue.pages.get(dialogue.page).map_or(1, Vec::len);
+        let block = geometry.block_for_lines(lines);
+        (geometry.first_text_baseline(block), geometry.line_height)
+    } else {
+        let geometry = DialogueGeometry::with_text_scale(theme, layout, speaker, text_scale);
+        let name_size = layout.font_size(theme.dialogue.name.text.size) as f32;
+        (
+            geometry.first_text_baseline(speaker, name_size, size as f32),
+            geometry.line_height,
+        )
+    };
+    let (ascent, descent) = fonts.dialogue.line_metrics(size as f32)?;
+    let mut end = dialogue.starts.get(dialogue.page).copied().unwrap_or(0);
+    let lines = dialogue
+        .pages
+        .get(dialogue.page)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .map(|line| {
+            let start = line.glyphs.first().map_or(end, |glyph| glyph.char_index);
+            end = line
+                .glyphs
+                .last()
+                .map_or(start, |glyph| glyph.char_index + 1);
+            (start, end, line.width)
+        })
+        .collect();
+    // Same fallbacks as `load_font_roles`: the file, the bundled subset, the
+    // built-in font. A missing bold/italic face is drawn faux (`None`).
+    let exists = |path: &str| bundle.entry_hash(path).is_some();
+    let specs = bundle.theme().map(|theme| &theme.fonts);
+    let dialogue_spec = specs.and_then(|fonts| fonts.dialogue.as_ref());
+    let faces = [
+        dialogue_spec,
+        specs.and_then(|f| f.name.as_ref()).or(dialogue_spec),
+        specs.and_then(|f| f.ui.as_ref()).or(dialogue_spec),
+    ]
+    .map(|spec| {
+        let face = |face: Option<&vn_core::theme::FontFace>| {
+            face.map(|face| face.path.clone())
+                .filter(|path| exists(path))
+        };
+        let regular = spec
+            .map(|spec| spec.path.as_str())
+            .filter(|path| exists(path))
+            .or(Some(FONT_PATH).filter(|path| exists(path)))
+            .unwrap_or(BUILTIN_FONT);
+        [
+            Some(regular.to_string()),
+            face(spec.and_then(|spec| spec.bold.as_ref())),
+            face(spec.and_then(|spec| spec.italic.as_ref())),
+            face(spec.and_then(|spec| spec.bold_italic.as_ref())),
+        ]
+    });
+    let spans = crate::stage::text_spans(&dialogue.raw, |font, bold, italic| {
+        let role = match font {
+            Some("name") => FontRole::Name,
+            Some("ui") => FontRole::Ui,
+            _ => FontRole::Dialogue,
+        };
+        let (_, faux_bold, faux_italic) = fonts.resolve_rich(role, bold, italic);
+        (faux_bold, faux_italic)
+    });
+    // ADV quotes are the player's, not the line's: report them apart (see
+    // `ingame::adv_display_text`, which adds them to spoken lines only).
+    let (quote_open, quote_close, text) = ingame::split_adv_quotes(
+        &dialogue.raw,
+        speaker,
+        theme.dialogue.mode,
+        &theme.dialogue.adv,
+    );
+    Some(crate::visual_query::TextOverlay {
+        text,
+        quote_open,
+        quote_close,
+        first_baseline,
+        size,
+        line_height,
+        ascent,
+        descent,
+        lines,
+        faces,
+        spans,
+    })
+}
+
+/// Answer font requests with the file's bytes, so the editor can draw its text
+/// field in the player's own font (`new FontFace(name, bytes)`).
+#[cfg(target_arch = "wasm32")]
+fn service_font_requests(bundle: &Bundle) {
+    use crate::preview::{take_stage_request, StageQueue};
+    use crate::stage::{plan_font, FontPlan};
+    while let Some(text) = take_stage_request(StageQueue::Font) {
+        let Ok(request) = serde_json::from_str::<serde_json::Value>(&text) else {
+            continue;
+        };
+        let file = request["file"].as_str().unwrap_or_default();
+        let mut answer = serde_json::json!({
+            "type": "vn-preview-font-result",
+            "seq": request["seq"],
+            "file": file,
+        });
+        let is_font = file == FONT_PATH
+            || bundle
+                .theme()
+                .is_some_and(|theme| crate::stage::theme_font_files(theme).any(|f| f == file));
+        let (hash, bytes) = if file == BUILTIN_FONT {
+            (Some(BUILTIN_FONT), Some(FONT_BYTES.to_vec()))
+        } else if is_font {
+            (bundle.entry_hash(file), bundle.asset(file).ok().flatten())
+        } else {
+            (None, None)
+        };
+        let bytes = bytes.unwrap_or_default();
+        let hash = hash.filter(|_| !bytes.is_empty());
+        answer["hash"] = serde_json::json!(hash);
+        match plan_font(file, hash, request["have"].as_str(), bytes.len()) {
+            FontPlan::Send => {
+                crate::preview::emit_stage_bytes(&answer.to_string(), &bytes);
+                continue;
+            }
+            FontPlan::Unchanged => answer["unchanged"] = serde_json::json!(true),
+            FontPlan::Refuse(error) => answer["error"] = serde_json::json!(error),
+        }
+        crate::preview::emit_visual_result(&answer.to_string());
+    }
+}
+
+/// Render at most one requested still off screen and answer with a JPEG under
+/// the save-thumbnail byte caps. The visible stage is not touched.
+#[cfg(target_arch = "wasm32")]
+#[allow(clippy::too_many_arguments)]
+fn service_still(
+    project: &vn_core::Project,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    fonts: &FontRoles,
+    theme: &Theme,
+    persistent: &Persistent,
+    cache: &mut crate::stage::StillCache,
+    own_fonts: &mut Option<(vn_core::theme::Fonts, FontRoles)>,
+    size: (f32, f32),
+) {
+    use crate::preview::{emit_stage_bytes, emit_visual_result, take_stage_request, StageQueue};
+    let Some(text) = take_stage_request(StageQueue::MomentStill) else {
         return;
     };
-    match crate::visual_query::merge_theme_patch(theme, patch) {
-        Ok(next) => {
-            *theme = next;
-            *layout = UiLayout::new(theme, screen_width(), screen_height());
-            crate::visual_query::bump_revision();
-            let ack = serde_json::json!({
-                "type": "vn-preview-live-result",
-                "seq": seq,
-                "revision": crate::visual_query::revision(),
-            });
-            crate::preview::emit_visual_result(&ack.to_string());
+    let Ok(request) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return;
+    };
+    let mut answer = serde_json::json!({
+        "type": "vn-preview-moment-still-result",
+        "seq": request["seq"],
+    });
+    let result = answer_still(
+        &request, project, bundle, textures, fonts, theme, persistent, cache, own_fonts, size,
+    );
+    match result {
+        Ok((key, bytes)) => {
+            answer["key"] = serde_json::json!(key);
+            match bytes {
+                Some(bytes) => emit_stage_bytes(&answer.to_string(), &bytes),
+                None => {
+                    answer["unchanged"] = serde_json::json!(true);
+                    emit_visual_result(&answer.to_string());
+                }
+            }
         }
-        Err(error) => emit_error(seq, &error),
+        Err(error) => {
+            answer["error"] = serde_json::json!(error);
+            emit_visual_result(&answer.to_string());
+        }
     }
+}
+
+/// The still's content key and its JPEG, or no bytes when the editor has them.
+#[cfg(target_arch = "wasm32")]
+#[allow(clippy::too_many_arguments)]
+fn answer_still(
+    request: &serde_json::Value,
+    project: &vn_core::Project,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    fonts: &FontRoles,
+    theme: &Theme,
+    persistent: &Persistent,
+    cache: &mut crate::stage::StillCache,
+    own_fonts: &mut Option<(vn_core::theme::Fonts, FontRoles)>,
+    size: (f32, f32),
+) -> Result<(String, Option<Vec<u8>>), String> {
+    use crate::stage::{parse_still, plan_still, StillPlan};
+    let assets = vn_core::AssetIndex::from_paths(bundle.paths().map(str::to_string));
+    let parsed = parse_still(request, &assets)?;
+    let theme = parsed.theme.as_ref().unwrap_or(theme);
+    // The player's fonts are those of its bundle. A style with fonts of its own
+    // gets a second set, kept until a still needs another one.
+    let fonts = if bundle.theme().map(|own| &own.fonts) == Some(&theme.fonts)
+        || (bundle.theme().is_none() && theme.fonts == Default::default())
+    {
+        fonts
+    } else {
+        if own_fonts.as_ref().map(|(spec, _)| spec) != Some(&theme.fonts) {
+            let loaded = load_font_roles(bundle, Some(theme))?;
+            *own_fonts = Some((theme.fonts.clone(), loaded));
+        }
+        own_fonts.as_ref().map_or(fonts, |(_, roles)| roles)
+    };
+    let layout = UiLayout::new(theme, size.0, size.1);
+    let still = still_scene(
+        &parsed.subject,
+        project,
+        bundle,
+        persistent,
+        fonts,
+        theme,
+        &layout,
+    )?;
+    let key = still_key(&still, bundle, theme, parsed.large, size);
+    let bytes = match plan_still(cache, &key, request["have"].as_str()) {
+        StillPlan::Unchanged => None,
+        StillPlan::Cached(bytes) => Some(bytes),
+        StillPlan::Render => {
+            let bytes = render_still(
+                &still,
+                bundle,
+                textures,
+                fonts,
+                theme,
+                &layout,
+                parsed.large,
+                size,
+            )
+            .ok_or_else(|| "the still could not be rendered".to_string())?;
+            cache.insert(key.clone(), bytes.clone());
+            Some(bytes)
+        }
+    };
+    Ok((key, bytes))
+}
+
+/// Everything one still draws, resolved but not drawn yet.
+#[cfg(target_arch = "wasm32")]
+struct StillScene<'a> {
+    moment: StillMoment<'a>,
+    /// The previewed screen; its menu is built only when it is really drawn.
+    screen: Option<crate::preview::PreviewScreen>,
+    persistent: Persistent,
+    quick_enabled: Vec<bool>,
+    drawer: DrawerState,
+    toast: bool,
+}
+
+#[cfg(target_arch = "wasm32")]
+fn still_scene<'a>(
+    subject: &crate::stage::StillSubject,
+    project: &'a vn_core::Project,
+    bundle: &Bundle,
+    persistent: &Persistent,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> Result<StillScene<'a>, String> {
+    use crate::preview::PreviewScreen;
+    use crate::stage::StillSubject;
+    let moment_at = |scene: &str, step: Option<&str>| {
+        still_story_at(project, scene, step, fonts, theme, layout)
+    };
+    let mut has_quick_save = true;
+    let mut toast = false;
+    let mut drawer = DrawerState::default();
+    let (moment, screen) = match subject {
+        StillSubject::Moment { scene, step } => (moment_at(scene, step.as_deref())?, None),
+        StillSubject::ExitChoice { scene } => {
+            let scene = project
+                .scene(scene)
+                .filter(|scene| matches!(scene.exit, vn_core::model::Exit::Choice { .. }))
+                .ok_or_else(|| format!("scene `{scene}` does not end with a choice"))?;
+            let index = scene.steps.len();
+            (
+                still_story_at_index(project, scene, index, fonts, theme, layout)?,
+                None,
+            )
+        }
+        StillSubject::Screen { screen, state } => {
+            let start = project.meta.start_scene.as_str();
+            let moment = match screen {
+                PreviewScreen::Game => {
+                    let setup = crate::preview_states::setup_for_state(project, *state)?;
+                    has_quick_save = setup.quick_save_exists;
+                    toast = setup.toast;
+                    let (story, screen) =
+                        story_from_preview_setup(project, &setup, fonts, theme, layout)?;
+                    StillMoment {
+                        story,
+                        screen,
+                        choice_options: Vec::new(),
+                    }
+                }
+                PreviewScreen::Pause | PreviewScreen::Backlog => {
+                    let step = crate::preview::first_narrative_step_id(project, start);
+                    moment_at(start, step.as_deref())?
+                }
+                _ => StillMoment {
+                    story: Story::new(project)
+                        .map_err(|error| error.to_string())?
+                        .with_transition_defaults(&theme.transitions),
+                    screen: StoryScreen::Blank,
+                    choice_options: Vec::new(),
+                },
+            };
+            // Without splash screens the preview shows the title too.
+            let no_splash = *screen == PreviewScreen::Splash
+                && bundle
+                    .screens()
+                    .and_then(screens_ui::splash_start)
+                    .is_none();
+            let shown = if no_splash {
+                PreviewScreen::Title
+            } else {
+                *screen
+            };
+            (moment, Some(shown))
+        }
+    };
+    // A screen looks the same whoever asks: never the author's own play-through.
+    let persistent = match screen {
+        Some(_) => {
+            let mut fresh = Persistent::default();
+            fresh.settings.text_speed = normalize_loaded_text_speed(fresh.settings.text_speed);
+            fresh.reconcile(project);
+            fresh
+        }
+        None => persistent.clone(),
+    };
+    let quick_enabled = quick_button_enabled(
+        theme,
+        quick_context(
+            &moment.screen,
+            &persistent.settings,
+            moment.story.backlog().len(),
+            has_quick_save,
+            true,
+        ),
+    );
+    if crate::preview::game_preview_drawer_open(theme.quick_bar.mode, screen) {
+        if let Some(first) = quick_enabled.iter().position(|enabled| *enabled) {
+            drawer.open = true;
+            drawer.anim = 1.0;
+            drawer.focus = Some(first);
+        }
+    }
+    Ok(StillScene {
+        moment,
+        screen,
+        persistent,
+        quick_enabled,
+        drawer,
+        toast,
+    })
+}
+
+/// Content key of a still: everything its picture depends on.
+#[cfg(target_arch = "wasm32")]
+fn still_key(
+    still: &StillScene,
+    bundle: &Bundle,
+    theme: &Theme,
+    large: bool,
+    (sw, sh): (f32, f32),
+) -> String {
+    let story = &still.moment.story;
+    let visual = serde_json::to_string(story.visual()).unwrap_or_default();
+    let theme = serde_json::to_string(theme).unwrap_or_default();
+    let screen = match &still.moment.screen {
+        StoryScreen::Blank => "blank".to_string(),
+        StoryScreen::Line(line) => format!(
+            "line {:?} {:?} {:?} {:?}",
+            line.speaker, line.name_color, line.raw, line.caption_style
+        ),
+        StoryScreen::Choice { options, .. } => {
+            let texts: Vec<&str> = options.iter().map(|option| option.text.as_str()).collect();
+            format!("choice {texts:?}")
+        }
+        StoryScreen::End { stuck } => format!("end {stuck:?}"),
+    };
+    // Menus also show the game's title, the history and the texts and pictures
+    // of `screens.json`.
+    let menu = match still.screen {
+        Some(id) => format!(
+            "{} {} {:?} {}",
+            id.id(),
+            still.toast,
+            story.project().meta.title,
+            serde_json::to_string(&(story.backlog(), bundle.screens())).unwrap_or_default()
+        ),
+        None => String::new(),
+    };
+    // An animation's picture is its atlas, so the manifest counts as a document
+    // whenever the still shows an animated asset.
+    let documents = [visual.as_str(), &theme, &menu];
+    let animations = if documents.iter().any(|text| text.contains(".anim.json")) {
+        format!("{:?}", bundle.entry_hash("animations.json"))
+    } else {
+        String::new()
+    };
+    let assets = crate::stage::referenced_assets(
+        &documents,
+        bundle
+            .paths()
+            .filter_map(|path| Some((path, bundle.entry_hash(path)?))),
+    );
+    let frame = format!(
+        "{large} {:?} {} {sw}x{sh}",
+        still.quick_enabled, still.persistent.settings.text_scale
+    );
+    crate::stage::content_key([
+        visual.as_str(),
+        &theme,
+        &screen,
+        &menu,
+        &animations,
+        &assets,
+        &frame,
+    ])
+}
+
+/// State of the visible stage that drawing a still would disturb.
+#[cfg(target_arch = "wasm32")]
+struct OffScreen {
+    text_hidden: bool,
+    settings_tab: usize,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl OffScreen {
+    fn begin() -> Self {
+        OFF_SCREEN.with(|cell| cell.set(true));
+        let text_hidden = crate::visual_query::text_hidden();
+        crate::visual_query::reset_text_hidden();
+        OffScreen {
+            text_hidden,
+            settings_tab: SETTINGS_TAB.with(|cell| cell.replace(0)),
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Drop for OffScreen {
+    fn drop(&mut self) {
+        SETTINGS_TAB.with(|cell| cell.set(self.settings_tab));
+        crate::visual_query::set_text_hidden(self.text_hidden);
+        OFF_SCREEN.with(|cell| cell.set(false));
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[allow(clippy::too_many_arguments)]
+fn render_still(
+    still: &StillScene,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+    large: bool,
+    (sw, sh): (f32, f32),
+) -> Option<Vec<u8>> {
+    // Submit the visible frame first: loading an atlas below may evict a
+    // texture it has queued.
+    let flush = || unsafe { get_internal_gl().flush() };
+    flush();
+    let story = &still.moment.story;
+    let visual = story.visual();
+    let sprites = visual.sprites_in_draw_order();
+    for path in visual
+        .background
+        .iter()
+        .chain(
+            sprites
+                .iter()
+                .filter_map(|(_, sprite)| sprite.asset.as_ref()),
+        )
+        .chain(visual.inserts.values().filter_map(|i| i.asset.as_ref()))
+    {
+        textures.preload_animation(bundle, path);
+    }
+    let menu = still.screen.and_then(|screen| {
+        let menu = preview_menu(screen, bundle, theme, story, false)?;
+        prewarm_slot_pages_text(&menu, fonts, theme, layout);
+        screens_ui::prewarm_menu_text(&menu, bundle.screens(), fonts, theme, layout);
+        Some(menu)
+    });
+    // Twice the thumbnail width, so downscaling smooths the edges.
+    let width: u32 = if large { 640 } else { 320 };
+    let height = ((width as f32 * sh / sw.max(1.0)).round() as u32).max(2);
+    let target = crate::blur::acquire_rt(width, height)?;
+    let guard = OffScreen::begin();
+    // The slanted-text cache does not know one font set from another.
+    crate::italic::clear_italic_cache();
+    let persistent = &still.persistent;
+    world_camera(&target, sw, sh);
+    clear_background(BLACK);
+    if !matches!(menu, Some(Menu::Title { .. } | Menu::Splash { .. })) {
+        let backdrop = &theme.menus.chrome.backdrop;
+        let blurred = menu.as_ref().is_some_and(Menu::over_game)
+            && crate::blur::backdrop_mode(backdrop.game_frame_blur, backdrop.game_frame_dim)
+                == crate::blur::BackdropMode::Blur;
+        let capture = blurred
+            .then(|| crate::blur::backdrop_begin(sw.round() as u32, sh.round() as u32))
+            .flatten();
+        let world_target = capture.as_ref().map_or(&target, |capture| capture.source());
+        let snapshot = WorldSnapshot {
+            visual: visual.clone(),
+            effects: visual.effects.clone(),
+            camera: visual.camera,
+            shake: (0.0, 0.0),
+        };
+        world_camera(world_target, sw, sh);
+        render_world_snapshot(
+            &snapshot,
+            world_target,
+            fonts,
+            bundle,
+            textures,
+            theme,
+            layout,
+            persistent,
+            false,
+            sw,
+            sh,
+        );
+        // A blur effect leaves the default camera active.
+        world_camera(world_target, sw, sh);
+        draw_story_ui(
+            &still.moment.screen,
+            false,
+            None,
+            fonts,
+            theme,
+            layout,
+            bundle,
+            textures,
+            sw,
+            sh,
+            true,
+            persistent.settings.text_scale as f64,
+        );
+        if let Some(capture) = capture {
+            capture.finish_onto(
+                backdrop.game_frame_blur,
+                || world_camera(&target, sw, sh),
+                sw,
+                sh,
+            );
+        }
+    }
+    if layout.area.x > 0.0 || layout.area.y > 0.0 {
+        draw_letterbox(theme, layout, sw, sh);
+    }
+    match &menu {
+        Some(menu) => draw_menu(
+            story, menu, persistent, fonts, bundle, textures, theme, layout, sw, sh,
+        ),
+        None => draw_ingame_quick_bar(
+            &still.moment.screen,
+            false,
+            &still.drawer,
+            &still.quick_enabled,
+            &persistent.settings,
+            false,
+            fonts,
+            theme,
+            layout,
+            bundle,
+            textures,
+            sw,
+            sh,
+        ),
+    }
+    if still.toast {
+        draw_toast(
+            &theme.strings.toasts.quick_saved,
+            None,
+            fonts,
+            theme,
+            layout,
+            bundle,
+            textures,
+            true,
+            TOAST_SECONDS,
+        );
+    }
+    flush();
+    set_default_camera();
+    crate::italic::clear_italic_cache();
+    drop(guard);
+    let image = target.texture.get_texture_data();
+    crate::blur::release_rt(width, height, target);
+    // The GPU returns the bottom row first.
+    let pixels = flip_vertical(&image.bytes, image.width as usize, image.height as usize);
+    let rgba = image::RgbaImage::from_raw(image.width as u32, image.height as u32, pixels)?;
+    crate::thumbnail::encode_frame_for_size(&rgba, large)
 }
 
 /// Consume a queued still-frame request in preview (no page reload).
@@ -4770,9 +5613,10 @@ fn apply_still_request<'a>(
         theme,
         layout,
     ) {
-        Ok((next, screen)) => {
-            *story = next;
-            ui.story_screen = screen;
+        Ok(moment) => {
+            *story = moment.story;
+            ui.story_screen = moment.screen;
+            ui.still_choice_options = moment.choice_options;
             ui.menu = None;
             ui.auto_wait = 0.0;
             camera_snap(story.visual().camera);
@@ -5409,6 +6253,226 @@ fn prewarm_slot_pages_text(menu: &Menu, fonts: &FontRoles, theme: &Theme, layout
     }
 }
 
+/// Draw one menu screen over whatever is already on the current target.
+#[allow(clippy::too_many_arguments)]
+fn draw_menu(
+    story: &Story,
+    menu: &Menu,
+    persistent: &Persistent,
+    fonts: &FontRoles,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    theme: &Theme,
+    layout: &UiLayout,
+    sw: f32,
+    sh: f32,
+) {
+    match menu {
+        Menu::Title {
+            selected,
+            has_continue,
+            has_load,
+        } => draw_title(
+            &story.project().meta.title,
+            *selected,
+            &title_actions(theme, *has_continue, *has_load, bundle.screens()),
+            fonts,
+            theme,
+            layout,
+            bundle,
+            textures,
+            sw,
+            sh,
+        ),
+        Menu::Splash { index, elapsed_ms } => {
+            let entry = bundle
+                .screens()
+                .and_then(|screens| screens.splash.get(*index));
+            screens_ui::draw_splash(
+                entry,
+                *elapsed_ms,
+                theme,
+                fonts,
+                layout,
+                // Still previews show the first splash entry without running
+                // timers, so the fade-in must settle immediately.
+                persistent.settings.reduce_motion || crate::preview::still(),
+            );
+        }
+        Menu::Help { tab, .. } => screens_ui::draw_help(
+            bundle.screens(),
+            *tab,
+            theme,
+            fonts,
+            layout,
+            bundle,
+            textures,
+            sw,
+            sh,
+        ),
+        Menu::Credits { scroll, .. } => screens_ui::draw_credits(
+            bundle.screens(),
+            *scroll,
+            theme,
+            fonts,
+            layout,
+            bundle,
+            textures,
+            sw,
+            sh,
+        ),
+        Menu::Extras {
+            tab,
+            page,
+            selected,
+            credits_scroll,
+            jukebox,
+            durations,
+            ..
+        } => screens_ui::draw_extras(
+            bundle.screens(),
+            *tab,
+            *page,
+            *selected,
+            *credits_scroll,
+            jukebox,
+            durations,
+            theme,
+            fonts,
+            layout,
+            bundle,
+            textures,
+            &persistent.achievements,
+            &persistent.settings,
+            sw,
+            sh,
+        ),
+        Menu::Pause { selected } => draw_menu_overlay(
+            &theme.strings.headings.pause,
+            *selected,
+            &pause_items(theme, bundle.screens()),
+            None,
+            theme,
+            fonts,
+            layout,
+            bundle,
+            textures,
+            theme.menus.background_images.pause.as_deref(),
+            sw,
+            sh,
+        ),
+        Menu::Save {
+            selected,
+            slots,
+            thumbs,
+            scroll,
+            page,
+            auto_slot,
+            quick_slot,
+            auto_thumb,
+            quick_thumb,
+            ..
+        } => draw_slots_overlay(
+            &theme.strings.headings.save_game,
+            *selected,
+            *scroll,
+            *page,
+            slots,
+            thumbs,
+            auto_slot.as_ref(),
+            quick_slot.as_ref(),
+            auto_thumb.as_ref(),
+            quick_thumb.as_ref(),
+            false,
+            Some(&theme.strings.hints.save),
+            theme,
+            fonts,
+            layout,
+            bundle,
+            textures,
+            theme.menus.background_images.save.as_deref(),
+            sw,
+            sh,
+        ),
+        Menu::Load {
+            selected,
+            slots,
+            thumbs,
+            scroll,
+            page,
+            auto_slot,
+            quick_slot,
+            auto_thumb,
+            quick_thumb,
+            ..
+        } => draw_slots_overlay(
+            &theme.strings.headings.load_game,
+            *selected,
+            *scroll,
+            *page,
+            slots,
+            thumbs,
+            auto_slot.as_ref(),
+            quick_slot.as_ref(),
+            auto_thumb.as_ref(),
+            quick_thumb.as_ref(),
+            true,
+            Some(&theme.strings.hints.load),
+            theme,
+            fonts,
+            layout,
+            bundle,
+            textures,
+            theme.menus.background_images.load.as_deref(),
+            sw,
+            sh,
+        ),
+        Menu::Backlog { scroll, .. } => {
+            let story_layout = layout.scaled(persistent.settings.text_scale);
+            draw_backlog(
+                story,
+                *scroll,
+                fonts,
+                theme,
+                &story_layout,
+                bundle,
+                textures,
+                sw,
+                sh,
+            );
+        }
+        Menu::Settings { selected, drag, .. } => {
+            draw_settings(
+                &persistent.settings,
+                *selected,
+                *drag,
+                fonts,
+                theme,
+                layout,
+                bundle,
+                textures,
+                sw,
+                sh,
+            );
+        }
+    }
+}
+
+thread_local! {
+    /// Set while a still is drawn off screen: it shows no hover or press.
+    static OFF_SCREEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The pointer, or a far-away point while a still is drawn off screen. Shadows
+/// macroquad's function for this file and its submodules.
+pub(crate) fn mouse_position() -> (f32, f32) {
+    if OFF_SCREEN.with(std::cell::Cell::get) {
+        (-1.0e6, -1.0e6)
+    } else {
+        macroquad::input::mouse_position()
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_all(
     story: &Story,
@@ -5521,193 +6585,9 @@ fn draw_all(
         draw_letterbox(theme, layout, sw, sh);
     }
     match menu {
-        Some(Menu::Title {
-            selected,
-            has_continue,
-            has_load,
-        }) => draw_title(
-            &story.project().meta.title,
-            *selected,
-            &title_actions(theme, *has_continue, *has_load, bundle.screens()),
-            fonts,
-            theme,
-            layout,
-            bundle,
-            textures,
-            sw,
-            sh,
+        Some(menu) => draw_menu(
+            story, menu, persistent, fonts, bundle, textures, theme, layout, sw, sh,
         ),
-        Some(Menu::Splash { index, elapsed_ms }) => {
-            let entry = bundle
-                .screens()
-                .and_then(|screens| screens.splash.get(*index));
-            screens_ui::draw_splash(
-                entry,
-                *elapsed_ms,
-                theme,
-                fonts,
-                layout,
-                // Still previews show the first splash entry without running
-                // timers, so the fade-in must settle immediately.
-                persistent.settings.reduce_motion || crate::preview::still(),
-            );
-        }
-        Some(Menu::Help { tab, .. }) => screens_ui::draw_help(
-            bundle.screens(),
-            *tab,
-            theme,
-            fonts,
-            layout,
-            bundle,
-            textures,
-            sw,
-            sh,
-        ),
-        Some(Menu::Credits { scroll, .. }) => screens_ui::draw_credits(
-            bundle.screens(),
-            *scroll,
-            theme,
-            fonts,
-            layout,
-            bundle,
-            textures,
-            sw,
-            sh,
-        ),
-        Some(Menu::Extras {
-            tab,
-            page,
-            selected,
-            credits_scroll,
-            jukebox,
-            durations,
-            ..
-        }) => screens_ui::draw_extras(
-            bundle.screens(),
-            *tab,
-            *page,
-            *selected,
-            *credits_scroll,
-            jukebox,
-            durations,
-            theme,
-            fonts,
-            layout,
-            bundle,
-            textures,
-            &persistent.achievements,
-            &persistent.settings,
-            sw,
-            sh,
-        ),
-        Some(Menu::Pause { selected }) => draw_menu_overlay(
-            &theme.strings.headings.pause,
-            *selected,
-            &pause_items(theme, bundle.screens()),
-            None,
-            theme,
-            fonts,
-            layout,
-            bundle,
-            textures,
-            theme.menus.background_images.pause.as_deref(),
-            sw,
-            sh,
-        ),
-        Some(Menu::Save {
-            selected,
-            slots,
-            thumbs,
-            scroll,
-            page,
-            auto_slot,
-            quick_slot,
-            auto_thumb,
-            quick_thumb,
-            ..
-        }) => draw_slots_overlay(
-            &theme.strings.headings.save_game,
-            *selected,
-            *scroll,
-            *page,
-            slots,
-            thumbs,
-            auto_slot.as_ref(),
-            quick_slot.as_ref(),
-            auto_thumb.as_ref(),
-            quick_thumb.as_ref(),
-            false,
-            Some(&theme.strings.hints.save),
-            theme,
-            fonts,
-            layout,
-            bundle,
-            textures,
-            theme.menus.background_images.save.as_deref(),
-            sw,
-            sh,
-        ),
-        Some(Menu::Load {
-            selected,
-            slots,
-            thumbs,
-            scroll,
-            page,
-            auto_slot,
-            quick_slot,
-            auto_thumb,
-            quick_thumb,
-            ..
-        }) => draw_slots_overlay(
-            &theme.strings.headings.load_game,
-            *selected,
-            *scroll,
-            *page,
-            slots,
-            thumbs,
-            auto_slot.as_ref(),
-            quick_slot.as_ref(),
-            auto_thumb.as_ref(),
-            quick_thumb.as_ref(),
-            true,
-            Some(&theme.strings.hints.load),
-            theme,
-            fonts,
-            layout,
-            bundle,
-            textures,
-            theme.menus.background_images.load.as_deref(),
-            sw,
-            sh,
-        ),
-        Some(Menu::Backlog { scroll, .. }) => {
-            let story_layout = layout.scaled(persistent.settings.text_scale);
-            draw_backlog(
-                story,
-                *scroll,
-                fonts,
-                theme,
-                &story_layout,
-                bundle,
-                textures,
-                sw,
-                sh,
-            );
-        }
-        Some(Menu::Settings { selected, drag, .. }) => {
-            draw_settings(
-                &persistent.settings,
-                *selected,
-                *drag,
-                fonts,
-                theme,
-                layout,
-                bundle,
-                textures,
-                sw,
-                sh,
-            );
-        }
         None => {
             if hide_ui.quick_bar {
                 let hotspots_active = crate::hotspots::hotspots_active(story);
@@ -6113,6 +6993,8 @@ struct InsertAnim {
 }
 
 thread_local! {
+    /// Picture size each insert was last drawn with (editor stage only).
+    static DRAWN_INSERTS: RefCell<HashMap<String, (f32, f32)>> = RefCell::new(HashMap::new());
     static INSERTS: RefCell<Vec<InsertAnim>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -6336,7 +7218,6 @@ fn draw_inserts(
                 .or_else(|| theme.inserts.styles.get("default"))
                 .cloned()
                 .unwrap_or_default();
-            let base_w = state.width as f32 * sw;
             let (talk_w, talk_h) = anim
                 .as_ref()
                 .map(|(_, def, _)| {
@@ -6344,36 +7225,15 @@ fn draw_inserts(
                     (w as f32, h as f32)
                 })
                 .unwrap_or((0.0, 0.0));
-            let (aspect, base_h) = match (&texture, state.height) {
-                (_, Some(h)) => (None, h as f32 * sh),
-                (Some(tex), None) if talk.is_some() && talk_w > 0.0 => {
-                    (Some(talk_h / talk_w), base_w)
-                }
-                (Some(tex), None) if tex.width() > 0.0 => {
-                    (Some(tex.height() / tex.width()), base_w)
-                }
-                _ => (None, base_w),
+            let image = match &texture {
+                _ if talk.is_some() && talk_w > 0.0 => (talk_w, talk_h),
+                Some(tex) => (tex.width(), tex.height()),
+                None => (0.0, 0.0),
             };
-            let w = base_w;
-            let mut h = if aspect.is_some() && state.height.is_none() {
-                base_w
-            } else {
-                base_h
-            };
-            // Content keeps its aspect inside padding; the frame wraps it.
-            if let (Some(a), None) = (aspect, state.height) {
-                h = (base_w) * a;
+            if crate::preview::visual_edit_enabled() {
+                DRAWN_INSERTS.with(|c| c.borrow_mut().insert(state.insert.clone(), image));
             }
-            let outer_w = w * scale as f32;
-            let outer_h = h * scale as f32;
-            let cx = state.position.x as f32 * sw + ef.x * sw;
-            let cy = state.position.y as f32 * sh + ef.y * sh;
-            let outer = Area {
-                x: cx - outer_w / 2.0,
-                y: cy - outer_h / 2.0,
-                w: outer_w,
-                h: outer_h,
-            };
+            let outer = crate::inserts::insert_rect(state, image, (ef.x, ef.y, ef.scale), sw, sh);
             if let Some(shadow) = &style.shadow {
                 // Cheap soft shadow without an extra RT: a few expanding
                 // translucent rectangles approximating the blur radius.
@@ -7528,13 +8388,18 @@ fn draw_world_content(
         if let Some((texture, def, frame)) = &bg_anim {
             let (lw, lh) = def.logical_dimensions();
             let scale = (sw / lw as f32).max(sh / lh as f32);
-            let aw = lw as f32 * scale;
-            let ah = lh as f32 * scale;
-            let zoom = camera.zoom as f32;
-            let x = sw * 0.5 - camera.x as f32 * aw * zoom + shake_x as f32 * sw;
-            let y = sh * 0.5 - camera.y as f32 * ah * zoom + shake_y as f32 * sh;
+            let (aw, ah) = (lw as f32 * scale, lh as f32 * scale);
+            let rect = crate::layout::background_rect(sw, sh, aw, ah, camera);
             let f = &def.frames[*frame];
-            draw_animation_frame(texture, f, x, y, aw * zoom, ah * zoom, WHITE);
+            draw_animation_frame(
+                texture,
+                f,
+                rect.x + shake_x as f32 * sw,
+                rect.y + shake_y as f32 * sh,
+                rect.w,
+                rect.h,
+                WHITE,
+            );
         } else if let Some(texture) = &background {
             draw_cover_camera(texture, sw, sh, world_w, world_h, camera, shake_x, shake_y);
         }
@@ -8112,18 +8977,14 @@ fn draw_cover_camera(
     shake_x: f64,
     shake_y: f64,
 ) {
-    let zoom = camera.zoom as f32;
-    let focus_x = camera.x as f32 * world_w;
-    let focus_y = camera.y as f32 * world_h;
-    let x = sw * 0.5 - focus_x * zoom + shake_x as f32 * sw;
-    let y = sh * 0.5 - focus_y * zoom + shake_y as f32 * sh;
+    let rect = crate::layout::background_rect(sw, sh, world_w, world_h, camera);
     draw_texture_ex(
         texture,
-        x,
-        y,
+        rect.x + shake_x as f32 * sw,
+        rect.y + shake_y as f32 * sh,
         WHITE,
         DrawTextureParams {
-            dest_size: Some(vec2(world_w * zoom, world_h * zoom)),
+            dest_size: Some(vec2(rect.w, rect.h)),
             ..Default::default()
         },
     );
@@ -8770,7 +9631,9 @@ fn draw_adv_dialogue(
     let mut text_y = geometry.first_text_baseline(block);
     let mut line_index = 0usize;
     let revealed = dialogue.typing.revealed.floor() as usize;
-    if let Some(lines) = dialogue.pages.get(dialogue.page) {
+    // The editor types over the line: its own letters, the name stays.
+    let typed_over = crate::visual_query::text_hidden();
+    if let Some(lines) = dialogue.pages.get(dialogue.page).filter(|_| !typed_over) {
         for line in lines {
             let mut x = block.x;
             let mut gi = 0usize;
@@ -8954,20 +9817,12 @@ fn draw_dialogue(
         textures,
         layout,
     );
-    if crate::visual_query::text_hidden() {
-        return;
-    }
-
     let name_style = &dialog.name;
     let name_font = style_font(fonts, name_style.text.font, vn_core::theme::FontRole::Name);
     let text_size = scaled_layout.font_size(dialog.text.size);
     let name_size = layout.font_size(name_style.text.size);
-    let mut text_y = geometry.inner_y
-        + if dialogue.has_speaker() {
-            name_size as f32 + geometry.line_height
-        } else {
-            text_size as f32
-        };
+    let mut text_y =
+        geometry.first_text_baseline(dialogue.has_speaker(), name_size as f32, text_size as f32);
 
     if let Some(speaker) = &dialogue.speaker {
         let color = dialogue
@@ -9009,7 +9864,10 @@ fn draw_dialogue(
     let base_color = theme_color(&dialog.text.color);
     let mut line_index = 0usize;
     let revealed = dialogue.typing.revealed.floor() as usize;
-    if let Some(lines) = dialogue.pages.get(dialogue.page) {
+    // While the editor's text field is open only the line itself goes: the name
+    // and the arrow stay, so nothing else on the box blinks.
+    let typed_over = crate::visual_query::text_hidden();
+    if let Some(lines) = dialogue.pages.get(dialogue.page).filter(|_| !typed_over) {
         for line in lines {
             let mut x = geometry.inner_x;
             let mut gi = 0usize;
@@ -10565,6 +11423,29 @@ fn close_button_area(theme: &Theme, layout: &UiLayout) -> Option<(Area, String)>
     Some((area, chrome_label(theme, &close.label_key)))
 }
 
+/// Menus drawn with the menu chrome (side tab, close button, decorations).
+fn chrome_drawn(menu: &Menu) -> bool {
+    !matches!(menu, Menu::Title { .. } | Menu::Splash { .. })
+}
+
+/// The side tab of the menu chrome: one rectangle for drawing and pointing.
+fn side_tab_area(theme: &Theme, layout: &UiLayout) -> Option<Area> {
+    let tab = theme.menus.chrome.side_tab.as_ref()?;
+    Some(crate::ui_blocks::side_tab_rect(
+        layout,
+        tab,
+        layout.h(120.0),
+    ))
+}
+
+/// The side tab only labels the menu; a release over it is a click for its sound.
+fn chrome_side_tab_clicked(theme: &Theme, layout: &UiLayout) -> bool {
+    let Some(area) = side_tab_area(theme, layout) else {
+        return false;
+    };
+    clicked_section(&[to_mq_rect(area)], BTN_SIDE_TAB).is_some()
+}
+
 fn chrome_close_clicked(theme: &Theme, layout: &UiLayout) -> bool {
     let Some((area, _)) = close_button_area(theme, layout) else {
         return false;
@@ -10635,8 +11516,7 @@ fn draw_menu_chrome_front(
             draw_decoration(decoration, layout, bundle, textures);
         }
     }
-    if let Some(tab) = chrome.side_tab.as_ref() {
-        let area = crate::ui_blocks::side_tab_rect(layout, tab, layout.h(120.0));
+    if let (Some(tab), Some(area)) = (chrome.side_tab.as_ref(), side_tab_area(theme, layout)) {
         // Draw the tab background then its label stacked vertically.
         draw_button(
             to_mq_rect(area),
@@ -12125,6 +13005,7 @@ fn drawer_input(
     let handle_hover = crate::layout::drawer_handle_hit(&geometry, mx, my);
 
     if is_key_pressed(KeyCode::Q) {
+        crate::control_sounds::note_click(crate::control_sounds::Control::DrawerHandle);
         drawer.toggle(enabled);
         return none(true);
     }
@@ -12144,6 +13025,7 @@ fn drawer_input(
             return none(true);
         }
         if clicked_section(&handle_rect, BTN_DRAWER_HANDLE).is_some() {
+            crate::control_sounds::note_click(crate::control_sounds::Control::DrawerHandle);
             drawer.close();
             return none(true);
         }
@@ -12190,6 +13072,7 @@ fn drawer_input(
     // Closed drawer: the handle toggles on release; a press on it is absorbed
     // so it never advances the story.
     if clicked_section(&handle_rect, BTN_DRAWER_HANDLE).is_some() {
+        crate::control_sounds::note_click(crate::control_sounds::Control::DrawerHandle);
         drawer.toggle(enabled);
         return none(true);
     }
@@ -12527,8 +13410,40 @@ const SOUND_QUICK: u8 = 3;
 const SOUND_CHOICES: u8 = 4;
 const SOUND_DRAWER_HANDLE: u8 = 5;
 const SOUND_DRAWER_ITEM: u8 = 6;
+/// Tabs and small controls: this plus `Control::index`.
+const SOUND_CONTROL_BASE: u8 = 16;
+
+/// The tab or small control under the pointer, from the input section that saw
+/// it. Only where that control is drawn.
+fn control_for_section(
+    menu: &Menu,
+    section: u8,
+    index: usize,
+) -> Option<crate::control_sounds::Control> {
+    use crate::control_sounds::Control;
+    match (section, menu) {
+        (BTN_CLOSE, _) if chrome_drawn(menu) => Some(Control::CloseButton),
+        (BTN_SIDE_TAB, _) if chrome_drawn(menu) => Some(Control::SideTab),
+        (BTN_TABS, Menu::Settings { .. }) => Some(Control::OptionsTab),
+        (screens_ui::BTN_SCREEN_TABS, Menu::Help { .. }) => Some(Control::HelpTab),
+        (screens_ui::BTN_SCREEN_TABS, Menu::Extras { .. }) => Some(Control::ExtrasTab),
+        (screens_ui::BTN_JUKEBOX_TRANSPORT, Menu::Extras { .. }) => Some(Control::JukeboxTransport),
+        (BTN_PAGES, Menu::Save { .. } | Menu::Load { .. })
+            if index == PAGE_HIT_PREV || index == PAGE_HIT_NEXT =>
+        {
+            Some(Control::PageArrow)
+        }
+        _ => None,
+    }
+}
 
 fn hover_sound(theme: &Theme, section: u8) -> Option<&str> {
+    if let Some(control) = section
+        .checked_sub(SOUND_CONTROL_BASE)
+        .and_then(crate::control_sounds::Control::from_index)
+    {
+        return crate::control_sounds::sound(theme, control, crate::control_sounds::Event::Hover);
+    }
     let sounds = match section {
         SOUND_TITLE => &theme.title.button.sounds,
         SOUND_MENUS => &theme.menus.button.sounds,
@@ -12542,15 +13457,20 @@ fn hover_sound(theme: &Theme, section: u8) -> Option<&str> {
 }
 
 /// Exactly one sound (or none) for a frame: click on activation, otherwise a
-/// hover sound only when the pointer entered a different button.
+/// hover sound only when the pointer entered a different button. A tab or
+/// small control that was activated plays its own click, when the theme lets it.
 fn frame_sound<'a>(
     intent: &Intent,
     ui: &Ui,
     theme: &'a Theme,
     activated: bool,
+    control: Option<crate::control_sounds::Control>,
     hover: Option<(u8, usize)>,
     last_hover: Option<(u8, usize)>,
 ) -> Option<&'a str> {
+    if let Some(control) = control.filter(|_| theme.menus.control_sounds) {
+        return crate::control_sounds::sound(theme, control, crate::control_sounds::Event::Click);
+    }
     if !matches!(intent, Intent::None) {
         return activated.then(|| click_sound(intent, ui, theme)).flatten();
     }
@@ -12560,17 +13480,27 @@ fn frame_sound<'a>(
         .flatten()
 }
 
+/// Whether this frame may carry a click sound. Buttons act when the mouse is
+/// released over the button they were pressed on, so the release frame counts,
+/// as do the press frame (as before) and a key that activates at once. The
+/// sound also needs an action in the same frame, so pressing and holding, or
+/// releasing away from the pressed button, stays silent.
+fn sound_activation(mouse_pressed: bool, mouse_released: bool, key_activates: bool) -> bool {
+    mouse_pressed || mouse_released || key_activates
+}
+
 /// One frame of sound state: the sound to play and the hover target to remember.
 fn next_hover_state<'a>(
     intent: &Intent,
     ui: &Ui,
     theme: &'a Theme,
     activated: bool,
+    control: Option<crate::control_sounds::Control>,
     hover: Option<(u8, usize)>,
     last_hover: Option<(u8, usize)>,
 ) -> (Option<&'a str>, Option<(u8, usize)>) {
     (
-        frame_sound(intent, ui, theme, activated, hover, last_hover),
+        frame_sound(intent, ui, theme, activated, control, hover, last_hover),
         hover,
     )
 }
@@ -12623,8 +13553,18 @@ fn hover_target(
     screens: Option<&vn_core::screens::Screens>,
     quick_enabled: &[bool],
     quick_shown: bool,
+    control_hover: Option<(u8, usize)>,
 ) -> Option<(u8, usize)> {
     if let Some(menu) = &ui.menu {
+        // Tabs and small controls count only when the theme lets them sound,
+        // so older games keep exactly their hover sounds.
+        if theme.menus.control_sounds {
+            if let Some((section, index)) = control_hover {
+                if let Some(control) = control_for_section(menu, section, index) {
+                    return Some((SOUND_CONTROL_BASE + control.index(), index));
+                }
+            }
+        }
         return match menu {
             Menu::Title {
                 has_continue,
@@ -13108,6 +14048,7 @@ const BTN_CLOSE: u8 = 2;
 const BTN_PAGES: u8 = 3;
 const BTN_DRAWER_HANDLE: u8 = 4;
 const BTN_DRAWER_ITEMS: u8 = 5;
+const BTN_SIDE_TAB: u8 = 6;
 const PAGE_HIT_PREV: usize = 0;
 const PAGE_HIT_NEXT: usize = 1;
 const PAGE_HIT_TAB_BASE: usize = 2;
@@ -13118,7 +14059,8 @@ thread_local! {
 }
 
 fn pressed_in(section: u8, index: usize) -> bool {
-    is_mouse_button_down(MouseButton::Left)
+    !OFF_SCREEN.with(std::cell::Cell::get)
+        && is_mouse_button_down(MouseButton::Left)
         && PRESSED_BUTTON.with(|cell| cell.get() == Some((section, index)))
 }
 
@@ -13133,6 +14075,9 @@ fn quick_press_absorbed(mouse_pressed: bool, over_quick_bar: bool) -> bool {
 /// Press starts on a button; activation happens only when the mouse is
 /// released over the same enabled button. Moving away cancels the press.
 fn clicked_target(section: u8, hovered_now: Option<usize>) -> Option<usize> {
+    if let Some(index) = hovered_now {
+        crate::control_sounds::note_hover(section, index);
+    }
     let owns_target =
         PRESSED_BUTTON.with(|cell| matches!(cell.get(), Some((owner, _)) if owner == section));
     // A section that is neither hovered nor armed must not clear another
@@ -13177,6 +14122,9 @@ fn hovered_enabled(rects: &[Rect], enabled: &[bool]) -> Option<usize> {
 fn clicked_enabled_section(rects: &[Rect], enabled: &[bool], section: u8) -> Option<usize> {
     let hovered_now = hovered(rects);
     let hovered_enabled = hovered_now.filter(|index| enabled.get(*index).copied().unwrap_or(false));
+    if let Some(index) = hovered_enabled {
+        crate::control_sounds::note_hover(section, index);
+    }
     let owns_target =
         PRESSED_BUTTON.with(|cell| matches!(cell.get(), Some((owner, _)) if owner == section));
     if hovered_now.is_none() && !owns_target {
@@ -13488,6 +14436,22 @@ impl Textures {
         path: &str,
     ) -> Option<crate::layout::OpaqueBounds> {
         self.opaque_bounds_when(bundle, path, crate::preview::visual_edit_enabled())
+    }
+
+    /// Size an image is laid out with: the frame size of an animation, else the
+    /// picture's own size.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    fn logical_dims(&self, bundle: &Bundle, path: &str) -> Option<(f32, f32)> {
+        if let Some(def) = self
+            .anim_manifest
+            .as_ref()
+            .and_then(|manifest| manifest.animations.get(path))
+        {
+            let (w, h) = def.logical_dimensions();
+            return Some((w as f32, h as f32));
+        }
+        let bytes = bundle.asset(path).ok().flatten()?;
+        crate::visual_query::image_dimensions(&bytes)
     }
 
     #[cfg(test)]
@@ -14241,6 +15205,7 @@ mod tests {
     fn test_ui() -> Ui {
         Ui {
             story_screen: StoryScreen::Blank,
+            still_choice_options: Vec::new(),
             menu: None,
             textures: Textures::new(),
             last_hover: None,
@@ -14278,16 +15243,16 @@ mod tests {
         let quick_intent = Intent::NewGame;
 
         assert_eq!(
-            frame_sound(&quick_intent, &ui, &theme, true, None, None),
+            frame_sound(&quick_intent, &ui, &theme, true, None, None, None),
             Some("assets/audio/click.wav")
         );
         assert_eq!(
-            frame_sound(&quick_intent, &ui, &theme, false, None, None),
+            frame_sound(&quick_intent, &ui, &theme, false, None, None, None),
             None,
             "no sound without a real activation"
         );
         assert_eq!(
-            frame_sound(&Intent::None, &ui, &theme, true, None, None),
+            frame_sound(&Intent::None, &ui, &theme, true, None, None, None),
             None,
             "mouse movement over empty space is silent"
         );
@@ -14297,6 +15262,7 @@ mod tests {
                 &ui,
                 &theme,
                 true,
+                None,
                 Some((SOUND_TITLE, 0)),
                 None
             ),
@@ -14308,6 +15274,7 @@ mod tests {
                 &ui,
                 &theme,
                 true,
+                None,
                 Some((SOUND_TITLE, 0)),
                 Some((SOUND_TITLE, 0))
             ),
@@ -14322,11 +15289,171 @@ mod tests {
                 &ui,
                 &theme,
                 false,
+                None,
                 Some((SOUND_TITLE, 0)),
                 Some((SOUND_TITLE, 0))
             ),
             None,
             "no hover sound right after clicking the same button"
+        );
+    }
+
+    fn settings_menu() -> Menu {
+        Menu::Settings {
+            selected: 0,
+            back: Back::Title,
+            drag: None,
+        }
+    }
+
+    #[test]
+    fn small_controls_are_found_only_where_they_are_drawn() {
+        use crate::control_sounds::Control;
+        let settings = settings_menu();
+        let title = Menu::Title {
+            selected: 0,
+            has_continue: false,
+            has_load: false,
+        };
+        let save = Menu::Save {
+            selected: 0,
+            slots: Vec::new(),
+            thumbs: Vec::new(),
+            scroll: 0,
+            page: 0,
+            auto_slot: None,
+            quick_slot: None,
+            auto_thumb: None,
+            quick_thumb: None,
+            back: Back::Title,
+        };
+        assert_eq!(
+            control_for_section(&settings, BTN_TABS, 1),
+            Some(Control::OptionsTab)
+        );
+        assert_eq!(
+            control_for_section(&settings, BTN_CLOSE, 0),
+            Some(Control::CloseButton)
+        );
+        assert_eq!(
+            control_for_section(&settings, BTN_SIDE_TAB, 0),
+            Some(Control::SideTab)
+        );
+        assert_eq!(control_for_section(&settings, BTN_MAIN, 0), None);
+        // The title has no menu chrome, though its close button is hit-tested.
+        assert_eq!(control_for_section(&title, BTN_CLOSE, 0), None);
+        assert_eq!(control_for_section(&title, BTN_SIDE_TAB, 0), None);
+        assert_eq!(
+            control_for_section(&save, BTN_PAGES, PAGE_HIT_PREV),
+            Some(Control::PageArrow)
+        );
+        assert_eq!(
+            control_for_section(&save, BTN_PAGES, PAGE_HIT_NEXT),
+            Some(Control::PageArrow)
+        );
+        // Page labels and cards are not arrows.
+        assert_eq!(
+            control_for_section(&save, BTN_PAGES, PAGE_HIT_TAB_BASE),
+            None
+        );
+        assert_eq!(
+            control_for_section(&save, BTN_PAGES, PAGE_HIT_CARD_BASE),
+            None
+        );
+        assert_eq!(
+            control_for_section(&settings, screens_ui::BTN_SCREEN_TABS, 0),
+            None
+        );
+    }
+
+    #[test]
+    fn small_controls_click_with_their_own_sound_only_when_the_theme_lets_them() {
+        use crate::control_sounds::Control;
+        let mut theme = Theme::default();
+        theme.menus.button.sounds.click = Some("menu".into());
+        theme.options = Some(Default::default());
+        theme.options.as_mut().unwrap().tabs.base.style.sounds.click = Some("tab".into());
+        theme.menus.chrome.close_button = Some(Default::default());
+        let mut ui = test_ui();
+        ui.menu = Some(settings_menu());
+        let close = |theme: &Theme, ui: &Ui| {
+            frame_sound(
+                &Intent::CloseMenu,
+                ui,
+                theme,
+                true,
+                Some(Control::CloseButton),
+                None,
+                None,
+            )
+            .map(str::to_string)
+        };
+        let tab = |theme: &Theme, ui: &Ui| {
+            frame_sound(
+                &Intent::None,
+                ui,
+                theme,
+                true,
+                Some(Control::OptionsTab),
+                None,
+                None,
+            )
+            .map(str::to_string)
+        };
+        // Switch off: what older games always did.
+        assert_eq!(close(&theme, &ui).as_deref(), Some("menu"));
+        assert_eq!(tab(&theme, &ui), None);
+        // Switch on: the control's own click, the close button keeping the menu click.
+        theme.menus.control_sounds = true;
+        assert_eq!(close(&theme, &ui).as_deref(), Some("menu"));
+        assert_eq!(tab(&theme, &ui).as_deref(), Some("tab"));
+        theme
+            .menus
+            .chrome
+            .close_button
+            .as_mut()
+            .unwrap()
+            .style
+            .sounds
+            .click = Some("close".into());
+        assert_eq!(close(&theme, &ui).as_deref(), Some("close"));
+        // A key that switches tabs is not a mouse or Enter press, but still clicks.
+        assert_eq!(
+            frame_sound(
+                &Intent::None,
+                &ui,
+                &theme,
+                false,
+                Some(Control::OptionsTab),
+                None,
+                None
+            ),
+            Some("tab")
+        );
+    }
+
+    #[test]
+    fn small_controls_sound_when_pointed_at_only_when_the_theme_lets_them() {
+        use crate::control_sounds::Control;
+        let mut theme = Theme::default();
+        theme.extras.tabs.style.sounds.hover = Some("tab-hover".into());
+        let section = SOUND_CONTROL_BASE + Control::ExtrasTab.index();
+        assert_eq!(hover_sound(&theme, section), None);
+        theme.menus.control_sounds = true;
+        assert_eq!(hover_sound(&theme, section), Some("tab-hover"));
+        // The old sections are untouched.
+        theme.menus.button.sounds.hover = Some("menu-hover".into());
+        assert_eq!(hover_sound(&theme, SOUND_MENUS), Some("menu-hover"));
+        let mut ui = test_ui();
+        ui.menu = Some(settings_menu());
+        let target = Some((section, 1));
+        assert_eq!(
+            frame_sound(&Intent::None, &ui, &theme, false, None, target, None),
+            Some("tab-hover")
+        );
+        assert_eq!(
+            frame_sound(&Intent::None, &ui, &theme, false, None, target, target),
+            None
         );
     }
 
@@ -14349,12 +15476,101 @@ mod tests {
             (Intent::NewGame, true),
             (Intent::None, false),
         ] {
-            let (sound, next) = next_hover_state(&intent, &ui, &theme, activated, target, last);
+            let (sound, next) =
+                next_hover_state(&intent, &ui, &theme, activated, None, target, last);
             sounds.push(sound);
             last = next;
         }
         assert_eq!(sounds, vec![Some("hover"), Some("click"), None]);
         assert_eq!(last, target);
+    }
+
+    /// Mouse frames through the shared button state machine: the action (and
+    /// so the click sound) happens once, on release over the pressed button.
+    fn mouse_click_sounds(theme: &Theme, frames: &[(Option<usize>, bool, bool, bool)]) -> usize {
+        let mut ui = test_ui();
+        ui.menu = Some(Menu::Pause { selected: 0 });
+        let mut armed: Option<usize> = None;
+        let mut last = None;
+        let mut clicks = 0;
+        for &(hovered, down, pressed, released) in frames {
+            let step = crate::ui_blocks::step_button_pointer(
+                true,
+                hovered.is_some(),
+                down,
+                pressed,
+                released,
+                hovered.is_some() && armed == hovered,
+            );
+            armed = if step.armed { hovered } else { None };
+            let intent = match hovered.filter(|_| step.activate) {
+                Some(_) => Intent::OpenSave(Back::Pause),
+                None => Intent::None,
+            };
+            let target = hovered.map(|index| (SOUND_MENUS, index));
+            let activated = sound_activation(pressed, released, false);
+            let (sound, next) =
+                next_hover_state(&intent, &ui, theme, activated, None, target, last);
+            last = next;
+            clicks += usize::from(sound == Some("click"));
+        }
+        clicks
+    }
+
+    #[test]
+    fn mouse_click_sound_plays_once_on_release_over_the_pressed_button() {
+        let mut theme = Theme::default();
+        theme.menus.button.sounds.click = Some("click".into());
+        let b = Some(0);
+        // Press in frame N, hold, release in frame N+k: one click, at release.
+        let press_hold_release = [
+            (b, false, false, false),
+            (b, true, true, false),
+            (b, true, false, false),
+            (b, true, false, false),
+            (b, false, false, true),
+            (b, false, false, false),
+        ];
+        assert_eq!(mouse_click_sounds(&theme, &press_hold_release), 1);
+        assert_eq!(
+            mouse_click_sounds(&theme, &press_hold_release[..4]),
+            0,
+            "holding is silent"
+        );
+        // Released elsewhere, or pressed elsewhere and released here: silent.
+        let released_off = [
+            (b, true, true, false),
+            (None, true, false, false),
+            (None, false, false, true),
+        ];
+        assert_eq!(mouse_click_sounds(&theme, &released_off), 0);
+        let pressed_off = [
+            (None, true, true, false),
+            (b, true, false, false),
+            (b, false, false, true),
+        ];
+        assert_eq!(mouse_click_sounds(&theme, &pressed_off), 0);
+        let other_button = [
+            (Some(1), true, true, false),
+            (b, true, false, false),
+            (b, false, false, true),
+        ];
+        assert_eq!(mouse_click_sounds(&theme, &other_button), 0);
+        // A key that activates plays the click in the same frame.
+        let ui = Ui {
+            menu: Some(Menu::Pause { selected: 0 }),
+            ..test_ui()
+        };
+        let (sound, _) = next_hover_state(
+            &Intent::OpenSave(Back::Pause),
+            &ui,
+            &theme,
+            sound_activation(false, false, true),
+            None,
+            None,
+            None,
+        );
+        assert_eq!(sound, Some("click"));
     }
 
     #[test]

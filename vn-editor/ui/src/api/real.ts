@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type {
   AnimationImportRequest,
   AnimationImportResult,
@@ -66,6 +67,15 @@ export const tauriApi: EditorApi = {
     const assets = await invoke<AssetEntry[]>("assets_list");
     observeAssets(assets);
     return assets;
+  },
+  onFileDrag(handler) {
+    const stop = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      if (payload.type === "leave") return handler({ type: "leave" });
+      const x = payload.position.x / window.devicePixelRatio;
+      const y = payload.position.y / window.devicePixelRatio;
+      handler(payload.type === "drop" ? { type: "drop", x, y, paths: payload.paths } : { type: "over", x, y });
+    });
+    return () => void stop.then((unlisten) => unlisten());
   },
   async assetsImport(req) {
     const result = await invoke<ImportReport>("assets_import", args(req));

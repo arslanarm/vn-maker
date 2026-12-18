@@ -463,6 +463,11 @@ export function createBranchCase(project: Project, sceneId: string): BranchCase 
   return { condition: emptyCondition(), target };
 }
 
+/** A line's words without its formatting tags: authors never see code. */
+export function plainWords(text: string): string {
+  return text.replace(/\{\{/g, "\u0000").replace(/\{[^}]*\}/g, "").replace(/\u0000/g, "{");
+}
+
 export function stepSummary(step: Step, variables: Variable[] = []): string {
   switch (step.type) {
     case "background":
@@ -492,7 +497,7 @@ export function stepSummary(step: Step, variables: Variable[] = []): string {
     case "hide":
       return step.character || "?";
     case "line":
-      return step.text ? `${step.speaker ?? t("summary.narration")}: ${step.text.slice(0, 40)}` : t("summary.emptyLine");
+      return step.text ? `${step.speaker ?? t("summary.narration")}: ${plainWords(step.text).slice(0, 40)}` : t("summary.emptyLine");
     case "music":
       return step.asset ? `${step.asset}${step.loop ? ` ${t("summary.loop")}` : ""}` : t("summary.stopMusic");
     case "sound":

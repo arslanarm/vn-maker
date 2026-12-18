@@ -13,6 +13,8 @@ Upstream: `macroquad 0.4.16` (crates.io).
   (task #4ikmya2p).
 - `src/text.rs`: re-export `flush_pending_texture_deletes`; the player calls it
   at the start of each frame in `run_loaded`.
+- `src/text.rs`: new public `Font::line_metrics` (font-wide ascent/descent for
+  the editor's text overlay); nothing upstream calls it.
 - `src/lib.rs`: `#![allow(warnings)]` (warnings are denied in CI for path
   dependencies) and `cfg(one_screenshot)` disabled (`cfg(any())`) so no
   check-cfg warning is emitted.

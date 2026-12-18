@@ -98,6 +98,11 @@ export function inspectorRows(owner: string): InspectorRow[] {
   return rows;
 }
 
+/** False for a setting whose switch (`onlyWhen`) is off in its document. */
+export function settingShown(setting: Setting, document: unknown): boolean {
+  return !setting.onlyWhen || getValueAtPath(document, setting.onlyWhen) === true;
+}
+
 export function inspectorSettings(owner: string): Setting[] {
   return inspectorRows(owner).flatMap((row) => row.settings);
 }

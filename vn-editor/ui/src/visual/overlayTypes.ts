@@ -23,8 +23,8 @@ export interface DragElementHit {
   /** Normalized 0..1 rect inside the preview canvas, as A-editor reports it. */
   rect: Rect;
   source?: "theme" | "screens" | "scene";
-  move?: "theme" | "screens" | "none";
-  resize?: "theme" | "screens" | "none";
+  move?: "theme" | "screens" | "scene" | "none";
+  resize?: "theme" | "screens" | "scene" | "none";
 }
 
 export function normalizedToCanvas(rect: Rect, layout: OverlayLayout): Rect {

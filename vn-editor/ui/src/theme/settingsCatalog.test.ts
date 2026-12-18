@@ -336,8 +336,21 @@ describe("inactive flag audit", () => {
       "hotspots.progress.style.font",
       "extras.credits.heading_style.line_spacing",
       "extras.credits.body_style.line_spacing",
+      "extras.credits.scroll_speed",
     ]) {
       expect(settingFor(path)?.inactive, path).toBeUndefined();
+    }
+  });
+});
+
+describe("settings that depend on a switch", () => {
+  it("name a real switch of the same element", () => {
+    const dependent = SETTINGS.filter((entry) => entry.onlyWhen);
+    expect(dependent.map((entry) => entry.path)).toContain("extras.credits.scroll_speed");
+    for (const entry of dependent) {
+      const own = settingFor(entry.onlyWhen!, entry.file);
+      expect(own?.control, entry.path).toBe("switch");
+      expect(own?.owner, entry.path).toBe(entry.owner);
     }
   });
 });
