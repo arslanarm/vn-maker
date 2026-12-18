@@ -3,7 +3,7 @@ import { errorPresentation, previewErrorInfo } from "../errors";
 import { t } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import type { FixTarget } from "../gen/FixTarget";
-import { navigateToTarget } from "../problems/navigate";
+import { navigateToTarget } from "../state/navigate";
 import { DetailsFold } from "./DetailsFold";
 import { useEditor } from "../store";
 

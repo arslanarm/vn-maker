@@ -3,7 +3,7 @@ import type { Issue } from "../gen/Issue";
 import { useI18n } from "../I18nProvider";
 import { presentIssue, targetActionLabel } from "../problems/present";
 import { filterIssues, issueCategory, problemCounts, type IssueSource } from "../problems/filter";
-import { navigateToTarget, targetIsFixable, targetStepIndex } from "../problems/navigate";
+import { navigateToTarget, targetIsFixable, targetStepIndex } from "../state/navigate";
 import { useEditor } from "../store";
 import { DetailsFold } from "../components/DetailsFold";
 import { cleanAssetName, groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
@@ -43,21 +43,22 @@ export function issueMomentIndex(scene: Parameters<typeof groupSceneMoments>[0],
   return Math.max(0, momentForStep(moments, issue.step));
 }
 
-function consequence(issue: Issue, ru: boolean, project: any): string | null {
-  if (issue.kind === "insert_missing_asset") return ru ? "Игроки не увидят эту картинку." : "Players won’t see this picture.";
+function consequence(issue: Issue, project: any): string | null {
+  if (issue.kind === "insert_missing_asset") return t("problems.consequence.insertMissing");
   if (issue.kind === "theme_missing_asset") {
-    if (missingKind(issue, project) === "sound") return ru ? "Игроки не услышат этот звук." : "Players won’t hear this sound.";
-    return ru ? "Игроки не увидят эту картинку." : "Players won’t see this picture.";
+    return missingKind(issue, project) === "sound"
+      ? t("problems.consequence.themeMissingSound")
+      : t("problems.consequence.themeMissingPicture");
   }
   if (issue.kind === "missing_asset") {
     const kind = missingKind(issue, project);
-    if (kind === "sound") return ru ? "Игроки не услышат этот звук." : "Players won’t hear this sound.";
-    if (kind === "character") return ru ? "Игроки не увидят этого персонажа." : "Players won’t see this character.";
-    return ru ? "Игроки увидят чёрный экран." : "Players would see a black screen.";
+    if (kind === "sound") return t("problems.consequence.missingSound");
+    if (kind === "character") return t("problems.consequence.missingCharacter");
+    return t("problems.consequence.missingPicture");
   }
-  if (issue.kind === "dead_end") return ru ? "Игроки, выбравшие этот путь, застрянут." : "Players who take this path get stuck.";
-  if (issue.kind === "unreachable_scene") return ru ? "Игроки не смогут попасть в эту сцену." : "Players can’t reach this scene.";
-  if (issue.kind === "cycle") return ru ? "История остановится, и игрок не сможет продолжить." : "The story stops and the player can’t continue.";
+  if (issue.kind === "dead_end") return t("problems.consequence.deadEnd");
+  if (issue.kind === "unreachable_scene") return t("problems.consequence.unreachable");
+  if (issue.kind === "cycle") return t("problems.consequence.cycle");
   return null;
 }
 
@@ -82,7 +83,6 @@ export function ProblemsPanel({ onClose }: { onClose?: () => void } = {}) {
     }
   }, [selectedKey, selected]);
   if (!snapshot) return null;
-  const ru = locale === "ru";
   const counts = problemCounts(snapshot.issues, runtimeIssues);
   const errors = issues.filter((issue) => issue.severity === "error");
   const warnings = issues.filter((issue) => issue.severity === "warning");
@@ -118,9 +118,9 @@ export function ProblemsPanel({ onClose }: { onClose?: () => void } = {}) {
     const momentIndex = scene ? issueMomentIndex(scene.steps, scene.exit, issue) : -1;
     const file = fileLabel(issue);
     const sceneOnly = issue.kind === "unreachable_scene";
-    const place = scene ? `${scene.title}${sceneOnly ? "" : `, ${ru ? "момент" : "moment"} ${momentIndex + 1}`}${file ? `${sceneOnly ? "" : ""} · ${file}` : ""}` : file;
+    const place = scene ? `${scene.title}${sceneOnly ? "" : `, ${t("problems.moment", { number: momentIndex + 1 })}`}${file ? ` · ${file}` : ""}` : file;
     const location = [scene ? `${scene.title} (${scene.id})` : issue.scene, issue.step == null ? null : t("problems.step", { number: issue.step + 1 }), issue.field || null].filter(Boolean).join(" · ");
-    const why = consequence(issue, ru, snapshot!.project);
+    const why = consequence(issue, snapshot!.project);
     return (
       <li key={`${issueKey(issue)}-${index}`} className="v2-problem-item">
         <div className={`v2-problem-card sev-${issue.severity}${active ? " selected" : ""}`} data-testid="problem-card">
@@ -144,19 +144,19 @@ export function ProblemsPanel({ onClose }: { onClose?: () => void } = {}) {
   return (
     <section className="problems v2-problems" data-testid="problems-panel">
       <div className="v2-problems-head">
-        <h2>{ru ? "Проблемы" : "Problems"}</h2>
+        <h2>{t("problems.title")}</h2>
         {onClose && <button type="button" className="v2-problem-close" aria-label={t("common.close")} data-testid="problems-close" onClick={onClose}>✕</button>}
       </div>
       {issues.length === 0 ? (
-        <p className="v2-problems-empty" data-testid="problems-empty">{ru ? "Нечего исправлять" : "Nothing to fix"}</p>
+        <p className="v2-problems-empty" data-testid="problems-empty">{t("problems.empty")}</p>
       ) : (
         <div className="v2-problems-body">
-          {errors.length > 0 && <><h3>{ru ? "Ошибки" : "Errors"}</h3><ul className="v2-problem-list">{errors.map(card)}</ul></>}
-          {warnings.length > 0 && <><h3>{ru ? "Стоит посмотреть" : "Worth a look"}</h3><ul className="v2-problem-list">{warnings.map(card)}</ul></>}
+          {errors.length > 0 && <><h3>{t("problems.errorsHeading")}</h3><ul className="v2-problem-list">{errors.map(card)}</ul></>}
+          {warnings.length > 0 && <><h3>{t("problems.warningsHeading")}</h3><ul className="v2-problem-list">{warnings.map(card)}</ul></>}
         </div>
       )}
       <div className="v2-problems-details">
-        {selectedPresented ? <DetailsFold details={selectedPresented.details} /> : <p className="muted">{ru ? "Выберите проблему, чтобы увидеть подробности." : "Select a problem to see details."}</p>}
+        {selectedPresented ? <DetailsFold details={selectedPresented.details} /> : <p className="muted">{t("problems.selectDetails")}</p>}
       </div>
       <span hidden data-testid="problem-count">{counts.all}</span>
     </section>
