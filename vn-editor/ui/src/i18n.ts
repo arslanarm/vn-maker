@@ -467,6 +467,7 @@ export const en = {
   "assetPicker.play": "Play",
   "assetPicker.close": "Close",
   "assetPicker.useSelected": "Use selected",
+  "assetPicker.missingImage": "Picture not found",
 
   "scene.newScene": "New Scene",
   "scene.untitledOption": "untitled option",
@@ -2084,6 +2085,7 @@ export const ru: Record<MessageKey, string> = {
   "assetPicker.play": "Слушать",
   "assetPicker.close": "Закрыть",
   "assetPicker.useSelected": "Выбрать",
+  "assetPicker.missingImage": "Картинка не найдена",
 
   "scene.newScene": "Новая сцена",
   "scene.untitledOption": "вариант без названия",

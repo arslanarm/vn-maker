@@ -730,6 +730,11 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 
 /* Style gallery */
 .style-panel { align-content: start; }
+.style-error { display: grid; gap: 0.4rem; align-items: start; min-width: 0; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+.style-error-message { display: block; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.style-error .style-error-details { display: block; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.style-error .style-error-details summary { cursor: pointer; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.style-error .style-error-details pre { margin: 0.35rem 0 0; padding: 0; min-width: 0; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 .style-gallery { display: grid; gap: 0.65rem; }
 .style-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.6rem; }
 .style-card { display: grid; gap: 0.25rem; background: #141a26; border: 1px solid #2a354b; border-radius: 10px; padding: 0.55rem; align-content: start; min-width: 0; }
@@ -1131,6 +1136,13 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-setting-hint { margin: 2px 0 0; font-size: 11px; color: var(--v2-mute); display: flex; gap: 6px; flex-wrap: wrap; }
 .v2-setting-hint em { color: #b79cff; font-style: normal; }
 .v2-inactive { opacity: 0.55; }
+.v2-all-inactive-group { margin: 8px 0 4px; border-top: 1px solid var(--v2-line); padding-top: 4px; }
+.v2-all-inactive-group > summary { cursor: pointer; color: var(--v2-mute); font-size: 12px; padding: 4px 2px; list-style-position: inside; }
+.v2-all-inactive-group > summary:hover { color: var(--v2-ink); }
+.v2-swatch-empty { border-style: dashed; }
+.v2-swatch-none { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px dashed var(--v2-mute); background: transparent; }
+.asset-thumb-missing { color: var(--v2-mute); }
+.asset-thumb-missing svg { display: block; }
 .v2-inactive-note { margin: 2px 0 0; font-size: 11px; color: var(--v2-mute); }
 .v2-all-search { width: 100%; box-sizing: border-box; }
 .v2-all-list { display: flex; flex-direction: column; gap: 2px; max-height: 55vh; overflow: auto; }

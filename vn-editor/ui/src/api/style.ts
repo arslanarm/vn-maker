@@ -9,6 +9,7 @@ export const MAX_STYLE_IMPORT_BYTES = 1024 * 1024;
 export interface LocalizedStyleError {
   code: string;
   message: string;
+  raw?: string;
 }
 
 function issuesOf(error: unknown): Record<string, unknown>[] {
@@ -64,7 +65,20 @@ function textOf(error: unknown): string {
   return "";
 }
 
+export function styleErrorRaw(error: unknown): string {
+  if (typeof error === "object" && error !== null && !Array.isArray(error)) {
+    const record = error as Record<string, unknown>;
+    if (typeof record.raw === "string" && record.raw) return record.raw;
+    if (typeof record.details === "string" && record.details) return record.details;
+  }
+  return textOf(error);
+}
+
 export function styleErrorCode(error: unknown): string {
+  const raw = textOf(error);
+  if (/newer than this editor supports|made in a newer VN-Maker/i.test(raw)) {
+    return "style.newer_version";
+  }
   if (typeof error === "object" && error !== null && !Array.isArray(error)) {
     const code = (error as Record<string, unknown>).code;
     if (
@@ -74,7 +88,8 @@ export function styleErrorCode(error: unknown): string {
       code === "style.forbidden_key" ||
       code === "style.missing_asset" ||
       code === "style.exists" ||
-      code === "style.io"
+      code === "style.io" ||
+      code === "style.newer_version"
     ) {
       return code;
     }
@@ -105,7 +120,8 @@ export function styleErrorMessage(error: unknown): string {
     code === "style.missing_asset" ||
     code === "style.exists" ||
     code === "style.parse" ||
-    code === "style.io"
+    code === "style.io" ||
+    code === "style.newer_version"
   ) {
     return presentError({ code }, getLocale()).message;
   }
@@ -113,6 +129,12 @@ export function styleErrorMessage(error: unknown): string {
 }
 
 export function localizeStyleError(error: unknown): LocalizedStyleError {
-  return { code: styleErrorCode(error), message: styleErrorMessage(error) };
+  const code = styleErrorCode(error);
+  const raw = styleErrorRaw(error);
+  return {
+    code,
+    message: styleErrorMessage(error),
+    ...(code === "style.newer_version" && raw ? { raw } : {}),
+  };
 }
 
