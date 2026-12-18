@@ -709,11 +709,13 @@ async fn run_loaded(
         // Buttons act when the mouse is released over them, so their click
         // sound plays then too.
         let controls = crate::control_sounds::take();
-        let activated = is_mouse_button_pressed(MouseButton::Left)
-            || is_mouse_button_released(MouseButton::Left)
-            || is_key_pressed(KeyCode::Space)
-            || is_key_pressed(KeyCode::Enter)
-            || is_key_pressed(KeyCode::KpEnter);
+        let activated = sound_activation(
+            is_mouse_button_pressed(MouseButton::Left),
+            is_mouse_button_released(MouseButton::Left),
+            is_key_pressed(KeyCode::Space)
+                || is_key_pressed(KeyCode::Enter)
+                || is_key_pressed(KeyCode::KpEnter),
+        );
         let hover = hover_target(
             &ui,
             &theme,
@@ -13454,6 +13456,15 @@ fn frame_sound<'a>(
         .flatten()
 }
 
+/// Whether this frame may carry a click sound. Buttons act when the mouse is
+/// released over the button they were pressed on, so the release frame counts,
+/// as do the press frame (as before) and a key that activates at once. The
+/// sound also needs an action in the same frame, so pressing and holding, or
+/// releasing away from the pressed button, stays silent.
+fn sound_activation(mouse_pressed: bool, mouse_released: bool, key_activates: bool) -> bool {
+    mouse_pressed || mouse_released || key_activates
+}
+
 /// One frame of sound state: the sound to play and the hover target to remember.
 fn next_hover_state<'a>(
     intent: &Intent,
@@ -15448,6 +15459,94 @@ mod tests {
         }
         assert_eq!(sounds, vec![Some("hover"), Some("click"), None]);
         assert_eq!(last, target);
+    }
+
+    /// Mouse frames through the shared button state machine: the action (and
+    /// so the click sound) happens once, on release over the pressed button.
+    fn mouse_click_sounds(theme: &Theme, frames: &[(Option<usize>, bool, bool, bool)]) -> usize {
+        let mut ui = test_ui();
+        ui.menu = Some(Menu::Pause { selected: 0 });
+        let mut armed: Option<usize> = None;
+        let mut last = None;
+        let mut clicks = 0;
+        for &(hovered, down, pressed, released) in frames {
+            let step = crate::ui_blocks::step_button_pointer(
+                true,
+                hovered.is_some(),
+                down,
+                pressed,
+                released,
+                hovered.is_some() && armed == hovered,
+            );
+            armed = if step.armed { hovered } else { None };
+            let intent = match hovered.filter(|_| step.activate) {
+                Some(_) => Intent::OpenSave(Back::Pause),
+                None => Intent::None,
+            };
+            let target = hovered.map(|index| (SOUND_MENUS, index));
+            let activated = sound_activation(pressed, released, false);
+            let (sound, next) =
+                next_hover_state(&intent, &ui, theme, activated, None, target, last);
+            last = next;
+            clicks += usize::from(sound == Some("click"));
+        }
+        clicks
+    }
+
+    #[test]
+    fn mouse_click_sound_plays_once_on_release_over_the_pressed_button() {
+        let mut theme = Theme::default();
+        theme.menus.button.sounds.click = Some("click".into());
+        let b = Some(0);
+        // Press in frame N, hold, release in frame N+k: one click, at release.
+        let press_hold_release = [
+            (b, false, false, false),
+            (b, true, true, false),
+            (b, true, false, false),
+            (b, true, false, false),
+            (b, false, false, true),
+            (b, false, false, false),
+        ];
+        assert_eq!(mouse_click_sounds(&theme, &press_hold_release), 1);
+        assert_eq!(
+            mouse_click_sounds(&theme, &press_hold_release[..4]),
+            0,
+            "holding is silent"
+        );
+        // Released elsewhere, or pressed elsewhere and released here: silent.
+        let released_off = [
+            (b, true, true, false),
+            (None, true, false, false),
+            (None, false, false, true),
+        ];
+        assert_eq!(mouse_click_sounds(&theme, &released_off), 0);
+        let pressed_off = [
+            (None, true, true, false),
+            (b, true, false, false),
+            (b, false, false, true),
+        ];
+        assert_eq!(mouse_click_sounds(&theme, &pressed_off), 0);
+        let other_button = [
+            (Some(1), true, true, false),
+            (b, true, false, false),
+            (b, false, false, true),
+        ];
+        assert_eq!(mouse_click_sounds(&theme, &other_button), 0);
+        // A key that activates plays the click in the same frame.
+        let ui = Ui {
+            menu: Some(Menu::Pause { selected: 0 }),
+            ..test_ui()
+        };
+        let (sound, _) = next_hover_state(
+            &Intent::OpenSave(Back::Pause),
+            &ui,
+            &theme,
+            sound_activation(false, false, true),
+            None,
+            None,
+            None,
+        );
+        assert_eq!(sound, Some("click"));
     }
 
     #[test]
