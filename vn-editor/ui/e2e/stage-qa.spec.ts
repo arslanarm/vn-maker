@@ -212,6 +212,23 @@ for (const locale of ["en", "ru"] as const) {
     await expect(page.getByTestId("stage-note")).toContainText(locale === "ru" ? "больше одной страницы" : "more than one page");
     await expect(page.getByTestId("stage-text")).toHaveCount(0);
     await panelBoxInView(page, "The wind came up");
+    // Why the line is here, and formatting off with the reason.
+    await expect(page.getByTestId("stage-line-text-why")).toHaveText(locale === "ru" ? "Реплика длиннее окна диалога — правьте её здесь" : "This line is longer than the box shows; type it here");
+    await expect(page.getByTestId("stage-format-as-text")).toBeVisible();
+    await expect(page.getByTestId("stage-format-panel").getByRole("button", { name: locale === "ru" ? "Жирный" : "Bold" })).toBeDisabled();
+    // At most eight rows: the box scrolls, the panel doesn't grow with it.
+    expect(await page.getByTestId("stage-line-text").getAttribute("rows")).toBe("8");
+    // One history with the stage.
+    await page.keyboard.type("Now ");
+    await expect.poll(async () => (await scene(page)).steps.find((step) => step.id === "one")!.text!.startsWith("Now The wind")).toBe(true);
+    await page.keyboard.press("Control+z");
+    await expect.poll(async () => (await scene(page)).steps.find((step) => step.id === "one")!.text!.startsWith("The wind")).toBe(true);
+    // The line stays outlined; clicking it goes back to the box, not a field on the stage.
+    await expect(page.getByTestId("stage-selected")).toHaveAttribute("data-stage-id", "game.dialogue.text");
+    const line = (await page.locator('[data-stage-item="game.dialogue.text"]').boundingBox())!;
+    await page.mouse.click(line.x + 20, line.y + line.height / 2);
+    await expect(page.getByTestId("stage-text")).toHaveCount(0);
+    await expect(page.getByTestId("stage-line-text")).toBeFocused();
   });
 
   test(`F5: a line typed past one page on the stage moves to the panel (${locale})`, async ({ page }) => {

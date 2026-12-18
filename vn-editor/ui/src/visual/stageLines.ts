@@ -64,8 +64,8 @@ export function lineAt(project: Project, sceneId: string, stepIndex: number): Li
 }
 
 /** Rows the panel's text box takes: all of a short line, the start of a long
- * one (it scrolls past ten rows). */
-const LINE_TEXT_ROWS = { min: 3, max: 10, letters: 34 };
+ * one (it scrolls past eight rows). */
+const LINE_TEXT_ROWS = { min: 3, max: 8, letters: 34 };
 export function lineTextRows(text: string): number {
   const rows = text.split("\n").reduce((sum, row) => sum + Math.max(1, Math.ceil(row.length / LINE_TEXT_ROWS.letters)), 0);
   return Math.min(LINE_TEXT_ROWS.max, Math.max(LINE_TEXT_ROWS.min, rows));

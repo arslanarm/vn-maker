@@ -1929,7 +1929,10 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-format-hint { margin: 2px 0; color: var(--v2-mute); font-size: 11.5px; }
 .stage-panel-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .stage-line-text { display: grid; gap: 4px; margin: 6px 0 10px; }
-.stage-line-text > span { font-size: 12px; color: var(--v2-mute); }
+.stage-line-text > span { font-size: 12px; color: var(--v2-ink); }
+.stage-format-off { border: 0; margin: 0; padding: 0; min-width: 0; }
+.stage-format-off .stage-format { opacity: 0.55; }
+.stage-format-off .stage-format .stage-format-hint { display: none; }
 .stage-line-text textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; line-height: 1.4; min-height: 0; }
 .stage-speaker { position: absolute; z-index: 6; pointer-events: auto; }
 .stage-speaker-button { width: 100%; height: 100%; padding: 0 6px; box-sizing: border-box; border: 1.5px dashed transparent; border-radius: 4px; background: none; color: #fff; font: 600 12px var(--v2-font); text-align: left; cursor: pointer; }

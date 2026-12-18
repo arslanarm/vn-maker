@@ -48,6 +48,6 @@ describe("the line as text in the panel", () => {
     expect(lineTextRows("One two three")).toBe(3);
     expect(lineTextRows("a\nb\nc\nd")).toBe(4);
     expect(lineTextRows("x".repeat(34 * 5))).toBe(5);
-    expect(lineTextRows("x".repeat(2000))).toBe(10);
+    expect(lineTextRows("x".repeat(2000))).toBe(8);
   });
 });

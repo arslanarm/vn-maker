@@ -68,6 +68,8 @@ interface StageSession {
   /** The line (step id) whose words are open as text in the panel: the stage
    * can't type it, or the author asked for it. */
   lineText: string | null;
+  /** Why the stage sent the line there (null: the author asked for it). */
+  lineTextReason: "tags" | "pages" | "font" | "place" | null;
   /** A line just added (step id): the stage selects it and starts typing
    * there once the player shows it (QA F11). */
   typeNew: string | null;
@@ -87,6 +89,7 @@ export const useStage = create<StageSession>(() => ({
   note: null,
   unfit: null,
   lineText: null,
+  lineTextReason: null,
   typeNew: null,
 }));
 

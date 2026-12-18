@@ -516,15 +516,20 @@ export function StoryStage({
 
   function editLine(start: { x: number; y: number } | { offset: number } = { offset: Number.MAX_SAFE_INTEGER }) {
     const stepId = shownLineStep();
+    // A line already open as text in the panel is typed there, not on the stage.
+    if (stepId && useStage.getState().lineText === stepId) {
+      document.querySelector<HTMLTextAreaElement>("[data-testid=stage-line-text]")?.focus();
+      return;
+    }
     if (mode === "live" && stepId) setTyping({ stepId, start, serial: Date.now(), at: typingAt(null) });
-    else if (stepId) useStage.setState({ lineText: stepId });
+    else if (stepId) useStage.setState({ lineText: stepId, lineTextReason: null });
   }
 
   function lineFallback(reason: LineFallback) {
     const stepId = typing?.stepId ?? shownLineStep();
     setTyping(null);
     // The panel's own text box, in full view (QA F5).
-    useStage.setState({ note: { text: t(`stage.fallback.${reason}`) }, lineText: stepId, textField: null });
+    useStage.setState({ note: { text: t(`stage.fallback.${reason}`) }, lineText: stepId, lineTextReason: reason, textField: null });
   }
 
   function stopTyping() {
