@@ -848,22 +848,30 @@ export function LibraryScreen() {
       )}
 
       {open && (
-        <div className="modal" role="dialog" aria-label={t("assets.importTitle")}>
-          <div className="panel form">
+        <div className="modal v2-import-modal" role="dialog" aria-label={t("assets.importTitle")}>
+          <div className="panel form v2-import-panel">
             <h2>{t("assets.importTitle")}</h2>
-            <label>
-              {t("assets.kind")}
-              <select
-                value={kind}
-                onChange={(event) => {
-                  setKind(event.target.value as Kind);
-                  setNativeFiles([]);
-                  setNativeLicences([]);
-                }}
-              >
-                {KINDS.map((item) => <option key={item.id} value={item.id}>{t(item.labelKey)}</option>)}
-              </select>
-            </label>
+            <div className="v2-import-kind">
+              <span id="v2-import-kind-label">{t("assets.kind")}</span>
+              <div className="v2-import-kinds" role="radiogroup" aria-labelledby="v2-import-kind-label">
+                {KINDS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={kind === item.id}
+                    className={kind === item.id ? "active" : ""}
+                    onClick={() => {
+                      setKind(item.id);
+                      setNativeFiles([]);
+                      setNativeLicences([]);
+                    }}
+                  >
+                    {t(item.labelKey)}
+                  </button>
+                ))}
+              </div>
+            </div>
             <label>
               {t("assets.files")}
               {infoMock ? (

@@ -161,3 +161,57 @@ test("Library import of a wrong-type file: plain text without path, fold opens w
   await expect(fold.getByTestId("details-text")).toContainText("asset.import.not_kind");
   await expect(fold.getByTestId("details-text")).toContainText("notes.txt");
 });
+
+
+test("Preview and action banners stack in one equal-width column, preview first; Dismiss is 13px/26px", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: any }).__VN_EDITOR_STORE__;
+    const s = store.getState();
+    store.setState({ api: { ...s.api,
+      async previewStill() { throw { code: "preview.validation", params: { count: 1 }, message: "raw preview failure" }; },
+      async projectSave() { throw { code: "io.save", params: {}, message: "raw save failure" }; },
+    } });
+    s.mutateProject((p: any) => ({ ...p, meta: { ...p.meta, title: "Dirty for banner" } }));
+  });
+  const preview = page.getByTestId("preview-error");
+  await expect(preview).toBeVisible();
+  await page.locator("header").getByRole("button", { name: "Save", exact: true }).click();
+  const save = page.getByTestId("error-banner");
+  await expect(save).toBeVisible();
+  const layout = await page.locator(".v2-banners").evaluate((container) => {
+    const previewBox = container.querySelector('[data-testid="preview-error"]')!.getBoundingClientRect();
+    const saveBox = container.querySelector('[data-testid="error-banner"]')!.getBoundingClientRect();
+    const stage = document.querySelector('[data-testid="v2-stage"]')!.getBoundingClientRect();
+    const dismiss = container.querySelector('[data-testid="error-banner"] button:last-child')!;
+    const dismissStyle = getComputedStyle(dismiss);
+    const action = container.querySelector('[data-testid="error-banner"] button')!;
+    const actionStyle = getComputedStyle(action);
+    const style = getComputedStyle(container);
+    return {
+      column: style.flexDirection,
+      gap: style.rowGap,
+      previewTop: previewBox.top,
+      saveTop: saveBox.top,
+      sameWidth: Math.abs(previewBox.width - saveBox.width) < 1,
+      stageWidth: stage.width,
+      bannerWidth: saveBox.width,
+      sameLeft: Math.abs(previewBox.left - saveBox.left) < 1,
+      dismissFont: dismissStyle.fontSize,
+      actionFont: actionStyle.fontSize,
+      dismissHeight: dismissBoxHeight(dismiss),
+    };
+    function dismissBoxHeight(el: Element) { return el.getBoundingClientRect().height; }
+  });
+  expect(layout.column).toBe("column");
+  expect(layout.gap).toBe("8px");
+  expect(layout.saveTop).toBeGreaterThan(layout.previewTop);
+  expect(layout.sameWidth).toBe(true);
+  expect(layout.sameLeft).toBe(true);
+  expect(Math.abs(layout.bannerWidth - (layout.stageWidth - 16))).toBeLessThan(1.5);
+  expect(layout.dismissFont).toBe("13px");
+  expect(layout.actionFont).toBe("13px");
+  expect(layout.dismissHeight).toBe(26);
+});

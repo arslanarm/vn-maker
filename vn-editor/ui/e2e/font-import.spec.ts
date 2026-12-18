@@ -12,7 +12,7 @@ test("font import requires a licence and writes a <stem>_LICENSE.txt sidecar", a
   const modal = page.getByRole("dialog", { name: "Import assets" });
 
   // Without a licence the import is refused with a readable message.
-  await page.getByLabel("Kind").selectOption("font");
+  await modal.getByRole("radio", { name: "Font" }).click();
   await page
     .getByLabel("Files", { exact: true })
     .setInputFiles({ name: "qa_font.otf", mimeType: "font/otf", buffer: Buffer.from([0, 1, 0, 0]) });
