@@ -68,6 +68,16 @@ export function stepForMoment(moments: Moment[], momentIndex: number): number {
   return Math.max(0, moments[clamped].end);
 }
 
+/** The selected moment is the choice the scene ends with: the stage shows
+ * its answers (one past the last step). An end choice of its own moment is
+ * selected by `exitSelected`; one that shares the last moment is shown with it. */
+export function showsExitChoice(moments: Moment[], stepIndex: number, exitSelected: boolean): boolean {
+  const last = moments[moments.length - 1];
+  if (!last?.exitChoice) return false;
+  if (last.exitOnly) return exitSelected;
+  return momentForStep(moments, stepIndex) === moments.length - 1;
+}
+
 export function momentPreviewStep(moments: Moment[], momentIndex: number): number {
   return stepForMoment(moments, momentIndex);
 }

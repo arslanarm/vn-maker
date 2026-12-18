@@ -135,3 +135,31 @@ for (const locale of ["en", "ru"] as const) {
     await expect(page.getByTestId("stage-selected")).toHaveCount(0);
   });
 }
+
+const answerText = (page: Page) => page.locator('[data-testid="stage-answer-text"][data-ready] .stage-text-field');
+
+for (const locale of ["en", "ru"] as const) {
+  test(`F2: a choice that ends the scene is drawn on the stage and typed there (${locale})`, async ({ page }) => {
+    await openDemo(page, locale);
+    expect((await state(page)).sceneId).toBe("rooftop");
+    const stage = page.getByTestId("story-stage");
+    // Rooftop's last moment: a sound, then the scene's own choice.
+    await page.getByTestId("moment-2").click();
+    await expect(stage).toHaveAttribute("data-stage-mode", "live", { timeout: 30_000 });
+    const first = page.locator('[data-stage-item="game.choice.0"]');
+    await expect(first).toBeAttached({ timeout: 15_000 });
+    await expect(page.locator('[data-stage-item="game.choice.1"]')).toBeAttached();
+    await expect(page.getByTestId("stage-destination-0")).toContainText("Talking with Anna");
+    const button = (await first.boundingBox())!;
+    await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+    await expect(answerText(page)).toBeFocused();
+    await expect(answerText(page)).toHaveText("Say hello");
+    await page.keyboard.type(" again");
+    await expect.poll(async () => (await scene(page)).exit.options![0].text).toBe("Say hello again");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("stage-answer-text")).toHaveCount(0);
+    // An earlier moment shows no answers.
+    await page.getByTestId("moment-1").click();
+    await expect(first).toHaveCount(0);
+  });
+}

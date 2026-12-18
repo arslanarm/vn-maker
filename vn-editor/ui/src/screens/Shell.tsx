@@ -20,7 +20,7 @@ import { ScreenCards } from "./ScreenCards";
 import { stills } from "../visual/stills";
 import type { PreviewGameState, PreviewScreenId } from "./preview-intent";
 import { StageContext } from "../v2/stage";
-import { setSceneStepIndex, useSceneStepIndex, useThemeGameState, useThemeScreen } from "../v2/stage";
+import { setSceneStepIndex, useSceneExitSelected, useSceneStepIndex, useThemeGameState, useThemeScreen } from "../v2/stage";
 import { stepKindKey, stepSummary } from "../scene/model";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import { MomentStrip, type StripMode } from "../scene/MomentStrip";
@@ -45,7 +45,7 @@ export function Shell() {
   const screenPrefix = locale === "ru" ? "Экран предпросмотра" : "Preview screen";
   const [prevTab, setPrevTab] = useState<Tab>("scenes");
   const [stripMode, setStripMode] = useState<StripMode>("moments");
-  const [exitSelected, setExitSelected] = useState(false);
+  const [exitSelected, setExitSelected] = useSceneExitSelected();
   const [pendingDrop, setPendingDrop] = useState<File[] | null>(null);
   const {
     snapshot,

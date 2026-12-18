@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Step } from "../gen/Step";
-import { groupMoments, groupSceneMoments, isWaitStep, momentForStep, stepForMoment } from "./moments";
+import { groupMoments, groupSceneMoments, isWaitStep, momentForStep, showsExitChoice, stepForMoment } from "./moments";
 
 const line = (id: string) => ({ id, type: "line", text: "x" }) as Step;
 const bg = (id: string) => ({ id, type: "background", asset: "a" }) as Step;
@@ -53,6 +53,20 @@ describe("step → moments", () => {
     expect(afterJump.map((m) => m.exitOnly === true)).toEqual([false, true]);
     expect(groupSceneMoments([], choice2)[0]).toMatchObject({ exitOnly: true, exitChoice: 2, stepIds: [] });
     expect(groupSceneMoments([line("a")], { type: "end" })[0].exitChoice).toBeUndefined();
+  });
+  it("knows when the selected moment is the scene's end choice (QA F2)", () => {
+    const choice2 = { type: "choice" as const, options: [{ text: "x", target: "one" }, { text: "y", target: "two" }] };
+    // Its own card after a line: only when that card is selected.
+    const own = groupSceneMoments([line("a")], choice2);
+    expect(showsExitChoice(own, 0, false)).toBe(false);
+    expect(showsExitChoice(own, 0, true)).toBe(true);
+    // Shared with the last moment: whenever that moment is selected.
+    const shared = groupSceneMoments([line("a"), bg("b")], choice2);
+    expect(showsExitChoice(shared, 0, false)).toBe(false);
+    expect(showsExitChoice(shared, 1, false)).toBe(true);
+    // A scene that just ends never shows one.
+    expect(showsExitChoice(groupSceneMoments([line("a")], { type: "end" }), 0, true)).toBe(false);
+    expect(showsExitChoice(groupSceneMoments([], choice2), 0, true)).toBe(true);
   });
   it("maps moments and steps both ways, including out-of-range fallbacks", () => {
     const ms = groupMoments([bg("a"), line("b"), bg("c"), line("d")]);
