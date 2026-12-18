@@ -305,4 +305,31 @@ print("web zip structure and title: ok")
 PYEOF
 fi
 
+# The editor's scrub bar is preview-only (`effect_scrub_version`): a real
+# player template from before it must still export, not be refused.
+OLD_TARGET=""
+for candidate in web linux; do
+    if wants "$candidate"; then OLD_TARGET="$candidate"; break; fi
+done
+if [ -n "$OLD_TARGET" ]; then
+    echo "==> export with a $OLD_TARGET template from before effect_scrub_version"
+    OLD_TEMPLATES="$OUT/old-scrub-templates"
+    OLD_OUT="$OUT/old-scrub-out"
+    rm -rf "$OLD_TEMPLATES" "$OLD_OUT"
+    mkdir -p "$OLD_TEMPLATES" "$OLD_OUT"
+    cp -R "dist/templates/$OLD_TARGET" "$OLD_TEMPLATES/$OLD_TARGET"
+    "$PY" - "$OLD_TEMPLATES/$OLD_TARGET/template.json" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+meta = json.load(open(path, encoding="utf-8"))
+assert meta.pop("effect_scrub_version", None) == 1, "built template should declare effect_scrub_version 1"
+json.dump(meta, open(path, "w", encoding="utf-8"))
+PYEOF
+    "$CLI" examples/demo --target "$OLD_TARGET" --templates "$OLD_TEMPLATES" --out "$OLD_OUT"
+    OLD_GAME=$(find "$OLD_OUT" -maxdepth 1 \( -name "*-$OLD_TARGET.zip" -o -name "*-$OLD_TARGET.tar.gz" \) | head -n 1)
+    [ -n "$OLD_GAME" ] || { echo "export with a template without effect_scrub_version produced nothing" >&2; exit 1; }
+    echo "old template without effect_scrub_version: export ok ($(basename "$OLD_GAME"))"
+    rm -rf "$OLD_TEMPLATES" "$OLD_OUT"
+fi
+
 echo "==> e2e export passed: ${TARGETS[*]}"
