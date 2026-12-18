@@ -152,20 +152,23 @@ export function StoryStage({
   useEffect(() => {
     if (!awaitingField) return;
     const track = () => {
+      // Only the new answer's own field: it can't be there before its button
+      // is (an earlier answer's field may still take the focus meanwhile).
       const inField = (document.activeElement as Element | null)?.closest(ANSWER_FIELD);
-      if (inField) setAwaitingField(false);
+      if (inField && answerOnStageRef.current) setAwaitingField(false);
     };
     document.addEventListener("focusin", track);
     return () => document.removeEventListener("focusin", track);
   }, [awaitingField]);
   const answerTypingRef = useRef(answerTyping);
+  /** The answer being typed has its button on the stage (set below). */
+  const answerOnStageRef = useRef(false);
   answerTypingRef.current = answerTyping;
   const answerIndex = answerTyping?.index ?? null;
-  /** The holding box takes the focus once, when it comes, and never from an
-   * answer's own field. */
+  /** The holding box takes the focus once, when it comes: for a new answer
+   * only, so it never takes it back from that answer's field. */
   const focusHolding = useCallback((node: HTMLTextAreaElement | null) => {
     if (!node || node === document.activeElement) return;
-    if ((document.activeElement as Element | null)?.closest(ANSWER_FIELD)) return;
     node.focus({ preventScroll: true });
     node.setSelectionRange(node.value.length, node.value.length);
   }, []);
@@ -848,6 +851,7 @@ export function StoryStage({
   // Until then the typing is held and written into the answer; if its button
   // never comes, the answer goes on in the panel. Typed letters are never lost.
   const answerMissing = answerIndex !== null && !answerButtons.some((button) => button.index === answerIndex);
+  answerOnStageRef.current = answerIndex !== null && !answerMissing;
   const holding = awaitingField && answerIndex !== null && answerHome !== null && mode === "live";
   useEffect(() => {
     if (!holding || !answerMissing || answerIndex === null) return;
@@ -991,6 +995,8 @@ export function StoryStage({
       )}
       {holding && answerHome && answerIndex !== null && (
         <textarea
+          // A new answer gets a new box, which takes the focus once.
+          key={answerIndex}
           className="stage-answer-holding"
           data-testid="stage-answer-holding"
           aria-label={t("stage.answer", { n: answerIndex + 1 })}
