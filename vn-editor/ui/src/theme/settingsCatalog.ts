@@ -661,8 +661,8 @@ letters(scope("menus", "menus.heading"), "heading", tx("the headings of menus", 
 letters(scope("menus", "menus.hint"), "hint", tx("the help line at the bottom of menus", "строки-подсказки внизу меню"));
 button("menus.button", "menus.buttons", tx("the menu buttons", "кнопок меню"), { sounds: "both" });
 scope("menus", "menus.buttons", tx("Sounds", "Звуки"))("control_sounds", CONTROL_SOUNDS_NAME,
-  tx("Tabs, the close button, side tab, page arrows, music player and menu handle play their own sounds. Choosing one turns this on",
-    "Вкладки, крестик, боковой язычок, стрелки страниц, проигрыватель и язычок меню звучат по-своему. Выбор их звука включает это"),
+  tx("Tabs, close button, side tab, page arrows, jukebox buttons and drawer handle play their own sounds. Choosing one turns this on",
+    "Вкладки, кнопка закрытия, боковая вкладка, стрелки страниц, кнопки проигрывателя и ручка панели звучат по-своему. Включится сам, если выбрать их звук"),
   toggle, { find: ["sound sounds click hover tabs small buttons controls", "звук звуки щелчок наведение вкладки малые кнопки"] });
 slider("menus.slider", "menus.slider", undefined, { hoverArt: true, settingsArt: true });
 const check = scope("menus.checkbox", "menus.checkbox");
