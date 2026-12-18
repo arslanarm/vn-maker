@@ -522,7 +522,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
             <div className="row" style={{ justifyContent: "flex-end" }}>
               <button
                 type="button"
-                className="small danger"
+                className="small danger strong"
                 data-testid="style-delete-confirm"
                 onClick={() => void deleteLocal(pendingDelete)}
               >

@@ -144,3 +144,43 @@ for (const width of [1920, 1280]) {
     expect(Math.abs(title.x - card.x)).toBeLessThanOrEqual(1);
   });
 }
+
+const RED = "rgb(255, 117, 102)"; // --v2-bad
+const INK = "rgb(240, 239, 236)"; // --v2-ink
+const RED_FILL = "rgb(74, 33, 29)"; // --v2-bad-bg
+const look = (locator: import("@playwright/test").Locator) =>
+  locator.evaluate((node) => {
+    const css = getComputedStyle(node);
+    return { color: css.color, border: css.borderTopColor, background: css.backgroundColor };
+  });
+
+for (const locale of ["en", "ru"] as const) {
+  test(`deletes without Undo are red at rest; undoable ×s only when pointed at (${locale})`, async ({ page }) => {
+    const ru = locale === "ru";
+    await openDemo(page, locale);
+
+    // An undoable delete in a panel: the step's ×. Neutral at rest, red text when pointed at, no fill.
+    const cross = page.locator(".step-buttons button.icon.danger").first();
+    await cross.scrollIntoViewIfNeeded();
+    const rest = await look(cross);
+    expect(rest.color).toBe(INK);
+    await cross.hover();
+    await expect.poll(async () => (await look(cross)).color).toBe(RED);
+    expect((await look(cross)).background).toBe(rest.background);
+
+    // A delete without Undo: the Library's Delete, then "Delete anyway" for a used picture.
+    await page.locator(".rail").getByRole("button", { name: ru ? "Библиотека" : "Library", exact: true }).click();
+    await page.getByRole("button", { name: ru ? "Фоны" : "Backgrounds", exact: true }).click();
+    await page.getByRole("button", { name: /^bg rooftop/ }).click();
+    const detail = page.getByTestId("library-detail");
+    const remove = detail.getByRole("button", { name: ru ? "Удалить" : "Delete", exact: true });
+    expect(await look(remove)).toMatchObject({ color: RED, border: RED });
+    await remove.click();
+    const anyway = detail.getByRole("button", { name: ru ? "Всё равно удалить" : "Delete anyway", exact: true });
+    await expect(anyway).toBeVisible();
+    await page.mouse.move(0, 0);
+    expect(await look(anyway)).toMatchObject({ color: RED, border: RED });
+    await anyway.hover();
+    await expect.poll(async () => (await look(anyway)).background).toBe(RED_FILL);
+  });
+}

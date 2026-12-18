@@ -1014,9 +1014,6 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .tutorial-panel, .v2-shell .tutorial-expand, .v2-shell .tutorial-step, .v2-shell .add-element-palette, .v2-shell .graph-shell, .v2-shell .react-flow, .v2-shell .scene-panel, .v2-shell .scene-list, .v2-shell .steps, .v2-shell .inspector, .v2-shell .character-detail, .v2-shell .character-list { background: var(--v2-chrome); color: var(--v2-ink); border-color: var(--v2-line); }
 .v2-shell .tutorial-panel button, .v2-shell .graph-shell button, .v2-shell .add-element-palette button, .v2-shell .v2-panel .content button { background: var(--v2-raise); color: var(--v2-ink); border-color: var(--v2-line); }
 .v2-shell .tutorial-step { background: transparent; color: var(--v2-ink); }
-/* A delete that can't be undone looks dangerous: the panel's button rule above must not win over `.danger`. */
-.v2-shell .v2-panel .content .style-delete-dialog button.danger, .style-delete-dialog button.danger { height: 26px; background: transparent; color: var(--v2-bad); border: 1px solid var(--v2-bad); }
-.v2-shell .v2-panel .content .style-delete-dialog button.danger:hover:not(:disabled), .style-delete-dialog button.danger:hover:not(:disabled) { background: var(--v2-bad-bg); color: var(--v2-bad); }
 .v2-shell .tutorial-step:hover { background: var(--v2-raise); }
 .v2-shell .tutorial-panel .muted, .v2-shell .graph-shell .muted { color: var(--v2-mute); }
 .v2-shell .graph-shell input, .v2-shell .graph-shell select, .v2-shell .add-element-palette input, .v2-shell .add-element-palette select { background: #151516; color: var(--v2-ink); border-color: var(--v2-line); }
@@ -1979,3 +1976,13 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-format .v2-segment { flex: 1 1 auto; white-space: nowrap; }
 /* Long step names wrap inside their segment; the font keeps its size. */
 .v2-shell .stage-format .v2-segment { flex: 1 1 auto; min-width: min-content; height: auto; min-height: 20px; padding: 2px 3px; white-space: normal; line-height: 1.15; }
+
+/* Deletes (§3 p. 5: colour means reach or state, so not every × is red).
+   1. Undoable deletes in panels (`danger`): neutral at rest, red text when pointed at or focused, no fill.
+   2. Deletes without Undo and confirmations (`danger strong`): red text and outline at rest, red fill when pointed at.
+   3. Disabled ones stay grey. */
+.v2-shell button.danger:not(.strong) { color: var(--v2-ink); border-color: var(--v2-line); }
+.v2-shell button.danger:not(.strong):not(:disabled):is(:hover, :focus-visible) { color: var(--v2-bad); }
+.v2-shell button.danger.strong:not(:disabled) { color: var(--v2-bad); border: 1px solid var(--v2-bad); background: transparent; }
+.v2-shell button.danger.strong:not(:disabled):hover { background: var(--v2-bad-bg); color: var(--v2-bad); }
+.v2-shell .style-delete-dialog button.danger { height: 26px; }
