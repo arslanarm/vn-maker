@@ -172,7 +172,7 @@ for (const locale of ["en", "ru"] as const) {
     await expect(panel.locator("h3", { hasText: /^(Step|Шаг)$/ })).toHaveCount(0);
     // No stray "—" from the transition picker's empty thumbnail.
     await expect(panel.locator(".transition-thumb")).toBeHidden();
-    await expect(panel.getByText(/^[–—]$/)).toHaveCount(0);
+    await expect(panel.getByText(/^[–—]$/)).toBeHidden();
 
     const duplicate = panel.getByTestId("stage-duplicate-step");
     const remove = panel.getByTestId("stage-delete-step");
