@@ -38,25 +38,37 @@ export function EffectStage({ sceneId, effect, revision, idle = false, knownDura
   const mode = effect.kind === "camera" && playerMode === "scrub" && knownDurationMs === 0 ? "instant" : playerMode;
   const scrubs = asksPlayer;
 
+  const timeRef = useRef(time);
+  timeRef.current = time;
+  // Which chip the bar was set up for. Leaving the camera's aim view or a
+  // player reload keeps the time the bar was moved to.
+  const opened = useRef("");
+
   // Opening a chip shows the effect's start and learns how long it is.
   useEffect(() => {
-    setDuration(0);
-    setTime(0);
-    setFailed(false);
+    const chip = `${sceneId}\u0000${effect.stepId}\u0000${effect.kind}`;
+    const same = opened.current === chip;
+    opened.current = chip;
+    if (!same) {
+      setDuration(0);
+      setTime(0);
+      timeRef.current = 0;
+      setFailed(false);
+    }
     if (!scrubs || !client || !live || idle) return;
+    // Asking the (maybe new) player again: an earlier player's failure no longer counts.
+    setFailed(false);
     const request = ++asked.current;
-    void client.scrub(sceneId, effect.stepId, 0).then((answer) => {
+    void client.scrub(sceneId, effect.stepId, timeRef.current).then((answer) => {
       if (request !== asked.current) return;
       if (!answer || !answer.ok) { setFailed(true); return; }
       setDuration(answer.durationMs);
     });
-    // A new chip or a new player starts again.
+    // A new chip starts again; a new player shows the same time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sceneId, effect.stepId, effect.kind, client, scrubs, live, idle]);
 
   // The stage settled on the moment again: show the effect where it was.
-  const timeRef = useRef(time);
-  timeRef.current = time;
   useEffect(() => {
     if (!scrubs || !client || !live || !revision || idle) return;
     void client.scrub(sceneId, effect.stepId, timeRef.current).then((answer) => {
@@ -66,6 +78,7 @@ export function EffectStage({ sceneId, effect, revision, idle = false, knownDura
   }, [revision]);
 
   const seek = (timeMs: number) => {
+    timeRef.current = timeMs;
     onWatch?.();
     setTime(timeMs);
     if (!client) return;

@@ -686,9 +686,11 @@
           if (localStorage.getItem("vn-mock-no-scrub") === "1") return;
           log.push({ scene: data.scene, step: data.step, t_ms: data.t_ms });
           const snapshot = window.parent.__vnMockSnapshot || {};
-          const project = lastGoodProject || snapshot.project;
-          const steps = ((project && project.scenes[data.scene]) || {}).steps || [];
-          const step = steps.find((item) => item.id === data.step);
+          // The last project the mock drew, or the editor's newer one while a swap is on its way.
+          const stepIn = (project) => ((((project && project.scenes[data.scene]) || {}).steps) || []).find((item) => item.id === data.step);
+          const store = window.parent.__VN_EDITOR_STORE__;
+          const editing = store && store.getState().snapshot;
+          const step = stepIn(lastGoodProject) || stepIn(snapshot.project) || stepIn(editing && editing.project);
           const answer = { type: "vn-preview-scrub-result", seq: data.seq };
           if (!step) {
             answer.error = "unknown step `" + data.step + "`";
