@@ -97,8 +97,11 @@ for (const locale of ["en", "ru"] as const) {
     await expect(page.getByTestId("strip-step-2")).toHaveClass(/active/);
     await page.keyboard.press("Alt+ArrowUp");
     await expect.poll(async () => (await steps(page)).map((s) => s.id)).toEqual(before);
+    // The moved card takes the focus on the next frame; wait for it before moving the focus on.
+    await expect.poll(() => focusedTestId(page)).toBe("strip-step-1");
     // The first step can't go earlier.
     await page.getByTestId("strip-step-0").focus();
+    await expect(page.getByTestId("strip-step-0")).toBeFocused();
     await page.keyboard.press("Alt+ArrowUp");
     expect((await steps(page)).map((s) => s.id)).toEqual(before);
 
