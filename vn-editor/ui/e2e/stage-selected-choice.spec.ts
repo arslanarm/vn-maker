@@ -1,0 +1,119 @@
+// #29ztwput (QA D8): with an earlier choice in the scene, the stage shows the
+// *selected* choice's buttons, typing on them edits that choice, and Enter
+// adds an answer that is shown and focused. Typed letters are never lost: if
+// the new answer's button doesn't come, the typing goes on in the panel.
+// Each test runs in English and Russian.
+import { expect, test, type Page } from "@playwright/test";
+
+type Lang = "en" | "ru";
+type Option = { label: string; then: unknown };
+type Step = { id: string; type: string; text?: string; options?: Option[] };
+type Store = {
+  getState(): {
+    sceneId: string;
+    selectScene(id: string): void;
+    snapshot: { project: { scenes: Record<string, { steps: Step[] }> } };
+    mutateProject(f: (p: never) => unknown): void;
+  };
+};
+type Win = { __VN_EDITOR_STORE__: Store };
+
+const words = {
+  en: { open: "Open demo project", inPanel: "This answer isn't on the stage yet: go on typing it in the panel." },
+  ru: { open: "Открыть демо-проект", inPanel: "Этого ответа пока нет на сцене: продолжайте печатать его в панели." },
+} as const;
+
+/** The demo's "talk" scene with a second choice after its first one. The
+ * first choice's first answer sets a flag that a jump right after it follows
+ * out of the scene, so the plain replay never reaches the second choice. */
+async function twoChoices(page: Page, lang: Lang, setup?: () => Promise<void>) {
+  await page.addInitScript((locale) => localStorage.setItem("vn-editor-locale", locale), lang);
+  await page.goto("/");
+  if (setup) await setup();
+  await page.getByRole("button", { name: words[lang].open }).click();
+  await page.waitForFunction(() => Boolean((window as unknown as Win).__VN_EDITOR_STORE__?.getState().sceneId));
+  await page.evaluate(() => {
+    const state = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
+    state.selectScene("talk");
+    state.mutateProject((project: never) => {
+      const all = project as unknown as { scenes: Record<string, { steps: Step[] }> };
+      const talk = all.scenes.talk;
+      return {
+        ...all,
+        scenes: {
+          ...all.scenes,
+          talk: {
+            ...talk,
+            steps: [
+              ...talk.steps,
+              { type: "line", id: "later", text: "Later on" },
+              { type: "choice", id: "second", options: [{ label: "Stay", then: "continue" }, { label: "Go", then: "continue" }] },
+            ],
+          },
+        },
+      };
+    });
+  });
+  await expect.poll(() => page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().sceneId)).toBe("talk");
+  const count = await page.locator('[data-testid^="moment-col-"]').count();
+  await page.getByTestId(`moment-${count - 1}`).click();
+}
+
+const options = (page: Page, id: string) =>
+  page.evaluate((id) => {
+    const state = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
+    return state.snapshot.project.scenes.talk.steps.find((step) => step.id === id)!.options!.map((option) => option.label);
+  }, id);
+const answerText = (page: Page) => page.locator('[data-testid="stage-answer-text"][data-ready] .stage-text-field');
+const shown = (page: Page) => page.frameLocator('iframe[data-testid="preview-frame"]').locator("#still-choices");
+
+async function typeOnAnswer(page: Page, index: number) {
+  const button = page.locator(`[data-stage-item="game.choice.${index}"]`);
+  await expect(button).toBeAttached({ timeout: 15_000 });
+  const box = (await button.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+for (const lang of ["en", "ru"] as const) {
+  test(`${lang}: the selected second choice is on the stage, and its answers are typed there`, async ({ page }) => {
+    await twoChoices(page, lang);
+    // The stage shows this choice, and the note says how it got there.
+    await expect(shown(page)).toContainText("Stay");
+    await expect(shown(page)).toContainText("Go");
+    await expect(page.getByTestId("preview-assumed")).toContainText("stayed in this scene");
+    const first = await options(page, "choice_continue");
+    // Answer 2 on the stage is the second choice's answer 2.
+    await typeOnAnswer(page, 1);
+    const field = answerText(page);
+    // The field is ready once the player has measured the button.
+    await expect(field).toBeFocused({ timeout: 15_000 });
+    await expect(field).toHaveText("Go");
+    await page.keyboard.type("ne");
+    await expect.poll(() => options(page, "second")).toEqual(["Stay", "Gone"]);
+    expect(await options(page, "choice_continue")).toEqual(first);
+    // Enter adds an answer that is shown and focused; letters typed straight
+    // away are kept.
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Wait");
+    await expect.poll(() => options(page, "second")).toEqual(["Stay", "Gone", "Wait"]);
+    await expect(answerText(page)).toBeFocused();
+    await expect(answerText(page)).toHaveText("Wait");
+    await expect(shown(page)).toContainText("Wait");
+    expect(await options(page, "choice_continue")).toEqual(first);
+  });
+
+  test(`${lang}: when a new answer can't reach the stage, its typing goes on in the panel`, async ({ page }) => {
+    // A player that draws only two answer buttons.
+    await twoChoices(page, lang, () => page.evaluate(() => localStorage.setItem("vn-mock-max-answers", "2")));
+    await typeOnAnswer(page, 1);
+    await expect(answerText(page)).toBeFocused({ timeout: 15_000 });
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Later");
+    // Nothing typed is lost while the stage waits for the button...
+    await expect.poll(() => options(page, "second")).toEqual(["Stay", "Go", "Later"]);
+    // ...and then the answer goes on in the panel, with a note.
+    await expect(page.getByTestId("stage-note")).toContainText(words[lang].inPanel);
+    await expect(page.getByTestId("stage-answer-holding")).toHaveCount(0);
+  });
+}

@@ -8,6 +8,7 @@ import {
   answers,
   answerToNewScene,
   choiceHome,
+  choiceOnStage,
   moveAnswer,
   removeAnswer,
   setAnswerText,
@@ -87,11 +88,7 @@ const percent = (rect: VisualRect): CSSProperties => ({
  * reports, or else the choice step of this moment, or the scene's last choice. */
 export function homeOnStage(project: Project, sceneId: string, stepIndex: number, hit: VisualElementHit | undefined): ChoiceHome | null {
   const reported = hit ? choiceHome(project, hit.scene_id ?? sceneId, hit.step_id, hit.field) : null;
-  if (reported) return reported;
-  const scene = project.scenes[sceneId];
-  const step = scene?.steps[stepIndex];
-  if (step?.type === "choice") return { kind: "step", sceneId, stepId: step.id };
-  return scene?.exit.type === "choice" ? { kind: "exit", sceneId } : null;
+  return choiceOnStage(project, sceneId, stepIndex, reported);
 }
 
 /** Answers typed on their buttons, and a tag beside each that says where it

@@ -205,6 +205,16 @@ over the button instead.
 The tags beside the answers belong to the editor: players never see them. A
 small **if** (если) on a tag means the answer has a condition.
 
+The stage always shows the choice you selected, even when the scene has an
+earlier choice whose first answer would lead elsewhere. To get there the stage
+stays in the scene: it takes an answer that goes on here, and it doesn't follow
+jumps before the selected step. The **Shown assuming** (Показано при выборе)
+line above the stage says which answers and jumps it took. A new answer added
+with **Enter** keeps everything you type. If its button doesn't come up on the
+stage, the note **This answer isn't on the stage yet: go on typing it in the
+panel** (Этого ответа пока нет на сцене: продолжайте печатать его в панели)
+appears and the answer goes on in the panel.
+
 An answer whose words don't fit on its button (too many lines for its height,
 or wider than it) gets an amber **⚠** at the start of its tag and the line
 **Doesn't fit on the button** (Не помещается на кнопке) under it in the panel.

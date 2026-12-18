@@ -5,10 +5,13 @@ import {
   answerIndex,
   answers,
   answerToNewScene,
+  buttonsOf,
   choiceHome,
+  choiceOnStage,
   moveAnswer,
   newSceneTitle,
   removeAnswer,
+  sameChoice,
   setAnswerText,
   setDestination,
   type ChoiceHome,
@@ -112,5 +115,55 @@ describe("new scene from an answer", () => {
     const fromExit = answerToNewScene(project, exit, 1, "New scene");
     expect(fromExit.project.scenes[fromExit.sceneId].title).toBe("Right");
     expect(answers(fromExit.project, exit)[1].to).toEqual({ scene: fromExit.sceneId });
+  });
+});
+
+describe("which choice the stage's answers belong to (QA D8)", () => {
+  // Two choices in one scene: the stage must edit the selected one.
+  const two = {
+    ...project,
+    scenes: {
+      ...project.scenes,
+      a: {
+        ...project.scenes.a,
+        steps: [
+          ...project.scenes.a.steps,
+          { type: "line", id: "l2", text: "Later" },
+          { type: "choice", id: "c2", options: [{ label: "Again", then: "continue" }] },
+        ],
+      },
+    },
+  } as unknown as Project;
+  const c1: ChoiceHome = { kind: "step", sceneId: "a", stepId: "c1" };
+  const c2: ChoiceHome = { kind: "step", sceneId: "a", stepId: "c2" };
+  const exit: ChoiceHome = { kind: "exit", sceneId: "a" };
+
+  it("a selected choice step wins over the choice the player reports", () => {
+    expect(choiceOnStage(two, "a", 2, c1)).toEqual(c2);
+    expect(choiceOnStage(two, "a", 0, null)).toEqual(c1);
+  });
+
+  it("otherwise the reported choice, else the scene's end choice", () => {
+    expect(choiceOnStage(two, "a", 1, c1)).toEqual(c1);
+    expect(choiceOnStage(two, "a", 1, null)).toEqual(exit);
+    expect(choiceOnStage(two, "b", 0, null)).toBeNull();
+  });
+
+  it("tells choices apart by scene and step", () => {
+    expect(sameChoice(c1, { ...c1 })).toBe(true);
+    expect(sameChoice(c1, c2)).toBe(false);
+    expect(sameChoice(exit, { kind: "exit", sceneId: "a" })).toBe(true);
+    expect(sameChoice(exit, { kind: "exit", sceneId: "b" })).toBe(false);
+    expect(sameChoice(c1, exit)).toBe(false);
+    expect(sameChoice(null, c1)).toBe(false);
+  });
+
+  it("only the buttons of the edited choice take typing; another choice's are foreign", () => {
+    const mine = [{ index: 0, home: c2 }, { index: 1, home: null }];
+    expect(buttonsOf(c2, mine)).toEqual({ mine, foreign: false });
+    const other = [{ index: 0, home: c1 }, { index: 1, home: c1 }];
+    expect(buttonsOf(c2, other)).toEqual({ mine: [], foreign: true });
+    expect(buttonsOf(null, other)).toEqual({ mine: [], foreign: true });
+    expect(buttonsOf(c2, [])).toEqual({ mine: [], foreign: false });
   });
 });
