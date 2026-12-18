@@ -90,7 +90,9 @@ export class StageFonts {
 
   private async file(client: FontSource, name: string) {
     const known = this.files.get(name);
-    const answer = await client.font(name, known?.hash);
+    // No answer may be a busy player that answers late, not a refused font:
+    // ask once more (a refusal comes back at once again) (#mvp9fef8).
+    const answer = (await client.font(name, known?.hash)) ?? (await client.font(name, known?.hash));
     if (!answer) return null;
     if (!answer.bytes) return known?.hash === answer.hash ? known : null;
     if (answer.bytes.byteLength > MAX_STAGE_FONT_BYTES) return null;

@@ -386,8 +386,10 @@ for (const locale of ["en", "ru"] as const) {
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("stage-answer-text")).toHaveCount(0);
     await expect(player.locator(".choice-label")).toHaveCSS("visibility", "visible");
-    // No jump: the player's words are where the field's were.
-    expect(Math.abs((await firstLetterLeft(player.locator(".choice-label"))) - under)).toBeLessThan(0.5);
+    // No jump: the player's words are where the field's were. Polled: the
+    // player redraws the buttons when their words show again, and a letter
+    // read before the new button is laid out sits at 0.
+    await expect.poll(async () => Math.abs((await firstLetterLeft(player.locator(".choice-label"))) - under)).toBeLessThan(0.5);
   });
 }
 

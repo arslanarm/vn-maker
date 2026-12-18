@@ -157,6 +157,27 @@ describe("stage client", () => {
     expect(await still({ error: "unknown scene" })).toBe("refused");
   });
 
+  it("never takes another client's answer on the same player window", async () => {
+    // The stage and the stills each have a client on one player; every answer
+    // of that window is fed to both.
+    const stage = setup();
+    const stills = setup();
+    const elements = stage.client.elements();
+    const still = stills.client.still({ scene: "s", step: "l1" });
+    expect(stage.sent[0].seq).not.toBe(stills.sent[0].seq);
+    const stillAnswer = { type: "vn-preview-moment-still-result", seq: stills.sent[0].seq, key: "k", bytes: new ArrayBuffer(1) };
+    const elementsAnswer = {
+      type: "vn-preview-visual-result", seq: stage.sent[0].seq, op: "elements", screen: "game", state: "choice", revision: 1,
+      elements: [], layout: { viewport: { w: 1280, h: 720 }, area: { x: 0, y: 0, w: 1, h: 1 }, scaling: "fit", scale_x: 1, scale_y: 1, font_scale: 1 },
+    };
+    for (const answer of [stillAnswer, elementsAnswer]) {
+      stage.client.handle(answer);
+      stills.client.handle(answer);
+    }
+    expect(await still).toMatchObject({ key: "k" });
+    expect((await elements)?.state).toBe("choice");
+  });
+
   it("answers everything when the preview goes away", async () => {
     const { client } = setup();
     const text = client.text(false);
