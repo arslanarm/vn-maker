@@ -50,7 +50,7 @@ describe("mock adapter", () => {
 });
 
 describe("mock export", () => {
-  it("lists web as available and streams two progress messages", async () => {
+  it("lists web as available and streams vn-export's progress lines", async () => {
     resetMock();
     seedMock({
       project: {
@@ -71,9 +71,16 @@ describe("mock export", () => {
       { run_id: "run-1", target: "web", out_dir: "/mock/exports" },
       (message) => messages.push(message),
     );
-    expect(messages).toHaveLength(2);
+    expect(messages).toEqual([
+      "Reading the project",
+      "Checking the story",
+      "Packing the game bundle",
+      "Writing the web build",
+      "Export finished",
+    ]);
     expect(report.target).toBe("web");
     expect(report.bundle_size).toBeGreaterThan(0);
+    expect(report.output_size).toBeGreaterThan(report.bundle_size);
   });
 });
 

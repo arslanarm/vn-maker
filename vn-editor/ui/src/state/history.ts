@@ -1,12 +1,15 @@
 import type { Project } from "../gen/Project";
 import type { Screens } from "../gen/Screens";
-import type { Theme } from "../api/types";
+import type { CreditsText, Theme } from "../api/types";
 
-/** The three editable slices covered by undo/redo and recovery. */
+/** The editable slices covered by undo/redo (project, theme and screens also
+ * by recovery). `credits` is the credits file text; `undefined` means "not
+ * part of this snapshot" (old callers, recovery copies) and compares equal. */
 export interface SnapshotSlices {
   project: Project;
   theme: Theme | null;
   screens: Screens | null;
+  credits?: CreditsText | null;
 }
 
 export interface SliceDiff {
@@ -50,7 +53,12 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 }
 
 export function slicesEqual(a: SnapshotSlices, b: SnapshotSlices): boolean {
-  return deepEqual(a.project, b.project) && deepEqual(a.theme, b.theme) && deepEqual(a.screens, b.screens);
+  return (
+    deepEqual(a.project, b.project) &&
+    deepEqual(a.theme, b.theme) &&
+    deepEqual(a.screens, b.screens) &&
+    (a.credits === undefined || b.credits === undefined || deepEqual(a.credits, b.credits))
+  );
 }
 
 function diffValue(a: unknown, b: unknown, path: string, out: SliceDiff): void {
@@ -108,6 +116,9 @@ export function diffSlices(before: SnapshotSlices, after: SnapshotSlices): Slice
   diffValue(before.project, after.project, "project", out);
   diffValue(before.theme, after.theme, "theme", out);
   diffValue(before.screens, after.screens, "screens", out);
+  if (before.credits !== undefined && after.credits !== undefined) {
+    diffValue(before.credits, after.credits, "credits", out);
+  }
   return out;
 }
 

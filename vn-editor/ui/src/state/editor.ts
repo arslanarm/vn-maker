@@ -174,6 +174,8 @@ export interface EditorState {
   addIssues(issues: Issue[]): void;
   clearNotices(): void;
   mutateProject(mutator: (project: Project) => Project): void;
+  /** Project → Credits and licences: the credits file text (undoable). */
+  setCreditsText(text: string): void;
   applyAssetRename(from: string, to: string): Promise<number>;
   getScreens(): Screens | null;
   setScreens(screens: Screens | null): void;
@@ -288,6 +290,7 @@ export function createEditorStore(api: EditorApi) {
       project: snapshot.project,
       theme: snapshot.theme,
       screens: snapshot.screens,
+      credits: snapshot.credits ?? { file: "CREDITS.md", text: "" },
     });
     const currentSlices = (): SnapshotSlices | null => {
       const snapshot = get().snapshot;
@@ -301,10 +304,12 @@ export function createEditorStore(api: EditorApi) {
     });
     const isEditingBlocked = () =>
       get().recoveryPrompt !== null || get().editingBlocked;
-    const commit = (next: SnapshotSlices, extra: Partial<EditorState> = {}) => {
+    const commit = (edit: SnapshotSlices, extra: Partial<EditorState> = {}) => {
       const snapshot = get().snapshot;
       if (!snapshot || isEditingBlocked()) return;
       const before = sliceOf(snapshot);
+      // Most edits pass only project/theme/screens: they keep the credits text.
+      const next: SnapshotSlices = { ...edit, credits: edit.credits === undefined ? before.credits : edit.credits };
       history.push(before, next, Date.now());
       set({
         snapshot: {
@@ -312,6 +317,7 @@ export function createEditorStore(api: EditorApi) {
           project: next.project,
           theme: next.theme,
           screens: next.screens,
+          credits: next.credits ?? null,
         },
         screens: next.screens,
         dirty: dirtyFor(next),
@@ -335,6 +341,7 @@ export function createEditorStore(api: EditorApi) {
           project: next.project,
           theme: next.theme,
           screens: next.screens,
+          ...(next.credits === undefined ? {} : { credits: next.credits }),
         },
         screens: next.screens,
         sceneId: clampSceneId(next.project, get().sceneId),
@@ -799,10 +806,14 @@ export function createEditorStore(api: EditorApi) {
       const savedSlices = sliceOf(snapshot);
       set({ saving: true, error: null, errorSource: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
+        const creditsChanged =
+          savedBaseline?.credits === undefined || JSON.stringify(savedBaseline.credits) !== JSON.stringify(savedSlices.credits);
         await api.projectSave({
           project: snapshot.project,
           theme: snapshot.theme,
           screens: snapshot.screens,
+          // Untouched credits are never rewritten (or removed) on disk.
+          ...(creditsChanged && savedSlices.credits ? { credits: savedSlices.credits } : {}),
         });
         savedBaseline = savedSlices;
         const current = currentSlices();
@@ -925,15 +936,27 @@ export function createEditorStore(api: EditorApi) {
       if (project === snapshot.project) return;
       commit({ project, theme: snapshot.theme, screens: snapshot.screens });
     },
+    setCreditsText(text) {
+      const snapshot = get().snapshot;
+      if (!snapshot || isEditingBlocked()) return;
+      const current = snapshot.credits ?? { file: "CREDITS.md" as const, text: "" };
+      if (current.text === text) return;
+      commit({
+        project: snapshot.project,
+        theme: snapshot.theme,
+        screens: snapshot.screens,
+        credits: { ...current, text },
+      });
+    },
     async applyAssetRename(from, to) {
       const snapshot = get().snapshot;
       if (!snapshot || isEditingBlocked() || from === to) return 0;
       const before = sliceOf(snapshot);
       const result = rewriteAssetReferences(before.project, before.theme, before.screens, from, to);
-      const next = { project: result.project, theme: result.theme, screens: result.screens };
+      const next = { project: result.project, theme: result.theme, screens: result.screens, credits: before.credits };
       history.rewriteSnapshots((slices) => {
         const rewritten = rewriteAssetReferences(slices.project, slices.theme, slices.screens, from, to);
-        return { project: rewritten.project, theme: rewritten.theme, screens: rewritten.screens };
+        return { ...slices, project: rewritten.project, theme: rewritten.theme, screens: rewritten.screens };
       });
       // The file is renamed on disk right away. Write the saved baseline with
       // only its references rewritten, so a later close/reopen stays consistent
@@ -951,6 +974,7 @@ export function createEditorStore(api: EditorApi) {
           project: baselineResult.project,
           theme: baselineResult.theme,
           screens: baselineResult.screens,
+          credits: savedBaseline.credits,
         };
         try {
           await api.projectSave({
@@ -1128,13 +1152,15 @@ export function createEditorStore(api: EditorApi) {
           project: snapshot.project,
           theme: snapshot.theme,
           screens: snapshot.screens,
+          ...(snapshot.credits ? { credits: snapshot.credits } : {}),
         });
         const current = get().snapshot;
         if (
           !current ||
           current.project !== snapshot.project ||
           current.theme !== snapshot.theme ||
-          current.screens !== snapshot.screens
+          current.screens !== snapshot.screens ||
+          current.credits !== snapshot.credits
         ) {
           return;
         }

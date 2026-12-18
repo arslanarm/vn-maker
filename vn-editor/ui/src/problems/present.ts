@@ -109,7 +109,7 @@ addFamily("type_mismatch", "A value has the wrong type for its variable. Choose 
   ["shake_duration", "Camera shake duration is {actual} ms, so it won’t be visible. Increase the duration.", "Длительность тряски камеры {actual} мс, поэтому её не будет видно. Увеличьте длительность."],
 ]);
 add("unrenderable_characters", "The font can’t show characters {chars} in this text. Choose a font that covers them or remove those characters.", "Шрифт не может показать символы {chars} в этом тексте. Выберите шрифт с их поддержкой или уберите эти символы.");
-add("missing_credits", "Some assets are missing credits. Add a CREDITS.md file with sources and licences.", "У некоторых ресурсов не указаны авторы и лицензии. Добавьте файл CREDITS.md с источниками и лицензиями.");
+add("missing_credits", "Some files have no credits yet. Write who made them and under which licence in Project → Credits and licences.", "У некоторых файлов не указаны авторы и лицензии. Напишите, кто их сделал и по какой лицензии, в «Проект → Авторы и лицензии».");
 
 // --- Animations ---------------------------------------------------------
 addFamily("animation_invalid", "The animation file is invalid. Re-import it or check its settings.", "Файл анимации некорректен. Импортируйте его заново или проверьте настройки.", [
