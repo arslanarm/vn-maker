@@ -60,10 +60,18 @@ test("tutorial: first run, all 8 steps, style_floor, persistence, reset", async 
   await expect(page.getByTestId("tutorial-step-change_box_colour")).toHaveAttribute("data-done", "0");
 
   await clickStep(page, "change_box_colour");
-  await page.getByTestId("open-legacy-fields").click();
-  await page.getByTestId("strip-card-game").click();
-  const boxHex = page.locator('.theme-forms [data-theme-path="dialogue.box"] input.hex').first();
-  await boxHex.fill("#ff00aa");
+  // The step opens Design on the game screen; pick the dialogue box and
+  // change its colour in the inspector.
+  await expect(page.getByTestId("strip-card-game")).toHaveClass(/active/);
+  await page.evaluate(() => {
+    const store = (window as unknown as {
+      __VN_EDITOR_STORE__: { getState(): { setVisualSelectedId(id: string): void } };
+    }).__VN_EDITOR_STORE__;
+    store.getState().setVisualSelectedId("game.dialogue.box");
+  });
+  const inspector = page.getByTestId("v2-inspector");
+  await expect(inspector).toHaveAttribute("data-owner", "game.dialogue.box");
+  await inspector.getByTestId("inspector-setting-dialogue.box.color").locator('input[type="color"]').fill("#ff00aa");
   await expect(page.getByTestId("tutorial-step-change_box_colour")).toHaveAttribute("data-done", "1");
 
   await clickStep(page, "move_quick_bar");

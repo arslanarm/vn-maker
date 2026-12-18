@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { openAllSettingsFor, themeAt } from "./design";
 
 test("Screens workspace switches preview screens, state and reloads on theme edit", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
   await expect(page.getByRole("button", { name: "Design", exact: true })).toBeVisible();
+  await expect(page.getByTestId("v2-empty-design")).toBeVisible();
   const storageBefore = await page.evaluate(() =>
     Object.fromEntries(Object.keys(localStorage).sort().map((key) => [key, localStorage.getItem(key)])),
   );
@@ -19,9 +20,10 @@ test("Screens workspace switches preview screens, state and reloads on theme edi
   await page.getByTestId("strip-card-load").click();
   await expect(frame).toHaveAttribute("src", /screen=load/);
   await page.getByTestId("strip-card-game").click();
-  await expect(page.getByLabel("In-game state", { exact: true }).locator("option")).toHaveCount(7);
+  // v2: the "Show it with" strip under the screen cards picks the in-game state.
+  await expect(page.getByTestId("show-it-with").locator('[data-testid^="show-with-"]')).toHaveCount(7);
   for (const state of ["normal", "choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip", "toast"]) {
-    await page.getByLabel("In-game state", { exact: true }).selectOption(state);
+    await page.getByTestId(`show-with-${state}`).click();
     await expect(frame).toHaveAttribute("src", new RegExp(`screen=game&state=${state}`));
   }
   for (const screen of ["pause", "backlog"]) {
@@ -29,14 +31,15 @@ test("Screens workspace switches preview screens, state and reloads on theme edi
     await expect(frame).toHaveAttribute("src", new RegExp(`screen=${screen}`));
   }
   await page.getByTestId("strip-card-game").click();
-  await page.getByLabel("In-game state", { exact: true }).selectOption("no_quicksave");
+  await page.getByTestId("show-with-no_quicksave").click();
   await expect(frame).toHaveAttribute("src", /screen=game&state=no_quicksave/);
   await page.getByRole("button", { name: "1920×1080" }).click();
   await expect(frame).toHaveAttribute("data-preview-size", "1920x1080");
 
   const before = await frame.getAttribute("src");
-  const color = page.locator('.theme-forms input[type="color"]').first();
-  await color.fill("#ff0000");
+  const all = await openAllSettingsFor(page, "game.dialogue.box");
+  await all.getByTestId("all-setting-dialogue.box.color").locator('input[type="color"]').fill("#ff0000");
+  await expect.poll(() => themeAt(page, "dialogue.box.color")).toBe("#ff0000");
   await expect(frame).not.toHaveAttribute("src", before ?? "");
   await expect(frame).toHaveAttribute("src", /screen=game&state=no_quicksave/);
 
@@ -102,9 +105,8 @@ test("In-game preview shows a plain message for an unreachable state", async ({ 
     }));
   });
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
   await page.getByTestId("strip-card-game").click();
-  await page.getByLabel("In-game state", { exact: true }).selectOption("choice");
+  await page.getByTestId("show-with-choice").click();
   const frame = page.locator('iframe[title="player-preview"]');
   await expect(frame).toHaveAttribute("src", /screen=game&state=choice/);
   await expect(frame.contentFrame().getByText("This project has no choice to preview")).toBeVisible();

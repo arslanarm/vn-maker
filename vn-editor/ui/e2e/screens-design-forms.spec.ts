@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { searchAllSettings, setInvalidBaseWidth } from "./design";
 
 type DesignState = {
   dirty: boolean;
@@ -136,19 +137,19 @@ test("Screens Design: theme_value range and aspect text is meaningful in en and 
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
-  const width = page.locator('[data-theme-path="screen.base_width"] input[type="number"]').first();
-  await width.fill("100");
-  await width.blur();
-  const inline = page.locator('[data-theme-issues="screen.base_width"]');
-  await expect(inline).toContainText("between 640 and 3840");
+  // v2 number fields clamp to their range, so the bad value comes from the file.
+  await setInvalidBaseWidth(page, 100);
+  const all = await searchAllSettings(page, "Game width");
+  const inline = all.getByTestId("all-setting-screen.base_width").getByTestId("setting-issues");
+  // The row shows the range in the field's own unit.
+  await expect(inline).toContainText(/between 640 and 3840\s?px/);
   await expect(inline.locator('[data-testid="details-fold"]').first()).toBeVisible();
   await expect(inline.locator('[data-testid="details-fold"]').first()).not.toHaveAttribute("open", "");
-  await expect(inline).toContainText("now 100");
+  await expect(inline).toContainText(/now 100\s?px/);
   await expect(inline).toContainText("isn’t 16:9 or 4:3");
   await expect(inline).not.toContainText("«»");
 
-  await page.getByRole("button", { name: /Problems/ }).click();
+  await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
   const problems = page.locator(".problems");
   await expect(problems).toContainText("between 640 and 3840");
   await expect(problems).toContainText("now 100");
@@ -162,10 +163,10 @@ test("Screens Design: theme_value range and aspect text is meaningful in en and 
   await expect(problems).not.toContainText("«»");
 
   await page.getByRole("button", { name: "Экраны", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
-  const ruInline = page.locator('[data-theme-issues="screen.base_width"]');
-  await expect(ruInline).toContainText("от 640 до 3840");
-  await expect(ruInline).toContainText("сейчас 100");
+  const ruAll = await searchAllSettings(page, "Ширина игры");
+  const ruInline = ruAll.getByTestId("all-setting-screen.base_width").getByTestId("setting-issues");
+  await expect(ruInline).toContainText(/от 640 до 3840\s?px/);
+  await expect(ruInline).toContainText(/сейчас 100\s?px/);
   await expect(ruInline).toContainText("не 16:9 и не 4:3");
   await expect(ruInline).not.toContainText("«»");
 });
