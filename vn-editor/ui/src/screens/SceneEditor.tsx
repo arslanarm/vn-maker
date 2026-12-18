@@ -1494,6 +1494,7 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
               variables={variables}
               condition={step.when}
               onChange={(when) => update({ when })}
+              fieldPrefix="when"
             />
           )}
           <TransitionPatchEditor
@@ -2174,6 +2175,7 @@ function StepChoiceEditor({
       </DndContext>
       <button
         className="small"
+        data-issue-field="options"
         onClick={() =>
           onChange({
             ...step,
@@ -2316,6 +2318,7 @@ function SortableStepChoice({
           variables={project.meta.variables}
           condition={option.condition}
           onChange={(condition) => onUpdate({ ...option, condition })}
+          fieldPrefix={`options[${index}].condition`}
         />
       )}
       <EffectsEditor
@@ -2424,6 +2427,7 @@ function ChoiceEditor({
       </DndContext>
       <button
         className="small"
+        data-issue-field="options"
         onClick={() =>
           onChange({ ...exit, options: [...exit.options, createChoiceOption(project, scene.id)] })
         }
@@ -2539,6 +2543,7 @@ function SortableChoice({
           variables={project.meta.variables}
           condition={option.condition}
           onChange={(condition) => onUpdate({ ...option, condition })}
+          fieldPrefix={`options[${index}].condition`}
         />
       )}
       <EffectsEditor
@@ -2589,6 +2594,7 @@ function BranchEditor({
             variables={project.meta.variables}
             condition={branchCase.condition}
             onChange={(condition) => update(index, { ...branchCase, condition })}
+            fieldPrefix={`cases[${index}].condition`}
           />
           <label>
             {t("scene.targetScene")}

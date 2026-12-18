@@ -37,6 +37,49 @@ async function mainText(locator: ReturnType<Page["locator"]>): Promise<string> {
 for (const locale of LOCALES) {
   const ru = locale === "ru";
 
+  test(`F1 (${locale}): "Open this moment" on a bad option condition focuses that condition's variable`, async ({ page }) => {
+    await openDemo(page, locale);
+    await page.evaluate(async () => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+      store.mutateProject((project: any) => {
+        const rooftop = project.scenes.rooftop;
+        const options = rooftop.exit.options.map((option: any, index: number) =>
+          index === 0 ? { ...option, condition: { all: [{ variable: "missing", op: "eq", value: true }] } } : option,
+        );
+        return { ...project, scenes: { ...project.scenes, rooftop: { ...rooftop, exit: { ...rooftop.exit, options } } } };
+      });
+      await store.validateNow();
+    });
+    await openProblems(page);
+    const card = page.getByTestId("problem-card").filter({ hasText: /missing/ }).first();
+    await card.locator(".v2-problem-main").click();
+    await expect(card.getByTestId("problem-action")).toHaveText(ru ? "Открыть этот момент" : "Open this moment");
+    await card.getByTestId("problem-action").click();
+    const field = page.locator('[data-issue-field="options[0].condition.all[0].variable"]');
+    await expect(field).toHaveCount(1);
+    await expect(field).toBeFocused();
+  });
+
+  test(`F1 (${locale}): "Open this moment" on a choice with no options focuses Add option`, async ({ page }) => {
+    await openDemo(page, locale);
+    await page.evaluate(async () => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+      store.mutateProject((project: any) => {
+        const rooftop = project.scenes.rooftop;
+        return { ...project, scenes: { ...project.scenes, rooftop: { ...rooftop, exit: { type: "choice", options: [] } } } };
+      });
+      await store.validateNow();
+    });
+    await openProblems(page);
+    const card = page.getByTestId("problem-card").filter({ hasText: ru ? /нет вариантов|без вариантов|вариант/ : /no options|option/ }).first();
+    await card.locator(".v2-problem-main").click();
+    await card.getByTestId("problem-action").click();
+    const add = page.locator('button[data-issue-field="options"]');
+    await expect(add).toHaveCount(1);
+    await expect(add).toBeFocused();
+    await expect(add).toHaveText(ru ? "+ Вариант" : "+ Option");
+  });
+
   test(`F3 (${locale}): theme value out of range shows its message and fold at the field in Design → All settings`, async ({ page }) => {
     await openDemo(page, locale);
     await page.evaluate(async () => {
@@ -84,6 +127,32 @@ for (const locale of LOCALES) {
       await store.validateNow();
     });
     await expect(row.locator(".error-text")).toHaveCount(0);
+  });
+
+  test(`F3 (${locale}): an error in a folded "Not used by the game yet" setting opens the group and shows at the row`, async ({ page }) => {
+    await openDemo(page, locale);
+    await page.evaluate(async () => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any; setState: (value: any) => void } }).__VN_EDITOR_STORE__;
+      const state = store.getState();
+      const theme = structuredClone(state.snapshot.theme);
+      theme.menus ??= {};
+      theme.menus.chrome ??= {};
+      theme.menus.chrome.side_tab ??= {};
+      theme.menus.chrome.side_tab.style ??= {};
+      theme.menus.chrome.side_tab.style.hover = { ...(theme.menus.chrome.side_tab.style.hover ?? {}), color: "not-a-colour" };
+      state.updateTheme(theme);
+      await state.validateNow();
+      state.setTab("theme");
+      store.setState({ visualSelectedId: "menus.chrome.side_tab" });
+    });
+    await page.getByTestId("open-all-settings").click();
+    const all = page.getByTestId("v2-all-settings");
+    await expect(all.getByTestId("all-settings-inactive")).toHaveAttribute("open", "");
+    const issue = all.locator('.error-text[data-theme-issue-field="menus.chrome.side_tab.style.hover.color"]');
+    await expect(issue).toHaveCount(1);
+    await expect(issue).toBeVisible();
+    await expect(all.locator('.v2-setting-row.has-issue:has(.error-text[data-theme-issue-field="menus.chrome.side_tab.style.hover.color"])')).toHaveCount(1);
+    await expect(issue).toContainText(ru ? "некорректен" : "isn’t valid");
   });
 
   test(`F2 (${locale}): an empty help row action shows once in Content and at the field in the Design inspector`, async ({ page }) => {

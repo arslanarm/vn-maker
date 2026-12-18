@@ -528,6 +528,21 @@ function openScreensContentField(field: string) {
 
 const NO_ISSUES: Issue[] = [];
 
+/** An error at this setting: such a row shows even when hidden or folded. */
+function settingHasError(
+  setting: Setting,
+  document: Doc,
+  issues: Issue[],
+  owner: string | null | undefined,
+  pathHint: string | null | undefined,
+): boolean {
+  if (issues.length === 0) return false;
+  const path = materializePath(setting.path, document, owner, pathHint);
+  return rowIssues(issues, [path], setting.file === "screens" ? "screens" : "theme").some(
+    (issue) => issue.severity === "error",
+  );
+}
+
 /** A settings row's own problems: plain message + closed Details fold at the field. */
 function SettingRowIssues({ list, kind }: { list: Issue[]; kind: "theme" | "screens" }) {
   if (list.length === 0) return null;
@@ -719,7 +734,7 @@ export function SettingRow({
 
   return (
     <div
-      className={`v2-setting-row${changed ? " changed" : ""}${highlighted ? " issue-focus" : ""}${issues.some((issue) => issue.severity === "error") ? " has-issue" : ""}`}
+      className={`v2-setting-row${changed ? " changed" : ""}${highlighted ? " issue-focus" : ""}${issues.some((issue) => issue.severity === "error") ? " has-issue" : issues.length > 0 ? " has-warning" : ""}`}
       data-setting-path={rowKey}
       data-testid={testId}
       onPointerDownCapture={() => useEditor.getState().beginHistoryGroup()}
@@ -868,11 +883,14 @@ export function InspectorPanel({
   const ru = getLocale() === "ru";
   const sample = useMemo(() => firstStoryLine(project), [project]);
   const currentScreens = screens ?? emptyScreens();
-  // As in All settings: the field a problem points at shows even with its switch off.
+  const snapshotIssues = useEditor((state) => state.snapshot?.issues ?? NO_ISSUES);
+  // As in All settings: the field a problem points at, or one with an error,
+  // shows even with its switch off.
   const rows = inspectorRows(owner).filter((row) =>
-    row.settings.every((setting) =>
-      settingShownOrFocused(setting, setting.file === "screens" ? currentScreens : theme, focusPath),
-    ),
+    row.settings.every((setting) => {
+      const doc = setting.file === "screens" ? currentScreens : theme;
+      return settingShownOrFocused(setting, doc, focusPath) || settingHasError(setting, doc, snapshotIssues, owner, focusPath);
+    }),
   );
   const groups = groupInspectorRows(owner, rows, ru);
   const focus = (path: string | null, kind: "theme" | "screens") => {
@@ -987,12 +1005,16 @@ export function AllSettingsPanel({
     if (focusPath) setQuery("");
   }, [focusPath]);
   const currentScreens = screens ?? emptyScreens();
+  const snapshotIssues = useEditor((state) => state.snapshot?.issues ?? NO_ISSUES);
   const grouped = useMemo(() => {
     const found = query.trim() ? searchSettings(query, ru, owner) : allSettingsForFocus(owner, focusPath ?? null);
-    // A field the editor was asked to open shows even when its switch is off.
-    const list = found.filter((setting) =>
-      settingShownOrFocused(setting, setting.file === "screens" ? currentScreens : theme, focusPath),
-    );
+    // A field the editor was asked to open, or one with an error, shows even
+    // when its switch is off.
+    const list = found.filter((setting) => {
+      const doc = setting.file === "screens" ? currentScreens : theme;
+      const settingOwner = ownerPatternMatches(setting.owner, owner) ? owner : undefined;
+      return settingShownOrFocused(setting, doc, focusPath) || settingHasError(setting, doc, snapshotIssues, settingOwner, focusPath);
+    });
     const groups: { key: string; settings: Setting[]; part: string }[] = [];
     const byKey = new Map<string, (typeof groups)[number]>();
     for (const setting of list) {
@@ -1006,7 +1028,7 @@ export function AllSettingsPanel({
       group.settings.push(setting);
     }
     return groups;
-  }, [currentScreens, focusPath, query, owner, ru, theme]);
+  }, [currentScreens, focusPath, query, owner, ru, theme, snapshotIssues]);
   const focus = (path: string | null, kind: "theme" | "screens") => {
     window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: path ? { kind, path } : null }));
   };
@@ -1039,6 +1061,18 @@ export function AllSettingsPanel({
       ),
     [splitRows.inactive],
   );
+  // An error can't hide in the folded "Not used by the game yet" group.
+  const errorInInactive = useMemo(
+    () =>
+      splitRows.inactive.some((group) =>
+        group.settings.some((setting) => {
+          const doc = setting.file === "screens" ? currentScreens : theme;
+          const settingOwner = ownerPatternMatches(setting.owner, owner) ? owner : undefined;
+          return settingHasError(setting, doc, snapshotIssues, settingOwner, focusPath);
+        }),
+      ),
+    [splitRows.inactive, currentScreens, theme, snapshotIssues, owner, focusPath],
+  );
   const focusInInactive = Boolean(focusKey && inactiveKeys.has(focusKey));
   const lastFocusKeyRef = useRef<string | null>(null);
   const [inactiveOpen, setInactiveOpen] = useState(false);
@@ -1047,8 +1081,8 @@ export function AllSettingsPanel({
     lastFocusKeyRef.current = null;
   }, [owner]);
   useEffect(() => {
-    if (focusInInactive) setInactiveOpen(true);
-  }, [focusInInactive]);
+    if (focusInInactive || errorInInactive) setInactiveOpen(true);
+  }, [focusInInactive, errorInInactive]);
   useEffect(() => {
     if (!focusKey) {
       lastFocusKeyRef.current = null;

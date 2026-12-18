@@ -1232,12 +1232,18 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-all-row .v2-field, .v2-all-row .v2-swatch { height: 22px; }
 .v2-all-row .v2-number { width: 56px; }
 .v2-all-owner { display: block; margin: 2px 0 1px; font-size: 10.5px; line-height: 1.25; color: #c9b5ff; }
-.v2-setting-issues { margin: 2px 0 4px; padding-left: 8px; border-left: 2px solid var(--v2-bad); min-width: 0; }
+/* A row with a problem: a 2px stripe on its left (red error, amber warning)
+   while the problem exists; controls keep their place. */
+.v2-setting-row.has-issue, .v2-setting-row.has-warning { position: relative; }
+.v2-setting-row.has-issue::before, .v2-setting-row.has-warning::before {
+  content: ""; position: absolute; left: -6px; top: 0; bottom: 0; width: 2px; border-radius: 1px; background: var(--v2-bad);
+}
+.v2-setting-row.has-warning::before { background: var(--v2-warn); }
+.v2-setting-issues { margin: 2px 0 4px; min-width: 0; }
 .v2-setting-issue + .v2-setting-issue { margin-top: 4px; }
-.v2-setting-issues .theme-issue, .v2-setting-issues .screens-issue { margin: 0; font-size: 11.5px; line-height: 1.3; overflow-wrap: anywhere; }
+.v2-setting-issues .theme-issue, .v2-setting-issues .screens-issue { margin: 0; font-size: 11.5px; line-height: 1.3; overflow-wrap: break-word; word-break: normal; }
 .v2-setting-issues .error-text { color: var(--v2-bad); }
 .v2-setting-issues .theme-warning, .v2-setting-issues .screens-warning { color: var(--v2-warn); }
-.v2-setting-issues:not(:has(.error-text)) { border-left-color: var(--v2-warn); }
 .v2-setting-hint { margin: 0 0 3px; font-size: 10.5px; line-height: 1.25; color: var(--v2-mute); display: flex; gap: 6px; flex-wrap: wrap; }
 .v2-setting-hint em { color: #c9b5ff; font-style: normal; }
 .v2-inactive-note { margin: 1px 0 3px; font-size: 10.5px; color: var(--v2-mute); }
