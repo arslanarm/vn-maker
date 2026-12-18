@@ -384,6 +384,29 @@ for (const locale of ["en", "ru"] as const) {
   });
 }
 
+test("a new answer starts with its caret in the middle of its empty button", async ({ page }) => {
+  await openScene(page);
+  await openChoice(page);
+  const first = (await page.locator('[data-stage-item="game.choice.0"]').boundingBox())!;
+  await page.mouse.click(first.x + first.width / 2, first.y + first.height / 2);
+  await expect(answerText(page)).toHaveText("Stay");
+  const count = (await steps(page)).find((step) => step.id === "ask")!.options!.length;
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await steps(page)).find((step) => step.id === "ask")!.options!.length).toBe(count + 1);
+  const field = answerText(page);
+  await expect(field).toHaveText("");
+  await expect(field).toBeFocused();
+  // Enter puts the new answer right after the one being typed.
+  const button = (await page.locator('[data-stage-item="game.choice.1"]').boundingBox())!;
+  const caret = page.getByTestId("stage-caret");
+  await expect(caret).toBeVisible();
+  const at = (await caret.boundingBox())!;
+  // No hint text inside the button, and the caret is where the first letter will go.
+  expect(Math.abs(at.x + at.width / 2 - (button.x + button.width / 2))).toBeLessThan(2);
+  expect(Math.abs(at.y + at.height / 2 - (button.y + button.height / 2))).toBeLessThan(2);
+});
+
 test("a player that can't measure answers gets the editor's own box", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("vn-mock-old-choices", "1"));
   await openScene(page);

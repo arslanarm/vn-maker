@@ -44,6 +44,17 @@ describe("stage caret", () => {
     expect(field("a😀", 99)(3)).toMatchObject({ left: 30 });
   });
 
+  it("stands in the middle of an empty answer, at the start of an empty line", () => {
+    const root = document.createElement("div");
+    root.getBoundingClientRect = () => ({ left: 100.4, top: 50.3, width: 440, height: 40, right: 540.4, bottom: 90.3 }) as DOMRect;
+    Object.defineProperty(root, "offsetWidth", { value: 440 });
+    root.style.paddingTop = "2.5px";
+    root.style.lineHeight = "37.5px";
+    expect(caretAt(root, 0, () => [])).toEqual({ left: 100.4, top: 52.8, width: 2, height: 37.5 });
+    root.style.textAlign = "center";
+    expect(caretAt(root, 0, () => [])).toMatchObject({ left: 100.4 + 220 - 1, top: 52.8 });
+  });
+
   it("stands on an empty last line", () => {
     expect(field("ab\n", 99)(3)).toMatchObject({ top: 20, height: 20 });
     expect(lettersAround("ab\ncd", 2).after).toBeNull();

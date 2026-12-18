@@ -10048,14 +10048,21 @@ fn choice_label(
         },
     );
     let line_height = size * 1.25;
-    let total = laid.lines.len() as f32 * line_height;
     ChoiceLabel {
         role,
         size,
         line_height,
-        first_baseline: rect.y + (rect.h - total) / 2.0 + size,
+        first_baseline: choice_first_baseline(rect, laid.lines.len(), size, line_height),
         laid,
     }
+}
+
+/// First baseline of an answer's `rows` rows, the block centred top to bottom
+/// on its button. An empty answer counts as one row: the editor's caret and
+/// the first typed letter stand where its words will be.
+fn choice_first_baseline(rect: Rect, rows: usize, size: f32, line_height: f32) -> f32 {
+    let total = rows.max(1) as f32 * line_height;
+    rect.y + (rect.h - total) / 2.0 + size
 }
 
 /// Width the words of an answer wrap at on a button `width` wide.
@@ -15942,6 +15949,18 @@ mod tests {
                 vn_core::theme::FontRole::Dialogue
             )
         );
+    }
+
+    #[test]
+    fn an_empty_answer_has_its_row_in_the_middle_of_the_button() {
+        let button = Rect::new(100.0, 200.0, 400.0, 43.0);
+        // One row of 27.5 centred in 43: its top at 7.75, the baseline 22 below.
+        let one = choice_first_baseline(button, 1, 22.0, 27.5);
+        assert!((one - (200.0 + 7.75 + 22.0)).abs() < 1e-4);
+        // Nothing typed yet: the row the first letter goes in, not half a row lower.
+        assert_eq!(choice_first_baseline(button, 0, 22.0, 27.5), one);
+        // Two rows: the block goes up half a row.
+        assert!((choice_first_baseline(button, 2, 22.0, 27.5) - (one - 13.75)).abs() < 1e-4);
     }
 
     #[test]

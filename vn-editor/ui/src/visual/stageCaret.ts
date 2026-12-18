@@ -83,11 +83,32 @@ export function caretAt(root: HTMLElement, offset: number, measure = (start: num
   if (caret) return caret;
   // An empty line: below the last letter before it, at the start of the line.
   const box = root.getBoundingClientRect();
+  const inner = contentBox(root, box);
   const above = text.slice(0, offset).replace(/\n+$/, "");
   const last = letter(lettersAround(text, above.length).before);
-  const height = last?.height ?? box.height / Math.max(1, text.split("\n").length);
-  const top = last ? last.top + (offset - above.length) * height : box.top + offset * height;
-  return { left: box.left, top, width: CARET_WIDTH, height };
+  const height = last?.height ?? inner.lineHeight ?? inner.height / Math.max(1, text.split("\n").length);
+  const top = last ? last.top + (offset - above.length) * height : inner.top + offset * height;
+  // A centred field (an answer on its button) starts an empty line in the middle.
+  const left = inner.centred ? inner.left + inner.width / 2 - CARET_WIDTH / 2 : inner.left;
+  return { left, top, width: CARET_WIDTH, height };
+}
+
+/** The field's box inside its padding, in window pixels (the field may be
+ * drawn scaled), with its line height and whether its rows are centred. */
+function contentBox(root: HTMLElement, box: DOMRect) {
+  const style = getComputedStyle(root);
+  const scale = root.offsetWidth > 0 ? box.width / root.offsetWidth : 1;
+  const px = (value: string) => (Number.parseFloat(value) || 0) * scale;
+  const [top, left, right] = [px(style.paddingTop), px(style.paddingLeft), px(style.paddingRight)];
+  const lineHeight = Number.parseFloat(style.lineHeight);
+  return {
+    left: box.left + left,
+    top: box.top + top,
+    width: Math.max(0, box.width - left - right),
+    height: Math.max(0, box.height - top),
+    lineHeight: Number.isFinite(lineHeight) && lineHeight > 0 ? lineHeight * scale : undefined,
+    centred: (root.style.textAlign || style.textAlign) === "center",
+  };
 }
 
 /** Lines under the letters that an input method is still composing. */

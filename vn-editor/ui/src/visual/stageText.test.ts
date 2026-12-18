@@ -117,7 +117,7 @@ describe("stage text field", () => {
     const style = stageTextStyle(answer, frame, 22);
     // The wrap box sits in the middle of the button, its rows centred in it.
     expect(letterOrigin(style).left).toBeCloseTo(480 - 220, 6);
-    expect(style).toMatchObject({ textAlign: "center", whiteSpace: "break-spaces", width: 440 });
+    expect(style).toMatchObject({ textAlign: "center", whiteSpace: "pre-wrap", width: 440 });
     expect(letterOrigin(style).top + 22).toBeCloseTo(0.4 * 540 + 22, 6);
     // Typed onto a second row: the player centres both rows on the button, so
     // the block goes up half a row; back to one row, it comes down again.

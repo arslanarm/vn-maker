@@ -154,8 +154,9 @@ export function stageTextStyle(
     fontKerning: "none" as const,
     fontVariantLigatures: "none" as const,
     textRendering: "geometricPrecision" as const,
-    // An answer's trailing space counts in its row's width, as in the player.
-    whiteSpace: centred ? ("break-spaces" as const) : ("pre-wrap" as const),
+    // Spaces where a row wraps (or ends) hang outside it: the player leaves them
+    // out of the row's width when it centres an answer.
+    whiteSpace: "pre-wrap" as const,
     ...(centred ? { textAlign: "center" as const } : {}),
   };
 }
