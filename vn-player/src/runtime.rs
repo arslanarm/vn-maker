@@ -4773,6 +4773,23 @@ fn still_story_at_index<'a>(
     theme: &Theme,
     layout: &UiLayout,
 ) -> Result<StillMoment<'a>, String> {
+    let (story, at) = settled_story_at(project, scene_ref, index, &theme.transitions)?;
+    let screen = make_still_screen(at.line, at.choice, fonts, theme, layout);
+    Ok(StillMoment {
+        story,
+        screen,
+        choice_options: at.choice_options,
+    })
+}
+
+/// The story standing settled at step `index` of a scene, and what the
+/// player sees there. `index` one past the last step is the scene's end.
+fn settled_story_at<'a>(
+    project: &'a vn_core::Project,
+    scene_ref: &vn_core::model::Scene,
+    index: usize,
+    transitions: &vn_core::theme::Transitions,
+) -> Result<(Story<'a>, vn_core::story::StateAt), String> {
     let scene = scene_ref.id.as_str();
     let at = vn_core::story::visual_state_at(project, scene, index)
         .map_err(|error| error.to_string())?;
@@ -4790,13 +4807,8 @@ fn still_story_at_index<'a>(
     state.finished = at.finished;
     let story = Story::from_state(project, state)
         .map_err(|error| error.to_string())?
-        .with_transition_defaults(&theme.transitions);
-    let screen = make_still_screen(at.line, at.choice, fonts, theme, layout);
-    Ok(StillMoment {
-        story,
-        screen,
-        choice_options: at.choice_options,
-    })
+        .with_transition_defaults(transitions);
+    Ok((story, at))
 }
 
 /// Build the frozen story + screen for an in-game preview state from the pure
@@ -5905,6 +5917,144 @@ fn scrub_length() -> f64 {
         .fold(0.0, f64::max)
 }
 
+// ---- Scene change scrub (preview only, `scene_transition_scrub_version`) ----
+//
+// The stage shows a scene enter/exit transition part-way: the outgoing
+// scene's moment and the incoming scene's moment are both built settled, the
+// transition resolves as in play (route override > source exit > target enter
+// > theme) and is held `t` ms in. With no outgoing scene (the start scene)
+// the old side is the theme's transition colour.
+
+thread_local! {
+    /// The outgoing side of a scrubbed scene change that starts from nothing.
+    static SCENE_FROM_COLOR: RefCell<Option<Color>> = const { RefCell::new(None) };
+}
+
+/// One side of a scrubbed scene change: a scene and the step of its moment.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+struct SceneSide<'r> {
+    scene: &'r str,
+    step: &'r str,
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn side_index(scene: &vn_core::model::Scene, step: &str, last: bool) -> Result<usize, String> {
+    if step.is_empty() {
+        return Ok(if last {
+            scene.steps.len().saturating_sub(1)
+        } else {
+            0
+        });
+    }
+    scene
+        .steps
+        .iter()
+        .position(|item| item.id() == step)
+        .ok_or_else(|| format!("unknown step `{step}` in scene `{}`", scene.id))
+}
+
+/// The scene change from `from` (None: from the theme colour) to `to`, with
+/// the route of `from`'s choice exit (`option`), `t_ms` in. Returns the
+/// incoming story and the transition's length in ms (0 when it is instant).
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn scene_scrub_moment<'a>(
+    project: &'a vn_core::Project,
+    from: Option<SceneSide<'_>>,
+    to: SceneSide<'_>,
+    option: Option<usize>,
+    t_ms: f64,
+    transitions: &vn_core::theme::Transitions,
+) -> Result<(Story<'a>, f64), String> {
+    let to_scene = project
+        .scene(to.scene)
+        .ok_or_else(|| format!("unknown scene `{}`", to.scene))?;
+    let to_index = side_index(to_scene, to.step, false)?;
+    let outgoing = match &from {
+        Some(side) => {
+            let scene = project
+                .scene(side.scene)
+                .ok_or_else(|| format!("unknown scene `{}`", side.scene))?;
+            let index = side_index(scene, side.step, true)?;
+            let at = vn_core::story::visual_state_at(project, side.scene, index)
+                .map_err(|error| error.to_string())?;
+            Some((scene, at.visual))
+        }
+        None => None,
+    };
+    let explicit = match (&outgoing, option) {
+        (Some((scene, _)), Some(option)) => match &scene.exit {
+            vn_core::model::Exit::Choice { options } => options
+                .get(option)
+                .ok_or_else(|| format!("scene `{}` has no answer {option}", scene.id))?
+                .transition
+                .as_ref(),
+            _ => None,
+        },
+        _ => None,
+    };
+    let defaults = vn_core::transitions::TransitionDefaults::from_theme(transitions);
+    let transition = vn_core::transitions::resolve_scene_change(
+        explicit,
+        outgoing
+            .as_ref()
+            .and_then(|(scene, _)| scene.exit_transition.as_ref()),
+        to_scene.enter_transition.as_ref(),
+        Some(&defaults.scene),
+    );
+    let (story, _) = settled_story_at(project, to_scene, to_index, transitions)?;
+
+    // Settle whatever was running, then stand in the incoming moment.
+    let incoming = story.visual().clone();
+    scrub_clear();
+    scene_transition_finish();
+    bg_transition_reset();
+    CURRENT_BG.with(|cell| *cell.borrow_mut() = incoming.background.clone());
+    sprite_anims_reset();
+    sprites_sync(&incoming);
+    inserts_reset(&incoming);
+    effects_reset(&incoming.effects);
+    camera_snap(incoming.camera);
+
+    let length = if transition.kind == vn_core::model::TransitionKind::None {
+        0.0
+    } else {
+        transition.duration_ms.max(0.0)
+    };
+    let t = if t_ms.is_finite() {
+        t_ms.clamp(0.0, length)
+    } else {
+        0.0
+    };
+    if t < length {
+        match outgoing {
+            Some((_, visual)) => SCENE_SNAPSHOT.with(|cell| {
+                *cell.borrow_mut() = Some(WorldSnapshot {
+                    effects: visual.effects.clone(),
+                    camera: visual.camera,
+                    shake: (0.0, 0.0),
+                    visual,
+                })
+            }),
+            None => {
+                let color =
+                    parse_hex_color(&transitions.color).unwrap_or(Color::from_rgba(0, 0, 0, 255));
+                SCENE_FROM_COLOR.with(|cell| *cell.borrow_mut() = Some(color));
+            }
+        }
+        let mut playback = crate::player_transitions::Playback::start(transition, false);
+        playback.tick(t, false);
+        SCENE_TRANSITION.with(|cell| *cell.borrow_mut() = Some(playback));
+    }
+    SCRUB_AT.with(|cell| cell.set(Some(t)));
+    Ok((story, length))
+}
+
+/// How far a held scene change stands, in ms (tests).
+#[cfg(test)]
+fn scene_scrub_elapsed() -> Option<f64> {
+    SCENE_TRANSITION.with(|cell| cell.borrow().as_ref().map(|p| p.elapsed_ms))
+}
+
 /// Serve one `vn-preview-scrub` request: show the step part-way, answer with
 /// the effect's length.
 #[cfg(target_arch = "wasm32")]
@@ -5925,10 +6075,25 @@ fn apply_scrub_request<'a>(
         "type": "vn-preview-scrub-result",
         "seq": request["seq"],
     });
-    let scene = request["scene"].as_str().unwrap_or_default();
-    let step = request["step"].as_str().unwrap_or_default();
     let t_ms = request["t_ms"].as_f64().unwrap_or(0.0);
-    match scrub_moment(project, scene, step, t_ms, &theme.transitions) {
+    // `to_scene`: a scene change (`scene_transition_scrub_version`).
+    let shown = if let Some(to_scene) = request["to_scene"].as_str() {
+        let from = request["from_scene"].as_str().map(|scene| SceneSide {
+            scene,
+            step: request["from_step"].as_str().unwrap_or_default(),
+        });
+        let to = SceneSide {
+            scene: to_scene,
+            step: request["to_step"].as_str().unwrap_or_default(),
+        };
+        let option = request["option"].as_u64().map(|option| option as usize);
+        scene_scrub_moment(project, from, to, option, t_ms, &theme.transitions)
+    } else {
+        let scene = request["scene"].as_str().unwrap_or_default();
+        let step = request["step"].as_str().unwrap_or_default();
+        scrub_moment(project, scene, step, t_ms, &theme.transitions)
+    };
+    match shown {
         Ok((moment, length)) => {
             *story = moment;
             // The effect alone: no line or menu over it.
@@ -7955,6 +8120,7 @@ fn bg_transition_skippable() -> Option<bool> {
 fn scene_transition_finish() {
     SCENE_TRANSITION.with(|c| *c.borrow_mut() = None);
     SCENE_SNAPSHOT.with(|c| *c.borrow_mut() = None);
+    SCENE_FROM_COLOR.with(|c| *c.borrow_mut() = None);
     release_scene_rts();
 }
 
@@ -8802,6 +8968,16 @@ fn snapshot_insert_anims(visual: &vn_core::story::VisualState) -> Vec<InsertAnim
         .collect()
 }
 
+/// Paint a whole render target one colour: the outgoing side of a scene
+/// change that starts from nothing.
+fn fill_render_target(rt: &RenderTarget, sw: f32, sh: f32, color: Color) {
+    let mut camera = Camera2D::from_display_rect(Rect::new(0.0, 0.0, sw, sh));
+    camera.render_target = Some(rt.clone());
+    set_camera(&camera);
+    clear_background(color);
+    set_default_camera();
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_world_snapshot(
     snap: &WorldSnapshot,
@@ -9065,38 +9241,33 @@ fn draw_world(
 
     if scene_transition_active() {
         if ensure_scene_rts(sw_u, sh_u) {
-            use crate::player_transitions::{transition_source, FrameSource, TransitionSide};
+            use crate::player_transitions::{scene_frame_sources, FrameSource};
             let kind = scene_transition_kind().unwrap_or(vn_core::model::TransitionKind::None);
             let phase = scene_transition_phase().unwrap_or(vn_core::model::TransitionPhase::OutIn);
-            let still = crate::preview::still();
-            let reduce_motion = persistent.settings.reduce_motion;
-            let outgoing_source = transition_source(
+            // A scrubbed scene change is an explicit editor request: both
+            // sides are drawn whatever still or reduce motion say.
+            let scrubbing = scrub_at().is_some();
+            let (outgoing_source, incoming_source) = scene_frame_sources(
                 kind,
                 phase,
-                TransitionSide::Outgoing,
-                false,
-                still,
-                reduce_motion,
-            );
-            let incoming_source = transition_source(
-                kind,
-                phase,
-                TransitionSide::Incoming,
-                false,
-                still,
-                reduce_motion,
+                crate::preview::still(),
+                persistent.settings.reduce_motion,
+                scrubbing,
             );
             let outgoing_done =
                 SCENE_RTS.with(|c| c.borrow().as_ref().is_some_and(|r| r.outgoing_done));
             if !outgoing_done {
                 if outgoing_source == FrameSource::Frozen {
                     let snap = SCENE_SNAPSHOT.with(|c| c.borrow().clone());
+                    let color = SCENE_FROM_COLOR.with(|c| *c.borrow());
                     let rt = SCENE_RTS.with(|c| c.borrow().as_ref().map(|r| r.outgoing.clone()));
-                    if let (Some(snap), Some(rt)) = (snap, rt) {
-                        render_world_snapshot(
+                    match (snap, color, rt) {
+                        (Some(snap), _, Some(rt)) => render_world_snapshot(
                             &snap, &rt, fonts, bundle, textures, theme, layout, persistent,
                             skip_mode, sw, sh,
-                        );
+                        ),
+                        (None, Some(color), Some(rt)) => fill_render_target(&rt, sw, sh, color),
+                        _ => {}
                     }
                 }
                 SCENE_RTS.with(|c| {
@@ -9131,8 +9302,13 @@ fn draw_world(
                 save_last_snapshot(story.visual(), &effects_current());
                 set_default_camera();
                 clear_background(Color::from_rgba(8, 10, 16, 255));
-                let comp =
-                    scene_transition_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
+                // A scrub holds the transition where the editor put it.
+                let dt_ms = if scrubbing {
+                    0.0
+                } else {
+                    get_frame_time() as f64 * 1000.0
+                };
+                let comp = scene_transition_tick(dt_ms, effects_instant_flag() && !scrubbing);
                 if let Some(c) = &comp {
                     draw_world_texture(
                         &outgoing_rt.texture,
@@ -18319,6 +18495,297 @@ mod tests {
         assert!((width - 1280.0 * 0.8).abs() < 0.001);
         assert_eq!(size, 32);
         assert_eq!(spacing, 0.0);
+    }
+
+    // ---- The editor's scrub bar: a scene change part-way ----
+
+    fn scene_scrub_project() -> vn_core::Project {
+        use std::collections::BTreeMap;
+        let mut files = BTreeMap::new();
+        files.insert(
+            "project.json".to_string(),
+            format!(
+                r#"{{"format_version":{},"title":"T","start_scene":"a"}}"#,
+                vn_core::FORMAT_VERSION
+            ),
+        );
+        files.insert(
+            "characters/anna.json".to_string(),
+            r#"{"id":"anna","display_name":"Anna","expressions":{"neutral":"a.png"}}"#.to_string(),
+        );
+        // `a` ends with a dissolve; its second answer has a wipe of its own.
+        files.insert(
+            "scenes/a.json".to_string(),
+            r#"{"id":"a","title":"A","graph_pos":{"x":0.0,"y":0.0},
+                "enter_transition":{"kind":"fade","duration_ms":500,"easing":"linear"},
+                "exit_transition":{"kind":"dissolve","duration_ms":600,"easing":"linear"},
+                "steps":[
+                    {"id":"bg","type":"background","asset":"bg_a.png"},
+                    {"id":"anna","type":"show","character":"anna","expression":"neutral","position":"center"},
+                    {"id":"say","type":"line","text":"Hi"}
+                ],
+                "exit":{"type":"choice","options":[
+                    {"text":"Go","target":"b"},
+                    {"text":"Wipe","target":"b","transition":{"kind":"wipe","direction":"left","duration_ms":300,"easing":"linear"}}
+                ]}}"#
+                .to_string(),
+        );
+        files.insert(
+            "scenes/b.json".to_string(),
+            r#"{"id":"b","title":"B","graph_pos":{"x":1.0,"y":0.0},
+                "enter_transition":{"kind":"fade","duration_ms":400,"easing":"linear"},
+                "steps":[
+                    {"id":"bg","type":"background","asset":"bg_b.png"},
+                    {"id":"say","type":"line","text":"There"}
+                ],
+                "exit":{"type":"goto","scene":"c"}}"#
+                .to_string(),
+        );
+        // An animated background comes in under a dissolve.
+        files.insert(
+            "scenes/c.json".to_string(),
+            r#"{"id":"c","title":"C","graph_pos":{"x":2.0,"y":0.0},
+                "enter_transition":{"kind":"dissolve","duration_ms":400,"easing":"linear"},
+                "steps":[
+                    {"id":"bg","type":"background","asset":"assets/images/test.anim.json"},
+                    {"id":"say","type":"line","text":"Moving"}
+                ],
+                "exit":{"type":"end"}}"#
+                .to_string(),
+        );
+        vn_core::Project::from_files(files).unwrap()
+    }
+
+    fn side<'r>(scene: &'r str, step: &'r str) -> SceneSide<'r> {
+        SceneSide { scene, step }
+    }
+
+    fn held_composite() -> Option<crate::player_transitions::Composite> {
+        SCENE_TRANSITION.with(|cell| cell.borrow().as_ref().map(|p| p.composite()))
+    }
+
+    #[test]
+    fn scene_scrub_shows_a_scene_change_at_start_middle_end_and_past_it() {
+        let project = scene_scrub_project();
+        let theme = Theme::default();
+        let scrub = |t: f64| {
+            scene_scrub_moment(
+                &project,
+                Some(side("a", "say")),
+                side("b", "say"),
+                Some(0),
+                t,
+                &theme.transitions,
+            )
+            .unwrap()
+        };
+        // `a`'s exit wins over `b`'s enter, as in play.
+        let (_, length) = scrub(0.0);
+        assert_eq!(length, 600.0);
+        assert_eq!(scrub_at(), Some(0.0));
+        assert_eq!(scene_scrub_elapsed(), Some(0.0));
+        let start = held_composite().unwrap();
+        assert_eq!((start.old_alpha, start.new_alpha), (1.0, 0.0));
+        // The old side is `a`'s last moment, settled.
+        let old = SCENE_SNAPSHOT.with(|cell| cell.borrow().clone()).unwrap();
+        let a_end = vn_core::story::visual_state_at(&project, "a", 2)
+            .unwrap()
+            .visual;
+        assert_eq!(old.visual, a_end);
+        assert_eq!(old.visual.background.as_deref(), Some("bg_a.png"));
+
+        // Half-way: the dissolve keeps the old scene opaque under the new one
+        // at half, so the middle is never darker than both (#y7ydvig9).
+        scrub(300.0);
+        assert_eq!(scene_scrub_elapsed(), Some(300.0));
+        let mid = held_composite().unwrap();
+        assert!((mid.old_alpha - 1.0).abs() < 1e-6, "old {}", mid.old_alpha);
+        assert!((mid.new_alpha - 0.5).abs() < 1e-6, "new {}", mid.new_alpha);
+        assert!(mid.backdrop_alpha < 1e-6);
+
+        // The end is `b`'s first moment, settled, with nothing held.
+        let (story, _) = scrub(600.0);
+        assert!(held_composite().is_none());
+        assert!(SCENE_SNAPSHOT.with(|cell| cell.borrow().is_none()));
+        let b_start = vn_core::story::visual_state_at(&project, "b", 1)
+            .unwrap()
+            .visual;
+        assert_eq!(story.visual(), &b_start);
+        assert_eq!(story.visual().background.as_deref(), Some("bg_b.png"));
+        assert_eq!(
+            CURRENT_BG.with(|cell| cell.borrow().clone()).as_deref(),
+            Some("bg_b.png")
+        );
+
+        // Past the end stays at the end.
+        scrub(9000.0);
+        assert_eq!(scrub_at(), Some(600.0));
+        assert!(held_composite().is_none());
+        scrub_clear();
+        scene_transition_finish();
+    }
+
+    #[test]
+    fn scene_scrub_twice_gives_the_same_frame() {
+        let project = scene_scrub_project();
+        let theme = Theme::default();
+        let scrub = |t: f64| {
+            scene_scrub_moment(
+                &project,
+                Some(side("a", "say")),
+                side("b", "say"),
+                Some(0),
+                t,
+                &theme.transitions,
+            )
+            .unwrap()
+        };
+        let (first, _) = scrub(250.0);
+        let first = first.visual().clone();
+        let first_comp = held_composite().unwrap();
+        // Something else ran in between: the next scrub settles it first.
+        scrub_moment(&scrub_project(), "s", "enter", 100.0, &theme.transitions).unwrap();
+        scene_scrub_moment(
+            &project,
+            None,
+            side("a", "say"),
+            None,
+            100.0,
+            &theme.transitions,
+        )
+        .unwrap();
+        let (second, _) = scrub(250.0);
+        assert_eq!(&first, second.visual());
+        assert_eq!(first_comp, held_composite().unwrap());
+        assert_eq!(scene_scrub_elapsed(), Some(250.0));
+        // The colour of a start from nothing does not linger.
+        assert!(SCENE_FROM_COLOR.with(|cell| cell.borrow().is_none()));
+        scrub_clear();
+        scene_transition_finish();
+    }
+
+    #[test]
+    fn scene_scrub_follows_the_answer_that_leads_there() {
+        let project = scene_scrub_project();
+        let theme = Theme::default();
+        // The second answer's own wipe wins over the scene's exit.
+        let (_, length) = scene_scrub_moment(
+            &project,
+            Some(side("a", "say")),
+            side("b", "say"),
+            Some(1),
+            150.0,
+            &theme.transitions,
+        )
+        .unwrap();
+        assert_eq!(length, 300.0);
+        assert_eq!(
+            scene_transition_kind(),
+            Some(vn_core::model::TransitionKind::Wipe)
+        );
+        let mid = held_composite().unwrap();
+        assert!((mid.wipe - 0.5).abs() < 1e-6, "wipe {}", mid.wipe);
+        // No such answer: a plain error, nothing held.
+        assert!(scene_scrub_moment(
+            &project,
+            Some(side("a", "say")),
+            side("b", "say"),
+            Some(7),
+            0.0,
+            &theme.transitions,
+        )
+        .is_err());
+        scrub_clear();
+        scene_transition_finish();
+    }
+
+    #[test]
+    fn scene_scrub_of_the_start_scene_comes_from_the_colour() {
+        let project = scene_scrub_project();
+        let theme = Theme::default();
+        let (story, length) = scene_scrub_moment(
+            &project,
+            None,
+            side("a", ""),
+            None,
+            250.0,
+            &theme.transitions,
+        )
+        .unwrap();
+        assert_eq!(length, 500.0);
+        assert_eq!(story.current_scene(), "a");
+        assert!(SCENE_SNAPSHOT.with(|cell| cell.borrow().is_none()));
+        let color = SCENE_FROM_COLOR.with(|cell| *cell.borrow()).unwrap();
+        assert_eq!(
+            (color.r, color.g, color.b, color.a),
+            (0.0, 0.0, 0.0, 1.0),
+            "the theme's transition colour"
+        );
+        // An out_in fade is at its colour half-way.
+        let mid = held_composite().unwrap();
+        assert!((mid.backdrop_alpha - 1.0).abs() < 1e-6);
+        scrub_clear();
+        scene_transition_finish();
+        assert!(SCENE_FROM_COLOR.with(|cell| cell.borrow().is_none()));
+    }
+
+    #[test]
+    fn scene_scrub_brings_an_animated_background_in_live() {
+        use crate::player_transitions::{scene_frame_sources, FrameSource};
+        let project = scene_scrub_project();
+        let theme = Theme::default();
+        let (story, length) = scene_scrub_moment(
+            &project,
+            Some(side("b", "say")),
+            side("c", "say"),
+            None,
+            200.0,
+            &theme.transitions,
+        )
+        .unwrap();
+        assert_eq!(length, 400.0);
+        assert_eq!(
+            story.visual().background.as_deref(),
+            Some("assets/images/test.anim.json")
+        );
+        // Held, not cut: the transition is still running at 200 ms...
+        assert!(scene_transition_active());
+        assert_eq!(scene_scrub_elapsed(), Some(200.0));
+        // ...and while the editor scrubs, the incoming scene (with its animated
+        // background) is drawn live and the old one frozen, even in the still
+        // preview with reduce motion on (#tmn4i4vu).
+        assert_eq!(
+            scene_frame_sources(
+                scene_transition_kind().unwrap(),
+                scene_transition_phase().unwrap(),
+                true,
+                true,
+                scrub_at().is_some(),
+            ),
+            (FrameSource::Frozen, FrameSource::Live)
+        );
+        scrub_clear();
+        scene_transition_finish();
+    }
+
+    #[test]
+    fn a_step_scrub_after_a_scene_scrub_drops_the_scene_change() {
+        let project = scene_scrub_project();
+        let theme = Theme::default();
+        scene_scrub_moment(
+            &project,
+            Some(side("a", "say")),
+            side("b", "say"),
+            Some(0),
+            300.0,
+            &theme.transitions,
+        )
+        .unwrap();
+        assert!(scene_transition_active());
+        scrub_moment(&scrub_project(), "s", "enter", 100.0, &theme.transitions).unwrap();
+        assert!(!scene_transition_active());
+        assert!(SCENE_SNAPSHOT.with(|cell| cell.borrow().is_none()));
+        scrub_clear();
     }
 
     // ---- The editor's scrub bar: a step's effect part-way ----

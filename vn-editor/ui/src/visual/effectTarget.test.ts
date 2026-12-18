@@ -34,6 +34,17 @@ describe("effect targets", () => {
     expect(scrubModeFor("sceneEffect", false)).toBe("noRange");
   });
 
+  it("scrubs a scene change only on a player with scene_transition_scrub", () => {
+    expect(scrubModeFor("sceneIn", true, true)).toBe("scrub");
+    expect(scrubModeFor("sceneOut", true, true)).toBe("scrub");
+    // A player from R8 (effects only) or an old one: ▶ as before.
+    expect(scrubModeFor("sceneIn", true, false)).toBe("scene");
+    expect(scrubModeFor("sceneOut", false, true)).toBe("scene");
+    // The flag changes nothing else.
+    expect(scrubModeFor("entrance", false, true)).toBe("old");
+    expect(scrubModeFor("shake", true, true)).toBe("noRange");
+  });
+
   it("plays once on opening unless motion is reduced", () => {
     expect(autoplayFor("scrub", false)).toBe(true);
     expect(autoplayFor("scrub", true)).toBe(false);

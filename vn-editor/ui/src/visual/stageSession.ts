@@ -80,6 +80,8 @@ interface StageSession {
   effect: EffectTarget | null;
   /** The player can show an effect part-way (`effect_scrub`). */
   effectScrub: boolean;
+  /** The player can show a scene change part-way (`scene_transition_scrub`). */
+  sceneScrub: boolean;
   /** A camera chip: `aim` shows the whole picture with the frame on it,
    * `watch` shows the move from the scrub bar. */
   cameraView: "aim" | "watch";
@@ -105,6 +107,7 @@ export const useStage = create<StageSession>(() => ({
   typeNew: null,
   effect: null,
   effectScrub: false,
+  sceneScrub: false,
   cameraView: "aim",
   cameraDraft: null,
 }));

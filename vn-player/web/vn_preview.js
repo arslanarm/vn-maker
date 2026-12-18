@@ -188,6 +188,9 @@
           payload.choice_text = 1;
           // A step's effect part-way (`vn-preview-scrub`, effect_scrub_version 1).
           payload.effect_scrub = 1;
+          // A scene change part-way (`vn-preview-scrub` with `to_scene`,
+          // scene_transition_scrub_version 1).
+          payload.scene_transition_scrub = 1;
         }
         var target = VISUAL_EDIT && VISUAL_EXPECTED_ORIGIN ? VISUAL_EXPECTED_ORIGIN : "*";
         window.parent.postMessage(payload, target);
