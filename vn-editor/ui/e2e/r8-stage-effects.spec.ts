@@ -70,6 +70,13 @@ for (const lang of LANGS) {
 
     // The panel sets the effect; the step gets its own fields.
     await panel.locator('[data-testid=effect-kinds] [data-kind="fade"]').click();
+    // The chosen kind and pace are drawn blue, unlike the others.
+    const look = (selector: string) => panel.locator(selector).evaluate((n) => getComputedStyle(n).borderColor + getComputedStyle(n).backgroundColor);
+    await expect(panel.locator('[data-testid=effect-kinds] [data-kind="fade"]')).toHaveAttribute("aria-checked", "true");
+    expect(await look('[data-testid=effect-kinds] [data-kind="fade"]')).not.toBe(await look('[data-testid=effect-kinds] [data-kind="none"]'));
+    const pace = panel.locator('[data-testid=effect-pace] [aria-checked="true"]');
+    await expect(pace).toHaveCount(1);
+    expect(await look('[data-testid=effect-pace] [aria-checked="true"]')).not.toBe(await look('[data-testid=effect-pace] [aria-checked="false"] >> nth=0'));
     const seconds = panel.locator("[data-testid=effect-time] input[type=number]");
     await seconds.fill("0.6");
     await seconds.press("Enter");

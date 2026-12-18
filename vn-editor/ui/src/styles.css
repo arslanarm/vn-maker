@@ -2383,3 +2383,6 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .scrub-bar.greyed { height: auto; min-height: 38px; padding-top: 4px; padding-bottom: 4px; }
 .scrub-bar.greyed .scrub-track { flex: 0 0 40px; }
 .scrub-bar.greyed .scrub-why { flex: 1 1 auto; max-width: none; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }
+/* The chosen effect kind and pace are blue (this moment); the panel's button rule must not hide them. */
+.v2-shell .v2-panel .content button.effect-kind[aria-checked="true"], .effect-kind[aria-checked="true"] { border: 1px solid var(--v2-here); background: var(--v2-here-bg); color: #bfe1ff; }
+.v2-shell .v2-panel .content .effect-pace button[aria-checked="true"], .effect-pace button[aria-checked="true"] { border: 1px solid var(--v2-here); background: var(--v2-here-bg); color: #bfe1ff; }
