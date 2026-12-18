@@ -561,6 +561,7 @@ export function StepPreview({
                 sceneId={scene.id}
                 stepIndex={stepIndex}
                 stateAt={stateAt}
+                choiceShown={exit || step?.type === "choice"}
                 iframeRef={visibleSlot === "a" ? frameA : frameB}
                 frameUrl={slotUrls[visibleSlot] ? `${visibleSlot}:${slotUrls[visibleSlot]}` : ""}
               />

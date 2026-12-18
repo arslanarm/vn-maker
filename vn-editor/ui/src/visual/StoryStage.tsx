@@ -84,12 +84,15 @@ export function StoryStage({
   sceneId,
   stepIndex,
   stateAt,
+  choiceShown,
   iframeRef,
   frameUrl,
 }: {
   sceneId: string;
   stepIndex: number;
   stateAt: VisualStateAt | null;
+  /** The moment ends with answers: a choice step or the scene's end choice. */
+  choiceShown: boolean;
   iframeRef: RefObject<HTMLIFrameElement>;
   frameUrl: string;
 }) {
@@ -208,7 +211,8 @@ export function StoryStage({
     const gone =
       (target?.kind === "sprite" && !stateAt.visual.sprites[target.character]) ||
       (target?.kind === "insert" && !stateAt.visual.inserts?.[target.insert]) ||
-      (target?.kind === "text" && !stateAt.line);
+      (target?.kind === "text" && !stateAt.line) ||
+      (target?.kind === "answer" && !choiceShown);
     if (gone) select(null);
     // Only a new moment or state can take the selection away.
     // eslint-disable-next-line react-hooks/exhaustive-deps

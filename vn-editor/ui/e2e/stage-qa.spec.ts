@@ -161,6 +161,9 @@ for (const locale of ["en", "ru"] as const) {
     // An earlier moment shows no answers.
     await page.getByTestId("moment-1").click();
     await expect(first).toHaveCount(0);
+    // ...and its panel isn't the end choice's form left from moment 3.
+    await expect(page.locator('[data-testid="stage-inspector"][data-choice]')).toHaveCount(0);
+    expect((await state(page)).visualSelectedId ?? "").not.toMatch(/^game\.choice\./);
   });
 }
 
