@@ -11,6 +11,7 @@ import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import { connectStills, disconnectStills, stills } from "../visual/stills";
 import { StoryStage } from "../visual/StoryStage";
+import { leaveStage } from "../visual/stageLeave";
 import { firstPicture } from "../visual/stageProtocol";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 
@@ -406,6 +407,7 @@ export function StepPreview({
 
   async function playMotion() {
     if (!step || playing) return;
+    leaveStage();
     const duration = Number((step as { duration_ms?: number }).duration_ms ?? 0);
     setPlaying(true);
     if (infoMock) {
@@ -473,6 +475,7 @@ export function StepPreview({
             <button
               className="small"
               onClick={() => {
+                leaveStage();
                 if (infoMock && stateAt) {
                   const displayed = visibleSlotRef.current;
                   frameFor(displayed)?.contentWindow?.postMessage(

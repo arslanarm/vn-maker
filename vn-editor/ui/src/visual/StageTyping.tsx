@@ -71,8 +71,8 @@ export function StageTyping({
   box: VisualRect | null;
   onClose: () => void;
   onFallback: (reason: LineFallback) => void;
-  /** Enter made the next line: type there. */
-  onNext: (stepId: string) => void;
+  /** Enter made the next line (at step `index`): type there. */
+  onNext: (stepId: string, index: number) => void;
 }) {
   const client = useStage((state) => state.client);
   const project = useEditor((state) => state.snapshot?.project);
@@ -188,7 +188,7 @@ export function StageTyping({
           store.mutateProject(() => split.project);
           const index = split.project.scenes[sceneId].steps.findIndex((item) => item.id === split.stepId);
           setSceneStepIndex(index);
-          onNext(split.stepId);
+          onNext(split.stepId, index);
         }}
         onClose={close}
         onFallback={onFallback}

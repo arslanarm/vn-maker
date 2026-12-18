@@ -18,6 +18,7 @@ import { removeAnswer } from "./stageChoices";
 import { removeStep } from "./stageLines";
 import { currentCharacter, importOntoStage, moveCharacter, moveInsert, undoNote, useStage } from "./stageSession";
 import { StageTyping, type LineFallback } from "./StageTyping";
+import { keepsTyping, STAGE_LEAVE_EVENT, type TypingAt } from "./stageLeave";
 import { cycleHit, hitsAt, outlineRect, reachOf, storyTarget, type Reach } from "./storyElements";
 import {
   CORNERS,
@@ -104,9 +105,12 @@ export function StoryStage({
   const [importError, setImportError] = useState<string | null>(null);
   const [note, setNote] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [typing, setTyping] = useState<{ stepId: string; start: { x: number; y: number } | { offset: number }; serial: number } | null>(null);
-  const [answerTyping, setAnswerTyping] = useState<number | null>(null);
+  const [typing, setTyping] = useState<{ stepId: string; start: { x: number; y: number } | { offset: number }; serial: number; at: TypingAt } | null>(null);
+  const [answerTyping, setAnswerTypingNow] = useState<{ index: number; at: TypingAt } | null>(null);
   const sessionNote = useStage((state) => state.note);
+  const typingAt = (answer: number | null): TypingAt => ({ scene: sceneId, moment: stepIndex, answer });
+  const setAnswerTyping = (index: number | null) => setAnswerTypingNow(index === null ? null : { index, at: typingAt(index) });
+  const answerIndex = answerTyping?.index ?? null;
   const overlay = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const draftRef = useRef<Draft | null>(null);
@@ -194,6 +198,32 @@ export function StoryStage({
     // Only a new moment or state can take the selection away.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stateAt]);
+
+  // Typing belongs to its line (or answer) on its moment: leaving either
+  // closes the field, the bar and its "More" (QA F1).
+  const live = mode !== "still";
+  useEffect(() => {
+    const now = { scene: sceneId, moment: stepIndex, selectedId, live };
+    if (typing && !keepsTyping(typing.at, now)) {
+      setTyping(null);
+      useStage.setState({ textField: null });
+    }
+    if (answerTyping && !keepsTyping(answerTyping.at, now)) setAnswerTypingNow(null);
+  }, [sceneId, stepIndex, selectedId, live, typing, answerTyping]);
+
+  // Play: the story runs, nothing is being typed and the line isn't outlined.
+  useEffect(() => {
+    const onLeave = () => {
+      const id = useEditor.getState().visualSelectedId;
+      const kind = id ? storyTarget({ id, source: "scene" })?.kind : null;
+      if (kind === "text" || kind === "answer") select(null);
+      setTyping(null);
+      setAnswerTypingNow(null);
+      useStage.setState({ textField: null });
+    };
+    window.addEventListener(STAGE_LEAVE_EVENT, onLeave);
+    return () => window.removeEventListener(STAGE_LEAVE_EVENT, onLeave);
+  }, [select]);
 
   useEffect(() => {
     const characters: ReturnType<typeof useStage.getState>["characters"] = {};
@@ -458,7 +488,7 @@ export function StoryStage({
 
   function editLine(start: { x: number; y: number } | { offset: number } = { offset: Number.MAX_SAFE_INTEGER }) {
     const stepId = shownLineStep();
-    if (mode === "live" && stepId) setTyping({ stepId, start, serial: Date.now() });
+    if (mode === "live" && stepId) setTyping({ stepId, start, serial: Date.now(), at: typingAt(null) });
     else useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: "text" });
   }
 
@@ -647,10 +677,10 @@ export function StoryStage({
   const answerHome = snapshot ? homeOnStage(snapshot.project, sceneId, stepIndex, answerButtons[0]?.hit) : null;
   // A new answer is on the stage once the player has drawn it: ask again.
   useEffect(() => {
-    if (answerTyping === null || answerButtons.some((button) => button.index === answerTyping)) return;
+    if (answerIndex === null || answerButtons.some((button) => button.index === answerIndex)) return;
     const timer = window.setTimeout(() => refreshRef.current(), 150);
     return () => window.clearTimeout(timer);
-  }, [answerTyping, answerButtons]);
+  }, [answerIndex, answerButtons]);
 
   useEffect(() => {
     if (!sessionNote) return;
@@ -788,7 +818,7 @@ export function StoryStage({
           box={hits.find((hit) => hit.id === "game.dialogue.box" || hit.id === "game.dialogue.adv.gradient")?.rect ?? null}
           onClose={stopTyping}
           onFallback={lineFallback}
-          onNext={(stepId) => setTyping({ stepId, start: { offset: 0 }, serial: Date.now() })}
+          onNext={(stepId, index) => setTyping({ stepId, start: { offset: 0 }, serial: Date.now(), at: { scene: sceneId, moment: index, answer: null } })}
         />
       )}
       {answerHome && answerButtons.length > 0 && mode === "live" && (
@@ -796,7 +826,7 @@ export function StoryStage({
           sceneId={sceneId}
           home={answerHome}
           buttons={answerButtons}
-          typing={answerTyping}
+          typing={answerIndex}
           frame={{ width: size().w, height: size().h }}
           onType={(index) => {
             setAnswerTyping(index);
@@ -806,7 +836,7 @@ export function StoryStage({
           onFallback={() => {
             setAnswerTyping(null);
             useStage.setState({ note: { text: t("stage.fallback.tags") } });
-            useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: `options[${answerTyping ?? 0}].label` });
+            useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: `options[${answerIndex ?? 0}].label` });
           }}
         />
       )}
