@@ -80,6 +80,7 @@ pub fn target_infos(templates: &Path) -> Vec<TargetInfo> {
                 0,
                 0,
                 0,
+                0,
             );
             let missing = !path.is_file();
             let available = !missing && check.is_ok();
@@ -185,7 +186,7 @@ mod tests {
             std::fs::create_dir_all(root.join(target)).unwrap();
             std::fs::write(
                 root.join(target).join("template.json"),
-                br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"player_version":"test"}"#,
+                br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"player_version":"test"}"#,
             )
             .unwrap();
         }

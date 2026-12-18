@@ -80,6 +80,9 @@ pub struct TemplateMeta {
     /// Narrow gate for credits that move by themselves.
     #[serde(default)]
     pub credits_autoscroll_version: u32,
+    /// Narrow gate for tabs and small controls with their own sounds.
+    #[serde(default)]
+    pub control_sounds_version: u32,
     pub player_version: String,
 }
 
@@ -100,6 +103,7 @@ impl TemplateMeta {
             hotspot_styling_version: SUPPORTED_HOTSPOT_STYLING_VERSION,
             credits_styling_version: SUPPORTED_CREDITS_STYLING_VERSION,
             credits_autoscroll_version: SUPPORTED_CREDITS_AUTOSCROLL_VERSION,
+            control_sounds_version: SUPPORTED_CONTROL_SOUNDS_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }
@@ -635,6 +639,14 @@ pub fn export(
     } else {
         0
     };
+    let control_sounds_version = if theme
+        .as_ref()
+        .is_some_and(|theme| theme.has_control_sounds())
+    {
+        SUPPORTED_CONTROL_SOUNDS_VERSION
+    } else {
+        0
+    };
     let character_placement_version = if project.scenes.values().any(|scene| {
         scene.steps.iter().any(|step| match step {
             vn_core::Step::Show {
@@ -674,6 +686,7 @@ pub fn export(
         hotspot_styling_version,
         credits_styling_version,
         credits_autoscroll_version,
+        control_sounds_version,
     )?;
 
     say("Packing the game bundle");
@@ -1209,6 +1222,7 @@ pub fn check_template(
     project_hotspot_styling: u32,
     project_credits_styling: u32,
     project_credits_autoscroll: u32,
+    project_control_sounds: u32,
 ) -> Result<(), ExportError> {
     let template_dir = templates_dir.join(target.as_str());
     let path = template_dir.join(TEMPLATE_META_FILE);
@@ -1278,6 +1292,10 @@ pub fn check_template(
                     meta.player_version
                 ))
             }
+            Ok(meta) if meta.control_sounds_version < project_control_sounds => Some(format!(
+                "it supports control sounds v{} but the project uses control sounds v{}; player {}",
+                meta.control_sounds_version, project_control_sounds, meta.player_version
+            )),
             Ok(_) => None,
             Err(error) => Some(format!("`{}` is invalid: {error}", path.display())),
         },

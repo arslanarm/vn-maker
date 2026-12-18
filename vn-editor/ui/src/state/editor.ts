@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { withControlSounds } from "../theme/controlSounds";
 import { errorMessage, errorPresentation, previewErrorInfo, type PreviewErrorSource } from "../errors";
 import { rewriteAssetReferences } from "../project/references";
 import {
@@ -1337,7 +1338,8 @@ export function createEditorStore(api: EditorApi) {
     updateTheme(theme) {
       const snapshot = get().snapshot;
       if (!snapshot || isEditingBlocked()) return;
-      commit({ project: snapshot.project, theme, screens: snapshot.screens });
+      // Choosing a sound for a tab or small control lets it play, in the same undo step.
+      commit({ project: snapshot.project, theme: withControlSounds(snapshot.theme, theme), screens: snapshot.screens });
     },
     async startPreview() {
       const { snapshot, sceneId } = get();
