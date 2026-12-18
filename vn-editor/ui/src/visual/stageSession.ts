@@ -37,6 +37,9 @@ interface StageSession {
   client: StageClient | null;
   /** `pending` until the player answers; `still` for an old player template. */
   mode: "pending" | "live" | "still";
+  /** The player measures answers on their buttons; without it an answer is
+   * typed in the editor's own box and no answer is checked for fit. */
+  choiceText: boolean;
   characters: Record<string, StageCharacter>;
   /** A drag in progress: the panel shows its numbers before they are written. */
   dragged: { character: string; place: Placement } | null;
@@ -47,17 +50,22 @@ interface StageSession {
   textField: { api: TextFieldApi; state: FormatState; wait: number; words: boolean; x: number } | null;
   /** A note under the stage that offers Undo. */
   note: { text: string; action?: { label: string; run: () => void } } | null;
+  /** Answers of the choice on the stage whose words spill over their button,
+   * as the player measured them (`choiceKey`). Null: nothing measured. */
+  unfit: { choice: string; answers: number[] } | null;
 }
 
 export const useStage = create<StageSession>(() => ({
   client: null,
   mode: "pending",
+  choiceText: false,
   characters: {},
   dragged: null,
   shelfDrag: null,
   dropPlace: null,
   textField: null,
   note: null,
+  unfit: null,
 }));
 
 /** Says what was just removed, with Undo. */

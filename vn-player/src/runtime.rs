@@ -15969,6 +15969,67 @@ mod tests {
         assert!((choice_first_baseline(button, 2, 22.0, 27.5) - (one - 13.75)).abs() < 1e-4);
     }
 
+    /// The editor flags an answer whose rows are taller than its button when
+    /// its first row's top (`baseline - size`) is above the button. A short
+    /// one-row answer must never be flagged, in any bundled look or example
+    /// theme, at the usual window sizes.
+    #[test]
+    fn a_short_answer_fits_its_button_in_every_preset_and_example_theme() {
+        let base = Theme::default();
+        let assets = vn_core::AssetIndex::from_paths(Vec::<&str>::new());
+        let mut themes: Vec<(String, Theme)> = vec![("default".into(), base.clone())];
+        for preset in vn_core::style::bundled_presets() {
+            let theme = preset.apply(&base, &assets).expect("preset applies").theme;
+            themes.push((preset.id.clone(), theme));
+        }
+        for (name, text) in [
+            ("demo", include_str!("../../examples/demo/theme.json")),
+            (
+                "demo adv",
+                include_str!("../../examples/demo/theme-adv.json"),
+            ),
+            (
+                "last-sunbeam",
+                include_str!("../../examples/last-sunbeam/theme.json"),
+            ),
+            (
+                "tutorial en",
+                include_str!("../../examples/tutorial/en/theme.json"),
+            ),
+            (
+                "tutorial ru",
+                include_str!("../../examples/tutorial/ru/theme.json"),
+            ),
+        ] {
+            themes.push((name.into(), Theme::from_json(text).expect("example theme")));
+        }
+        for (name, theme) in &themes {
+            for (w, h) in [
+                (1280.0, 720.0),
+                (1920.0, 1080.0),
+                (2560.0, 1440.0),
+                (1024.0, 768.0),
+            ] {
+                let layout = UiLayout::new(theme, w, h);
+                for rect in choice_rects(theme, &layout, 3) {
+                    let size = layout.font_size(theme.choices.button.text.size) as f32;
+                    let line_height = size * 1.25;
+                    let top = choice_first_baseline(rect, 1, size, line_height) - size;
+                    assert!(
+                        top >= rect.y - 0.5,
+                        "{name} at {w}x{h}: one row of {size}px stands {:.1}px above a {:.1}px button",
+                        rect.y - top,
+                        rect.h
+                    );
+                    assert!(
+                        choice_wrap_width(rect.w, &layout) > size,
+                        "{name} at {w}x{h}: no room for a word"
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn horizontal_choice_rects_are_centered_and_fit_inside_the_canvas() {
         let mut theme = Theme::default();

@@ -146,6 +146,14 @@ over the button instead.
 The tags beside the answers belong to the editor: players never see them. A
 small **if** (если) on a tag means the answer has a condition.
 
+An answer whose words don't fit on its button (too many lines for its height,
+or wider than it) gets an amber **⚠** at the start of its tag and the line
+**Doesn't fit on the button** (Не помещается на кнопке) under it in the panel.
+Shorten the answer, or follow **Answer buttons in All settings** (Кнопки
+ответов во Всех настройках) to make the buttons wider or taller. The editor
+checks what the player actually draws, so with an older player template (one
+that still types answers in a dark box) it says nothing.
+
 ### Adding to a scene
 
 Point at a card and press the round **+** on its right side, or press
