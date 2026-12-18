@@ -80,7 +80,7 @@ test("font import merges multiple licence files", async ({ page }) => {
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.getByRole("menuitem", { name: "Import files…", exact: true }).click();
   const modal = page.getByRole("dialog", { name: "Import assets" });
-  await modal.getByLabel("Kind").selectOption("font");
+  await modal.getByRole("radio", { name: "Font" }).click();
   await page.getByLabel("Files", { exact: true }).setInputFiles({
     name: "game.otf",
     mimeType: "font/otf",

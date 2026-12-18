@@ -1617,12 +1617,12 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 @media (max-width: 1360px) {
   .v2-shell:has(.v2-stage [data-testid="preview-error"], .v2-stage [data-testid="screen-preview-error"]) .v2-banners { top: 100px; }
 }
-.library-detail-panel .character-head-fields { grid-template-columns: minmax(0, 1fr) 86px; align-items: start; }
+.library-detail-panel .character-head-fields { grid-template-columns: minmax(0, 1fr) minmax(86px, auto); align-items: start; }
 .library-detail-panel .character-head-fields > label { display: grid; gap: 3px; min-width: 0; font-size: 10.5px; line-height: 1.15; }
-.library-detail-panel .character-head-fields .name-colour-field { width: 86px; max-width: 86px; min-width: 0; display: grid; gap: 3px; }
+.library-detail-panel .character-head-fields .name-colour-field { width: auto; max-width: 100%; min-width: 86px; display: grid; gap: 3px; }
 .library-detail-panel .character-head-fields .name-colour-field label { display: grid; gap: 2px; min-width: 0; font-size: 10.5px; line-height: 1.15; }
 .library-detail-panel .character-head-fields .name-colour-field input[type="color"] { width: 100%; min-width: 0; max-width: 100%; height: 24px; padding: 0; }
-.library-detail-panel .character-head-fields .name-colour-field button { height: 22px; min-height: 0; padding: 0 3px; font-size: 10px; white-space: normal; line-height: 1.05; }
+.library-detail-panel .character-head-fields .name-colour-field button { width: 100%; height: auto; min-height: 22px; padding: 2px 4px; font-size: 10px; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.1; }
 .library-detail-panel .character-head-fields > label input { width: 100%; min-width: 0; box-sizing: border-box; }
 .library-detail-panel .expression-card { grid-template-columns: 68px minmax(0, 1fr); }
 .library-detail-panel .expression-card-art .asset-thumb { width: 68px; height: 64px; }
@@ -2233,3 +2233,28 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-format .v2-segment { flex: 1 1 auto; white-space: nowrap; }
 /* Long step names wrap inside their segment; the font keeps its size. */
 .v2-shell .stage-format .v2-segment { flex: 1 1 auto; min-width: min-content; height: auto; min-height: 20px; padding: 2px 3px; white-space: normal; line-height: 1.15; }
+
+
+/* F26: asset pickers use the v2 dialog look; folder filter is a v2 menu, not a native select. */
+.v2-shell .asset-modal { background: rgb(6 6 7 / 0.78); z-index: 80; }
+.v2-shell .asset-modal-panel { background: var(--v2-chrome); color: var(--v2-ink); border: 1px solid var(--v2-line); border-radius: 8px; padding: 8px; box-shadow: 0 20px 60px #000c; }
+.v2-shell .asset-modal-panel h2, .v2-shell .asset-modal-panel h3 { color: var(--v2-ink); font-family: var(--v2-font); }
+.v2-shell .asset-modal-panel input, .v2-shell .asset-modal-panel button { font-family: var(--v2-font); font-size: 11.5px; }
+.v2-shell .asset-modal-panel input[type="search"] { height: 30px; padding: 0 8px; background: #151516; color: var(--v2-ink); border: 1px solid var(--v2-line); border-radius: 5px; box-sizing: border-box; }
+.v2-shell .asset-modal-panel input[type="search"]::placeholder { color: var(--v2-mute); }
+.v2-shell .asset-modal-panel button:not(.asset-picker-tile) { height: 26px; min-height: 26px; padding: 0 8px; border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); border: 1px solid var(--v2-line); cursor: pointer; }
+.v2-shell .asset-modal-panel button.primary:not(.asset-picker-tile) { background: var(--v2-ink); color: #171717; border-color: var(--v2-ink); font-weight: 600; }
+.v2-shell .asset-modal-panel button:disabled { opacity: 0.38; cursor: default; }
+.asset-folder-filter { position: relative; flex: none; }
+.asset-folder-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; min-width: 180px; max-height: 240px; overflow: auto; display: grid; gap: 2px; padding: 4px; background: var(--v2-chrome); border: 1px solid var(--v2-line); border-radius: 6px; box-shadow: 0 12px 30px #000b; }
+.v2-shell .asset-modal-panel .asset-folder-menu button { width: 100%; display: block; text-align: left; border: 0; background: transparent; }
+.v2-shell .asset-modal-panel .asset-folder-menu button[aria-selected="true"] { background: var(--v2-raise2); }
+.v2-shell .v2-import-panel { width: min(520px, 100%); box-sizing: border-box; background: var(--v2-chrome); color: var(--v2-ink); border: 1px solid var(--v2-line); border-radius: 8px; padding: 10px; box-shadow: 0 20px 60px #000c; display: grid; gap: 8px; font-family: var(--v2-font); }
+.v2-shell .v2-import-panel h2 { margin: 0; color: var(--v2-ink); font-size: 14px; }
+.v2-shell .v2-import-panel label, .v2-shell .v2-import-kind > span { color: var(--v2-mute); font-size: 11px; }
+.v2-shell .v2-import-panel input[type="file"] { color: var(--v2-mute); font-size: 11px; }
+.v2-import-kind { display: grid; gap: 4px; }
+.v2-import-kinds { display: flex; gap: 4px; flex-wrap: wrap; }
+.v2-shell .v2-import-kinds button { height: 26px; padding: 0 10px; border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); border: 1px solid var(--v2-line); font: 500 11.5px var(--v2-font); cursor: pointer; }
+.v2-shell .v2-import-kinds button.active { background: var(--v2-raise2); box-shadow: inset 0 0 0 1px #8a8a90; }
+.v2-shell .v2-import-panel > .row { justify-content: flex-end; gap: 6px; }
