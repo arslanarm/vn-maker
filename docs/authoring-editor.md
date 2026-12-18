@@ -120,10 +120,10 @@ picture from a folder onto that tab.
 
 You can also drop files from a folder onto the stage. They are copied into the
 project first. One picture or sound goes on this moment, like one from the
-panel, and **Shift** works the same. Two or more files only go onto the shelf (in
-the panel), and nothing changes on the stage. After a sound is added, a note says
-which moment it is in, and the moment's card shows ♪ (♪2 when there are two
-sounds).
+panel, and **Shift** works the same. Two or more files only go to the shelf (in
+the panel) and the Library, and nothing changes on the stage. After a sound is
+added, a note says which moment it is in, and the moment's card shows ♪ (♪2 when
+there are two sounds).
 
 When an action has something to report — a picture or sound dropped, a character
 made, a line or answer removed, a change in every scene — a short note appears at

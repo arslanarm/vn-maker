@@ -324,8 +324,8 @@ that are not visible on the stage:
 | Group | What is only here |
 | --- | --- |
 | **Sliders and switches** (Ползунки и переключатели) | The tabs and groups of the Settings screen: which settings are shown, where and in what order. **Use default layout** goes back to the usual one. Also the styles for pictures on top of the scene. |
-| **Save slots** (Слоты сохранений) | Pages, the number of rows and columns, the look of a card, and an estimate of how much room saves take in a browser. |
-| **Fonts** (Шрифты) | The game's fonts and up to three fonts the player can choose from. |
+| **Save slots** (Слоты сохранений) | Pages, the number of rows and columns, the look of a card, and an estimate of how much room saves take in a browser. You can have up to 10 pages of saves, 1–3 columns and 1–6 rows per page, and at most 16 slots in all with large thumbnails (60 with small thumbnails or none). |
+| **Fonts** (Шрифты) | The game's fonts and up to three fonts the player can choose from. Export warns when the fonts the player can choose add more than 2 MB to the game in total. |
 | **Menus and buttons** (Меню и кнопки) | Decorations, watermark, side tab, close button, blur behind the menus. |
 | **Transitions** (Переходы) | The usual transitions of the whole game, see [transitions](authoring-transitions.md). |
 | **Hotspots & captions** (Точки и подписи) | Caption styles and the look of [hotspots](authoring-hotspots.md). |
@@ -369,13 +369,19 @@ changes your story or the words on the screens. Open **Screens → Styles** (Э�
 2. Press **Use this style** (Взять этот стиль), or **Cancel** (Отмена) to keep
    what you had. **Undo** returns the old look later, too.
 
-**Save my style…** (Сохранить мой стиль…) keeps your own look as a file, so you can
-use it in another story or give it to someone. The file holds no pictures, sounds
-or fonts. If a style needs a file your story doesn't have, the editor names the
-missing one; import it in the **Library**.
+**Save my style…** (Сохранить мой стиль…) keeps your own look in **My styles**
+(Мои стили). The editor keeps My styles itself, not in the story, so they are
+still there after a restart and in your other stories. A style imported with
+**Import style…** goes there too. **Delete** (Удалить) on a card removes it.
 
-**My styles** (Мои стили) lists the styles you saved or imported while the
-**Styles** tab is open. Keep the files: to use one another day, import it again.
+To move a style to another computer or give it to someone, press **Export
+style…** (Экспортировать стиль…) on its card. This writes a style file, which can
+be imported there. The file holds no pictures, sounds or fonts. If a style needs a
+file your story doesn't have, the editor names the missing one; import it in the
+**Library**.
+
+If a kept style can't be read, or it was made in a newer version of VN-Maker, My
+styles shows its file name with the reason. The other styles are still there.
 
 ### Styles from older and newer versions
 

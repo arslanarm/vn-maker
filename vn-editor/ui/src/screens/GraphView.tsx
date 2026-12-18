@@ -21,7 +21,7 @@ import "@xyflow/react/dist/style.css";
 import { keepMeasured } from "../graph/measured";
 import { buildGraph } from "../graph/model";
 import { arrangeNodes, isBackEdge, isUnplaced, layoutPositions } from "../graph/layout";
-import { connectScenes, stepKindKey, updateScene } from "../scene/model";
+import { connectScenes, replacedTargetTitle, stepKindKey, updateScene } from "../scene/model";
 import { groupSceneMoments, momentThumbnail } from "../scene/moments";
 import { variableLabel } from "../variables/variables";
 import { scenePictureAsset } from "../graph/picture";
@@ -928,7 +928,7 @@ function GraphCanvas({
               }}
             >
               {t("map.connectReplace", {
-                target: snapshot.project.scenes[connectMenu.target]?.title ?? "",
+                target: replacedTargetTitle(snapshot.project, connectMenu.source) ?? "",
               })}
             </button>
             <button

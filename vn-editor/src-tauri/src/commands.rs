@@ -861,6 +861,36 @@ pub fn style_import(
         .map_err(style_command_error)
 }
 
+fn my_styles_dir() -> PathBuf {
+    data_dir().join(crate::style_host::MY_STYLES_DIR)
+}
+
+/// "My styles": kept by the editor between sessions, outside any project.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn my_styles_list(
+    state: State<'_, AppState>,
+) -> CommandResult<Vec<crate::style_host::StoredStyle>> {
+    let assets = match state.active_project_root() {
+        Some(root) => project::asset_paths(&root)
+            .map_err(|raw| CommandError::from(io_app_error("io.read", raw)))?,
+        None => vn_core::validate::AssetIndex::from_paths(std::iter::empty::<&str>()),
+    };
+    Ok(crate::style_host::list_stored_styles(
+        &my_styles_dir(),
+        &assets,
+    ))
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn my_styles_save(style_json: String) -> CommandResult<String> {
+    crate::style_host::store_style(&my_styles_dir(), &style_json).map_err(style_command_error)
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn my_styles_delete(file: String) -> CommandResult<()> {
+    crate::style_host::remove_stored_style(&my_styles_dir(), &file).map_err(style_command_error)
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub fn bundled_style_presets() -> Vec<vn_core::style::StylePreset> {
     vn_core::style::bundled_presets()
@@ -1133,6 +1163,7 @@ pub fn preview_start(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     start_scene: String,
+    start_step: Option<String>,
     project_json: String,
     theme_json: Option<String>,
     screens_json: Option<String>,
@@ -1177,7 +1208,8 @@ pub fn preview_start(
                 .with_details(raw),
         )
     })?;
-    crate::preview::check_preview_target(&project, &start_scene, None)
+    // Play from the selected moment: the step must be in that scene.
+    crate::preview::check_preview_target(&project, &start_scene, start_step.as_deref())
         .map_err(CommandError::from)?;
     let overrides = crate::preview::snapshot_overrides(
         &project,
@@ -1198,7 +1230,9 @@ pub fn preview_start(
         }
         return Err(CommandError::from(error));
     }
-    if let Err(error) = crate::preview::write_wrapper(&cache, &start_scene, audio.available) {
+    if let Err(error) =
+        crate::preview::write_wrapper(&cache, &start_scene, start_step.as_deref(), audio.available)
+    {
         if let Some(window) = &existing {
             let _ = window.show();
         }
