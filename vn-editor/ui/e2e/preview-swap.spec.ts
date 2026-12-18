@@ -1,4 +1,5 @@
 import { expect, test, type Frame } from "@playwright/test";
+import { selectStepByText, typeLineOnStage } from "./v2";
 
 function previewFrame(page: import("@playwright/test").Page): Frame {
   const frame = page.frames().find((item) => item.url().includes("mock-player"));
@@ -10,7 +11,7 @@ test("hot-swaps project/theme in the loaded preview without reloading the iframe
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".steps li button.step").filter({ hasText: "Nice" }).first().click();
+  await selectStepByText(page, "Nice");
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   await expect(player.locator("#still-line")).toContainText("Nice");
   // Mark the loaded iframe element; a reload/replacement would lose this marker.
@@ -24,7 +25,7 @@ test("hot-swaps project/theme in the loaded preview without reloading the iframe
       ready: true,
     }));
   }).toBeTruthy();
-  await page.getByLabel("Text").fill("Swapped line without reload");
+  const field = await typeLineOnStage(page, "Swapped line without reload");
   await expect(player.locator("#still-line")).toContainText("Swapped line without reload", { timeout: 5000 });
   await expect(page.locator('iframe[data-testid="preview-frame"]')).toHaveAttribute("data-swap-marker", "same");
   await expect(page.locator("iframe")).toHaveCount(1);
@@ -34,7 +35,7 @@ test("invalid swap keeps the last good frame and reports an error", async ({ pag
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".steps li button.step").filter({ hasText: "Nice" }).first().click();
+  await selectStepByText(page, "Nice");
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   await expect(player.locator("#still-line")).toContainText("Nice");
   const frame = previewFrame(page);
@@ -45,7 +46,8 @@ test("invalid swap keeps the last good frame and reports an error", async ({ pag
   // The previous good line is still rendered (no blank frame, no reload).
   await expect(player.locator("#still-line")).toContainText("Nice");
   // A following edit clears the stale error and updates the frame.
-  await page.getByLabel("Text").fill("Recovered after error");
+  const field = await typeLineOnStage(page, "Initial edit");
+  await field.fill("Recovered after error");
   await expect(page.getByTestId("preview-error")).toHaveCount(0, { timeout: 5000 });
   await expect(player.locator("#still-line")).toContainText("Recovered after error");
 });
@@ -54,7 +56,7 @@ test("screens edits fall back to reloading the step preview with the new screens
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".steps li button.step").filter({ hasText: "Nice" }).first().click();
+  await selectStepByText(page, "Nice");
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   await expect(player.locator("#still-line")).toContainText("Nice");
   const frameEl = page.locator('iframe[data-testid="preview-frame"]');

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { addStep, panel, selectStepByText, typeLineOnStage } from "./v2";
 
 test("step preview follows the selected step, edits and camera", async ({ page }) => {
   await page.goto("/");
@@ -10,18 +11,14 @@ test("step preview follows the selected step, edits and camera", async ({ page }
   await expect(player.locator("#still-scene")).toHaveAttribute("data-scene", "rooftop");
 
   // Select a dialogue step and verify its line renders in the preview.
-  const steps = page.locator(".steps li button.step");
-  const lineStep = steps.filter({ hasText: "Nice" }).first();
-  await lineStep.click();
+  await selectStepByText(page, "Nice");
   await expect(player.locator("#still-line")).toContainText("Nice");
-  await page.getByLabel("Text").fill("Preview check line");
+  await typeLineOnStage(page, "Preview check line");
   await expect(player.locator("#still-line")).toContainText("Preview check line", { timeout: 5000 });
 
   // Add a camera step, zoom it and verify the mock still applies the camera.
-  await page.locator(".add-step select").selectOption("camera");
-  await page.getByRole("button", { name: "Add step" }).click();
-  await page.locator(".steps li button.step").last().click();
-  const zoomNumber = page.locator('.inspector input[type="number"][aria-label="Zoom"]').first();
+  await addStep(page, "camera");
+  const zoomNumber = panel(page).locator('input[type="number"][aria-label="Zoom"]').first();
   await zoomNumber.fill("2");
   await expect(player.locator("#still-scene")).toHaveAttribute("data-zoom", "2", { timeout: 5000 });
   await expect(page.getByTestId("preview-play")).toBeVisible();

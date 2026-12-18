@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { addStep, panel } from "./v2";
 
 test("adds a blur/dim scene effect and an image insert and shows them in the settled preview", async ({ page }) => {
   await page.goto("/");
@@ -10,9 +11,8 @@ test("adds a blur/dim scene effect and an image insert and shows them in the set
   await expect(bg).toBeAttached({ timeout: 15_000 });
 
   // Add a scene_effect step and turn on blur + dim.
-  await page.locator(".add-step select").selectOption("scene_effect");
-  await page.getByRole("button", { name: "Add step" }).click();
-  const effectForm = page.locator(".inspector .form");
+  await addStep(page, "scene_effect");
+  const effectForm = panel(page).locator(".form");
   await effectForm.getByLabel("Apply Blur").check();
   await effectForm.locator('[data-issue-field="blur"]').fill("12");
   await expect(bg).toHaveAttribute("data-blur", "12", { timeout: 15_000 });
@@ -21,15 +21,17 @@ test("adds a blur/dim scene effect and an image insert and shows them in the set
   await expect(bg).toHaveAttribute("data-dim", "0.25", { timeout: 15_000 });
 
   // Add an insert_show step, pick an image and give the insert an id.
-  await page.locator(".add-step select").selectOption("insert_show");
-  await page.getByRole("button", { name: "Add step" }).click();
-  await page.locator('.inspector input[data-issue-field="insert"]').fill("mug");
-  await page.getByRole("button", { name: "Choose Insert image" }).click();
+  await addStep(page, "insert_show");
+  await panel(page).locator('input[data-issue-field="insert"]').fill("mug");
+  await panel(page).getByRole("button", { name: "Choose Insert image" }).click();
   const dialog = page.getByRole("dialog", { name: "Choose image" });
   await dialog.getByLabel("Search assets").fill("bg_hallway");
   await dialog.getByRole("option", { name: /bg_hallway\.png/ }).dblclick();
   await expect(dialog).toBeHidden();
-  await expect(page.locator(".steps")).toContainText("mug");
+  await expect.poll(() => page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    return store.getState().snapshot.project.scenes.rooftop.steps.some((s: any) => s.type === "insert_show" && s.insert === "mug");
+  })).toBe(true);
 
   // The settled preview still has the effect and now shows the insert above the background.
   const insert = player.locator('#still-inserts [data-insert="mug"]');
@@ -38,12 +40,12 @@ test("adds a blur/dim scene effect and an image insert and shows them in the set
   await expect(bg).toHaveAttribute("data-blur", "12");
 
   // Insert style selector lists theme styles.
-  const styleSelect = page.locator('.inspector select[data-issue-field="style"]');
+  const styleSelect = panel(page).locator('select[data-issue-field="style"]');
   await expect(styleSelect.locator("option")).toContainText(["default", "plain"]);
 
   // Insert transition is a patch: choosing a kind writes only `{kind}`, and
   // duration/easing inherit from theme.transitions.show until explicitly set.
-  const transitionEditor = page.locator(".inspector .insert-transition").first();
+  const transitionEditor = panel(page).locator(".insert-transition").first();
   const kind = transitionEditor.getByLabel("Transition kind");
   await expect(kind).toHaveValue("");
   await kind.selectOption("fade");
@@ -68,9 +70,8 @@ test("adds a blur/dim scene effect and an image insert and shows them in the set
   await expect.poll(transitionOf).toEqual({ kind: "fade" });
 
   // Add insert_hide; it appears in the add-step menu and the preview removes the insert.
-  await page.locator(".add-step select").selectOption("insert_hide");
-  await page.getByRole("button", { name: "Add step" }).click();
-  await page.locator('.inspector input[data-issue-field="insert"]').fill("mug");
+  await addStep(page, "insert_hide");
+  await panel(page).locator('input[data-issue-field="insert"]').fill("mug");
   await expect(player.locator('#still-inserts [data-insert="mug"]')).toHaveCount(0, { timeout: 15_000 });
 });
 
@@ -112,9 +113,8 @@ test("scene effect and insert validation issues jump to their fields", async ({ 
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".add-step select").selectOption("scene_effect");
-  await page.getByRole("button", { name: "Add step" }).click();
-  const form = page.locator(".inspector .form");
+  await addStep(page, "scene_effect");
+  const form = panel(page).locator(".form");
   await form.getByLabel("Apply Tint").check();
   await form.locator('input[data-issue-field="tint"]').fill("notacolor");
   await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
@@ -125,9 +125,8 @@ test("scene effect and insert validation issues jump to their fields", async ({ 
 
   await page.getByRole("button", { name: /Scenes/ }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".add-step select").selectOption("insert_show");
-  await page.getByRole("button", { name: "Add step" }).click();
-  await page.locator('.inspector input[data-issue-field="insert"]').fill("Bad Id");
+  await addStep(page, "insert_show");
+  await panel(page).locator('input[data-issue-field="insert"]').fill("Bad Id");
   await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
   await page.locator(".v2-problem-card", { hasText: "insert ID is invalid" }).locator(".v2-repair").first().click();
   await expect

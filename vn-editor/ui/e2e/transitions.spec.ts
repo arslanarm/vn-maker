@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { addStep, selectStepByText } from "./v2";
 
 test("scene transition picker drives graph badge, lock and shared fields", async ({ page }) => {
   await page.goto("/");
@@ -48,9 +49,8 @@ test("insert transition inherits core theme resolve (show none -> none placehold
     });
   });
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".add-step select").selectOption("insert_show");
-  await page.getByRole("button", { name: "Add step" }).click();
-  const editor = page.locator(".inspector .insert-transition").first();
+  await addStep(page, "insert_show");
+  const editor = page.locator('[data-testid="stage-inspector"] .insert-transition').first();
   await editor.getByLabel("Transition kind").selectOption("fade");
   await expect(editor.getByLabel("Transition duration (ms)")).toHaveAttribute("placeholder", "0");
   await expect(editor.getByTestId("transition-inherited")).toContainText(/None/i);
@@ -80,7 +80,7 @@ test("play transition button replays previous settled state into the step", asyn
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".steps li button.step").filter({ hasText: "Nice" }).first().click();
+  await selectStepByText(page, "Nice");
   const button = page.getByTestId("preview-play-transition");
   await expect(button).toBeVisible();
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
