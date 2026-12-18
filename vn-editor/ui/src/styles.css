@@ -704,7 +704,11 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .visual-snap-guide.vertical { top: 0; bottom: 0; width: 1px; }
 .visual-snap-guide.horizontal { left: 0; right: 0; height: 1px; }
 .visual-reset-position { position: absolute; transform: translate(-100%, -100%); pointer-events: auto; }
-.visual-move-only { position: absolute; right: 4px; bottom: 4px; font-size: 11px; background: rgba(0,0,0,.65); color: #fff; padding: 1px 4px; border-radius: 3px; pointer-events: none; }
+.visual-drag-hint { position: absolute; display: none; transform: translate(-100%, calc(-100% - 4px)); max-width: 320px; font-size: 11px; line-height: 1.35; background: rgba(0,0,0,.8); color: #fff; padding: 2px 6px; border-radius: 3px; pointer-events: none; z-index: 31; }
+.visual-drag-hint.below { transform: translate(-100%, 4px); }
+.visual-drag-hint > span { display: block; }
+.visual-move-only { font-weight: 600; }
+.visual-drag-move:hover ~ .visual-drag-hint, .visual-drag-move:focus-visible ~ .visual-drag-hint { display: block; }
 .visual-overlay { position: absolute; inset: 0; z-index: 8; pointer-events: none; outline: none; }
 .visual-overlay.active { pointer-events: auto; cursor: crosshair; }
 .visual-overlay.active:focus-visible { box-shadow: inset 0 0 0 2px #7fb2ff; }

@@ -279,3 +279,29 @@ for (const locale of ["en", "ru"] as const) {
     await expect(next.filter({ hasText: locale === "ru" ? "«Stay» → Stay" : "“Stay” → Stay" })).toHaveCount(1);
   });
 }
+
+for (const locale of ["en", "ru"] as const) {
+  test(`F20: one hint by the shared box while it is pointed at, gone after undo and with the selection (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openScene(page, locale);
+    const box = (await page.locator('[data-stage-item="game.dialogue.box"]').boundingBox())!;
+    // Empty space in the box selects the box, in every scene (frame 04).
+    await page.mouse.click(box.x + box.width - 30, box.y + box.height - 12);
+    await expect.poll(async () => (await state(page)).visualSelectedId).toBe("game.dialogue.box");
+    const root = page.getByTestId("visual-drag-root");
+    const hint = page.getByTestId("visual-drag-hint");
+    await expect(hint).toBeVisible();
+    // No second, browser-drawn tooltip on the handles.
+    await expect(root.locator("[title]")).toHaveCount(0);
+    // The hint sits by the box, not over the stage's other parts.
+    const at = (await hint.boundingBox())!;
+    expect(at.y + at.height).toBeLessThanOrEqual(box.y + 1);
+    await page.keyboard.press("ArrowUp");
+    await expect(page.getByTestId("stage-note")).toBeVisible();
+    await page.getByRole("button", { name: locale === "ru" ? "Отменить" : "Undo" }).first().click();
+    await expect(hint).toBeHidden();
+    await page.getByTestId("moment-1").click();
+    await page.locator('[data-stage-item="game.background"]').focus();
+    await expect(hint).toHaveCount(0);
+  });
+}
