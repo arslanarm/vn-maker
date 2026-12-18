@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../store";
 import type { EditorApi } from "../api/types";
-import { LibraryScreen } from "./LibraryScreen";
+import { LibraryScreen, assetSelectionStep } from "./LibraryScreen";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -101,5 +101,79 @@ describe("LibraryScreen native import", () => {
       kind: "image",
       sources: [{ kind: "path", path: "/tmp/qa/only.png" }],
     });
+  });
+});
+
+describe("Library requested asset (P6 F4)", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    useEditor.setState({
+      snapshot: {
+        project: {
+          meta: { format_version: 9, title: "T", game_id: "t", start_scene: "s", variables: [] },
+          characters: {},
+          scenes: {},
+        },
+        theme: null,
+        screens: null,
+        assets: [
+          { path: "assets/audio/chime.ogg", kind: "audio", bytes: 10 },
+          { path: "assets/audio/theme.ogg", kind: "audio", bytes: 20 },
+        ],
+        issues: [],
+      },
+      api: {
+        assetsList: vi.fn(async () => []),
+        assetPreview: vi.fn(async () => null),
+      } as unknown as EditorApi,
+      infoMock: false,
+      requestedAsset: "assets/audio/theme.ogg",
+    } as never);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    useEditor.setState({ requestedAsset: null } as never);
+  });
+
+  it("selects the requested asset, not the first in its section, when Library opens on Characters", async () => {
+    await act(async () => {
+      root.render(createElement(LibraryScreen));
+    });
+    const active = container.querySelector(".asset-card.active") as HTMLElement | null;
+    expect(active?.dataset.assetPath).toBe("assets/audio/theme.ogg");
+    expect(useEditor.getState().requestedAsset ?? null).toBeNull();
+  });
+
+  it("the selection step waits for the requested section, then keeps the requested asset", () => {
+    const pending = { path: "assets/audio/theme.ogg", section: "music" as const };
+    const audio = ["assets/audio/chime.ogg", "assets/audio/theme.ogg"];
+    // Same commit as the request: the effect still sees the old section and selection.
+    expect(assetSelectionStep({ section: "characters", paths: [], selected: null, pending })).toEqual({ pendingDone: false });
+    // Next render: requested section shown.
+    expect(assetSelectionStep({ section: "music", paths: audio, selected: "assets/audio/theme.ogg", pending })).toEqual({
+      selected: undefined,
+      clearCharacter: true,
+      pendingDone: true,
+    });
+    expect(assetSelectionStep({ section: "music", paths: audio, selected: null, pending })).toMatchObject({
+      selected: "assets/audio/theme.ogg",
+      pendingDone: true,
+    });
+    // Without a request the section's first asset is the default.
+    expect(assetSelectionStep({ section: "music", paths: audio, selected: null, pending: null })).toMatchObject({
+      selected: "assets/audio/chime.ogg",
+    });
+    expect(assetSelectionStep({ section: "characters", paths: [], selected: "x", pending: null })).toMatchObject({ selected: null });
+    // A requested asset that is gone falls back to the default and clears the request.
+    expect(
+      assetSelectionStep({ section: "music", paths: ["assets/audio/chime.ogg"], selected: null, pending }),
+    ).toMatchObject({ selected: "assets/audio/chime.ogg", pendingDone: true });
   });
 });

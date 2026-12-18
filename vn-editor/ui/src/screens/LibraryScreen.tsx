@@ -54,6 +54,39 @@ function assetSection(
   return isBackground ? "backgrounds" : "pictures";
 }
 
+export type PendingAsset = { path: string; section: Section };
+
+/**
+ * One step of the Library's asset selection (section/selection effect).
+ * `pending` is an asset another screen asked to open ("Open Assets"): it wins
+ * over the first-in-section default once its section is shown. Until then the
+ * step changes nothing, so an effect running with the old section in the same
+ * commit can't clear the requested asset (P6 F4).
+ * `selected: undefined` means "keep the current selection".
+ */
+export function assetSelectionStep({
+  section,
+  paths,
+  selected,
+  pending,
+}: {
+  section: Section;
+  paths: string[];
+  selected: string | null;
+  pending: PendingAsset | null;
+}): { selected?: string | null; clearCharacter?: boolean; pendingDone: boolean } {
+  if (pending) {
+    if (section !== pending.section) return { pendingDone: false };
+    if (paths.includes(pending.path)) {
+      return { selected: pending.path === selected ? undefined : pending.path, clearCharacter: true, pendingDone: true };
+    }
+  }
+  const pendingDone = Boolean(pending);
+  if (section === "characters") return { selected: selected === null ? undefined : null, pendingDone };
+  if (selected && paths.includes(selected)) return { pendingDone };
+  return { selected: paths[0] ?? null, clearCharacter: true, pendingDone };
+}
+
 function fileLabel(path: string): string {
   return path.split("/").pop() ?? path;
 }
@@ -286,12 +319,15 @@ export function LibraryScreen() {
   useEffect(() => {
     if (error !== null && error !== t("assets.audioUnavailable")) setAudioError(false);
   }, [error]);
+  const pendingAsset = useRef<PendingAsset | null>(null);
   useEffect(() => {
     if (!requestedAsset) return;
     const latest = useEditor.getState().snapshot;
     const asset = latest?.assets.find((item) => item.path === requestedAsset);
     if (latest && asset) {
-      setSection(assetSection(asset, latest.project, latest.theme, latest.screens));
+      const target = assetSection(asset, latest.project, latest.theme, latest.screens);
+      pendingAsset.current = { path: requestedAsset, section: target };
+      setSection(target);
       setSelectedCharacter(null);
       setSelectedAsset(requestedAsset);
       useEditor.setState({ requestedAsset: null });
@@ -366,13 +402,15 @@ export function LibraryScreen() {
   }, [project, section, characters, selectedCharacter]);
 
   useEffect(() => {
-    if (section === "characters") {
-      setSelectedAsset(null);
-      return;
-    }
-    if (selectedAsset && sectionAssets.some((asset) => asset.path === selectedAsset)) return;
-    setSelectedAsset(sectionAssets[0]?.path ?? null);
-    setSelectedCharacter(null);
+    const step = assetSelectionStep({
+      section,
+      paths: sectionAssets.map((asset) => asset.path),
+      selected: selectedAsset,
+      pending: pendingAsset.current,
+    });
+    if (step.pendingDone) pendingAsset.current = null;
+    if (step.selected !== undefined) setSelectedAsset(step.selected);
+    if (step.clearCharacter) setSelectedCharacter(null);
   }, [section, sectionAssets, selectedAsset]);
 
   if (!snapshot || !project) return null;
@@ -601,7 +639,7 @@ export function LibraryScreen() {
         {otherMatches.length > 0 && (
           <div className="library-empty-links">
             {otherMatches.map((item) => (
-              <button key={item.id} type="button" onClick={() => setSection(item.id)}>
+              <button key={item.id} type="button" onClick={() => { pendingAsset.current = null; setSection(item.id); }}>
                 {`${t(item.labelKey)}: ${item.count}`}
               </button>
             ))}
@@ -685,7 +723,7 @@ export function LibraryScreen() {
                 type="button"
                 aria-pressed={section === item.id}
                 className={section === item.id ? "active" : ""}
-                onClick={() => setSection(item.id)}
+                onClick={() => { pendingAsset.current = null; setSection(item.id); }}
                 data-testid={`library-tab-${item.id}`}
               >
                 {t(item.labelKey)}

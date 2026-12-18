@@ -1,3 +1,4 @@
+import type { AppError } from "../problems/present";
 import type { AnimationInfo } from "../api/types";
 
 export interface AnimationFrameUrls {
@@ -56,6 +57,11 @@ export function estimateAnimationMemory(info: AnimationInfo): { width: number; h
   };
 }
 
+/** Structured animation-import error (`AppError` shape) for `ErrorNotice`. */
+export function animationImportError(code: string, name: string, raw: string): AppError {
+  return { code, params: { name }, path: name, raw };
+}
+
 export async function readImageBytes(bytes: number[], name: string): Promise<{ width: number; height: number; frameCount: number; mime: string }> {
   const data = new Uint8Array(bytes);
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
@@ -68,7 +74,7 @@ export async function readImageBytes(bytes: number[], name: string): Promise<{ w
     const image = new Image();
     await new Promise<void>((resolve, reject) => {
       image.onload = () => resolve();
-      image.onerror = () => reject(new Error("Image could not be decoded."));
+      image.onerror = () => reject(animationImportError("asset.import.undecodable", name, "Image could not be decoded."));
       image.src = url;
     });
     width = image.naturalWidth || 1;

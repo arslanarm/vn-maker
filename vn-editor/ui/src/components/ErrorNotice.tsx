@@ -15,7 +15,8 @@ export function ErrorNotice({ error, testId, className = "error" }: { error: unk
       {presented?.action && target && targetIsFixable(target) && (
         <button type="button" className="link" onClick={() => navigateToTarget(target, {})}>{presented.action.label}</button>
       )}
-      {presented && <DetailsFold details={presented.details} />}
+      {/* A different error starts with its fold closed; en↔ru keeps it. */}
+      {presented && <DetailsFold key={`${presented.details.code}|${presented.details.path ?? ""}|${presented.details.raw ?? ""}`} details={presented.details} />}
     </div>
   );
 }
