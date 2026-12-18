@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { searchAllSettings, setInvalidBaseWidth } from "./design";
+import { openAllSettingsFor, searchAllSettings, setInvalidBaseWidth, themeAt } from "./design";
 
 type DesignState = {
   dirty: boolean;
@@ -14,44 +14,34 @@ test("Screens Design: options groups warning, save pages estimate, preview updat
   await page.getByRole("button", { name: "Open demo project" }).click();
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
-  await expect(page.getByRole("button", { name: "Design", exact: true })).toBeVisible();
   const frame = page.locator('iframe[title="player-preview"]');
   await expect(frame).toHaveAttribute("data-preview-ready", "1");
 
-  // Options layout: add a group with one built-in setting; the validator warns
-  // about all the omitted settings.
-  const options = page.locator('[data-design-block="options"]');
-  await expect(options).toBeVisible();
-  const group = options.locator('[data-options-group="0"]');
-  await expect(group.locator('[data-option-setting="skip.unread"]')).toBeVisible();
-  await group.getByRole("button", { name: "Remove: skip.unread" }).click();
+  // Options layout: remove a built-in setting from a group; the validator
+  // warns that the settings screen omits it.
+  let all = await openAllSettingsFor(page, "options.group.display");
+  const items = all.getByTestId("list-options-items");
+  await expect(items.locator('[data-list-row="skip.unread"]')).toBeVisible();
+  await items.getByRole("button", { name: "Remove: Skip unread lines" }).click();
   await expect(
-    options.locator(".theme-issue").filter({ hasText: /omits the built-in setting/ }).filter({ hasText: "skip.unread" }),
+    items.locator(".theme-issue").filter({ hasText: /omits the built-in setting/ }).filter({ hasText: "skip.unread" }),
   ).toBeVisible();
-  await expect(frame).toHaveAttribute("src", /screen=settings/);
 
-  // Save/Load pages: 2 columns × 3 rows × 10 manual pages with small thumbnails.
-  const save = page.locator('[data-design-block="save-slots"]');
-  await expect(save).toBeVisible();
-  await save.locator('[data-save-field="thumbnail"]').selectOption("small");
-  await save.locator('[data-save-field="columns"]').fill("2");
-  await save.locator('[data-save-field="rows"]').fill("3");
-  await save.locator('[data-save-field="pages-enabled"]').check();
-  await save.locator('[data-save-field="manual-pages"]').fill("10");
-  const estimate = save.getByTestId("save-storage-estimate");
-  await expect(estimate).toContainText("Manual slots: 60");
-  await expect(estimate).toContainText("estimated web storage");
-  await expect(estimate).toContainText("MB");
-  await expect(frame).toHaveAttribute("src", /screen=load/);
+  // Save/Load pages: the demo has 2 columns × 3 rows × 10 manual pages with
+  // small thumbnails; the estimate follows each change.
+  all = await openAllSettingsFor(page, "save.slots");
+  const estimate = all.getByTestId("save-storage-estimate");
+  await expect(estimate).toContainText("Manual slots: 60 (limit 60)");
+  await all.getByTestId("all-setting-save_slots.columns").getByRole("button", { name: /decrease$/ }).click();
+  await expect(estimate).toContainText("Manual slots: 30 (limit 60)");
+  await all.getByTestId("all-setting-save_slots.columns").getByRole("button", { name: /increase$/ }).click();
+  await expect(estimate).toContainText("Manual slots: 60 (limit 60)");
+  await expect(estimate).toContainText(/about \d\.\d MB in the browser/);
 
-  // Existing generic text-style fields stay editable in the saves section.
-  const titleColor = page.locator(
-    '[data-theme-path="save_slots.card.title_style.color"] input.hex',
-  );
-  await expect(titleColor).toBeVisible();
+  // Generic text-style fields stay editable for the saves.
+  const titleColor = all.getByTestId("all-setting-save_slots.card.title_style.color").locator('input[type="color"]');
   await titleColor.fill("#ff0000");
-  await expect(titleColor).toHaveValue("#ff0000");
+  await expect.poll(() => themeAt(page, "save_slots.card.title_style.color")).toBe("#ff0000");
 
   // The preview reloads through the existing debounced preview path.
   await expect(frame).toHaveAttribute("src", /still=1/);
@@ -87,50 +77,32 @@ test("Screens Design: options groups warning, save pages estimate, preview updat
     await store.getState().openPath("demo");
   });
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
-  await expect(page.getByRole("button", { name: "Design", exact: true })).toBeVisible();
-  await expect(
-    page.locator('[data-design-block="options"] [data-options-group="0"] [data-option-setting="display.fullscreen"]'),
-  ).toBeVisible();
-  await expect(
-    page.locator('[data-design-block="options"] [data-option-setting="skip.unread"]'),
-  ).toHaveCount(0);
-  await expect(
-    page.locator('[data-design-block="save-slots"] [data-save-field="columns"]'),
-  ).toHaveValue("2");
-  await expect(
-    page.locator('[data-design-block="save-slots"] [data-save-field="rows"]'),
-  ).toHaveValue("3");
-  await expect(
-    page.locator('[data-design-block="save-slots"] [data-save-field="pages-enabled"]'),
-  ).toBeChecked();
-  await expect(
-    page.locator('[data-design-block="save-slots"] [data-save-field="manual-pages"]'),
-  ).toHaveValue("10");
-  await expect(
-    page.locator('[data-theme-path="save_slots.card.title_style.color"] input.hex'),
-  ).toHaveValue("#ff0000");
+  all = await openAllSettingsFor(page, "options.group.display");
+  await expect(all.getByTestId("list-options-items").locator('[data-list-row="display.fullscreen"]')).toBeVisible();
+  await expect(all.getByTestId("list-options-items").locator('[data-list-row="skip.unread"]')).toHaveCount(0);
+  all = await openAllSettingsFor(page, "save.slots");
+  await expect(all.getByTestId("save-storage-estimate")).toContainText("Manual slots: 60 (limit 60)");
+  await expect(all.getByTestId("all-setting-save_slots.card.title_style.color").locator('input[type="color"]')).toHaveValue("#ff0000");
 });
 
 test("Screens Design: player font choices show validation issues and cap at 3", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
-  const choices = page.locator('[data-theme-path="fonts.player_choices"]');
+  const all = await openAllSettingsFor(page, "game.dialogue.box");
+  const choices = all.getByTestId("list-font-choices");
   await expect(choices).toBeVisible();
-  await expect(choices).toContainText("2 MB");
   for (let i = 0; i < 3; i++) {
-    await choices.locator("button", { hasText: "Player choice" }).click();
+    await all.getByTestId("list-font-choices-add").click();
   }
-  const add = choices.locator("button", { hasText: "Player choice" });
-  await expect(add).toBeDisabled();
-  // A custom font file without a licence is reported inline by the validator.
-  const first = choices.locator('[data-theme-path="fonts.player_choices.0"]');
-  await first.locator("select").first().selectOption({ index: 1 });
-  await expect(first.locator(".theme-issue", { hasText: "missing its licence file" })).toBeVisible();
-  await choices.locator('[data-design-action="reset-player-choices"]').click();
-  await expect(choices.locator('[data-theme-path="fonts.player_choices.0"]')).toHaveCount(0);
+  await expect(all.getByTestId("list-font-choices-add")).toBeDisabled();
+  await expect(all.getByTestId("list-font-choices-add-reason")).toHaveText("No more than 3 choices");
+  // A custom font file without a licence is reported by the validator.
+  await all.getByTestId("list-font-choices").getByRole("button", { name: "Choice 1", exact: true }).click();
+  await all.getByTestId("all-setting-fonts.player_choices[].path").locator("select").selectOption({ index: 1 });
+  await expect(all.getByTestId("list-font-choices").locator(".theme-issue", { hasText: "missing its licence file" })).toBeVisible();
+  await all.getByTestId("list-font-choices-reset").click();
+  await expect(all.getByTestId("list-font-choices").locator("[data-list-row]")).toHaveCount(0);
 });
 
 test("Screens Design: theme_value range and aspect text is meaningful in en and ru", async ({ page }) => {

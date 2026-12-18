@@ -51,6 +51,7 @@ import type { Issue } from "../gen/Issue";
 import { matchesIssueField, rowIssueMessage, rowIssues, type RowNumberShape } from "../problems/fieldIssues";
 import { presentIssue } from "../problems/present";
 import { DetailsFold } from "../components/DetailsFold";
+import { LIST_BLOCK_PATHS, ThemeListBlocks } from "./ThemeListBlocks";
 
 type Doc = Theme | Screens;
 
@@ -293,6 +294,38 @@ export function OptionalColor({
   );
 }
 
+/** Font and licence files are picked from the project's own files, by name. */
+function ProjectFileSelect({
+  label,
+  kind,
+  assets,
+  value,
+  empty,
+  ru,
+  onChange,
+}: {
+  label: string;
+  kind: "font" | "licence";
+  assets: AssetEntry[];
+  value: unknown;
+  empty?: Text;
+  ru: boolean;
+  onChange: (next: string | null) => void;
+}) {
+  const current = typeof value === "string" && value ? value : "";
+  const files = assets.filter((asset) => asset.kind === kind).map((asset) => asset.path);
+  if (current && !files.includes(current)) files.unshift(current);
+  const none = empty ? (ru ? empty.ru : empty.en) : ru ? "Нет" : "None";
+  return (
+    <select className="v2-field" aria-label={label} value={current} onChange={(event) => onChange(event.target.value || null)}>
+      <option value="">{none}</option>
+      {files.map((path) => (
+        <option key={path} value={path}>{path.split("/").pop()}</option>
+      ))}
+    </select>
+  );
+}
+
 export function assetKind(setting: Pick<Setting, "path">): "image" | "audio" {
   if (/(?:^|[._])(?:image|icon|picture|background)$/.test(setting.path)) return "image";
   return /sound|audio|music|click|hover|\.asset$/.test(setting.path) ? "audio" : "image";
@@ -425,7 +458,13 @@ export function SettingControl({
       const defaultRole = setting.path.includes(".name") ? "name" : setting.path.startsWith("fonts.ui") ? "ui" : "dialogue";
       return <FontPicker value={String(shown ?? "")} options={opts} sample={sample} theme={theme} defaultRole={defaultRole} onChange={onChange} />;
     }
+    if (setting.path.endsWith(".path")) {
+      return <ProjectFileSelect label={label} kind="font" assets={assets} value={shown} empty={setting.whenEmpty} ru={ru} onChange={onChange} />;
+    }
     return <input className="v2-field" aria-label={label} value={String(shown ?? "")} onChange={(e) => onChange(e.target.value)} />;
+  }
+  if (control === "asset" && setting.path.endsWith(".license")) {
+    return <ProjectFileSelect label={label} kind="licence" assets={assets} value={shown} empty={{ en: "No file chosen", ru: "Файл не выбран" }} ru={ru} onChange={onChange} />;
   }
   if (control === "asset") {
     return (
@@ -912,6 +951,7 @@ export function InspectorPanel({
   // As in All settings: the field a problem points at, or one with an error,
   // shows even with its switch off.
   const rows = inspectorRows(owner).filter((row) =>
+    !row.settings.some((setting) => LIST_BLOCK_PATHS.has(setting.path)) &&
     row.settings.every((setting) => {
       const doc = setting.file === "screens" ? currentScreens : theme;
       return settingShownOrFocused(setting, doc, focusPath) || settingHasError(setting, doc, snapshotIssues, owner, focusPath);
@@ -986,6 +1026,14 @@ export function InspectorPanel({
             </section>
           ))
         )}
+        <ThemeListBlocks
+          owner={owner}
+          theme={theme}
+          onTheme={onTheme}
+          where="inspector"
+          focusPath={focusPath ?? null}
+          renderIssues={(list) => <SettingRowIssues list={list} kind="theme" shapeFor={() => null} />}
+        />
       </div>
       <footer className="v2-inspector-foot">
         <button type="button" className="small v2-link-button" data-testid="open-all-settings" onClick={onOpenAllSettings}>
@@ -1036,6 +1084,7 @@ export function AllSettingsPanel({
     // A field the editor was asked to open, or one with an error, shows even
     // when its switch is off.
     const list = found.filter((setting) => {
+      if (LIST_BLOCK_PATHS.has(setting.path) && !query.trim()) return false;
       const doc = setting.file === "screens" ? currentScreens : theme;
       const settingOwner = ownerPatternMatches(setting.owner, owner) ? owner : undefined;
       return settingShownOrFocused(setting, doc, focusPath) || settingHasError(setting, doc, snapshotIssues, settingOwner, focusPath);
@@ -1216,6 +1265,16 @@ export function AllSettingsPanel({
         <p className="muted" data-testid="all-settings-empty">{ru ? "Ничего не найдено" : "Nothing found"}</p>
       )}
       <div className="v2-all-list">
+        {!query.trim() && (
+          <ThemeListBlocks
+            owner={owner}
+            theme={theme}
+            onTheme={onTheme}
+            where="all"
+            focusPath={focusPath ?? null}
+            renderIssues={(list) => <SettingRowIssues list={list} kind="theme" shapeFor={() => null} />}
+          />
+        )}
         {renderGroups(splitRows.active)}
         {!query.trim() && splitRows.inactive.length > 0 && (
           <details
