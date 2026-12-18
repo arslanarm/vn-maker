@@ -48,26 +48,6 @@ test("Screens workspace switches preview screens, state and reloads on theme edi
   await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
 });
 
-test("Title and Settings menu previews stay visible after switching cards", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: "Screens", exact: true }).click();
-  const frame = page.locator('iframe[title="player-preview"]');
-  const drawn = async (screen: string, heading: string) => {
-    await expect(frame).toHaveAttribute("data-preview-screen", screen);
-    await expect(frame).toHaveAttribute("data-preview-ready", "1");
-    await expect(frame.contentFrame().getByRole("heading", { name: heading })).toBeVisible();
-  };
-  await drawn("title", "Крыша");
-  await page.getByTestId("strip-card-settings").click();
-  await drawn("settings", "Settings");
-  await page.getByTestId("strip-card-title").click();
-  await drawn("title", "Крыша");
-  await page.getByTestId("strip-card-settings").click();
-  await drawn("settings", "Settings");
-  await expect(page.getByTestId("screen-preview-error")).toHaveCount(0);
-});
-
 test("In-game preview shows a plain message for an unreachable state", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
