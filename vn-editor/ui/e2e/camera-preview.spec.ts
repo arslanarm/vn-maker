@@ -18,8 +18,9 @@ test("step preview follows the selected step, edits and camera", async ({ page }
 
   // Add a camera step, zoom it and verify the mock still applies the camera.
   await addStep(page, "camera");
-  const zoomNumber = panel(page).locator('input[type="number"][aria-label="Zoom"]').first();
+  const zoomNumber = panel(page).getByTestId("camera-zoom").getByRole("spinbutton");
   await zoomNumber.fill("2");
+  await zoomNumber.press("Enter");
   await expect(player.locator("#still-scene")).toHaveAttribute("data-zoom", "2", { timeout: 5000 });
   await expect(page.getByTestId("preview-play")).toBeVisible();
 
