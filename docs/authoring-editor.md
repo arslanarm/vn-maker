@@ -9,16 +9,17 @@ time; it changes the editor only, never your story.
 
 | Part | What it is for |
 | --- | --- |
-| **Top bar** | The story's name, the list of scenes, **Help** (Справка), the language, **Undo** (Отменить), **Redo** (Повторить), **Save** (Сохранить), **Play from here** (Играть отсюда), **Problems** (Проблемы) and **Export** (Экспорт). |
-| **Rail** (left edge) | Five places to work: **Scenes** (Сцены), **Map** (Карта), **Screens** (Экраны), **Library** (Библиотека) and **Project** (Проект). |
+| **Top bar** | The story's name, the list of scenes, **Help** (Справка), the language, **Undo** (Отменить), **Redo** (Повторить), **Save** (Сохранить), **Play from here** (Играть отсюда) and **Export** (Экспорт). |
+| **Rail** (left edge) | Six places: **Scenes** (Сцены), **Map** (Карта), **Screens** (Экраны), **Library** (Библиотека) and **Project** (Проект), and at the bottom **Problems** (Проблемы) with the number of problems next to it. |
 | **Stage** (centre) | The picture of your game, drawn by the same player that runs the exported game. |
 | **Strip** (under the stage) | The moments of the scene in **Scenes**, or the list of game screens in **Screens**. |
 | **Panel** (right side) | The settings of whatever is selected. |
 | **Bottom line** | How many problems were found, and whether your work is saved. |
 
 **Map** and **Library** use the whole width, so the stage and the strip are
-hidden there. **Problems** and **Export** open as a window over the stage; close
-it with **✕** to return to where you were.
+hidden there. **Problems** opens in the panel beside the stage, so you can see
+the place a problem talks about. Only **Export** opens as a window over the
+stage; close it with **✕** to return to where you were.
 
 ### Saving, undoing and trying the game
 
@@ -27,10 +28,13 @@ it with **✕** to return to where you were.
   before you save, it offers to restore your unsaved changes next time.
 - **Undo** is Ctrl/Cmd+Z. **Redo** is Ctrl/Cmd+Shift+Z or Ctrl+Y. Both work
   across the whole story: scenes, map, screens and styles.
-- **Play from here** starts the game from the scene that is open. It plays what
-  you see now, including changes you have not saved yet.
-- **Problems** lists what needs fixing. Click a line to go to the setting it
-  talks about. The export will not run while there are errors.
+- **Play from here** starts the game from the selected moment of the open scene;
+  its tooltip names them, for example "Play from here: Rooftop, moment 2"
+  («Играть отсюда: Rooftop, момент 2»). From the other places it starts the
+  scene from its beginning. It plays what you see now, including changes you
+  have not saved yet, and it never saves them for you.
+- **Problems** (on the rail) lists what needs fixing. Click a line to go to the
+  setting it talks about. The export will not run while there are errors.
 
 ## Scenes: moments and the strip
 

@@ -198,12 +198,18 @@ for (const locale of ["en", "ru"] as const) {
       const firstWait = steps.findIndex((step) => ["line", "choice", "hotspots"].includes(step.type));
       return steps[firstWait + 1].id;
     });
+    const ru = locale === "ru";
     await page.getByTestId("moment-1").click();
+    // The label and tooltip say where Play starts: the scene and the moment.
+    const at2 = ru ? "Играть отсюда: Rooftop, момент 2" : "Play from here: Rooftop, moment 2";
+    await expect(play).toHaveAttribute("aria-label", at2);
+    await expect(play).toHaveAttribute("title", at2);
     await play.click();
     await expect.poll(url).toContain(`&step=${encodeURIComponent(expected)}`);
     await close();
 
     await page.getByTestId("moment-0").click();
+    await expect(play).toHaveAttribute("aria-label", ru ? "Играть отсюда: Rooftop, момент 1" : "Play from here: Rooftop, moment 1");
     await play.click();
     await expect.poll(url).toContain("scene=");
     expect(await url()).not.toContain("step=");
@@ -212,6 +218,7 @@ for (const locale of ["en", "ru"] as const) {
     // Elsewhere the selected moment isn't on screen, so Play starts the scene.
     await page.getByTestId("moment-1").click();
     await page.locator(".rail").getByRole("button", { name: locale === "ru" ? "Карта" : "Map", exact: true }).click();
+    await expect(play).toHaveAttribute("aria-label", ru ? "Играть отсюда: Rooftop" : "Play from here: Rooftop");
     await play.click();
     await expect.poll(url).toContain("scene=");
     expect(await url()).not.toContain("step=");

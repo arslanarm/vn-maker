@@ -191,47 +191,47 @@ addFamily("insert_value", "An insert setting is invalid. Check its position, siz
   ...insertTransitionReasons.filter(([reason]) => reason !== "wait" && reason !== "continue_transition"),
 ]);
 addMany(["insert_empty_show", "insert_empty_show.empty_show"], "An insert has no image. Choose an image or link a character expression.", "У вставки нет изображения. Выберите изображение или привяжите эмоцию персонажа.");
-addMany(["caption_unknown_style", "caption_unknown_style.unknown_style"], "The caption uses style “{style}”, which isn’t defined in the theme. Choose an existing style.", "Заголовок использует стиль «{style}», которого нет в теме. Выберите существующий стиль.");
-addMany(["caption_style_ignored", "caption_style_ignored.ignored"], "A caption style is set on a dialogue line, where it’s ignored. Remove it or switch the line to a caption.", "Стиль заставки задан у реплики диалога и игнорируется. Уберите его или сделайте строку заставкой.");
-addMany(["caption_speaker_forbidden", "caption_speaker_forbidden.caption_speaker"], "A caption line can’t have a speaker. Remove the speaker or use a dialogue line.", "У строки-заставки не может быть говорящего. Уберите говорящего или используйте реплику диалога.");
+addMany(["caption_unknown_style", "caption_unknown_style.unknown_style"], "The caption uses style “{style}”, which isn’t defined in the theme. Choose an existing style.", "Субтитр использует стиль «{style}», которого нет в теме. Выберите существующий стиль.");
+addMany(["caption_style_ignored", "caption_style_ignored.ignored"], "A caption style is set on a dialogue line, where it’s ignored. Remove it or switch the line to a caption.", "Стиль субтитра задан у реплики диалога и игнорируется. Уберите его или сделайте строку субтитром.");
+addMany(["caption_speaker_forbidden", "caption_speaker_forbidden.caption_speaker"], "A caption line can’t have a speaker. Remove the speaker or use a dialogue line.", "У субтитра не может быть говорящего. Уберите говорящего или используйте реплику диалога.");
 add("character_placement.x", "“{character}” can’t be placed at horizontal position {value} because it’s outside the stage. Choose a position between {min} and {max}.", "Персонажа «{character}» нельзя поставить по горизонтали в положение {value}: это вне сцены. Выберите положение от {min} до {max}.");
 add("character_placement.y", "“{character}” can’t be placed at vertical position {value} because it’s outside the stage. Choose a position between {min} and {max}.", "Персонажа «{character}» нельзя поставить по вертикали в положение {value}: это вне сцены. Выберите положение от {min} до {max}.");
 add("character_placement.scale", "“{character}” scale {value} must be between {min} and {max}. Choose a scale in that range.", "Масштаб персонажа «{character}» {value} должен быть от {min} до {max}. Выберите масштаб из этого диапазона.");
 addFamily("transition_invalid", "This transition isn’t valid here. Choose another transition or check its settings.", "Этот переход здесь недопустим. Выберите другой переход или проверьте настройки.", insertTransitionReasons);
 
 // --- Hotspots -----------------------------------------------------------
-addFamily("hotspot_invalid", "This hotspots step has a problem. Check its views, hotspots and targets.", "В шаге с горячими зонами есть проблема. Проверьте виды, зоны и цели.", [
-  ["hotspots_and_views", "A hotspots step can use either a single list of hotspots or views, not both. Remove one of them.", "Шаг с горячими зонами может использовать либо один список зон, либо виды, но не оба. Уберите лишнее."],
-  ["view_count", "A hotspots step needs 1 to 16 views. Add or remove views.", "В шаге с горячими зонами должно быть от 1 до 16 видов. Добавьте или уберите виды."],
+addFamily("hotspot_invalid", "This hotspots step has a problem. Check its views, hotspots and targets.", "В шаге с активними зонами есть проблема. Проверьте виды, зоны и цели.", [
+  ["hotspots_and_views", "A hotspots step can use either a single list of hotspots or views, not both. Remove one of them.", "Шаг с активними зонами может использовать либо один список зон, либо виды, но не оба. Уберите лишнее."],
+  ["view_count", "A hotspots step needs 1 to 16 views. Add or remove views.", "В шаге с активними зонами должно быть от 1 до 16 видов. Добавьте или уберите виды."],
   ["view_id", "A view ID is invalid. Use lowercase letters, digits and underscores.", "Некорректный ID вида. Используйте строчные буквы, цифры и подчёркивания."],
   ["duplicate_view", "Two views use the same ID. Give each view a unique ID.", "Два вида используют один ID. Дайте каждому виду уникальный ID."],
   ["view_background", "A view background is missing or not a valid image. Choose a background image.", "Фон вида отсутствует или не является корректным изображением. Выберите фон."],
   ["view_camera", "A view camera is outside the allowed zoom or position range. Adjust the camera.", "Камера вида вне допустимого масштаба или положения. Настройте камеру."],
   ["view_nav", "A view arrow points to a missing view or to itself. Choose another view.", "Стрелка вида указывает на отсутствующий вид или на себя. Выберите другой вид."],
-  ["hotspot_count", "A view has more than 64 hotspots. Remove some hotspots.", "В виде больше 64 горячих зон. Уберите часть зон."],
-  ["hotspot_id", "A hotspot ID is invalid. Use lowercase letters, digits and underscores.", "Некорректный ID горячей зоны. Используйте строчные буквы, цифры и подчёркивания."],
-  ["duplicate_hotspot", "Two hotspots use the same ID. Give each hotspot a unique ID.", "Две горячие зоны используют один ID. Дайте каждой зоне уникальный ID."],
-  ["area_target_xor", "A hotspot needs either a drawn area or a target, not both. Choose one.", "Горячей зоне нужна либо нарисованная область, либо цель, но не оба. Выберите одно."],
-  ["rect_bounds", "A hotspot rectangle must be inside the frame with a positive width and height. Redraw it inside the frame.", "Прямоугольник горячей зоны должен быть внутри кадра с положительной шириной и высотой. Перерисуйте его в кадре."],
-  ["polygon_points", "A hotspot polygon needs 3 to 64 points. Adjust the shape.", "Многоугольнику горячей зоны нужно от 3 до 64 точек. Исправьте форму."],
-  ["polygon_bounds", "Hotspot polygon points must stay inside the frame. Move them inside the frame.", "Точки многоугольника горячей зоны должны быть внутри кадра. Переместите их в кадр."],
-  ["polygon_self_intersection", "A hotspot polygon’s edges cross each other. Redraw the shape without crossing edges.", "Стороны многоугольника горячей зоны пересекаются. Перерисуйте форму без пересечений."],
-  ["unknown_target", "A hotspot points to an object that doesn’t exist. Choose a valid target.", "Горячая зона указывает на несуществующий объект. Выберите корректную цель."],
-  ["hover_image", "A hotspot hover image is missing or invalid. Choose another image.", "Изображение горячей зоны при наведении отсутствует или некорректно. Выберите другое изображение."],
-  ["required_goto", "A required hotspot ends the step before it can be completed. Remove the jump or make it optional.", "Обязательная горячая зона завершает шаг до выполнения. Уберите переход или сделайте зону необязательной."],
-  ["missing_target", "A hotspot jumps to a scene that doesn’t exist. Choose an existing scene.", "Горячая зона переходит в несуществующую сцену. Выберите существующую сцену."],
+  ["hotspot_count", "A view has more than 64 hotspots. Remove some hotspots.", "В виде больше 64 активних зон. Уберите часть зон."],
+  ["hotspot_id", "A hotspot ID is invalid. Use lowercase letters, digits and underscores.", "Некорректный ID активней зоны. Используйте строчные буквы, цифры и подчёркивания."],
+  ["duplicate_hotspot", "Two hotspots use the same ID. Give each hotspot a unique ID.", "Две активние зоны используют один ID. Дайте каждой зоне уникальный ID."],
+  ["area_target_xor", "A hotspot needs either a drawn area or a target, not both. Choose one.", "Активней зоне нужна либо нарисованная область, либо цель, но не оба. Выберите одно."],
+  ["rect_bounds", "A hotspot rectangle must be inside the frame with a positive width and height. Redraw it inside the frame.", "Прямоугольник активней зоны должен быть внутри кадра с положительной шириной и высотой. Перерисуйте его в кадре."],
+  ["polygon_points", "A hotspot polygon needs 3 to 64 points. Adjust the shape.", "Многоугольнику активней зоны нужно от 3 до 64 точек. Исправьте форму."],
+  ["polygon_bounds", "Hotspot polygon points must stay inside the frame. Move them inside the frame.", "Точки многоугольника активней зоны должны быть внутри кадра. Переместите их в кадр."],
+  ["polygon_self_intersection", "A hotspot polygon’s edges cross each other. Redraw the shape without crossing edges.", "Стороны многоугольника активней зоны пересекаются. Перерисуйте форму без пересечений."],
+  ["unknown_target", "A hotspot points to an object that doesn’t exist. Choose a valid target.", "Активная зона указывает на несуществующий объект. Выберите корректную цель."],
+  ["hover_image", "A hotspot hover image is missing or invalid. Choose another image.", "Изображение активней зоны при наведении отсутствует или некорректно. Выберите другое изображение."],
+  ["required_goto", "A required hotspot ends the step before it can be completed. Remove the jump or make it optional.", "Обязательная активная зона завершает шаг до выполнения. Уберите переход или сделайте зону необязательной."],
+  ["missing_target", "A hotspot jumps to a scene that doesn’t exist. Choose an existing scene.", "Активная зона переходит в несуществующую сцену. Выберите существующую сцену."],
   ["empty_examine", "An examine action has no steps. Add a line or remove the examine action.", "У действия осмотра нет шагов. Добавьте реплику или уберите осмотр."],
   ["examine_step", "This step isn’t allowed in an examine action. Remove it or change the action.", "Этот шаг недопустим в осмотре. Уберите его или измените действие."],
   ["examine_nested", "Interactive steps can’t be nested in an examine action. Remove the nested step.", "Интерактивные шаги нельзя вкладывать в осмотр. Уберите вложенный шаг."],
-  ["missing_then", "A hotspot has nowhere to go after it opens. Choose what happens next.", "У горячей зоны не задано, что делать после открытия. Выберите следующее действие."],
-  ["empty_hotspots", "This hotspots step has no hotspots. Add at least one.", "В шаге с горячими зонами нет ни одной зоны. Добавьте хотя бы одну."],
+  ["missing_then", "A hotspot has nowhere to go after it opens. Choose what happens next.", "У активней зоны не задано, что делать после открытия. Выберите следующее действие."],
+  ["empty_hotspots", "This hotspots step has no hotspots. Add at least one.", "В шаге с активними зонами нет ни одной зоны. Добавьте хотя бы одну."],
   ["no_required", "Completing all required hotspots needs at least one required hotspot.", "Для завершения всех обязательных зон нужна хотя бы одна обязательная зона."],
-  ["conditional_required", "A required hotspot has a condition, so players may get stuck. Remove the condition or make it optional.", "У обязательной горячей зоны есть условие, поэтому игроки могут застрять. Уберите условие или сделайте зону необязательной."],
-  ["all_conditional", "Every hotspot has a condition, so the step can be skipped. Add an unconditional hotspot.", "У всех горячих зон есть условия, поэтому шаг может быть пропущен. Добавьте зону без условия."],
-  ["all_hidden", "Every hotspot may be hidden by its conditions. Check the conditions.", "Все горячие зоны могут быть скрыты условиями. Проверьте условия."],
-  ["tiny_target", "A hotspot is smaller than 24×24 px at 1280×720, so it’s hard to tap. Make it larger.", "Горячая зона меньше 24×24 px при 1280×720, поэтому в неё трудно попасть. Увеличьте её."],
-  ["overlap", "Hotspots overlap, so the wrong one may be clicked. Move or resize them.", "Горячие зоны перекрываются, поэтому можно нажать не ту. Переместите или измените их размер."],
-  ["aspect_outside", "A hotspot may be outside the visible frame at 4:3 or 21:9. Move it toward the centre.", "Горячая зона может оказаться вне кадра при 4:3 или 21:9. Сместите её к центру."],
+  ["conditional_required", "A required hotspot has a condition, so players may get stuck. Remove the condition or make it optional.", "У обязательной активней зоны есть условие, поэтому игроки могут застрять. Уберите условие или сделайте зону необязательной."],
+  ["all_conditional", "Every hotspot has a condition, so the step can be skipped. Add an unconditional hotspot.", "У всех активних зон есть условия, поэтому шаг может быть пропущен. Добавьте зону без условия."],
+  ["all_hidden", "Every hotspot may be hidden by its conditions. Check the conditions.", "Все активние зоны могут быть скрыты условиями. Проверьте условия."],
+  ["tiny_target", "A hotspot is smaller than 24×24 px at 1280×720, so it’s hard to tap. Make it larger.", "Активная зона меньше 24×24 px при 1280×720, поэтому в неё трудно попасть. Увеличьте её."],
+  ["overlap", "Hotspots overlap, so the wrong one may be clicked. Move or resize them.", "Активние зоны перекрываются, поэтому можно нажать не ту. Переместите или измените их размер."],
+  ["aspect_outside", "A hotspot may be outside the visible frame at 4:3 or 21:9. Move it toward the centre.", "Активная зона может оказаться вне кадра при 4:3 или 21:9. Сместите её к центру."],
 ]);
 
 // --- Rich text ----------------------------------------------------------
