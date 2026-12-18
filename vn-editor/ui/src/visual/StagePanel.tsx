@@ -5,6 +5,8 @@ import type { AssetEntry } from "../api/types";
 import { previewFor } from "../assets/preview";
 import { t, type MessageKey } from "../i18n";
 import { EffectPanel, PacePicker } from "./EffectPanel";
+import { HotspotsFields } from "../screens/SceneEditor";
+import { hotspotList, useHotspotEdit } from "../scene/hotspot-edit";
 import { CAMERA_ZOOM_MAX, CAMERA_ZOOM_MIN, cameraOfStep, clampCamera, USUAL_CAMERA, type CameraValues } from "./cameraFrame";
 import { useCameraBefore, writeCamera } from "./CameraStage";
 import { EFFECT_MS_MAX, msOfSeconds, secondsOf } from "./scrub";
@@ -53,12 +55,14 @@ export function StagePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex:
   const selectedId = useEditor((state) => state.visualSelectedId);
   const target = selectedId ? storyTarget({ id: selectedId, source: "scene" }) : null;
   const effect = useStage((state) => state.effect);
+  const shownType = useEditor((state) => state.snapshot?.project.scenes[sceneId]?.steps[stepIndex]?.type);
   if (target?.kind === "sprite") return <CharacterPanel character={target.character} sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "insert") return <InsertPanel insert={target.insert} sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "text") return <LinePanel sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "answer") return <ChoicePanel sceneId={sceneId} stepIndex={stepIndex} />;
   if (selectedId?.startsWith("game.") && !target && inspectorRows(selectedId).length > 0) return <EverySceneSettings owner={selectedId} />;
   if (effect?.kind === "camera" && !selectedId) return <CameraSettings sceneId={sceneId} stepId={effect.stepId} />;
+  if (shownType === "hotspots" && !effect) return <HotspotPanel sceneId={sceneId} stepIndex={stepIndex} />;
   if (effect && !selectedId && effect.kind !== "camera" && effect.kind !== "shake" && effect.kind !== "sceneEffect") return <EffectSettings sceneId={sceneId} chip={effect.kind} stepId={effect.stepId} />;
   return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
 }
@@ -176,6 +180,33 @@ function CameraSettings({ sceneId, stepId }: { sceneId: string; stepId: string }
         <button type="button" className="v2-button" data-testid="camera-shake" onClick={() => { useEditor.getState().insertStep(sceneId, index + 1, "camera_shake"); openEffect(null); }}>{t("camera.shake")}</button>
         <button type="button" className="v2-button" data-testid="camera-full" disabled={camera.zoom === 1 && camera.x === 0.5 && camera.y === 0.5} onClick={() => setCamera({ ...USUAL_CAMERA })}>{t("camera.full")}</button>
       </div>
+    </section>
+  );
+}
+
+/** The hotspots of the moment (frame 10): how the step ends, its views and
+ * every zone's settings; the zone chosen on the stage is open and in view. */
+function HotspotPanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
+  const snapshot = useEditor((state) => state.snapshot);
+  const updateStep = useEditor((state) => state.updateStep);
+  const edit = useHotspotEdit();
+  const panel = useRef<HTMLElement>(null);
+  const scene = snapshot?.project.scenes[sceneId];
+  const step = scene?.steps[stepIndex];
+  const chosen = step && edit.stepId === step.id ? edit.index : null;
+  const path = step && edit.stepId === step.id ? edit.path : "hotspots";
+  useEffect(() => {
+    if (chosen == null) return;
+    panel.current?.querySelector<HTMLElement>(`[data-testid="hotspot-${path}[${chosen}]"]`)?.scrollIntoView({ block: "nearest" });
+  }, [chosen, path]);
+  if (!snapshot || !scene || step?.type !== "hotspots") return null;
+  const empty = hotspotList(step, path).length === 0;
+  return (
+    <section ref={panel} className="stage-panel stage-hotspots" data-testid="stage-inspector" data-hotspots={step.id}>
+      <div className="stage-panel-head reach-here"><h2>{t("step.hotspots")}</h2></div>
+      <ScopeNote scope="here">{t("hotspots.scope")}</ScopeNote>
+      {empty && <p className="stage-format-hint" data-testid="hotspots-draw-hint">{t("hotspots.drawHint")}</p>}
+      <HotspotsFields project={snapshot.project} scene={scene} step={step} assets={snapshot.assets} theme={snapshot.theme} onChange={(next) => updateStep(sceneId, stepIndex, next)} />
     </section>
   );
 }

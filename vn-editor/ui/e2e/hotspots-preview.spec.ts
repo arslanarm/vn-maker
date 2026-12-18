@@ -240,6 +240,8 @@ test("view nav arrow switches view, hint/show-all work, once hides, target stamp
   await item.locator('input[type="checkbox"]').nth(1).check(); // once
   const frame = await waitMockFrame(page);
   await expect(frame.locator('[data-hotspot="hotspot_1"]')).toBeVisible();
+  // R8: zones on the stage cover the picture until "Show as player sees".
+  await page.getByTestId("hotspot-tool-player").click();
   const layer = frame.locator("#still-hotspots");
   await frame.locator("body").dispatchEvent("keydown", { code: "Space", key: " " });
   await expect(layer).toHaveClass(/show-all/);
@@ -250,7 +252,9 @@ test("view nav arrow switches view, hint/show-all work, once hides, target stamp
   await frame.locator('[data-hotspot="hotspot_1"]').click();
   await expect(frame.locator('[data-hotspot="hotspot_1"]')).toBeHidden();
 
-  // Target stamp: pick the visible Anna sprite.
+  // Target stamp: pick the visible Anna sprite (back to editing the zones).
+  await page.getByTestId("hotspot-tool-player").click();
+  await expect(page.getByTestId("hotspot-tool-player")).toHaveAttribute("aria-pressed", "false");
   await item.getByTestId("hotspot-stamp-sprite").click();
   await page.getByTestId("hotspot-stamp-option-anna").click();
   await expect.poll(() => page.evaluate(() => {

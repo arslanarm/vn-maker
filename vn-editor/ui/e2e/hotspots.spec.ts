@@ -15,6 +15,10 @@ test("hotspots step: required/goto, preview overlay, views/nav and graph edge", 
   const target = item.getByLabel("Target scene");
   await target.selectOption("hallway");
 
+  // R8: the stage draws its zones over the picture; "Show as player sees"
+  // takes them away so the player's own hotspot can be clicked.
+  await page.getByTestId("hotspot-tool-player").click();
+  await expect(page.getByTestId("hotspot-tool-player")).toHaveAttribute("aria-pressed", "true");
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   const hotspot = player.locator('[data-hotspot="hotspot_1"]');
   await expect(hotspot).toBeVisible({ timeout: 5000 });

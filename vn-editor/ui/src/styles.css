@@ -2298,3 +2298,34 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   .v2-shell .v2-moment-col.active .v2-chips-over button.v2-chip-effect.open { background: var(--v2-here); }
 }
 .camera-tag.inside { bottom: auto; top: 2px; left: 2px; margin: 0; }
+/* R8 hotspots at stage size (design frame 10): zones are named buttons; the toolbar draws new ones. */
+.hotspot-edit-overlay .hotspot-zone { position: absolute; box-sizing: border-box; margin: 0; padding: 0; border: 1px dashed transparent; background: transparent; pointer-events: auto; cursor: pointer; }
+.hotspot-edit-overlay .hotspot-zone:hover { border-color: #9fc3ff; }
+.hotspot-edit-overlay .hotspot-zone.selected { border: 2px solid var(--v2-here); cursor: move; }
+.hotspot-edit-overlay .hotspot-zone:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.hotspot-edit-overlay .hotspot-zone.listed { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.hotspot-edit-overlay .hotspot-zone-name { position: absolute; left: -1px; top: 100%; margin-top: 3px; padding: 1px 6px; border-radius: 3px; background: #1f1f21e6; color: var(--v2-ink); font: 11.5px var(--v2-font); white-space: nowrap; pointer-events: none; }
+.hotspot-edit-overlay .hotspot-zone.selected .hotspot-zone-name { background: var(--v2-here); color: #0d2236; }
+.hotspot-edit-overlay.drawing .hotspot-zone { pointer-events: none; }
+.hotspot-edit-overlay.player-view > :not(.hotspot-toolbar) { display: none; }
+.hotspot-shape.drawing { fill: rgba(91, 182, 255, .14); stroke: var(--v2-here); stroke-dasharray: 0.01 0.006; }
+.hotspot-toolbar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 4px; align-items: center; max-width: calc(100% - 24px); padding: 4px; border: 1px solid var(--v2-line); border-radius: 8px; background: var(--v2-chrome); box-shadow: 0 8px 22px #000a; pointer-events: auto; overflow-x: auto; }
+.hotspot-toolbar button { height: 26px; padding: 0 9px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--v2-ink); font: 12px var(--v2-font); white-space: nowrap; cursor: pointer; }
+.hotspot-toolbar button:hover { background: var(--v2-raise); }
+.hotspot-toolbar button[aria-pressed="true"] { border-color: var(--v2-here); background: var(--v2-here-bg); color: #bfe1ff; }
+.hotspot-toolbar button:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 1px; }
+.hotspot-toolbar-gap { width: 1px; align-self: stretch; margin: 2px 2px; background: var(--v2-line); }
+.stage-zones { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; }
+.stage-zones h3 { margin: 0 0 4px; font-size: 12px; color: var(--v2-mute); font-weight: 600; }
+.stage-zone-row { text-align: left; height: 26px; padding: 0 8px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--v2-ink); font: 12px var(--v2-font); cursor: pointer; }
+.stage-zone-row:hover { background: var(--v2-raise); }
+.stage-zone-row.active { background: var(--v2-here-bg); border-color: var(--v2-here); color: #bfe1ff; }
+/* The hotspot forms inside the stage panel. */
+.stage-hotspots .hotspot-item, .stage-hotspots .hotspots-form { display: flex; flex-direction: column; gap: 6px; padding: 6px 10px; border: 0; background: transparent; font: 12px var(--v2-font); color: var(--v2-ink); }
+.stage-hotspots .hotspot-item > .row.spread:first-child strong { display: none; }
+.stage-hotspots label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--v2-mute); }
+.stage-hotspots label.checkbox { flex-direction: row; align-items: center; gap: 6px; color: var(--v2-ink); }
+.stage-hotspots input:not([type=checkbox]), .stage-hotspots select { width: 100%; box-sizing: border-box; min-height: 24px; }
+.stage-hotspots .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
+.stage-hotspots .hotspot-points .row { flex-wrap: nowrap; align-items: center; }
+.stage-hotspots .hotspot-points input { width: 64px; }
