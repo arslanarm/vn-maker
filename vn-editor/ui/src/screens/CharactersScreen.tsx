@@ -407,8 +407,7 @@ export function CharactersScreen({
                 )}
                 {pendingDelete?.id === current.id && (
                   <div className="reference-warning">
-                    <p>{t("characters.usedBy")}</p>
-                    <ul>{pendingDelete.refs.map((ref) => <li key={ref}>{ref}</li>)}</ul>
+                    <p data-testid="delete-used-count">{tp("characters.usedInPlaces", pendingDelete.refs.length)}</p>
                     <button className="danger strong" onClick={() => removeCharacter(current.id, true)}>{t("characters.deleteAnyway")}</button>
                     <button onClick={() => setPendingDelete(null)}>{t("characters.keep")}</button>
                   </div>

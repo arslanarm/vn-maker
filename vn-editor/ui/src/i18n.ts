@@ -3359,6 +3359,8 @@ const enPlural = {
   "scene.referenceCount": { one: "{count} reference", other: "{count} references" },
   "assets.referenceCount": { one: "{count} reference", other: "{count} references" },
   "assets.renamePlaces": { one: "{count} place", other: "{count} places" },
+  "assets.usedInPlaces": { one: "This file is used in {count} place.", other: "This file is used in {count} places." },
+  "characters.usedInPlaces": { one: "This character is used in {count} place.", other: "This character is used in {count} places." },
   "assets.sceneCount": { one: "in {count} scene", other: "in {count} scenes" },
   "map.momentCount": { one: "{count} moment", other: "{count} moments" },
   "assets.expressionCount": { one: "{count} expression", other: "{count} expressions" },
@@ -3438,6 +3440,18 @@ const ruPlural: Record<keyof typeof enPlural, Record<string, string>> = {
     few: "{count} ссылки",
     many: "{count} ссылок",
     other: "{count} ссылки",
+  },
+  "assets.usedInPlaces": {
+    one: "Файл используется в {count} месте.",
+    few: "Файл используется в {count} местах.",
+    many: "Файл используется в {count} местах.",
+    other: "Файл используется в {count} местах.",
+  },
+  "characters.usedInPlaces": {
+    one: "Персонаж используется в {count} месте.",
+    few: "Персонаж используется в {count} местах.",
+    many: "Персонаж используется в {count} местах.",
+    other: "Персонаж используется в {count} местах.",
   },
   "assets.referenceCount": {
     one: "{count} ссылка",

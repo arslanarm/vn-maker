@@ -25,6 +25,23 @@ describe("i18n", () => {
     expect(tp("scene.optionCount", 21)).toBe("21 вариант");
   });
 
+  it("says how many places use a file or a character, in both languages", () => {
+    const places = (key: "assets.usedInPlaces" | "characters.usedInPlaces", locale: "en" | "ru") =>
+      [1, 2, 5, 11, 21, 22].map((n) => tp(key, n, undefined, locale));
+    expect(places("assets.usedInPlaces", "ru")).toEqual([
+      "Файл используется в 1 месте.",
+      "Файл используется в 2 местах.",
+      "Файл используется в 5 местах.",
+      "Файл используется в 11 местах.",
+      "Файл используется в 21 месте.",
+      "Файл используется в 22 местах.",
+    ]);
+    expect(places("characters.usedInPlaces", "ru")[0]).toBe("Персонаж используется в 1 месте.");
+    expect(places("characters.usedInPlaces", "ru")[2]).toBe("Персонаж используется в 5 местах.");
+    expect(places("assets.usedInPlaces", "en").slice(0, 2)).toEqual(["This file is used in 1 place.", "This file is used in 2 places."]);
+    expect(places("characters.usedInPlaces", "en").slice(0, 2)).toEqual(["This character is used in 1 place.", "This character is used in 2 places."]);
+  });
+
   it("keeps English plurals in English", () => {
     expect(tp("problems.count", 1)).toBe("1 problem");
     expect(tp("problems.count", 3)).toBe("3 problems");
