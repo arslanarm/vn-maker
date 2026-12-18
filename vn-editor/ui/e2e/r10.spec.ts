@@ -60,17 +60,19 @@ test("Tutorial Show me scrolls and focuses the step field above the fold at 1280
     await page.getByTestId(`tutorial-show-${step}`).click();
     const input = page.locator(selector).first();
     await expect(input).toBeFocused();
-    const ok = await page.evaluate((sel) => {
+    const rect = await page.evaluate((sel) => {
       const el = document.querySelector(sel) as HTMLElement | null;
-      const content = document.querySelector(".v2-panel .content") as HTMLElement | null;
+      if (!el) return false;
+      const content = (el.closest(".content") ?? el.closest(".v2-panel")?.querySelector(".content")) as HTMLElement | null;
       const panel = document.querySelector('[data-testid="tutorial-panel"]') as HTMLElement | null;
-      if (!el || !content) return false;
+      if (!content) return false;
       const e = el.getBoundingClientRect();
       const c = content.getBoundingClientRect();
       const foldTop = panel?.getBoundingClientRect().top ?? c.bottom;
-      return e.top >= c.top - 1 && e.bottom <= Math.min(c.bottom, foldTop) + 1;
+      const ok = e.top >= c.top - 1 && e.bottom <= Math.min(c.bottom, foldTop) + 1;
+      return { ok, e: [e.top, e.bottom], c: [c.top, c.bottom], foldTop };
     }, selector);
-    expect(ok).toBe(true);
+    expect(rect, JSON.stringify(rect)).toMatchObject({ ok: true });
   }
 });
 
