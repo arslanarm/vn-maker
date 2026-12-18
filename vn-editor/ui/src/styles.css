@@ -2278,11 +2278,17 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-panel .content .stage-answer-condition .condition-row > label input,
 .v2-shell .v2-panel .content .stage-answer-condition .condition-row > label select { width: 100%; min-width: 0; box-sizing: border-box; }
 .v2-shell .v2-panel .content .stage-answer-condition .condition-row > button { align-self: end; }
-.v2-shell .v2-panel .content .stage-answer-condition-remove { justify-self: start; height: auto; padding: 0; border: 0; background: none; color: var(--v2-bad); }
+.v2-shell .v2-panel .content .stage-answer-condition-remove { justify-self: start; height: auto; padding: 0; border: 0; background: none; color: var(--v2-ink); }
+.v2-shell .v2-panel .content .stage-answer-condition-remove:is(:hover, :focus-visible) { color: var(--v2-bad); }
 .stage-answer-condition-summary { justify-self: start; max-width: 100%; padding: 0; border: 0; background: none; color: var(--v2-mute); font: 11.5px/1.35 var(--v2-font); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .v2-shell .v2-panel .content .stage-answer-condition-summary { background: none; border: 0; color: var(--v2-mute); }
 .stage-answer-condition-summary:hover { color: var(--v2-ink); }
-.stage-answer-issue { margin: 0; padding: 4px 8px; border-left: 2px solid var(--v2-bad); background: var(--v2-bad-bg); color: #ffd2cc; font-size: 11.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.v2-shell .v2-panel .content .stage-answer-condition .condition-row > .condition-issues { grid-column: 1 / -1; margin: 0; }
+.v2-shell .v2-panel .content .condition-row > .condition-issues { flex: 1 1 100%; min-width: 0; }
+.v2-shell .v2-panel .content .v2-setting-issues .stage-condition-issue { margin: 2px 0 0; padding-left: 6px; border-left: 2px solid var(--v2-bad); background: none; color: var(--v2-bad); font-size: 11.5px; line-height: 1.3; overflow-wrap: anywhere; }
+.v2-shell .v2-panel .content .v2-setting-issues .stage-condition-issue.warning { border-left-color: var(--v2-warn); color: var(--v2-warn); }
+.stage-answer-condition.has-error [data-issue-field].issue-focus { outline-color: var(--v2-bad); }
+.stage-answer-condition.has-warning [data-issue-field].issue-focus { outline-color: var(--v2-warn); }
 
 .v2-shell .stage-format .v2-segment[aria-checked="true"] { background: var(--v2-raise2); color: var(--v2-ink); }
 .v2-shell .stage-format .v2-segments { width: 100%; flex-wrap: nowrap; }

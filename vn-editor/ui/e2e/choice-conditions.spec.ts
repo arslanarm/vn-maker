@@ -107,7 +107,7 @@ test("Problems → Fix on a bad answer condition focuses that answer's variable 
   await expect(field).toHaveCount(1);
   await expect(field).toBeFocused();
   await expect(panel(page).getByTestId("stage-answer-condition-editor-1")).toBeVisible();
-  await expect(panel(page).locator(".stage-answer-issue")).toContainText(/missing/i);
+  await expect(panel(page).locator(".stage-condition-issue")).toContainText(/missing/i);
 });
 
 test("answer condition stays usable at 1280×720 with the tutorial open", async ({ page }) => {

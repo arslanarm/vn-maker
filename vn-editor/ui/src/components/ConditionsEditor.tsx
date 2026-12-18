@@ -91,6 +91,31 @@ export function VariableSelect({
   );
 }
 
+export interface ConditionIssue {
+  field: string;
+  message: string;
+  severity?: string;
+}
+
+function ConditionIssueList({ issues }: { issues: ConditionIssue[] }) {
+  if (issues.length === 0) return null;
+  return (
+    <div className="v2-setting-issues condition-issues" data-testid="condition-issues">
+      {issues.map((issue, index) => (
+        <div key={`${issue.field}-${issue.message}-${index}`} className="v2-setting-issue">
+          <p
+            className={issue.severity === "warning" ? "muted stage-condition-issue warning" : "error-text stage-condition-issue"}
+            role={issue.severity === "warning" ? undefined : "alert"}
+            data-stage-issue-field={issue.field}
+          >
+            {issue.message}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function ValueField({
   variables,
   variable,
@@ -108,8 +133,8 @@ export function ValueField({
   if (kind === "bool") {
     return (
       <label>
-        {t("scene.value")}
         <select
+          aria-label={t("scene.value")}
           data-issue-field={field}
           value={String(value)}
           onChange={(event) => onChange(event.target.value === "true")}
@@ -123,8 +148,8 @@ export function ValueField({
   if (kind === "int") {
     return (
       <label>
-        {t("scene.value")}
         <input
+          aria-label={t("scene.value")}
           data-issue-field={field}
           type="number"
           value={Number(value)}
@@ -135,8 +160,8 @@ export function ValueField({
   }
   return (
     <label>
-      {t("scene.value")}
       <input
+        aria-label={t("scene.value")}
         data-issue-field={field}
         value={String(value)}
         onChange={(event) => onChange(event.target.value)}
@@ -154,6 +179,7 @@ export function ConditionsEditor({
   showAllLabel = true,
   canAdd = true,
   addLabel,
+  issues = [],
 }: {
   variables: Variable[];
   condition: Condition;
@@ -165,6 +191,7 @@ export function ConditionsEditor({
   /** A new answer condition starts with one draft picker, not "+ Condition". */
   canAdd?: boolean;
   addLabel?: string;
+  issues?: ConditionIssue[];
 }) {
   const update = (index: number, comparison: Comparison) => {
     onChange({
@@ -184,6 +211,9 @@ export function ConditionsEditor({
         const opLabel = (item: { op: CompareOp; label: string }) =>
           text ? (item.op === "eq" ? t("scene.opEquals") : t("scene.opNotEquals")) : item.label;
         const yes = comparison.op === "ne" ? !Boolean(comparison.value) : Boolean(comparison.value);
+        const rowIssues = base ? issues.filter((issue) => issue.field.startsWith(`${base}.`)) : [];
+        const variableIssues = base ? rowIssues.filter((issue) => issue.field === `${base}.variable`) : [];
+        const otherIssues = rowIssues.filter((issue) => issue.field !== `${base}.variable`);
         return (
           <div className="condition-row" key={index} data-screens-field={base}>
             <VariableSelect
@@ -201,6 +231,7 @@ export function ConditionsEditor({
                 });
               }}
             />
+            <ConditionIssueList issues={variableIssues} />
             {bool ? (
               <div className="condition-bool" data-issue-field={base ? `${base}.value` : undefined}>
                 <Segments
@@ -239,16 +270,19 @@ export function ConditionsEditor({
                 />
               </>
             )}
-            <button
-              type="button"
-              className="icon danger"
-              title={t("scene.removeCondition")}
-              onClick={() =>
-                onChange({ all: condition.all.filter((_, i) => i !== index) })
-              }
-            >
-              ×
-            </button>
+            {condition.all.length > 1 && (
+              <button
+                type="button"
+                className="icon danger"
+                title={t("scene.removeCondition")}
+                onClick={() =>
+                  onChange({ all: condition.all.filter((_, i) => i !== index) })
+                }
+              >
+                ×
+              </button>
+            )}
+            <ConditionIssueList issues={otherIssues} />
           </div>
         );
       })}

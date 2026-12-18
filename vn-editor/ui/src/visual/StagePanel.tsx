@@ -920,7 +920,7 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
                 </button>
               )}
               {open && (
-                <div className="stage-answer-condition" data-testid={`stage-answer-condition-editor-${index}`}>
+                <div className={`stage-answer-condition${problems.some((issue) => issue.severity === "error") ? " has-error" : problems.length ? " has-warning" : ""}`} data-testid={`stage-answer-condition-editor-${index}`}>
                   <span className="stage-answer-condition-title">{t("stage.conditionTitle")}</span>
                   <ConditionsEditor
                     variables={project.meta.variables}
@@ -928,20 +928,13 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
                     showAllLabel={false}
                     canAdd={Boolean(condition)}
                     addLabel={t("scene.addAnotherCondition")}
+                    issues={problems.map((issue) => ({ field: issue.field, severity: issue.severity, message: presentIssue(issue, getLocale()).message }))}
                     onChange={(next) => {
                       if (condition) change((current) => setAnswerCondition(current, home, index, next));
                       else if (next.all[0]?.variable) change((current) => setAnswerCondition(current, home, index, next));
                     }}
                     fieldPrefix={field(index, "condition")}
                   />
-                  {problems.map((issue) => {
-                    const shown = presentIssue(issue, getLocale());
-                    return (
-                      <p key={`${issue.field}-${issue.message}`} className="stage-answer-issue" role="alert" data-stage-issue-field={issue.field}>
-                        {shown.message}
-                      </p>
-                    );
-                  })}
                   {condition && (
                     <button
                       type="button"
