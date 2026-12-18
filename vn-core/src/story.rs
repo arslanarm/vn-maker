@@ -2607,7 +2607,17 @@ pub fn visual_state_at(
         // Silent steps (set, and others that do not stop the player) are
         // consumed inside one advance, so `before` can be earlier than the
         // step that actually produced the event.
-        let event_step = story.state.step.saturating_sub(1);
+        let event_step = match &event {
+            // A step choice stores its own index; the scene's exit choice has
+            // no step and sits at the end of the step list.
+            Event::Choice { .. } => story
+                .state
+                .pending
+                .as_ref()
+                .map(|pending| pending.step.unwrap_or(story.state.step))
+                .unwrap_or_else(|| story.state.step.saturating_sub(1)),
+            _ => story.state.step.saturating_sub(1),
+        };
         match event {
             Event::Choice { options } if event_step == step_index => {
                 return Ok(StateAt {
