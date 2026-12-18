@@ -495,6 +495,103 @@ async function runVisualEditSmoke(browser) {
   }
 }
 
+/** Menu previews stay drawn after a real swap, including after switching cards. */
+async function runMenuPreviewSwapSmoke(browser) {
+  const demo = path.join(ROOT, "examples", "demo");
+  const read = (rel) => JSON.parse(fs.readFileSync(path.join(demo, rel), "utf8"));
+  const dir = (rel) => fs.readdirSync(path.join(demo, rel)).filter((name) => name.endsWith(".json")).sort();
+  const characters = Object.fromEntries(dir("characters").map((name) => {
+    const value = read(`characters/${name}`);
+    return [value.id, value];
+  }));
+  const scenes = Object.fromEntries(dir("scenes").map((name) => {
+    const value = read(`scenes/${name}`);
+    return [value.id, value];
+  }));
+  const snapshot = {
+    project_json: JSON.stringify({ meta: read("project.json"), characters, scenes }),
+    theme_json: JSON.stringify(read("theme.json")),
+    screens_json: JSON.stringify(read("screens.json")),
+  };
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  try {
+    await page.goto(`http://127.0.0.1:${PORT}/demo/`);
+    const result = await page.evaluate(async (payload) => {
+      const waitFor = (test, label) => new Promise((resolve, reject) => {
+        const started = performance.now();
+        const tick = () => {
+          const value = test();
+          if (value) return resolve(value);
+          if (performance.now() - started > 20000) return reject(new Error(`timed out waiting for ${label}`));
+          requestAnimationFrame(tick);
+        };
+        tick();
+      });
+      const seen = { debug: [], visual: [], ready: [], caps: [] };
+      window.addEventListener("message", (event) => {
+        const data = event.data || {};
+        if (data.type === "vn-debug-state") seen.debug.push(data);
+        if (data.type === "vn-preview-visual-result") seen.visual.push(data);
+        if (data.type === "vn-preview-ready") seen.ready.push(data);
+        if (data.type === "vn-preview-capabilities") seen.caps.push(data);
+      });
+      let seq = 10;
+      const results = [];
+      for (const screen of ["title", "settings", "title"]) {
+        const before = { debug: seen.debug.length, visual: seen.visual.length, ready: seen.ready.length, caps: seen.caps.length };
+        const frame = document.createElement("iframe");
+        frame.src = `/demo/index.html?screen=${screen}&still=1&audio=0&visual_edit=1&debug_state=1`;
+        frame.style.cssText = "position:fixed;inset:0;z-index:9;border:0;width:1280px;height:720px";
+        document.body.appendChild(frame);
+        await waitFor(
+          () => seen.ready.length > before.ready && seen.caps.length > before.caps && seen.debug.length > before.debug,
+          `${screen} ready state`,
+        );
+        await waitFor(
+          () => frame.contentWindow.__VN_DEBUG_STATE__?.screen === screen,
+          `${screen} menu state`,
+        );
+        const ask = (message) => new Promise((resolve, reject) => {
+          const id = ++seq;
+          const timer = setTimeout(() => reject(new Error(`no visual answer for ${screen}`)), 20000);
+          const stop = setInterval(() => {
+            const hit = seen.visual.find((item) => item.seq === id);
+            if (!hit) return;
+            clearInterval(stop);
+            clearTimeout(timer);
+            resolve(hit);
+          }, 10);
+          frame.contentWindow.postMessage({ ...message, seq: id }, "*");
+        });
+        const initial = await ask({ type: "vn-preview-visual", op: "layout" });
+        let revision = initial.revision;
+        for (let round = 0; round < 3; round += 1) {
+          frame.contentWindow.postMessage({ type: "swap_project", ...payload }, "*");
+          const started = performance.now();
+          let layout = await ask({ type: "vn-preview-visual", op: "layout" });
+          while (layout.revision <= revision) {
+            if (performance.now() - started > 20000) throw new Error(`timed out waiting for ${screen} swap ${round + 1}`);
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            layout = await ask({ type: "vn-preview-visual", op: "layout" });
+          }
+          revision = layout.revision;
+          const state = frame.contentWindow.__VN_DEBUG_STATE__?.screen ?? null;
+          if (state !== screen) throw new Error(`${screen} disappeared after swap ${round + 1}: state=${state}`);
+          results.push({ screen, round, revision, state });
+        }
+        frame.remove();
+      }
+      return results;
+    }, snapshot);
+    if (!Array.isArray(result) || result.length !== 9) {
+      throw new Error(`menu preview swap smoke returned ${JSON.stringify(result)}`);
+    }
+  } finally {
+    await context.close();
+  }
+}
+
 /** Editor v2 stage in the real player: story elements of the step on screen,
  * live patches, text metrics, fonts and off-screen stills. */
 async function runStageSmoke(browser) {
@@ -690,6 +787,8 @@ async function main() {
     console.log("ok: with visual_edit=1 capability is declared and visual query is answered");
     await runStageSmoke(browser);
     console.log("ok: stage (story elements, live patches, text metrics, font bytes, moment stills)");
+    await runMenuPreviewSwapSmoke(browser);
+    console.log("ok: menu previews stay drawn across swaps and card switches (Title/Settings)");
     if (consoleErrors.length > 0) {
       throw new Error(`console errors / glBindTexture warnings:\n${consoleErrors.join("\n")}`);
     }

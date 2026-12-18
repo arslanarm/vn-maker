@@ -357,9 +357,8 @@ test("non-undoable actions (tabs, selection, Save, asset import/delete, export t
   expect((await state(page)).canUndo).toBe(false);
   expect((await state(page)).dirty).toBe(false);
   await page.getByRole("button", { name: "Pictures", exact: true }).click();
-  const assetRow = page.locator(".asset-card").filter({ hasText: "qa" }).first();
-  await assetRow.locator(".asset-card-pick").click();
-  await page.getByTestId("library-detail").getByRole("button", { name: /Delete/ }).click();
+  await page.locator('.asset-card[data-asset-path="assets/images/qa.png"] .asset-card-pick').click();
+  await page.getByTestId("library-asset-detail").getByRole("button", { name: "Delete", exact: true }).click();
   await expect.poll(async () => (await state(page)).snapshot.assets.some((a) => a.path.endsWith("qa.png"))).toBe(false);
   expect((await state(page)).canUndo).toBe(false);
   expect((await state(page)).dirty).toBe(false);
@@ -393,9 +392,7 @@ test("recovery timer writes after 2s, ru prompt/undo labels, quota + too-large n
   await expect.poll(async () => page.evaluate(() => localStorage.getItem("vn-editor-recovery:demo")), { timeout: 5000 }).not.toBeNull();
 
   await page.reload();
-  await page.getByRole("button", { name: "Открыть демо-проект" }).click().catch(async () => {
-    await page.getByRole("button", { name: /demo/i }).first().click();
-  });
+  await page.getByRole("button", { name: "Открыть демо-проект" }).click();
   const prompt = page.getByTestId("recovery-prompt");
   await expect(prompt).toBeVisible();
   await expect(prompt).toContainText("Найдены несохранённые изменения");

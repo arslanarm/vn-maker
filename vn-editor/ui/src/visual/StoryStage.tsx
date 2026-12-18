@@ -174,7 +174,7 @@ export function StoryStage({
       const caps = parseStageCapabilities(event.data);
       if (caps) {
         window.clearInterval(retry);
-        useStage.setState({ mode: stageMode(caps) });
+        useStage.setState({ mode: stageMode(caps), choiceText: caps.choiceText >= 1 });
         if (caps.visualQuery >= 1) refresh();
         return;
       }
@@ -182,7 +182,7 @@ export function StoryStage({
       client.handle(event.data);
     };
     window.addEventListener("message", onMessage);
-    useStage.setState({ client, mode: "pending" });
+    useStage.setState({ client, mode: "pending", choiceText: false });
     ask();
     return () => {
       closed = true;

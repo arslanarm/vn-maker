@@ -16,7 +16,7 @@ import {
 } from "../scene/spriteLimits";
 import { useEditor } from "../store";
 import { InspectorPanel } from "../v2/SettingsPanels";
-import { setThemeScreen } from "../v2/stage";
+import { setThemeGameState, setThemeScreen } from "../v2/stage";
 import { inspectorRows } from "../theme/inspector";
 import { themeForEditing } from "../theme/defaults";
 import { ControlRow, FreePlacePad, HintLine, ScopeNote, Segments, SliderNumber } from "../v2/controls";
@@ -25,6 +25,7 @@ import { addFromShelf, characterFromPicture, currentCharacter, importCharacters,
 import { guessPictureUse } from "./pictureUse";
 import { shapeOfPicture } from "./pictureShape";
 import { homeOnStage } from "./StageAnswers";
+import { choiceKey } from "./answerFit";
 import { addAnswer, answers, answerToNewScene, moveAnswer, removeAnswer, setAnswerText, setDestination } from "./stageChoices";
 import { FormatControls, type FormatEdit } from "./StageFormat";
 import { lineAt, removeStep, setLineText, setSpeaker } from "./stageLines";
@@ -282,18 +283,34 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
 }
 
 /** The answers of the choice on the stage, without typing on the buttons. */
+/** All settings on the size of the answer buttons, with that row highlighted
+ * and the game preview showing a choice. */
+function openAnswerButtons() {
+  setThemeScreen("game");
+  // The preview shows the answers whose size is being changed.
+  setThemeGameState("choice");
+  useEditor.getState().setVisualSelectedId("game.choices");
+  useEditor.getState().setTab("theme");
+  // ThemeScreen listens once it is on screen.
+  window.setTimeout(
+    () => window.dispatchEvent(new CustomEvent("vn-open-all-settings", { detail: { owner: "game.choices", path: "choices.height", focus: true } })),
+    0,
+  );
+}
+
 function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
   const project = useEditor((state) => state.snapshot?.project);
   const dragged = useRef<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
   const home = project ? homeOnStage(project, sceneId, stepIndex, undefined) : null;
+  const unfit = useStage((state) => (home && state.unfit?.choice === choiceKey(home) ? state.unfit.answers : null));
   if (!project || !home) return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
   const list = answers(project, home);
   const change = (edit: (current: Project) => Project) => useEditor.getState().mutateProject(edit);
   const order = sceneStoryOrder(project);
   const field = (index: number, name: string) => (home.kind === "exit" ? `exit.options[${index}].${name}` : `options[${index}].${name}`);
   return (
-    <section className="stage-panel" data-testid="stage-inspector" data-choice={home.kind}>
+    <section className="stage-panel" data-testid="stage-inspector" data-choice={home.kind} data-fit-checked={unfit ? "" : undefined}>
       <Head title={t("stage.choice")} />
       <ol className="stage-answers">
         {list.map((answer, index) => {
@@ -345,6 +362,18 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
                 readOnly={!doc}
                 onChange={(event) => doc && change((current) => setAnswerText(current, home, index, writeLine(retype(doc, event.target.value, event.target.selectionStart ?? undefined))))}
               />
+              {unfit?.includes(index) && (
+                <p className="stage-fit-note" role="status" data-testid={`stage-answer-fit-${index}`}>
+                  <b>
+                    <span aria-hidden="true">⚠ </span>
+                    {t("stage.answerSpills")}
+                  </b>
+                  <span>{t("stage.answerSpillsHint")}</span>
+                  <button type="button" className="link" onClick={openAnswerButtons}>
+                    {t("stage.answerButtons")}
+                  </button>
+                </p>
+              )}
               <select
                 className="v2-field"
                 aria-label={t("stage.leadsTo")}

@@ -7,6 +7,7 @@ import { SETTINGS, settingFor } from "./settingsCatalog";
 import {
   allSettingsForFocus,
   allSettingsForOwner,
+  foldInactiveSettingRows,
   inspectorFocusKey,
   inspectorRows,
   inspectorSettings,
@@ -233,5 +234,18 @@ describe("focus path validity", () => {
     expect(focusPathIsCurrent(screens, "credits[0].sections[2].body")).toBe(true);
     expect(focusPathIsCurrent(screens, "credits[0].sections[4].body")).toBe(false);
     expect(focusPathIsCurrent(screens, null)).toBe(false);
+  });
+});
+
+describe("All settings inactive folding", () => {
+  it("folds inactive rows at the bottom and keeps all rows while searching", () => {
+    const active = { key: "active", settings: [{ path: "a", inactive: undefined } as any] };
+    const inactive = { key: "inactive", settings: [{ path: "b", inactive: { en: "Not yet", ru: "Пока нет" } } as any] };
+    const folded = foldInactiveSettingRows([active, inactive], false);
+    expect(folded.active).toEqual([active]);
+    expect(folded.inactive).toEqual([inactive]);
+    const searching = foldInactiveSettingRows([active, inactive], true);
+    expect(searching.active).toEqual([active, inactive]);
+    expect(searching.inactive).toEqual([]);
   });
 });

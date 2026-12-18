@@ -13,11 +13,36 @@ import { errorMessage } from "../errors";
 import { useEditor } from "../store";
 import { AnimatedImage } from "./AnimatedImage";
 
+function PicturePlaceholder({
+  label,
+  innerRef,
+}: {
+  label: string;
+  innerRef?: React.Ref<HTMLSpanElement>;
+}) {
+  return (
+    <span
+      ref={innerRef}
+      className="asset-thumb kind asset-thumb-missing"
+      role="img"
+      aria-label={label}
+      data-testid="asset-image-placeholder"
+    >
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <circle cx="8.5" cy="9.5" r="1.5" fill="currentColor" />
+        <path d="M4 17l5-5 3.5 3.5L15 13l5 5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      </svg>
+    </span>
+  );
+}
+
 export function AssetThumb({ asset, lazy = false }: { asset: AssetEntry; lazy?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const [visible, setVisible] = useState(!lazy);
   const [version, setVersion] = useState(0);
-  const image = useRef<HTMLImageElement>(null);
+  const image = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const refresh = () => {
@@ -52,8 +77,12 @@ export function AssetThumb({ asset, lazy = false }: { asset: AssetEntry; lazy?: 
   useEffect(() => {
     if (!visible) return;
     let alive = true;
+    setFailed(false);
     void previewFor(asset.path).then((value) => {
-      if (alive) setUrl(value);
+      if (alive) {
+        setUrl(value);
+        setFailed(!value);
+      }
     });
     return () => {
       alive = false;
@@ -61,13 +90,37 @@ export function AssetThumb({ asset, lazy = false }: { asset: AssetEntry; lazy?: 
   }, [visible, asset.path, version]);
 
   if (asset.kind === "audio") return <span className="asset-thumb kind">♪</span>;
+  if (!url && !failed) {
+    return (
+      <span
+        ref={(element) => {
+          image.current = element;
+        }}
+        className="asset-thumb kind asset-thumb-loading"
+        aria-hidden="true"
+      />
+    );
+  }
+  if (!url || failed) {
+    return (
+      <PicturePlaceholder
+        label={t("assetPicker.missingImage")}
+        innerRef={(element) => {
+          image.current = element;
+        }}
+      />
+    );
+  }
   return (
     <img
-      ref={image}
+      ref={(element) => {
+        image.current = element;
+      }}
       className="asset-thumb"
-      src={url ?? undefined}
+      src={url}
       alt=""
       loading="lazy"
+      onError={() => setFailed(true)}
     />
   );
 }
