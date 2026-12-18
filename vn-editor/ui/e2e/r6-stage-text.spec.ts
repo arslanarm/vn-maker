@@ -175,6 +175,10 @@ test("Delete removes the selected line, with Undo", async ({ page }) => {
   await expect.poll(async () => (await lines(page)).length).toBe(2);
 });
 
+/** The answer being typed on its button (the editor's own box when the
+ * player can't measure answers). */
+const answerText = (page: Page) => page.locator('[data-testid="stage-answer-text"][data-ready] .stage-text-field');
+
 async function openChoice(page: Page) {
   await page.getByTestId("moment-1").click();
   await expect(page.locator('[data-stage-item="game.choice.1"]')).toBeAttached({ timeout: 15_000 });
@@ -185,15 +189,16 @@ test("answers are typed on their buttons; Enter adds one", async ({ page }) => {
   await openChoice(page);
   const button = (await page.locator('[data-stage-item="game.choice.0"]').boundingBox())!;
   await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
-  const field = page.getByTestId("stage-answer-field");
+  const field = answerText(page);
   await expect(field).toBeFocused();
-  await expect(field).toHaveValue("Stay");
-  await field.fill("Stay a bit");
+  await expect(field).toHaveText("Stay");
+  await page.keyboard.type(" a bit");
   const options = async () => (await steps(page)).find((step) => step.id === "ask")!.options!;
   await expect.poll(async () => (await options()).map((option) => option.label)).toEqual(["Stay a bit", "Climb down"]);
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await options()).length).toBe(3);
-  await expect(page.getByTestId("stage-answer-field")).toBeFocused();
+  await expect(answerText(page)).toBeFocused();
+  await expect(answerText(page)).toHaveText("");
   await page.keyboard.type("Wait");
   await expect.poll(async () => (await options()).map((option) => option.label)).toEqual(["Stay a bit", "Wait", "Climb down"]);
   await page.keyboard.press("Alt+ArrowUp");
@@ -294,7 +299,9 @@ test("the last answer stays; answers are reordered by dragging in the panel", as
   // On the stage too: Backspace on the empty last answer keeps it.
   const button = (await page.locator('[data-stage-item="game.choice.0"]').boundingBox())!;
   await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
-  await page.getByTestId("stage-answer-field").fill("");
+  await expect(answerText(page)).toBeFocused();
+  for (let i = 0; i < 12; i += 1) await page.keyboard.press("Backspace");
+  await expect(answerText(page)).toHaveText("");
   await page.keyboard.press("Backspace");
   await expect(page.getByTestId("stage-note")).toContainText("A choice needs at least one answer.");
   await expect.poll(async () => (await options()).length).toBe(1);
@@ -328,4 +335,119 @@ test("an ADV line keeps the player's quotes around the field, outside the typed 
   await expect.poll(async () => (await lines(page))[0].text).toBe("Oh. One two three");
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("stage-text")).toHaveCount(0);
+});
+
+/** Left edge of the first letter of an element's text, in page pixels. */
+async function firstLetterLeft(node: import("@playwright/test").Locator) {
+  return node.evaluate((element) => {
+    const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const text = walker.nextNode()!;
+    const range = element.ownerDocument.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 1);
+    return range.getBoundingClientRect().left;
+  });
+}
+
+for (const locale of ["en", "ru"] as const) {
+  test(`an answer is typed on the game's own button, in its font and colour, then undone (${locale})`, async ({ page }) => {
+    await openScene(page, { locale });
+    await openChoice(page);
+    const button = (await page.locator('[data-stage-item="game.choice.0"]').boundingBox())!;
+    await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+    const field = answerText(page);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveText("Stay");
+    await expect(page.getByTestId("stage-answer-field")).toHaveCount(0);
+    // The button's own colour, and the player's font (loaded from its bytes).
+    await expect(field).toHaveCSS("color", "rgb(255, 227, 176)");
+    expect(await field.evaluate((node) => getComputedStyle(node).fontFamily)).toMatch(/^"?vn-stage-/);
+    // The button stays; only its words give way to the field, which sits on them.
+    const player = frame(page).locator("#still-choices > div").first();
+    await expect(player).toBeVisible();
+    await expect(player.locator(".choice-label")).toHaveCSS("visibility", "hidden");
+    const frameBox = (await page.locator("iframe:not([hidden])").first().boundingBox())!;
+    const under = await firstLetterLeft(player.locator(".choice-label"));
+    expect(Math.abs((await firstLetterLeft(field)) - (frameBox.x + under))).toBeLessThan(1);
+    await page.keyboard.type("!");
+    const label = async () => (await steps(page)).find((step) => step.id === "ask")!.options![0].label;
+    await expect.poll(label).toBe("Stay!");
+    // One history: Ctrl+Z in the field undoes the typing.
+    await page.keyboard.press("Control+z");
+    await expect.poll(label).toBe("Stay");
+    await expect(field).toHaveText("Stay");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("stage-answer-text")).toHaveCount(0);
+    await expect(player.locator(".choice-label")).toHaveCSS("visibility", "visible");
+    // No jump: the player's words are where the field's were.
+    expect(Math.abs((await firstLetterLeft(player.locator(".choice-label"))) - under)).toBeLessThan(0.5);
+  });
+}
+
+test("a new answer starts with its caret in the middle of its empty button", async ({ page }) => {
+  await openScene(page);
+  await openChoice(page);
+  const first = (await page.locator('[data-stage-item="game.choice.0"]').boundingBox())!;
+  await page.mouse.click(first.x + first.width / 2, first.y + first.height / 2);
+  await expect(answerText(page)).toHaveText("Stay");
+  const count = (await steps(page)).find((step) => step.id === "ask")!.options!.length;
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await steps(page)).find((step) => step.id === "ask")!.options!.length).toBe(count + 1);
+  const field = answerText(page);
+  await expect(field).toHaveText("");
+  await expect(field).toBeFocused();
+  // Enter puts the new answer right after the one being typed.
+  const button = (await page.locator('[data-stage-item="game.choice.1"]').boundingBox())!;
+  const caret = page.getByTestId("stage-caret");
+  await expect(caret).toBeVisible();
+  const at = (await caret.boundingBox())!;
+  // No hint text inside the button, and the caret is where the first letter will go.
+  expect(Math.abs(at.x + at.width / 2 - (button.x + button.width / 2))).toBeLessThan(2);
+  expect(Math.abs(at.y + at.height / 2 - (button.y + button.height / 2))).toBeLessThan(2);
+});
+
+test("an answer left empty goes when typing stops, with Undo; the last one stays", async ({ page }) => {
+  await openScene(page);
+  await openChoice(page);
+  const labels = async () => (await steps(page)).find((step) => step.id === "ask")!.options!.map((option) => option.label);
+  const first = (await page.locator('[data-stage-item="game.choice.0"]').boundingBox())!;
+  await page.mouse.click(first.x + first.width / 2, first.y + first.height / 2);
+  await expect(answerText(page)).toHaveText("Stay");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await expect.poll(labels).toEqual(["Stay", "", "Climb down"]);
+  await expect(answerText(page)).toHaveText("");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("stage-answer-text")).toHaveCount(0);
+  await expect.poll(labels).toEqual(["Stay", "Climb down"]);
+  await page.getByTestId("stage-note").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(labels).toEqual(["Stay", "", "Climb down"]);
+  // A choice with one answer keeps it, even emptied.
+  await page.keyboard.press("Escape");
+  await page.getByTestId("stage-panel-answer-1").getByRole("button", { name: "Remove answer" }).click();
+  await page.getByTestId("stage-panel-answer-1").getByRole("button", { name: "Remove answer" }).click();
+  await expect.poll(labels).toEqual(["Stay"]);
+  await page.locator('[data-stage-item="game.choice.0"]').focus();
+  await page.keyboard.press("Enter");
+  await expect(answerText(page)).toBeFocused();
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press("Backspace");
+  await expect.poll(labels).toEqual([""]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("stage-answer-text")).toHaveCount(0);
+  expect(await labels()).toEqual([""]);
+});
+
+test("a player that can't measure answers gets the editor's own box", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("vn-mock-old-choices", "1"));
+  await openScene(page);
+  await openChoice(page);
+  const button = (await page.locator('[data-stage-item="game.choice.0"]').boundingBox())!;
+  await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+  const box = page.getByTestId("stage-answer-field");
+  await expect(box).toBeFocused({ timeout: 15_000 });
+  await expect(box).toHaveValue("Stay");
+  await page.keyboard.type("!");
+  await expect.poll(async () => (await steps(page)).find((step) => step.id === "ask")!.options![0].label).toBe("Stay!");
+  await expect(frame(page).locator("#still-choices .choice-label").first()).toHaveCSS("visibility", "visible");
 });

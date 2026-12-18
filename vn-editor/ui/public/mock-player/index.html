@@ -31,7 +31,10 @@
       #still-stage .still-line:not(.caption) .still-speaker { position: absolute; left: 3.26%; top: -8.33%; padding: 2px 10px; background: #1b2740; border: 1px solid #7896d2; font-weight: 700; }
       #still-stage .still-line:not(.caption) .still-text { position: absolute; left: 4.348%; top: 29.17%; width: 91.3%; font-family: "Mock Golos", sans-serif; font-size: 16px; line-height: 22px; }
       #still-stage .still-choices { position: absolute; left: 20%; right: 20%; top: 32%; display: grid; gap: 2vh; }
-      #still-stage .still-choices div { box-sizing: border-box; height: 14vh; display: grid; place-items: center; background: #141a28; border: 2px solid #50648c; padding: 0 8px; text-align: center; color: #fff; }
+      #still-stage .still-choices div { box-sizing: border-box; height: 14vh; display: grid; place-items: center; background: #141a28; border: 2px solid #50648c; padding: 0; text-align: center; color: #fff; }
+      /* An answer's words as the player lays them out: the button's font, 20 px
+         in from each side, every row centred, rows centred top to bottom. */
+      #still-stage .still-choices .choice-label { display: block; width: calc(100% - 40px); font-family: "Mock Golos", sans-serif; font-size: 16px; line-height: 20px; color: #ffe3b0; white-space: pre-wrap; font-kerning: none; }
       #still-stage .still-hotspots { position: absolute; inset: 0; pointer-events: none; }
       #still-stage .still-hotspot { position: absolute; pointer-events: auto; border: 2px dashed rgba(130, 190, 255, .8); background: rgba(90, 150, 240, .12); padding: 0; cursor: pointer; color: transparent; }
       #still-stage .still-hotspot:hover, #still-stage .still-hotspot:focus-visible { background: rgba(120, 180, 255, .35); outline: 2px solid #fff; }
@@ -472,11 +475,17 @@
         choices.innerHTML = "";
         const list = Array.isArray(state.choice) ? state.choice : [];
         choices.hidden = list.length === 0;
-        for (const option of list) {
+        list.forEach((option, index) => {
           const item = document.createElement("div");
-          renderRuns(item, option.runs, option.text);
+          const label = document.createElement("span");
+          label.className = "choice-label";
+          renderRuns(label, option.runs, option.text);
+          // The editor types this answer over the button: the button stays.
+          if (window.__mockHiddenChoice === index) label.style.visibility = "hidden";
+          item.dataset.source = option.text;
+          item.appendChild(label);
           choices.appendChild(item);
-        }
+        });
       }
 
       function ease(name, t) {
@@ -1041,10 +1050,52 @@
           }
           return null;
         }
+        // An answer on its button as the player measures it (`choice_text`).
+        function choiceMetrics(index, hide) {
+          const items = Array.from(document.querySelectorAll("#still-choices:not([hidden]) > div"));
+          const item = items[index];
+          if (typeof hide === "boolean") window.__mockHiddenChoice = hide ? index : -1;
+          items.forEach((one, at) => {
+            one.querySelector(".choice-label").style.visibility = window.__mockHiddenChoice === at ? "hidden" : "";
+          });
+          if (!item) return { rect: null, name_rect: null, wrap_width: null, align: "center", choice: index, hidden: false };
+          const label = item.querySelector(".choice-label");
+          const box = item.getBoundingClientRect();
+          const labelBox = label.getBoundingClientRect();
+          const probe = document.createElement("span");
+          probe.style.cssText = "display:inline-block;width:0;height:0";
+          label.prepend(probe);
+          const baseline = probe.getBoundingClientRect().bottom - box.top;
+          probe.remove();
+          const plain = label.textContent;
+          const faces = { regular: FONT_FILE, bold: null, italic: null, bold_italic: null };
+          return {
+            rect: screenRect(item),
+            name_rect: null,
+            wrap_width: labelBox.width,
+            align: "center",
+            choice: index,
+            hidden: window.__mockHiddenChoice === index,
+            source: item.dataset.source || "",
+            quote_open: "",
+            quote_close: "",
+            font: { family: null, color: "#ffe3b0", size: 16, line_height: 20, ascent: 15, descent: 4, baseline, name_size: 16, name_line_height: 20 },
+            font_file: FONT_FILE,
+            font_faces: { dialogue: faces, name: faces, ui: faces },
+            lines: Array.from({ length: Math.max(1, Math.round(labelBox.height / 20)) }, () => ({ start: 0, end: plain.length, width: labelBox.width })),
+            spans: [],
+          };
+        }
         window.addEventListener("message", function (event) {
           if (event.source !== window.parent) return;
           const data = event.data || {};
           if (data.type !== "vn-preview-visual" || typeof data.seq !== "number") return;
+          // Tests: a player from before `choice_text` does not answer it.
+          if (data.op === "choice_text") {
+            if (localStorage.getItem("vn-mock-old-choices") === "1") return;
+            window.parent.postMessage({ type: "vn-preview-visual-result", seq: data.seq, op: "choice_text", screen, state, revision, text: choiceMetrics(Number(data.choice), data.hide) }, "*");
+            return;
+          }
           if (data.op === "elements") {
             window.parent.postMessage({
               type: "vn-preview-visual-result",

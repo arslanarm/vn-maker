@@ -193,10 +193,15 @@
     var data = event.data || {};
     if (data.type === "vn-preview-visual") {
       if (!visualParentAllowed(event)) return;
-      var op = data.op === "element_at" || data.op === "elements" || data.op === "layout" || data.op === "text" ? data.op : "";
+      var op = data.op === "element_at" || data.op === "elements" || data.op === "layout" || data.op === "text" || data.op === "choice_text" ? data.op : "";
       if (!op || typeof data.seq !== "number" || !isFinite(data.seq)) return;
       var req = { seq: data.seq, op: op };
       if (typeof data.hide_text === "boolean") req.hide_text = data.hide_text;
+      if (op === "choice_text") {
+        if (typeof data.choice !== "number" || !isFinite(data.choice) || data.choice < 0 || data.choice > 64) return;
+        req.choice = Math.floor(data.choice);
+        if (typeof data.hide === "boolean") req.hide = data.hide;
+      }
       if (op === "element_at") {
         if (typeof data.x !== "number" || typeof data.y !== "number" || !isFinite(data.x) || !isFinite(data.y)) return;
         req.x = data.x;

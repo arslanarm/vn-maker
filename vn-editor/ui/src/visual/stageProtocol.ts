@@ -162,6 +162,16 @@ export class StageClient {
     return text?.rect && text.font ? text : null;
   }
 
+  /** Answer `index` of the choice on screen, measured like a line (`text`).
+   * `hide` asks the player to draw that button without its words, or to draw
+   * them again. Null when there is no such answer, and from players before
+   * this request (old templates): then the editor types in its own box. */
+  async choiceText(index: number, hide: boolean): Promise<StageTextMetrics | null> {
+    const answer = await this.request({ type: "vn-preview-visual", op: "choice_text", choice: index, hide });
+    const text = answer?.text as StageTextMetrics | undefined;
+    return text?.rect && text.font && text.align === "center" ? text : null;
+  }
+
   /** A `font_file`'s bytes; `have` is the content hash the editor already holds
    * (see `StageFonts`). Null when the player refuses: not a font, too large. */
   async font(file: string, have?: string): Promise<FontAnswer | null> {
@@ -215,4 +225,26 @@ export async function firstPicture(frame: Window, timeoutMs = 10_000): Promise<v
   await Promise.race([client.elements(), older]);
   window.removeEventListener("message", listen);
   client.dispose();
+}
+
+/** How long to wait for the player to show an answer that was just written. */
+const SHOWN_WAIT_MS = 3000;
+
+/** Asks the player for answer `index` until it shows `source` on its button.
+ * Null when it never does: an old player without `choice_text`, or no such
+ * button. */
+export async function measureAnswer(
+  client: Pick<StageClient, "choiceText">,
+  index: number,
+  source: string,
+  hide: boolean,
+  wait = SHOWN_WAIT_MS,
+): Promise<StageTextMetrics | null> {
+  const until = Date.now() + wait;
+  for (;;) {
+    const metrics = await client.choiceText(index, hide);
+    if (metrics && metrics.source === source) return metrics;
+    if (Date.now() > until) return null;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  }
 }

@@ -27,9 +27,30 @@ pub fn set_text_hidden(hidden: bool) {
     TEXT_HIDDEN.store(hidden, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Reset the hide-text flag for a fresh preview load.
+/// Reset the hide-text flags (the line and any answer) for a fresh preview
+/// load.
 pub fn reset_text_hidden() {
     set_text_hidden(false);
+    set_hidden_choice(None);
+}
+
+static HIDDEN_CHOICE: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(usize::MAX);
+
+/// The answer whose words the editor types over its button (preview-only):
+/// the player draws that button without its label.
+pub fn hidden_choice() -> Option<usize> {
+    match HIDDEN_CHOICE.load(std::sync::atomic::Ordering::Relaxed) {
+        usize::MAX => None,
+        index => Some(index),
+    }
+}
+
+pub fn set_hidden_choice(index: Option<usize>) {
+    HIDDEN_CHOICE.store(
+        index.unwrap_or(usize::MAX),
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2157,6 +2178,73 @@ pub fn text_response(
     value
 }
 
+/// `text` part of the `op: "choice_text"` answer: the words of answer `index`
+/// as its button draws them, in the same shape as `text_response` so the
+/// editor's field types them in place. The words are centred on each line
+/// (`align`) and wrap at `wrap_width`, inside the button's `rect`.
+pub fn choice_text_response(
+    theme: &Theme,
+    snapshot: &VisualSnapshot,
+    index: usize,
+    overlay: Option<&TextOverlay>,
+) -> serde_json::Value {
+    let layout = &snapshot.layout;
+    let id = format!("game.choice.{index}");
+    let button = snapshot
+        .elements
+        .iter()
+        .find(|element| element.id == id)
+        .filter(|_| overlay.is_some());
+    let mut value = serde_json::json!({
+        "rect": button.map(|element| norm_area(element.rect, layout)),
+        "name_rect": null,
+        "wrap_width": button.map(|element| crate::runtime::choice_wrap_width(element.rect.w, layout)),
+        "align": "center",
+        "choice": index,
+        "hidden": hidden_choice() == Some(index),
+    });
+    let (Some(overlay), Some(button)) = (overlay, button) else {
+        return value;
+    };
+    let style = &theme.choices.button.text;
+    let faces = |role: usize| {
+        let [regular, bold, italic, bold_italic] = &overlay.faces[role];
+        serde_json::json!({
+            "regular": regular,
+            "bold": bold,
+            "italic": italic,
+            "bold_italic": bold_italic,
+        })
+    };
+    value["source"] = serde_json::json!(overlay.text);
+    value["quote_open"] = serde_json::json!("");
+    value["quote_close"] = serde_json::json!("");
+    value["font"] = serde_json::json!({
+        "family": style.font,
+        "color": style.color,
+        "size": overlay.size,
+        "line_height": overlay.line_height,
+        "ascent": overlay.ascent,
+        "descent": overlay.descent,
+        "baseline": overlay.first_baseline - button.rect.y,
+        "name_size": overlay.size,
+        "name_line_height": overlay.line_height,
+    });
+    value["font_file"] = serde_json::json!(overlay.faces[0][0]);
+    value["font_faces"] = serde_json::json!({
+        "dialogue": faces(0),
+        "name": faces(1),
+        "ui": faces(2),
+    });
+    value["lines"] = overlay
+        .lines
+        .iter()
+        .map(|(start, end, width)| serde_json::json!({"start": start, "end": end, "width": width}))
+        .collect();
+    value["spans"] = serde_json::json!(overlay.spans);
+    value
+}
+
 #[cfg(target_arch = "wasm32")]
 #[allow(clippy::too_many_arguments)]
 pub fn service_bridge(
@@ -2169,6 +2257,7 @@ pub fn service_bridge(
     logo_cache: &mut Option<(String, Option<(f32, f32)>)>,
     env: QueryEnv,
     text_overlay: &dyn Fn() -> Option<TextOverlay>,
+    choice_overlay: &dyn Fn(usize) -> Option<TextOverlay>,
 ) {
     if !crate::preview::visual_edit_enabled() {
         reset_text_hidden();
@@ -2202,7 +2291,7 @@ pub fn service_bridge(
             continue;
         };
         let op = match op_text {
-            "text" | "elements" => VisualOp::Rects,
+            "text" | "choice_text" | "elements" => VisualOp::Rects,
             "element_at" => VisualOp::ElementAt,
             "layout" => VisualOp::Layout,
             _ => continue,
@@ -2213,6 +2302,16 @@ pub fn service_bridge(
                 .and_then(serde_json::Value::as_bool)
             {
                 set_text_hidden(hide);
+            }
+        }
+        let choice = request
+            .get("choice")
+            .and_then(serde_json::Value::as_u64)
+            .map(|index| index as usize);
+        if op_text == "choice_text" {
+            let Some(index) = choice else { continue };
+            if let Some(hide) = request.get("hide").and_then(serde_json::Value::as_bool) {
+                set_hidden_choice(hide.then_some(index));
             }
         }
         // A missing or out-of-range point hits nothing.
@@ -2249,6 +2348,10 @@ pub fn service_bridge(
         }
         if op_text == "text" {
             value["text"] = text_response(theme, &snap, text_overlay().as_ref());
+        }
+        if let (Some(index), "choice_text") = (choice, op_text) {
+            value["text"] =
+                choice_text_response(theme, &snap, index, choice_overlay(index).as_ref());
         }
         crate::preview::emit_visual_result(&value.to_string());
     }
@@ -3847,6 +3950,64 @@ mod tests {
         assert_eq!(text["quote_close"], "»");
         assert_eq!(text["lines"][0]["start"], 0);
         assert_eq!(text["lines"][0]["end"], 3);
+    }
+
+    #[test]
+    fn choice_text_response_measures_an_answer_on_its_button() {
+        let mut theme = Theme::default();
+        theme.choices.button.text.color = "#ffe3b0".into();
+        let snap = stage_snapshot_with(&theme, 8, None);
+        let button = snap
+            .elements
+            .iter()
+            .find(|element| element.id == "game.choice.1")
+            .expect("a second answer on the stage")
+            .rect;
+        let overlay = TextOverlay {
+            text: "Run {b}away{/b}".into(),
+            quote_open: String::new(),
+            quote_close: String::new(),
+            first_baseline: button.y + 30.0,
+            size: 24,
+            line_height: 30.0,
+            ascent: 20.0,
+            descent: 6.0,
+            lines: vec![(0, 8, 90.0)],
+            faces: [
+                [Some("assets/b.ttf".into()), None, None, None],
+                [Some("assets/b.ttf".into()), None, None, None],
+                [Some("assets/b.ttf".into()), None, None, None],
+            ],
+            spans: vec![],
+        };
+        let text = choice_text_response(&theme, &snap, 1, Some(&overlay));
+        assert_eq!(text["align"], "center");
+        assert_eq!(text["choice"], 1);
+        assert_eq!(text["source"], "Run {b}away{/b}");
+        assert_eq!(text["font"]["color"], "#ffe3b0");
+        assert_eq!(text["font_file"], "assets/b.ttf");
+        assert!((text["font"]["baseline"].as_f64().unwrap() - 30.0).abs() < 0.01);
+        // The words wrap 20 theme pixels in from each side of the button.
+        let wrap = text["wrap_width"].as_f64().unwrap();
+        assert!(
+            (wrap - crate::runtime::choice_wrap_width(button.w, &snap.layout) as f64).abs() < 0.01
+        );
+        assert!(wrap < button.w as f64);
+        let rect = &text["rect"];
+        assert!(rect["w"].as_f64().unwrap() > 0.0 && rect["x"].as_f64().unwrap() >= 0.0);
+        // No such answer, or nothing measured: no rectangle.
+        assert!(choice_text_response(&theme, &snap, 5, Some(&overlay))["rect"].is_null());
+        assert!(choice_text_response(&theme, &snap, 1, None)["font"].is_null());
+    }
+
+    #[test]
+    fn a_hidden_answer_is_shown_again_on_a_fresh_preview_load() {
+        reset_text_hidden();
+        assert_eq!(hidden_choice(), None);
+        set_hidden_choice(Some(2));
+        assert_eq!(hidden_choice(), Some(2));
+        reset_text_hidden();
+        assert_eq!(hidden_choice(), None);
     }
 
     #[test]

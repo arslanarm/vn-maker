@@ -129,12 +129,16 @@ Some lines are typed in the panel instead, and the stage says why:
 ### Answers of a choice
 
 When a moment shows a choice, click an answer to type it on its button.
+The words appear in the button's own font, size and colour from the theme,
+centred as players will see them. With a player template from before this
+feature, or a font the editor cannot load, the answer is typed in a dark box
+over the button instead.
 
 | To do this | Do this |
 | --- | --- |
 | Add the next answer | **Enter** while typing an answer. |
 | Move an answer up or down | **Alt+↑** or **Alt+↓** while typing it, or drag its **⠿** handle in the panel, or **↑** and **↓** there. |
-| Remove an answer | Delete all its words and press **Backspace** once more, or select it and press **Delete**. A choice keeps at least one answer. |
+| Remove an answer | Delete all its words and press **Backspace** once more (or **Esc**), or select it and press **Delete**. An answer left without words goes when you stop typing; **Undo** (Отменить) brings it back. A choice keeps at least one answer. |
 | Choose where it leads | Click the tag beside the answer, then a scene, or **Continue here** (Продолжить здесь). A dashed **Where? Choose** (Куда? Выбрать) tag means the answer leads nowhere yet. |
 | Make a new scene for it | Click the tag, then **New scene** (Новая сцена). The scene gets the answer's words as its title (with **(2)** if that title is taken) and appears on the Map next to this one; **Open it** (Открыть) goes there. |
 | Show it only sometimes | **Condition** (Условие) in the panel opens the answer's condition. |

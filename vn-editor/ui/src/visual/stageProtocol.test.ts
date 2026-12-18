@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { firstPicture, parseStageCapabilities, stageMode, StageClient, stillVersion } from "./stageProtocol";
+import type { StageTextMetrics } from "./stageText";
+import { firstPicture, measureAnswer, parseStageCapabilities, stageMode, StageClient, stillVersion } from "./stageProtocol";
 
 type Sent = Record<string, unknown> & { seq: number };
 
@@ -73,6 +74,37 @@ describe("stage client", () => {
     expect(sent[0]).toMatchObject({ type: "vn-preview-visual", op: "text", hide_text: true });
     client.handle({ type: "vn-preview-visual-result", seq: sent[0].seq, op: "text", text: { rect: null, hidden: true } });
     expect(await text).toBeNull();
+  });
+
+  it("asks for an answer's words on its button, and only takes a centred one", async () => {
+    const { sent, client } = setup();
+    const ask = (text: object | null) => {
+      const result = client.choiceText(2, true);
+      const request = sent[sent.length - 1];
+      expect(request).toMatchObject({ type: "vn-preview-visual", op: "choice_text", choice: 2, hide: true });
+      client.handle({ type: "vn-preview-visual-result", seq: request.seq, op: "choice_text", text });
+      return result;
+    };
+    const answer = { rect: { x: 0, y: 0, w: 1, h: 1 }, font: { size: 20 }, align: "center", source: "Go" };
+    expect(await ask(answer)).toEqual(answer);
+    expect(await ask({ ...answer, align: undefined })).toBeNull();
+    expect(await ask({ rect: null, hidden: true })).toBeNull();
+  });
+
+  it("waits for the player to show the answer just written, and gives up on an old one", async () => {
+    vi.useFakeTimers();
+    const shown = (source: string) => ({ source, align: "center" }) as unknown as StageTextMetrics;
+    const later = ["Go", "Go", "Go on"];
+    const client = { choiceText: vi.fn(async () => shown(later.shift() ?? "Go on")) };
+    const found = measureAnswer(client, 1, "Go on", true);
+    await vi.advanceTimersByTimeAsync(500);
+    expect((await found)?.source).toBe("Go on");
+    expect(client.choiceText).toHaveBeenCalledTimes(3);
+    expect(client.choiceText).toHaveBeenCalledWith(1, true);
+    const old = { choiceText: vi.fn(async () => null) };
+    const none = measureAnswer(old, 0, "Go", false, 1000);
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(await none).toBeNull();
   });
 
   it("returns font bytes and stills, and tells a refusal from no answer", async () => {

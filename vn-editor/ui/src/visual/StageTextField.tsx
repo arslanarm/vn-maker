@@ -62,6 +62,10 @@ export function StageTextField({
   onFallback,
   onApi,
   onSelect,
+  mode = "line",
+  onHide,
+  onRemove,
+  onMove,
 }: {
   client: StageClient;
   fonts: StageFonts;
@@ -79,6 +83,15 @@ export function StageTextField({
   /** Formatting shared by the selected letters, the pause at the caret,
    * whether words are selected and where the selection is. */
   onSelect?: (selected: FieldSelection) => void;
+  /** "answer": the words of an answer on its button. Enter adds the next
+   * answer (`onEnter`), Shift+Enter does nothing, Backspace on an empty
+   * answer removes it (`onRemove`), Alt+↑/↓ moves it (`onMove`). */
+  mode?: "line" | "answer";
+  /** Ask the player to hide its own letters under the field, or show them
+   * again. Lines by default. */
+  onHide?: (hidden: boolean) => void;
+  onRemove?: () => void;
+  onMove?: (by: -1 | 1) => void;
 }) {
   const field = useRef<HTMLDivElement>(null);
   const doc = useRef<RichDoc>(parseLine(source) ?? { text: "", styles: [], waits: [] });
@@ -89,8 +102,11 @@ export function StageTextField({
   const [marks, setMarks] = useState<{ caret: Box | null; lines: Box[]; pauses: Box[]; at: number }>({ caret: null, lines: [], pauses: [], at: 0 });
   const composing = useRef<number | null>(null);
   const lastRange = useRef<[number, number]>([0, 0]);
-  const callbacks = useRef({ onChange, onEnter, onClose, onSelect, onFallback });
-  callbacks.current = { onChange, onEnter, onClose, onSelect, onFallback };
+  const callbacks = useRef({ onChange, onEnter, onClose, onSelect, onFallback, onRemove, onMove });
+  callbacks.current = { onChange, onEnter, onClose, onSelect, onFallback, onRemove, onMove };
+  const hide = useRef(onHide ?? ((hidden: boolean) => void client.text(hidden)));
+  /** Rows the field shows now: an answer stays centred on its button. */
+  const [rows, setRows] = useState<number | undefined>(undefined);
 
   const faces = metrics.font_faces as Record<string, StageFontFaces | undefined>;
   const loadRole = async (role: Role) => {
@@ -186,6 +202,13 @@ export function StageTextField({
   const update = () => {
     const node = field.current;
     if (!node) return;
+    if (metrics.align === "center" && layout) {
+      // Rows of the field now, from its unscaled height (the transform does
+      // not change it).
+      const padding = parseFloat(node.style.paddingTop) || 0;
+      const row = metrics.font.line_height * layout.zoom;
+      setRows(Math.max(1, Math.round((node.offsetHeight - padding) / row)));
+    }
     const selection = node.ownerDocument.getSelection();
     const origin = node.parentElement!.getBoundingClientRect();
     const inside = (box: Box): Box => ({ ...box, left: box.left - origin.left, top: box.top - origin.top });
@@ -271,7 +294,7 @@ export function StageTextField({
 
   useEffect(() => {
     if (!ready) return;
-    void client.text(true);
+    hide.current(true);
     const node = field.current!;
     node.focus({ preventScroll: true });
     let at = doc.current.text.length;
@@ -288,7 +311,7 @@ export function StageTextField({
     const selection = node.ownerDocument.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(rangeIn(node, at, at));
-    return () => { void client.text(false); };
+    return () => hide.current(false);
     // Opened once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, client]);
@@ -346,7 +369,7 @@ export function StageTextField({
   }, [ready]);
 
   const style: CSSProperties = {
-    ...stageTextStyle(metrics, frame, layout?.baseline, layout?.zoom),
+    ...stageTextStyle(metrics, frame, layout?.baseline, layout?.zoom, rows),
     fontFamily: families.current.dialogue,
     minHeight: metrics.font.line_height * (layout?.zoom ?? 1),
     // The player's ADV quotes: drawn around the letters, never typed over.
@@ -355,7 +378,7 @@ export function StageTextField({
     visibility: ready ? "visible" : "hidden",
   };
   return (
-    <div className="stage-text" data-testid="stage-text" data-ready={ready || undefined} data-zoom={layout?.zoom}>
+    <div className={`stage-text${mode === "answer" ? " answer" : ""}`} data-testid={mode === "answer" ? "stage-answer-text" : "stage-text"} data-ready={ready || undefined} data-zoom={layout?.zoom}>
       <div
         ref={field}
         className="stage-text-field"
@@ -364,8 +387,8 @@ export function StageTextField({
         suppressContentEditableWarning
         role="textbox"
         aria-multiline="true"
-        aria-label={t("stage.typeLine")}
-        aria-description={t("stage.lineKeys")}
+        aria-label={mode === "answer" ? t("stage.answer", { n: "" }).trim() : t("stage.typeLine")}
+        aria-description={mode === "answer" ? t("stage.answerKeys") : t("stage.lineKeys")}
         spellCheck={false}
         onInput={(event) => {
           if ((event.nativeEvent as InputEvent).isComposing) return;
@@ -374,7 +397,8 @@ export function StageTextField({
         onPaste={(event) => {
           // Only letters: formatting comes from the line, not from the clipboard.
           event.preventDefault();
-          insert(event.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n"));
+          const pasted = event.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+          insert(mode === "answer" ? pasted.replace(/\n+/g, " ") : pasted);
         }}
         onKeyDown={(event) => {
           event.stopPropagation();
@@ -391,6 +415,23 @@ export function StageTextField({
           if (event.key === "Escape") {
             event.preventDefault();
             callbacks.current.onClose();
+            return;
+          }
+          if (mode === "answer") {
+            if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+              event.preventDefault();
+              callbacks.current.onMove?.(event.key === "ArrowUp" ? -1 : 1);
+              return;
+            }
+            if (event.key === "Backspace" && doc.current.text === "") {
+              event.preventDefault();
+              callbacks.current.onRemove?.();
+              return;
+            }
+            if (event.key !== "Enter") return;
+            // An answer is one row of words: Enter adds the next answer.
+            event.preventDefault();
+            if (!event.shiftKey) callbacks.current.onEnter(written.current, "");
             return;
           }
           if (event.key !== "Enter") return;
