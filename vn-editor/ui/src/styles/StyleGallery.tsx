@@ -83,6 +83,8 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
   const [meta, setMeta] = useState<StyleMetadata>(EMPTY_META);
   const [saveError, setSaveError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
+  /** My style waiting for the delete confirmation (the file is shared by every project). */
+  const [pendingDelete, setPendingDelete] = useState<StylePreset | null>(null);
   const token = useRef(0);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
   const assetPaths = useMemo(() => assets.map((asset) => asset.path), [assets]);
@@ -166,9 +168,27 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
     window.requestAnimationFrame(() => saveButtonRef.current?.focus());
   }, []);
 
+  const closeDeleteDialog = useCallback(() => {
+    setPendingDelete((current) => {
+      if (current) {
+        const id = current.id;
+        window.requestAnimationFrame(() =>
+          document.querySelector<HTMLButtonElement>(`[data-testid="style-delete-${id}"]`)?.focus(),
+        );
+      }
+      return null;
+    });
+  }, []);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (pendingDelete) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeDeleteDialog();
+        return;
+      }
       if (saveOpen) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -182,7 +202,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [cancelDraft, closeSaveDialog, hovered, saveOpen, selected]);
+  }, [cancelDraft, closeDeleteDialog, closeSaveDialog, hovered, pendingDelete, saveOpen, selected]);
 
   const allPresets = useMemo(() => [...bundled, ...myStyles], [bundled, myStyles]);
   const [screen] = useThemeScreen<PreviewScreenId>();
@@ -291,6 +311,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
   }
 
   async function deleteLocal(preset: StylePreset) {
+    setPendingDelete(null);
     try {
       await api.myStylesDelete(storedFiles[preset.id] ?? `${preset.id}.vnstyle.json`);
     } catch (err) {
@@ -363,7 +384,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
               type="button"
               className="small danger"
               data-testid={`style-delete-${preset.id}`}
-              onClick={() => void deleteLocal(preset)}
+              onClick={() => setPendingDelete(preset)}
             >
               {t("common.delete")}
             </button>
@@ -484,6 +505,41 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
             </ul>
           )}
         </section>
+      )}
+
+      {pendingDelete && (
+        <div className="modal" role="presentation">
+          <div
+            className="panel style-delete-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="style-delete-question"
+            data-testid="style-delete-dialog"
+          >
+            <p id="style-delete-question" style={{ marginTop: 0 }}>
+              {t("visual.styleDeleteConfirm", { name: presetDisplayName(pendingDelete, false) })}
+            </p>
+            <div className="row" style={{ justifyContent: "flex-end" }}>
+              <button
+                type="button"
+                className="small danger"
+                data-testid="style-delete-confirm"
+                onClick={() => void deleteLocal(pendingDelete)}
+              >
+                {t("common.delete")}
+              </button>
+              <button
+                type="button"
+                className="small"
+                data-testid="style-delete-cancel"
+                autoFocus
+                onClick={closeDeleteDialog}
+              >
+                {t("common.cancel")}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {saveOpen && (
