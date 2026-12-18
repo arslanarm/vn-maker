@@ -294,9 +294,11 @@ for (const locale of ["en", "ru"] as const) {
     await page.mouse.up();
     await expect(badge).toHaveText("♪2");
     await expect(badge).toHaveAccessibleName(text.soundsBadge);
-    await (await store(page)).evaluate((it) => it.getState().undo());
-    await expect(badge).toHaveText("♪");
+    // The note's Undo takes back the last drop. Any undo closes the note (it
+    // speaks of a change that is gone), so the store undo comes second.
     await page.getByTestId("stage-note").getByRole("button", { name: text.undo }).click();
+    await expect(badge).toHaveText("♪");
+    await (await store(page)).evaluate((it) => it.getState().undo());
     await expect(badge).toHaveCount(0);
   });
 

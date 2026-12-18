@@ -1,3 +1,4 @@
+import type { FixTarget } from "../gen/FixTarget";
 import { useEffect, useState } from "react";
 import type { Issue } from "../gen/Issue";
 import { useI18n } from "../I18nProvider";
@@ -9,6 +10,8 @@ import { DetailsFold } from "../components/DetailsFold";
 import { cleanAssetName, groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
 import { setSceneStepIndex } from "../v2/stage";
 import { t } from "../i18n";
+
+const CREDITS_FIELD: FixTarget = { kind: "project_field", field: "credits" };
 
 export function issueKey(issue: Issue): string {
   const params = (issue.params ?? {}) as Record<string, unknown>;
@@ -131,8 +134,14 @@ export function ProblemsPanel({ onClose }: { onClose?: () => void } = {}) {
             {place && <span className="v2-problem-place">{place}</span>}
             {why && <span className="v2-problem-why">{why}</span>}
           </button>
+          {issue.kind === "missing_credits" && (
+            // M7: the no-code fix first; "Open project folder" stays second.
+            <button type="button" className={`v2-repair${active ? " primary" : ""}`} data-testid="problem-fill-credits" onClick={() => { pick(issue); navigateToTarget(CREDITS_FIELD, {}); }}>
+              {t("problems.fillCredits")}
+            </button>
+          )}
           {p.action && targetIsFixable(target) && (
-            <button type="button" className={`v2-repair${active ? " primary" : ""}`} title={location} data-testid="problem-action" onClick={() => { pick(issue); navigateToTarget(target!, {}); }}>
+            <button type="button" className={`v2-repair${active && issue.kind !== "missing_credits" ? " primary" : ""}`} title={location} data-testid="problem-action" onClick={() => { pick(issue); navigateToTarget(target!, {}); }}>
               {targetActionLabel(target!, locale)}
             </button>
           )}

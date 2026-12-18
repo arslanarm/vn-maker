@@ -664,3 +664,44 @@ describe("saved baseline, dirty and lifecycle", () => {
     expect(JSON.stringify(initial.screens)).toBe(beforeScreensJson);
   });
 });
+
+describe("credits text (M7)", () => {
+  it("is undoable, marks the project unsaved, is validated live and saved only when changed", async () => {
+    const client = api(makeSnapshot({ credits: { file: "ASSETS.md", text: "old\n" } }));
+    const store = await open(client);
+    const state = () => store.getState();
+    // A project edit keeps the credits text.
+    state().mutateProject((project) => ({ ...project, meta: { ...project.meta, title: "Renamed" } }));
+    expect(state().snapshot?.credits).toEqual({ file: "ASSETS.md", text: "old\n" });
+    state().endHistoryGroup();
+
+    state().setCreditsText("old\nnew\n");
+    expect(state().snapshot?.credits).toEqual({ file: "ASSETS.md", text: "old\nnew\n" });
+    expect(state().dirty).toBe(true);
+    await state().validateNow();
+    expect(client.validateProject).toHaveBeenLastCalledWith(
+      expect.objectContaining({ credits: { file: "ASSETS.md", text: "old\nnew\n" } }),
+    );
+
+    state().undo();
+    expect(state().snapshot?.credits?.text).toBe("old\n");
+    expect(state().snapshot?.project.meta.title).toBe("Renamed");
+    state().redo();
+    expect(state().snapshot?.credits?.text).toBe("old\nnew\n");
+
+    await state().save();
+    expect(client.projectSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ credits: { file: "ASSETS.md", text: "old\nnew\n" } }),
+    );
+    expect(state().dirty).toBe(false);
+    // A later save with untouched credits doesn't send them (the file stays as it is).
+    state().mutateProject((project) => ({ ...project, meta: { ...project.meta, title: "Again" } }));
+    await state().save();
+    expect(client.projectSave).toHaveBeenLastCalledWith(expect.not.objectContaining({ credits: expect.anything() }));
+    // Typing back to the saved text is not an unsaved change.
+    state().setCreditsText("old\nnew\nx");
+    expect(state().dirty).toBe(true);
+    state().setCreditsText("old\nnew\n");
+    expect(state().dirty).toBe(false);
+  });
+});
