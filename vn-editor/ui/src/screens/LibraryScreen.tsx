@@ -778,8 +778,7 @@ export function LibraryScreen() {
             />
             {pendingDelete?.asset.path === selectedAssetEntry.path && (
               <div className="reference-warning">
-                <p>{t("assets.usedBy")}</p>
-                <ul>{pendingDelete.refs.map((ref) => <li key={ref}>{ref}</li>)}</ul>
+                <p data-testid="delete-used-count">{tp("assets.usedInPlaces", pendingDelete.refs.length)}</p>
                 <button type="button" className="danger strong" onClick={() => void remove(selectedAssetEntry, true)}>{t("assets.deleteAnyway")}</button>
                 <button type="button" onClick={() => setPendingDelete(null)}>{t("assets.keep")}</button>
               </div>
