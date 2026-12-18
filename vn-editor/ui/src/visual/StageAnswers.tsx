@@ -35,14 +35,20 @@ const FIT_DEBOUNCE_MS = 400;
  * being typed stay hidden: the question leaves `hide` out. An old template
  * answers nothing, so nothing is flagged. */
 function useAnswerFit(home: ChoiceHome, buttons: Array<{ index: number; rect: VisualRect }>, frame: { width: number; height: number }) {
-  const client = useStage((state) => state.client);
+  const measures = useStage((state) => state.choiceText);
+  const live = useStage((state) => state.mode === "live");
+  const client = useStage((state) => (measures ? state.client : null));
   const project = useEditor((state) => state.snapshot?.project);
   const key = choiceKey(home);
   const texts = project ? answers(project, home).map((answer) => answer.text) : [];
   const shape = buttons.map(({ index, rect }) => `${index}:${rect.w.toFixed(4)}:${rect.h.toFixed(4)}`).join(",");
   const watch = `${key}|${JSON.stringify(texts)}|${shape}|${frame.width}x${frame.height}`;
   useEffect(() => {
-    if (!client) return;
+    if (!client) {
+      // A player that can't measure answers: nothing to flag, and nothing to wait for.
+      if (!measures && live) useStage.setState({ unfit: { choice: key, answers: [] } });
+      return;
+    }
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void Promise.all(
@@ -64,7 +70,7 @@ function useAnswerFit(home: ChoiceHome, buttons: Array<{ index: number; rect: Vi
     };
     // `watch` stands for everything the measurement depends on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, watch]);
+  }, [client, measures, live, watch]);
   useEffect(() => () => {
     if (useStage.getState().unfit?.choice === key) useStage.setState({ unfit: null });
   }, [key]);
@@ -248,7 +254,10 @@ type AnswerProps = {
  * line, see `StageTextField`). A player that can't measure answers (an old
  * template), or a font that can't load, gets the editor's own box instead. */
 function AnswerOnButton({ index, frame, ...props }: AnswerProps & { index: number; frame: { width: number; height: number } }) {
-  const client = useStage((state) => state.client);
+  // A player that can't measure answers (an old template) says so up front:
+  // straight to the editor's own box, no wait for a reply that never comes.
+  const measures = useStage((state) => state.choiceText);
+  const client = useStage((state) => (measures ? state.client : null));
   const [metrics, setMetrics] = useState<StageTextMetrics | "own" | null>(null);
   const [closing, setClosing] = useState(false);
   const latest = useRef(props);

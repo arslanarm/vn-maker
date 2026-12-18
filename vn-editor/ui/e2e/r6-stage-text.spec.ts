@@ -498,8 +498,8 @@ test("a player that can't measure answers flags nothing", async ({ page }) => {
   }, LONG_EN);
   await page.locator('[data-stage-item="game.choice.0"]').focus();
   await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-choice", "step");
-  // The stage asked (and the old player never answered): nothing is flagged.
-  await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-fit-checked", "", { timeout: 15_000 });
+  // The player said it can't measure answers: checked at once, nothing flagged.
+  await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-fit-checked", "", { timeout: 2_000 });
   await expect(page.getByTestId("stage-answer-fit-0")).toHaveCount(0);
   await expect(page.getByTestId("stage-answer-spills-0")).toHaveCount(0);
 });
@@ -511,7 +511,8 @@ test("a player that can't measure answers gets the editor's own box", async ({ p
   const button = (await page.locator('[data-stage-item="game.choice.0"]').boundingBox())!;
   await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
   const box = page.getByTestId("stage-answer-field");
-  await expect(box).toBeFocused({ timeout: 15_000 });
+  // It says up front that it can't: the box comes at once, not after a 5 s wait.
+  await expect(box).toBeFocused({ timeout: 2_000 });
   await expect(box).toHaveValue("Stay");
   await page.keyboard.type("!");
   await expect.poll(async () => (await steps(page)).find((step) => step.id === "ask")!.options![0].label).toBe("Stay!");

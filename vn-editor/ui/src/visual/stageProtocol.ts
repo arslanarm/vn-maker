@@ -11,6 +11,8 @@ export interface StageCapabilities {
   livePatch: number;
   storyElements: number;
   momentStills: number;
+  /** Answers measured on their buttons (`op: "choice_text"`). */
+  choiceText: number;
 }
 
 export function parseStageCapabilities(data: unknown): StageCapabilities | null {
@@ -27,6 +29,7 @@ export function parseStageCapabilities(data: unknown): StageCapabilities | null 
     livePatch: version("live_patch"),
     storyElements: version("story_elements"),
     momentStills: version("moment_stills"),
+    choiceText: version("choice_text"),
   };
 }
 

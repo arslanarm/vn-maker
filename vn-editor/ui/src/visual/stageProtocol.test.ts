@@ -25,6 +25,9 @@ describe("stage capabilities", () => {
     expect(stageMode(parseStageCapabilities({ type: r2.type, swap_project: true, visual_query: 1 }))).toBe("still");
     expect(stageMode(parseStageCapabilities({ type: r2.type, swap_project: true }))).toBe("still");
     expect(stageMode(null)).toBe("still");
+    // Answers measured on their buttons: only a player that says so.
+    expect(parseStageCapabilities(r2)?.choiceText).toBe(0);
+    expect(parseStageCapabilities({ ...r2, choice_text: 1 })?.choiceText).toBe(1);
     for (const flag of ["visual_query", "text_overlay", "live_patch", "story_elements"]) {
       expect(stageMode(parseStageCapabilities({ ...r2, [flag]: undefined })), flag).toBe("still");
     }
