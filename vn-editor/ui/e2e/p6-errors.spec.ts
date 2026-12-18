@@ -55,7 +55,7 @@ for (const locale of LOCALES) {
     await card.locator(".v2-problem-main").click();
     await expect(card.getByTestId("problem-action")).toHaveText(ru ? "Открыть этот момент" : "Open this moment");
     await card.getByTestId("problem-action").click();
-    const field = page.locator('[data-issue-field="options[0].condition.all[0].variable"]');
+    const field = page.getByTestId("stage-inspector").locator('[data-issue-field="options[0].condition.all[0].variable"]');
     await expect(field).toHaveCount(1);
     await expect(field).toBeFocused();
   });
@@ -74,7 +74,7 @@ for (const locale of LOCALES) {
     const card = page.getByTestId("problem-card").filter({ hasText: ru ? /нет вариантов|без вариантов|вариант/ : /no options|option/ }).first();
     await card.locator(".v2-problem-main").click();
     await card.getByTestId("problem-action").click();
-    const add = page.locator('button[data-issue-field="options"]');
+    const add = page.getByTestId("stage-inspector").locator('button[data-issue-field="options"]');
     await expect(add).toHaveCount(1);
     await expect(add).toBeFocused();
     await expect(add).toHaveText(ru ? "+ Вариант" : "+ Option");

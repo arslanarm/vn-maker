@@ -2692,10 +2692,23 @@ fn replay_to(
             assumed.push("stopped after too many transitions".into());
             break;
         }
-        let before = story.state.step;
         let event = story.advance();
+        // Silent steps (set, and others that do not stop the player) are
+        // consumed inside one advance, so `before` can be earlier than the
+        // step that actually produced the event.
+        let event_step = match &event {
+            // A step choice stores its own index; the scene's exit choice has
+            // no step and sits at the end of the step list.
+            Event::Choice { .. } => story
+                .state
+                .pending
+                .as_ref()
+                .map(|pending| pending.step.unwrap_or(story.state.step))
+                .unwrap_or_else(|| story.state.step.saturating_sub(1)),
+            _ => story.state.step.saturating_sub(1),
+        };
         match event {
-            Event::Choice { options } if before == step_index => {
+            Event::Choice { options } if event_step == step_index => {
                 return Ok((
                     StateAt {
                         scene: story.state.scene.clone(),
@@ -2727,27 +2740,27 @@ fn replay_to(
                 match stays {
                     Some(visible) => {
                         assumed.push(format!(
-                            "step {before}: took answer {} to stay in this scene",
+                            "step {event_step}: took answer {} to stay in this scene",
                             visible + 1
                         ));
                         let _ = story.choose(visible);
                     }
                     None => {
                         assumed.push(format!(
-                            "step {before}: passed over the choice to stay in this scene"
+                            "step {event_step}: passed over the choice to stay in this scene"
                         ));
                         story.state.pending = None;
-                        story.state.step = before + 1;
+                        story.state.step = event_step + 1;
                     }
                 }
             }
             Event::Choice { .. } => {
                 assumed.push(format!(
-                    "step {before}: took the first visible choice option"
+                    "step {event_step}: took the first visible choice option"
                 ));
                 let _ = story.choose(0);
             }
-            Event::Hotspots { .. } if before == step_index => {
+            Event::Hotspots { .. } if event_step == step_index => {
                 return Ok((
                     StateAt {
                         scene: story.state.scene.clone(),
@@ -2764,16 +2777,16 @@ fn replay_to(
             }
             Event::Hotspots { .. } if stay => {
                 assumed.push(format!(
-                    "step {before}: passed over the active zones to stay in this scene"
+                    "step {event_step}: passed over the active zones to stay in this scene"
                 ));
                 story.state.pending_hotspots = None;
-                story.state.step = before + 1;
+                story.state.step = event_step + 1;
             }
             Event::Hotspots { .. } => {
-                assumed.push(format!("step {before}: took the first visible hotspot"));
+                assumed.push(format!("step {event_step}: took the first visible hotspot"));
                 let _ = story.choose_hotspot(0);
             }
-            Event::Line { .. } if before == step_index => {
+            Event::Line { .. } if event_step == step_index => {
                 return Ok((
                     StateAt {
                         scene: story.state.scene.clone(),
@@ -2793,7 +2806,7 @@ fn replay_to(
         }
         if story.state.scene != scene_id {
             assumed.push(format!(
-                "step {before} jumped to scene \"{}\"",
+                "step {event_step} jumped to scene \"{}\"",
                 story.state.scene
             ));
             break;
