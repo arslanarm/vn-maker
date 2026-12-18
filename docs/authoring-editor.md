@@ -129,6 +129,10 @@ Some lines are typed in the panel instead, and the stage says why:
 ### Answers of a choice
 
 When a moment shows a choice, click an answer to type it on its button.
+The words appear in the button's own font, size and colour from the theme,
+centred as players will see them. With a player template from before this
+feature, or a font the editor cannot load, the answer is typed in a dark box
+over the button instead.
 
 | To do this | Do this |
 | --- | --- |

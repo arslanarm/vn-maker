@@ -37,6 +37,10 @@ export interface StageTextMetrics {
    * Missing from players before R6. */
   quote_open?: string;
   quote_close?: string;
+  /** An answer on its button: every row is centred in `rect`, and the rows
+   * as a whole are centred top to bottom (`choice_text`). */
+  align?: "center";
+  choice?: number;
   font: {
     family: string | null;
     color: string;
@@ -107,18 +111,29 @@ export function measureFirstBaseline(element: HTMLElement, padding = 0): number 
 /** Style of the field's text block, relative to the iframe. Apply it, then
  * apply it again with the block's own `measureFirstBaseline`: its first
  * baseline then lands on the player's. Without a measurement the place is an
- * estimate (off by up to two pixels). */
+ * estimate (off by up to two pixels).
+ *
+ * An answer (`align: "center"`) is centred on its button the way the player
+ * does it: each row in the middle, and the rows together in the middle top
+ * to bottom. `rows` is how many the field shows now; the player measured
+ * `metrics.lines.length` of them. */
 export function stageTextStyle(
   metrics: StageTextMetrics,
   frame: { width: number; height: number },
   measuredBaseline?: number,
   zoom = 1,
+  rows?: number,
 ) {
   const { font } = metrics;
   const cssBaseline =
     measuredBaseline ?? (font.line_height - font.ascent - font.descent) / 2 + font.ascent;
-  const left = metrics.rect.x * frame.width;
-  const top = metrics.rect.y * frame.height + font.baseline - cssBaseline;
+  const centred = metrics.align === "center";
+  const left = centred
+    ? (metrics.rect.x + metrics.rect.w / 2) * frame.width - metrics.wrap_width / 2
+    : metrics.rect.x * frame.width;
+  const shown = Math.max(1, metrics.lines.length);
+  const moved = centred && rows !== undefined ? ((shown - rows) * font.line_height) / 2 : 0;
+  const top = metrics.rect.y * frame.height + font.baseline - cssBaseline + moved;
   // The box sits on whole pixels and the rest of the way is padding inside it:
   // WebKitGTK draws a scaled box from a whole pixel, which put every letter
   // about 0.3 px off the player's. The letters land on the exact place.
@@ -139,7 +154,9 @@ export function stageTextStyle(
     fontKerning: "none" as const,
     fontVariantLigatures: "none" as const,
     textRendering: "geometricPrecision" as const,
-    whiteSpace: "pre-wrap" as const,
+    // An answer's trailing space counts in its row's width, as in the player.
+    whiteSpace: centred ? ("break-spaces" as const) : ("pre-wrap" as const),
+    ...(centred ? { textAlign: "center" as const } : {}),
   };
 }
 

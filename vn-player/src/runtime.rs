@@ -1030,6 +1030,7 @@ async fn run_loaded(
                         persistent.settings.text_scale as f64,
                     )
                 },
+                &|index| choice_overlay(&ui.story_screen, &fonts, &bundle, &theme, &layout, index),
             );
             if crate::preview::visual_edit_enabled() {
                 service_font_requests(&bundle);
@@ -4930,6 +4931,39 @@ fn stage_view(story: &Story, ui: &Ui) -> crate::stage::StageView {
 #[cfg(target_arch = "wasm32")]
 const BUILTIN_FONT: &str = "builtin";
 
+/// Regular/bold/italic/bold-italic font files of the dialogue, name and ui
+/// roles, as the editor's text fields load them.
+#[cfg(target_arch = "wasm32")]
+fn font_faces(bundle: &Bundle) -> [[Option<String>; 4]; 3] {
+    // Same fallbacks as `load_font_roles`: the file, the bundled subset, the
+    // built-in font. A missing bold/italic face is drawn faux (`None`).
+    let exists = |path: &str| bundle.entry_hash(path).is_some();
+    let specs = bundle.theme().map(|theme| &theme.fonts);
+    let dialogue_spec = specs.and_then(|fonts| fonts.dialogue.as_ref());
+    [
+        dialogue_spec,
+        specs.and_then(|f| f.name.as_ref()).or(dialogue_spec),
+        specs.and_then(|f| f.ui.as_ref()).or(dialogue_spec),
+    ]
+    .map(|spec| {
+        let face = |face: Option<&vn_core::theme::FontFace>| {
+            face.map(|face| face.path.clone())
+                .filter(|path| exists(path))
+        };
+        let regular = spec
+            .map(|spec| spec.path.as_str())
+            .filter(|path| exists(path))
+            .or(Some(FONT_PATH).filter(|path| exists(path)))
+            .unwrap_or(BUILTIN_FONT);
+        [
+            Some(regular.to_string()),
+            face(spec.and_then(|spec| spec.bold.as_ref())),
+            face(spec.and_then(|spec| spec.italic.as_ref())),
+            face(spec.and_then(|spec| spec.bold_italic.as_ref())),
+        ]
+    })
+}
+
 /// Metrics of the dialogue box line on screen; `None` for anything else.
 #[cfg(target_arch = "wasm32")]
 fn text_overlay(
@@ -4980,33 +5014,7 @@ fn text_overlay(
             (start, end, line.width)
         })
         .collect();
-    // Same fallbacks as `load_font_roles`: the file, the bundled subset, the
-    // built-in font. A missing bold/italic face is drawn faux (`None`).
-    let exists = |path: &str| bundle.entry_hash(path).is_some();
-    let specs = bundle.theme().map(|theme| &theme.fonts);
-    let dialogue_spec = specs.and_then(|fonts| fonts.dialogue.as_ref());
-    let faces = [
-        dialogue_spec,
-        specs.and_then(|f| f.name.as_ref()).or(dialogue_spec),
-        specs.and_then(|f| f.ui.as_ref()).or(dialogue_spec),
-    ]
-    .map(|spec| {
-        let face = |face: Option<&vn_core::theme::FontFace>| {
-            face.map(|face| face.path.clone())
-                .filter(|path| exists(path))
-        };
-        let regular = spec
-            .map(|spec| spec.path.as_str())
-            .filter(|path| exists(path))
-            .or(Some(FONT_PATH).filter(|path| exists(path)))
-            .unwrap_or(BUILTIN_FONT);
-        [
-            Some(regular.to_string()),
-            face(spec.and_then(|spec| spec.bold.as_ref())),
-            face(spec.and_then(|spec| spec.italic.as_ref())),
-            face(spec.and_then(|spec| spec.bold_italic.as_ref())),
-        ]
-    });
+    let faces = font_faces(bundle);
     let spans = crate::stage::text_spans(&dialogue.raw, |font, bold, italic| {
         let role = match font {
             Some("name") => FontRole::Name,
@@ -5383,6 +5391,7 @@ fn still_key(
 #[cfg(target_arch = "wasm32")]
 struct OffScreen {
     text_hidden: bool,
+    hidden_choice: Option<usize>,
     settings_tab: usize,
 }
 
@@ -5391,9 +5400,11 @@ impl OffScreen {
     fn begin() -> Self {
         OFF_SCREEN.with(|cell| cell.set(true));
         let text_hidden = crate::visual_query::text_hidden();
+        let hidden_choice = crate::visual_query::hidden_choice();
         crate::visual_query::reset_text_hidden();
         OffScreen {
             text_hidden,
+            hidden_choice,
             settings_tab: SETTINGS_TAB.with(|cell| cell.replace(0)),
         }
     }
@@ -5404,6 +5415,7 @@ impl Drop for OffScreen {
     fn drop(&mut self) {
         SETTINGS_TAB.with(|cell| cell.set(self.settings_tab));
         crate::visual_query::set_text_hidden(self.text_hidden);
+        crate::visual_query::set_hidden_choice(self.hidden_choice);
         OFF_SCREEN.with(|cell| cell.set(false));
     }
 }
@@ -9956,6 +9968,132 @@ fn draw_dialogue(
 }
 
 #[allow(clippy::too_many_arguments)]
+/// How an answer's words sit on its button: drawing and the editor's field
+/// over it both use this.
+struct ChoiceLabel {
+    role: vn_core::theme::FontRole,
+    size: f32,
+    line_height: f32,
+    /// First baseline in window pixels.
+    first_baseline: f32,
+    laid: crate::rich_layout::LaidRich,
+}
+
+/// Room kept on each side of an answer's words inside its button, in theme
+/// pixels.
+const CHOICE_LABEL_INSET: f64 = 20.0;
+
+fn choice_label(
+    text: &str,
+    rect: Rect,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> ChoiceLabel {
+    let role = theme
+        .choices
+        .button
+        .text
+        .font
+        .unwrap_or(vn_core::theme::FontRole::Dialogue);
+    let size = layout.font_size(theme.choices.button.text.size) as f32;
+    let laid = crate::rich_layout::layout(
+        text,
+        1.0,
+        size,
+        choice_wrap_width(rect.w, layout),
+        |ch, glyph, sz| {
+            let (gfont, _, _) = fonts.resolve_rich(role, glyph.bold, glyph.italic);
+            let mut buf = [0u8; 4];
+            measure_text(
+                ch.encode_utf8(&mut buf),
+                Some(gfont),
+                sz.round().max(1.0) as u16,
+                1.0,
+            )
+            .width
+        },
+    );
+    let line_height = size * 1.25;
+    let total = laid.lines.len() as f32 * line_height;
+    ChoiceLabel {
+        role,
+        size,
+        line_height,
+        first_baseline: rect.y + (rect.h - total) / 2.0 + size,
+        laid,
+    }
+}
+
+/// Width the words of an answer wrap at on a button `width` wide.
+pub(crate) fn choice_wrap_width(width: f32, layout: &UiLayout) -> f32 {
+    (width - layout.w(CHOICE_LABEL_INSET * 2.0)).max(40.0)
+}
+
+/// What the editor needs to type answer `index` over its button (see
+/// `text_overlay` for lines).
+#[cfg(target_arch = "wasm32")]
+fn choice_overlay(
+    screen: &StoryScreen,
+    fonts: &FontRoles,
+    bundle: &Bundle,
+    theme: &Theme,
+    layout: &UiLayout,
+    index: usize,
+) -> Option<crate::visual_query::TextOverlay> {
+    let StoryScreen::Choice { options, .. } = screen else {
+        return None;
+    };
+    let option = options.get(index)?;
+    let rect = *choice_rects(theme, layout, options.len()).get(index)?;
+    let label = choice_label(&option.text, rect, fonts, theme, layout);
+    let (ascent, descent) = fonts.for_role(label.role).line_metrics(label.size)?;
+    let mut end = 0;
+    let lines = label
+        .laid
+        .lines
+        .iter()
+        .map(|line| {
+            let start = line.glyphs.first().map_or(end, |glyph| glyph.char_index);
+            end = line
+                .glyphs
+                .last()
+                .map_or(start, |glyph| glyph.char_index + 1);
+            (start, end, line.width)
+        })
+        .collect();
+    let role = match label.role {
+        vn_core::theme::FontRole::Dialogue => 0,
+        vn_core::theme::FontRole::Name => 1,
+        vn_core::theme::FontRole::Ui => 2,
+    };
+    // Answers are drawn in the button's font only (no `{font=…}` runs): every
+    // role the field might ask for is that one.
+    let faces = font_faces(bundle);
+    let faces = [
+        faces[role].clone(),
+        faces[role].clone(),
+        faces[role].clone(),
+    ];
+    let spans = crate::stage::text_spans(&option.text, |_, bold, italic| {
+        let (_, faux_bold, faux_italic) = fonts.resolve_rich(label.role, bold, italic);
+        (faux_bold, faux_italic)
+    });
+    Some(crate::visual_query::TextOverlay {
+        text: option.text.clone(),
+        quote_open: String::new(),
+        quote_close: String::new(),
+        first_baseline: label.first_baseline,
+        size: label.size.round() as u16,
+        line_height: label.line_height,
+        ascent,
+        descent,
+        lines,
+        faces,
+        spans,
+    })
+}
+
 fn draw_choice(
     options: &[ChoiceView],
     selected: usize,
@@ -9984,34 +10122,19 @@ fn draw_choice(
             ButtonState::Pressed => &theme.choices.button.pressed,
         };
         draw_state_style(rect, style, 1.0, layout, bundle, textures);
-        let default_role = theme
-            .choices
-            .button
-            .text
-            .font
-            .unwrap_or(vn_core::theme::FontRole::Dialogue);
-        let size = layout.font_size(theme.choices.button.text.size) as f32;
-        let color = theme_color(&theme.choices.button.text.color);
-        let laid = crate::rich_layout::layout(
-            &option.text,
-            1.0,
+        // The editor types this answer over the button: its own letters.
+        if crate::visual_query::hidden_choice() == Some(index) {
+            continue;
+        }
+        let ChoiceLabel {
+            role: default_role,
             size,
-            (rect.w - layout.w(40.0)).max(40.0),
-            |ch, glyph, sz| {
-                let (gfont, _, _) = fonts.resolve_rich(default_role, glyph.bold, glyph.italic);
-                let mut buf = [0u8; 4];
-                measure_text(
-                    ch.encode_utf8(&mut buf),
-                    Some(gfont),
-                    sz.round().max(1.0) as u16,
-                    1.0,
-                )
-                .width
-            },
-        );
-        let line_h = size * 1.25;
-        let total_h = laid.lines.len() as f32 * line_h;
-        let mut y = rect.y + (rect.h - total_h) / 2.0 + size;
+            line_height: line_h,
+            first_baseline,
+            laid,
+        } = choice_label(&option.text, rect, fonts, theme, layout);
+        let color = theme_color(&theme.choices.button.text.color);
+        let mut y = first_baseline;
         for line in &laid.lines {
             let mut x = rect.x + (rect.w - line.width) / 2.0;
             let mut gi = 0usize;

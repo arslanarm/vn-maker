@@ -797,7 +797,7 @@ export function StoryStage({
           home={answerHome}
           buttons={answerButtons}
           typing={answerTyping}
-          frameHeight={size().h}
+          frame={{ width: size().w, height: size().h }}
           onType={(index) => {
             setAnswerTyping(index);
             if (index === null) overlay.current?.focus({ preventScroll: true });

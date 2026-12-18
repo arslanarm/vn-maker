@@ -103,4 +103,29 @@ describe("stage text field", () => {
     const style = stageSpanStyle({ ...span, size: 150, color: "#ff0000", underline: true, strike: true }, 21);
     expect(style).toMatchObject({ fontSize: 32, lineHeight: 0, color: "#ff0000", textDecoration: "underline line-through" });
   });
+
+  it("centres an answer on its button and keeps its rows centred as they grow", () => {
+    const answer: StageTextMetrics = {
+      ...metrics,
+      rect: { x: 0.25, y: 0.4, w: 0.5, h: 0.1 },
+      wrap_width: 440,
+      align: "center",
+      choice: 1,
+      lines: [{ start: 0, end: 5, width: 60 }],
+    };
+    const frame = { width: 960, height: 540 };
+    const style = stageTextStyle(answer, frame, 22);
+    // The wrap box sits in the middle of the button, its rows centred in it.
+    expect(letterOrigin(style).left).toBeCloseTo(480 - 220, 6);
+    expect(style).toMatchObject({ textAlign: "center", whiteSpace: "break-spaces", width: 440 });
+    expect(letterOrigin(style).top + 22).toBeCloseTo(0.4 * 540 + 22, 6);
+    // Typed onto a second row: the player centres both rows on the button, so
+    // the block goes up half a row; back to one row, it comes down again.
+    const two = stageTextStyle(answer, frame, 22, 1, 2);
+    expect(letterOrigin(two).top).toBeCloseTo(letterOrigin(style).top - 15, 6);
+    expect(letterOrigin(stageTextStyle(answer, frame, 22, 1, 1)).top).toBeCloseTo(letterOrigin(style).top, 6);
+    // A dialogue line never moves with its rows.
+    expect(letterOrigin(stageTextStyle(metrics, frame, 22, 1, 3)).top)
+      .toBeCloseTo(letterOrigin(stageTextStyle(metrics, frame, 22)).top, 6);
+  });
 });

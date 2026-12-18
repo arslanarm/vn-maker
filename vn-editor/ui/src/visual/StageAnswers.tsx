@@ -15,9 +15,15 @@ import {
   type ChoiceHome,
   type Destination,
 } from "./stageChoices";
+import { StageFonts } from "./stageFonts";
+import { measureAnswer, type StageClient } from "./stageProtocol";
 import { parseLine, retype, writeLine } from "./stageRich";
 import { undoNote, useStage } from "./stageSession";
+import type { StageTextMetrics } from "./stageText";
+import { StageTextField } from "./StageTextField";
 import type { VisualElementHit, VisualRect } from "./types";
+
+const fonts = new StageFonts();
 
 const percent = (rect: VisualRect): CSSProperties => ({
   left: `${rect.x * 100}%`,
@@ -44,7 +50,7 @@ export function StageAnswers({
   home,
   buttons,
   typing,
-  frameHeight,
+  frame,
   onType,
   onFallback,
 }: {
@@ -53,7 +59,7 @@ export function StageAnswers({
   /** The answer buttons on the stage, by answer. */
   buttons: Array<{ index: number; rect: VisualRect }>;
   typing: number | null;
-  frameHeight: number;
+  frame: { width: number; height: number };
   onType: (index: number | null) => void;
   onFallback: () => void;
 }) {
@@ -93,11 +99,12 @@ export function StageAnswers({
         return (
           <div key={index}>
             {typing === index && (
-              <AnswerField
+              <AnswerOnButton
                 key={`${home.kind}-${index}`}
+                index={index}
                 text={answer.text}
                 rect={rect}
-                frameHeight={frameHeight}
+                frame={frame}
                 onText={(text) => useEditor.getState().mutateProject((current) => setAnswerText(current, home, index, text))}
                 onEnter={() => {
                   useEditor.getState().endHistoryGroup();
@@ -162,7 +169,79 @@ export function StageAnswers({
   );
 }
 
-/** The words of an answer, typed over its button. Formatting stays as it is. */
+type AnswerProps = {
+  text: string;
+  rect: VisualRect;
+  onText: (text: string) => void;
+  onEnter: () => void;
+  onRemove: () => void;
+  onMove: (by: number) => void;
+  onClose: () => void;
+  onFallback: () => void;
+};
+
+/** An answer typed on the game's own button: its art stays, the words are
+ * in the button's font, size and colour, where the player draws them (like a
+ * line, see `StageTextField`). A player that can't measure answers (an old
+ * template), or a font that can't load, gets the editor's own box instead. */
+function AnswerOnButton({ index, frame, ...props }: AnswerProps & { index: number; frame: { width: number; height: number } }) {
+  const client = useStage((state) => state.client);
+  const [metrics, setMetrics] = useState<StageTextMetrics | "own" | null>(null);
+  const [closing, setClosing] = useState(false);
+  const latest = useRef(props);
+  latest.current = props;
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!client || parseLine(props.text) === null) {
+      setMetrics("own");
+      return;
+    }
+    void measureAnswer(client, index, props.text, false).then((answer) => {
+      if (!cancelled) setMetrics(answer ?? "own");
+    });
+    return () => { cancelled = true; };
+    // Measured once per answer; later edits are the field's own.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, index]);
+
+  // A new preview of the edit draws the button again: keep its words hidden.
+  useEffect(() => {
+    if (!client || !metrics || metrics === "own") return;
+    const timer = window.setTimeout(() => void client.choiceText(index, true), 250);
+    return () => window.clearTimeout(timer);
+  }, [client, index, metrics, props.text]);
+
+  if (metrics === null) return null;
+  if (metrics === "own" || !client) return <AnswerField {...props} frameHeight={frame.height} />;
+  /** Stop typing once the player shows what was typed: no jump at the end. */
+  const close = () => {
+    if (closing) return;
+    setClosing(true);
+    void measureAnswer(client, index, latest.current.text, true).then(() => latest.current.onClose());
+  };
+  return (
+    <StageTextField
+      client={client}
+      fonts={fonts}
+      metrics={metrics}
+      source={props.text}
+      frame={frame}
+      start={{ offset: parseLine(props.text)?.text.length ?? 0 }}
+      mode="answer"
+      onHide={(hidden) => void client.choiceText(index, hidden)}
+      onChange={props.onText}
+      onEnter={() => props.onEnter()}
+      onRemove={props.onRemove}
+      onMove={props.onMove}
+      onClose={close}
+      onFallback={() => setMetrics("own")}
+    />
+  );
+}
+
+/** The words of an answer in the editor's own box over its button (old
+ * templates, or a font the stage can't load). Formatting stays as it is. */
 function AnswerField({
   text,
   rect,
