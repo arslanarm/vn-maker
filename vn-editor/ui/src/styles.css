@@ -2342,3 +2342,9 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .tutorial-steps li[data-done="1"] .tutorial-check { color: var(--v2-mute); }
 .v2-shell .tutorial-task-open { padding: 0 2px 6px 22px; }
 .v2-shell .v2-panel .tutorial-panel .tutorial-reset { margin-top: 6px; }
+/* F25 at 1280×720: with the checklist open, the shelf pictures and Scenes rows get shorter so at least 3 scenes show above it. */
+@media (max-height: 780px) {
+  .v2-shell.with-tutorial-panel .stage-panel .shelf-tiles.of-pictures img { height: 44px; }
+  .v2-shell.with-tutorial-panel .v2-panel .scene-list ul { gap: 4px; }
+  .v2-shell.with-tutorial-panel .v2-panel .scene-list button.scene { min-height: 30px; height: 30px; padding-top: 0; padding-bottom: 0; font-size: 14px; }
+}
