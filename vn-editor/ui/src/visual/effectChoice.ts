@@ -8,9 +8,9 @@ import type { TransitionKind } from "../../../../vn-core/bindings/TransitionKind
 
 /** A moment chip that has an effect panel. Inserts use the show/hide defaults
  * (vn-core `insert_fallback`). */
-export type EffectChip = "entrance" | "exit" | "move" | "expression" | "background" | "insertIn" | "insertOut";
+export type EffectChip = "entrance" | "exit" | "move" | "expression" | "background" | "insertIn" | "insertOut" | "sceneIn" | "sceneOut";
 /** theme.json `transitions.<category>`. */
-export type ThemeCategory = "show" | "hide" | "move" | "expression" | "background";
+export type ThemeCategory = "show" | "hide" | "move" | "expression" | "background" | "scene";
 
 /** A theme default: every field is present (vn-core `theme::Transition`). */
 export interface ThemeTransition {
@@ -45,6 +45,8 @@ const CATEGORY: Record<EffectChip, ThemeCategory> = {
   background: "background",
   insertIn: "show",
   insertOut: "hide",
+  sceneIn: "scene",
+  sceneOut: "scene",
 };
 
 export function themeCategory(chip: EffectChip): ThemeCategory {
@@ -59,6 +61,8 @@ export function allowedKinds(chip: EffectChip): TransitionKind[] {
     case "expression":
       return ["none", "dissolve"];
     case "background":
+    case "sceneIn":
+    case "sceneOut":
       return ["none", "fade", "dissolve", "slide", "push", "wipe", "zoom"];
     default:
       return ["none", "fade", "dissolve", "slide", "zoom", "fade_zoom"];
@@ -112,4 +116,20 @@ export function useForEvery(patch: Transition | EffectPatch | null | undefined, 
 /** Seconds as the panel shows them: "0.6", "1.25", "7". */
 export function secondsText(ms: number): string {
   return String(Math.round(ms / 10) / 100);
+}
+
+/** A step, or the scene for its enter / exit, with its patch set to `patch`
+ * (removed when null). */
+export function withPatch<T extends object>(owner: T, field: string, patch: EffectPatch | null): T {
+  const next = { ...owner } as Record<string, unknown>;
+  if (patch) next[field] = patch;
+  else delete next[field];
+  return next as T;
+}
+
+/** The theme with `transitions.<category>` replaced. */
+export function withThemeDefault<T extends object>(theme: T, category: ThemeCategory, value: ThemeTransition): T {
+  const source = theme as { transitions?: Record<string, unknown> };
+  const clean = Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined && v !== null));
+  return { ...theme, transitions: { ...(source.transitions ?? {}), [category]: clean } } as T;
 }

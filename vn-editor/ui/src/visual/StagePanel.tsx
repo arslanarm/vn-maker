@@ -3,7 +3,10 @@ import { AssetPicker, AssetThumb } from "../components/AssetPicker";
 import { errorMessage } from "../errors";
 import type { AssetEntry } from "../api/types";
 import { previewFor } from "../assets/preview";
-import { t } from "../i18n";
+import { t, type MessageKey } from "../i18n";
+import { EffectPanel } from "./EffectPanel";
+import { cleanPatch, themeCategory, useForEvery, withPatch, withThemeDefault, type EffectChip, type EffectPatch, type ThemeTransition } from "./effectChoice";
+import { effectField } from "./effectTarget";
 import { useI18n } from "../I18nProvider";
 import { assetReferences } from "../project/references";
 import { characterName, cleanAssetName } from "../scene/moments";
@@ -21,7 +24,7 @@ import { inspectorRows } from "../theme/inspector";
 import { themeForEditing } from "../theme/defaults";
 import { ControlRow, FreePlacePad, HintLine, ScopeNote, Segments, SliderNumber } from "../v2/controls";
 import { swallowNextClick } from "./clickGuard";
-import { addFromShelf, characterFromPicture, currentCharacter, importCharacters, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage } from "./stageSession";
+import { openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage } from "./stageSession";
 import { guessPictureUse } from "./pictureUse";
 import { shapeOfPicture } from "./pictureShape";
 import { homeOnStage } from "./StageAnswers";
@@ -45,12 +48,66 @@ export function StagePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex:
   useI18n();
   const selectedId = useEditor((state) => state.visualSelectedId);
   const target = selectedId ? storyTarget({ id: selectedId, source: "scene" }) : null;
+  const effect = useStage((state) => state.effect);
   if (target?.kind === "sprite") return <CharacterPanel character={target.character} sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "insert") return <InsertPanel insert={target.insert} sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "text") return <LinePanel sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "answer") return <ChoicePanel sceneId={sceneId} stepIndex={stepIndex} />;
   if (selectedId?.startsWith("game.") && !target && inspectorRows(selectedId).length > 0) return <EverySceneSettings owner={selectedId} />;
+  if (effect && !selectedId && effect.kind !== "camera" && effect.kind !== "shake" && effect.kind !== "sceneEffect") return <EffectSettings sceneId={sceneId} chip={effect.kind} stepId={effect.stepId} />;
   return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
+}
+
+/** The effect of a moment chip (frame 08). One change is one undo step;
+ * "Use for every …" changes the theme and drops this moment's own setting in
+ * the same step. */
+function EffectSettings({ sceneId, chip, stepId }: { sceneId: string; chip: EffectChip; stepId: string }) {
+  const snapshot = useEditor((state) => state.snapshot);
+  const mutateProject = useEditor((state) => state.mutateProject);
+  const [note, setNote] = useState<{ kind: "same" | "wrote"; for: string } | null>(null);
+  const field = effectField(chip);
+  const scene = snapshot?.project.scenes[sceneId];
+  if (!snapshot || !scene || !field) return null;
+  const owner: Record<string, unknown> | undefined = chip === "sceneIn" || chip === "sceneOut"
+    ? (scene as unknown as Record<string, unknown>)
+    : (scene.steps.find((item) => item.id === stepId) as unknown as Record<string, unknown> | undefined);
+  if (!owner) return null;
+  const category = themeCategory(chip);
+  const theme = (themeForEditing(snapshot.theme) as unknown as { transitions: Record<string, ThemeTransition> }).transitions[category];
+  const patch = cleanPatch(owner[field] as EffectPatch | null | undefined);
+  const key = `${sceneId}:${stepId}:${chip}`;
+  const write = (next: EffectPatch | null) =>
+    mutateProject((project) => {
+      const target = project.scenes[sceneId];
+      if (!target) return project;
+      if (chip === "sceneIn" || chip === "sceneOut") return { ...project, scenes: { ...project.scenes, [sceneId]: withPatch(target, field, next) } };
+      const steps = target.steps.map((item) => (item.id === stepId ? withPatch(item, field, next) : item));
+      return { ...project, scenes: { ...project.scenes, [sceneId]: { ...target, steps } } };
+    });
+  const useEvery = () => {
+    const plan = useForEvery(patch, theme);
+    if (plan.kind === "nothing") return;
+    const editor = useEditor.getState();
+    editor.endHistoryGroup();
+    editor.beginHistoryGroup();
+    write(null);
+    if (plan.kind === "write") {
+      const now = useEditor.getState().snapshot?.theme ?? null;
+      useEditor.getState().updateTheme(withThemeDefault(themeForEditing(now), category, plan.theme));
+    }
+    useEditor.getState().endHistoryGroup();
+    setNote({ kind: plan.kind === "write" ? "wrote" : "same", for: key });
+  };
+  return (
+    <section className="stage-panel stage-effect" data-testid="stage-inspector" data-effect={chip}>
+      <div className="stage-panel-head reach-here">
+        <h2>{t(`effect.chip.${chip}` as MessageKey)}</h2>
+        <button type="button" className="small" onClick={() => openEffect(null)} data-testid="stage-back">{t("stage.back")}</button>
+      </div>
+      <EffectPanel chip={chip} patch={patch} theme={theme} onChange={write} onUseForEvery={useEvery}
+        note={note?.for === key ? { kind: note.kind, onUndo: () => { useEditor.getState().undo(); setNote(null); } } : null} />
+    </section>
+  );
 }
 
 /** The same settings as on Screens: the dialogue box is one for all scenes. */

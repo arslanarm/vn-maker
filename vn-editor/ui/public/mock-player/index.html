@@ -643,25 +643,35 @@
 
     <script>
       // The scrub bar (`vn-preview-scrub`, effect_scrub_version 1): the mock
-      // answers with the step's own effect length (theme defaults are not
-      // resolved here) and marks the stage with the time. Every request is
+      // answers with the step's effect length (its own fields over the
+      // theme's) and marks the stage with the time. Every request is
       // logged on the parent window for the e2e tests. `vn-mock-no-scrub=1`
       // acts like a template from before it: no capability, no answer.
       (function () {
         const params = new URLSearchParams(location.search);
         if (params.get("visual_edit") !== "1" || !window.parent || window.parent === window) return;
         const log = (window.parent.__vnScrubLog = window.parent.__vnScrubLog || []);
-        function lengthOf(step) {
+        function lengthOf(step, theme) {
           if (!step) return 0;
-          const ms = (value) => (value && value.kind !== "none" && Number(value.duration_ms) > 0 ? Number(value.duration_ms) : 0);
+          const defaults = (theme && theme.transitions) || {};
+          // The step's own fields over the theme's (spec/transitions §4).
+          const ms = (value, category) => {
+            const own = value || {};
+            const base = defaults[category] || {};
+            const kind = own.kind || base.kind || "none";
+            const duration = own.duration_ms != null ? own.duration_ms : base.duration_ms;
+            return kind !== "none" && Number(duration) > 0 ? Number(duration) : 0;
+          };
           switch (step.type) {
             case "show":
-              return Math.max(ms(step.transition), ms(step.move_transition), ms(step.expression_transition));
+              return Math.max(ms(step.transition, "show"), step.move_transition ? ms(step.move_transition, "move") : 0, step.expression_transition ? ms(step.expression_transition, "expression") : 0);
             case "hide":
-            case "background":
-            case "insert_show":
             case "insert_hide":
-              return ms(step.transition);
+              return ms(step.transition, "hide");
+            case "insert_show":
+              return ms(step.transition, "show");
+            case "background":
+              return ms(step.transition, "background");
             case "camera":
             case "camera_shake":
             case "scene_effect":
@@ -683,7 +693,7 @@
           if (!step) {
             answer.error = "unknown step `" + data.step + "`";
           } else {
-            const length = lengthOf(step);
+            const length = lengthOf(step, lastGoodTheme || snapshot.theme);
             const t = length > 0 ? Math.min(length, Math.max(0, Number(data.t_ms) || 0)) : 0;
             answer.duration_ms = length;
             answer.t_ms = t;

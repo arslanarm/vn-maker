@@ -16,6 +16,10 @@ import { useSceneExitSelected } from "../v2/stage";
 import { groupSceneMoments, showsExitChoice } from "../scene/moments";
 import { firstPicture } from "../visual/stageProtocol";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
+import { momentForStep } from "../scene/moments";
+import { useStage } from "../visual/stageSession";
+import { EffectStage } from "../visual/EffectStage";
+import type { EffectTarget } from "../visual/effectTarget";
 
 const ASPECTS = [
   { id: "project", label: "project" },
@@ -92,6 +96,20 @@ export function StepPreview({
   const shownIndex = exit ? scene.steps.length : stepIndex;
   const exitRef = useRef(exit);
   exitRef.current = exit;
+  // The effect opened from a chip of this moment (frame 08).
+  const openedEffect = useStage((state) => state.effect);
+  const effect = effectInMoment(openedEffect, scene, stepIndex);
+  useEffect(() => {
+    if (openedEffect && !effect) useStage.setState({ effect: null });
+  }, [openedEffect, effect]);
+  // Closing it settles the stage on the moment again.
+  const hadEffect = useRef(false);
+  useEffect(() => {
+    if (effect) { hadEffect.current = true; return; }
+    if (hadEffect.current && slotUrlsRef.current[visibleSlotRef.current]) sendStateTo(visibleSlotRef.current);
+    hadEffect.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effect]);
 
   const projectWidth = Number((snapshot?.theme?.screen as Record<string, unknown> | undefined)?.base_width ?? 1280);
   const projectHeight = Number((snapshot?.theme?.screen as Record<string, unknown> | undefined)?.base_height ?? 720);
@@ -414,7 +432,8 @@ export function StepPreview({
     };
   }, [projectJson, themeJson, screensJson, scene.id, step?.id, stepIndex, shownIndex, api, snapshot?.project, infoMock, hotspotViewIndex, hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool, reloadTick]);
 
-  async function playMotion() {
+  async function playMotion(which: Step | undefined = step) {
+    const step = which;
     if (!step || playing) return;
     leaveStage();
     const duration = Number((step as { duration_ms?: number }).duration_ms ?? 0);
@@ -471,6 +490,21 @@ export function StepPreview({
     }
   }
 
+  function playTransition() {
+    leaveStage();
+    if (infoMock && stateAt) {
+      frameFor(visibleSlotRef.current)?.contentWindow?.postMessage({ type: "play_transition", state: stateAt, from: fromState }, "*");
+    } else {
+      void playMotion();
+    }
+  }
+
+  /** ▶ on the bar of an effect that is not scrubbed. */
+  function playEffect(target: EffectTarget) {
+    if (target.kind === "sceneIn" || target.kind === "sceneOut") { playTransition(); return; }
+    void playMotion(scene.steps.find((item) => item.id === target.stepId));
+  }
+
   const canAnimate = step?.type === "camera" || step?.type === "camera_shake";
   const canPlayTransition = stepIndex > 0;
   const ratio = useMemo(() => aspectRatio(aspect, projectWidth, projectHeight), [aspect, projectWidth, projectHeight]);
@@ -483,18 +517,7 @@ export function StepPreview({
           {visible && canPlayTransition && (
             <button
               className="small"
-              onClick={() => {
-                leaveStage();
-                if (infoMock && stateAt) {
-                  const displayed = visibleSlotRef.current;
-                  frameFor(displayed)?.contentWindow?.postMessage(
-                    { type: "play_transition", state: stateAt, from: fromState },
-                    "*",
-                  );
-                } else {
-                  void playMotion();
-                }
-              }}
+              onClick={playTransition}
               disabled={playing || !stateAt}
               data-testid="preview-play-transition"
             >
@@ -566,10 +589,23 @@ export function StepPreview({
                 frameUrl={slotUrls[visibleSlot] ? `${visibleSlot}:${slotUrls[visibleSlot]}` : ""}
               />
             )}
+            {effect && step?.type !== "hotspots" && <EffectStage sceneId={scene.id} effect={effect} revision={stateAt} onPlay={() => playEffect(effect)} />}
             {!slotUrls.a && !slotUrls.b && <span className="muted">{t("common.loadingPreview")}</span>}
           </div>
         </>
       )}
     </section>
   );
+}
+
+/** The opened effect while its moment is on the stage; null once the author
+ * goes to another moment or scene. */
+function effectInMoment(effect: EffectTarget | null, scene: Scene, stepIndex: number): EffectTarget | null {
+  if (!effect) return null;
+  const moments = groupSceneMoments(scene.steps, scene.exit);
+  const here = momentForStep(moments, stepIndex);
+  if (effect.kind === "sceneIn") return effect.stepId === scene.id && here === 0 ? effect : null;
+  if (effect.kind === "sceneOut") return effect.stepId === scene.id && here === moments.length - 1 ? effect : null;
+  const at = scene.steps.findIndex((item) => item.id === effect.stepId);
+  return at >= 0 && momentForStep(moments, at) === here ? effect : null;
 }

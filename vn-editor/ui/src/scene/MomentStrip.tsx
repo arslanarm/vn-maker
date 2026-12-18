@@ -9,7 +9,8 @@ import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentFo
 import { previewFor } from "../assets/preview";
 import { StillImage } from "../visual/StillImage";
 import { stillCard } from "../visual/stillRules";
-import { t, tp } from "../i18n";
+import { t, tp, type MessageKey } from "../i18n";
+import { openEffect, useStage } from "../visual/stageSession";
 
 export type StripMode = "moments" | "steps";
 type AddType = StepType | "caption";
@@ -19,7 +20,7 @@ const ICON: Record<string, string> = {
   music: "music", sound: "volume-2", camera: "video", scene_effect: "sparkles",
   camera_shake: "vibrate", set: "flag", jump: "arrow-right",
 };
-const CHIP_ICON: Record<string, string> = { background: "image", show: "log-in", move: "move", face: "user-round", hide: "log-out", music: "music", sound: "volume-2", choice: "split" };
+const CHIP_ICON: Record<string, string> = { background: "image", show: "log-in", move: "move", face: "user-round", hide: "log-out", music: "music", sound: "volume-2", choice: "split", scene: "clapperboard", camera: "video", insert: "images", effect: "sparkles" };
 const ADD_GROUPS: { title: string; types: AddType[] }[] = [
   { title: "strip.playerClicks", types: ["line", "choice", "hotspots", "caption"] },
   { title: "strip.onPicture", types: ["background", "show", "hide", "insert_show"] },
@@ -58,6 +59,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
   const lanes = momentMusicLane(steps, scene.id);
   const next = nextScenes(scene);
   const thumbs = moments.map((m) => momentThumbnail(m, steps));
+  const openChip = useStage((state) => state.effect);
   const bgKey = thumbs.map((x) => x.background).filter(Boolean).join("|");
   useEffect(() => {
     let alive = true;
@@ -147,6 +149,9 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                 const chips = momentChips(moment, steps, t as any, project as any);
                 const sounds = momentSounds(moment, steps);
                 if (moment.exitChoice) chips.push({ kind: "choice", label: tp("strip.ways", moment.exitChoice) });
+                // The scene's own enter and exit (frame 08: ▶ only).
+                if (index === 0) chips.unshift({ kind: "scene", label: "", effect: "sceneIn" });
+                if (index === moments.length - 1 && scene.exit.type !== "end") chips.push({ kind: "scene", label: "", effect: "sceneOut" });
                 const wait = moment.exitOnly ? undefined : steps[moment.end];
                 const plainChoice = Boolean(moment.exitChoice) || wait?.type === "choice";
                 const summary = plainChoice
@@ -180,10 +185,27 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                         />
                       </span>
                       <span className="v2-moment-tx">{speaker ? <><b>{speaker}</b> {lineText}</> : lineText}</span>
-                      <span className="v2-moment-chips">
-                        {chips.map((chip, ci) => <i key={`${chip.kind}-${ci}`} data-kind={chip.kind} className={`v2-chip v2-chip-${chip.kind}`} title={chip.label || (chip.kind === "background" ? t("step.background") : chip.kind === "music" ? t("step.music") : "")} aria-label={chip.label || (chip.kind === "background" ? t("step.background") : chip.kind === "music" ? t("step.music") : undefined)}>{CHIP_ICON[chip.kind] && <img src={`/icons/v2/${CHIP_ICON[chip.kind]}.svg`} alt="" width="11" height="11" />}{chip.label}</i>)}
-                      </span>
+                      {/* Room for the chips, which sit over the card as their own buttons. */}
+                      <span className="v2-moment-chips v2-chips-room" aria-hidden="true" />
                     </button>
+                    <span className="v2-moment-chips v2-chips-over">
+                      {chips.map((chip, ci) => {
+                        const name = chip.label || (chip.effect ? t(`effect.chip.${chip.effect}` as MessageKey) : chip.kind === "background" ? t("step.background") : chip.kind === "music" ? t("step.music") : "");
+                        const body = <>{CHIP_ICON[chip.kind] && <img src={`/icons/v2/${CHIP_ICON[chip.kind]}.svg`} alt="" width="11" height="11" />}{chip.label}</>;
+                        if (!chip.effect) return <i key={`${chip.kind}-${ci}`} data-kind={chip.kind} className={`v2-chip v2-chip-${chip.kind}`} title={name} aria-label={name || undefined}>{body}</i>;
+                        const stepId = chip.effect === "sceneIn" || chip.effect === "sceneOut" ? scene.id : steps[chip.step ?? -1]?.id ?? "";
+                        const open = openChip?.stepId === stepId && openChip.kind === chip.effect;
+                        return (
+                          <button key={`${chip.kind}-${ci}`} type="button" data-kind={chip.kind} data-effect={chip.effect} data-step={stepId} data-testid={`moment-effect-${index}-${chip.effect}`}
+                            className={`v2-chip v2-chip-${chip.kind} v2-chip-effect${open ? " open" : ""}`} title={t("effect.open", { name })} aria-label={t("effect.open", { name })} aria-pressed={open}
+                            onClick={() => {
+                              if (open) { openEffect(null); return; }
+                              if (onSelectMoment) onSelectMoment(index); else onSelectStep(stepForMoment(moments, index));
+                              openEffect({ stepId, kind: chip.effect! });
+                            }}>{body}</button>
+                        );
+                      })}
+                    </span>
                     {index < moments.length - 1 && (
                       <button type="button" className="v2-moment-plus" data-testid={`moment-add-${index + 1}`} aria-label={t("strip.addAfter", { number: index + 1 })} onClick={(e) => openMenu(e, index + 1)}>+</button>
                     )}

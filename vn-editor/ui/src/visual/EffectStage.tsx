@@ -1,0 +1,79 @@
+// The scrub bar on the stage for the effect opened from a moment chip
+// (design frame 08). The player draws the effect part-way; the bar is editor
+// chrome and never part of a still or a thumbnail.
+
+import { useEffect, useRef, useState } from "react";
+import { ScrubBar } from "./ScrubBar";
+import { useStage } from "./stageSession";
+import { autoplayFor, prefersReducedMotion, scrubModeFor, type EffectTarget } from "./effectTarget";
+
+export function EffectStage({ sceneId, effect, revision, onPlay }: {
+  sceneId: string;
+  effect: EffectTarget;
+  /** Changes each time the stage was told to show the moment again (an edit,
+   * a new moment): the effect is asked for again at the same time. */
+  revision: unknown;
+  /** ▶ for what can't be scrubbed: the stage plays it as the game does. */
+  onPlay: () => void;
+}) {
+  const client = useStage((state) => state.client);
+  const stageMode = useStage((state) => state.mode);
+  const playerScrubs = useStage((state) => state.effectScrub);
+  const [duration, setDuration] = useState(0);
+  const [time, setTime] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const asked = useRef(0);
+  const live = stageMode !== "pending";
+  const asksPlayer = scrubModeFor(effect.kind, stageMode === "live" && playerScrubs) === "scrub";
+  // A player that could not answer shows the greyed bar of an old one.
+  const mode = asksPlayer && failed ? "old" : scrubModeFor(effect.kind, asksPlayer);
+  const scrubs = asksPlayer;
+
+  // Opening a chip shows the effect's start and learns how long it is.
+  useEffect(() => {
+    setDuration(0);
+    setTime(0);
+    setFailed(false);
+    if (!scrubs || !client || !live) return;
+    const request = ++asked.current;
+    void client.scrub(sceneId, effect.stepId, 0).then((answer) => {
+      if (request !== asked.current) return;
+      if (!answer || !answer.ok) { setFailed(true); return; }
+      setDuration(answer.durationMs);
+    });
+    // A new chip or a new player starts again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sceneId, effect.stepId, effect.kind, client, scrubs, live]);
+
+  // The stage settled on the moment again: show the effect where it was.
+  const timeRef = useRef(time);
+  timeRef.current = time;
+  useEffect(() => {
+    if (!scrubs || !client || !live || !revision) return;
+    void client.scrub(sceneId, effect.stepId, timeRef.current).then((answer) => {
+      if (answer?.ok) setDuration(answer.durationMs);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revision]);
+
+  const seek = (timeMs: number) => {
+    setTime(timeMs);
+    if (!client) return;
+    void client.scrub(sceneId, effect.stepId, timeMs).then((answer) => {
+      if (answer?.ok && answer.durationMs !== duration) setDuration(answer.durationMs);
+    });
+  };
+
+  if (!live) return null;
+  return (
+    <ScrubBar
+      key={`${effect.stepId}:${effect.kind}`}
+      mode={mode}
+      durationMs={duration}
+      timeMs={time}
+      autoplay={autoplayFor(mode, prefersReducedMotion())}
+      onSeek={seek}
+      onPlay={onPlay}
+    />
+  );
+}

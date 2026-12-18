@@ -2261,3 +2261,11 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .effect-every-button[aria-disabled="true"] { opacity: 0.45; cursor: default; }
 .effect-every-hint { color: var(--v2-mute); font-size: 11.5px; }
 .effect-every-note { align-items: center; justify-content: space-between; }
+/* R8: moment chips sit over the card as their own buttons; an effect chip opens its effect on the stage. */
+.v2-shell .v2-moment-chips.v2-chips-over { position: absolute; left: 5px; right: 5px; bottom: 5px; z-index: 2; pointer-events: none; }
+.v2-shell .v2-chips-over > * { pointer-events: auto; }
+.v2-shell button.v2-chip-effect { border: 0; margin: 0; font-family: inherit; cursor: pointer; flex: none; }
+.v2-shell button.v2-chip-effect:hover { color: var(--v2-ink); background: var(--v2-raise2); box-shadow: inset 0 0 0 1px var(--v2-line); }
+.v2-shell button.v2-chip-effect.open { background: var(--v2-here); color: #0d2236; }
+.v2-shell button.v2-chip-effect.open img { filter: none; }
+.v2-shell button.v2-chip-effect:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 1px; }

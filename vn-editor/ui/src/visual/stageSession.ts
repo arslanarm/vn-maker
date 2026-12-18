@@ -7,6 +7,7 @@ import { characterName, cleanAssetName, groupMoments, momentForStep } from "../s
 import { useEditor } from "../store";
 import { getSceneStepIndex, setSceneStepIndex } from "../v2/stage";
 import type { StageClient } from "./stageProtocol";
+import type { EffectTarget } from "./effectTarget";
 import type { FormatState } from "./StageFormat";
 import type { TextFieldApi } from "./StageTextField";
 import {
@@ -73,6 +74,11 @@ interface StageSession {
   /** A line just added (step id): the stage selects it and starts typing
    * there once the player shows it (QA F11). */
   typeNew: string | null;
+  /** The effect opened from a moment chip (frame 08): the stage shows it with
+   * a scrub bar and the panel edits it. */
+  effect: EffectTarget | null;
+  /** The player can show an effect part-way (`effect_scrub`). */
+  effectScrub: boolean;
 }
 
 export const useStage = create<StageSession>(() => ({
@@ -91,7 +97,15 @@ export const useStage = create<StageSession>(() => ({
   lineText: null,
   lineTextReason: null,
   typeNew: null,
+  effect: null,
+  effectScrub: false,
 }));
+
+/** Open a chip's effect: its moment is selected and nothing on the stage is. */
+export function openEffect(effect: EffectTarget | null) {
+  if (effect) useEditor.getState().setVisualSelectedId(null);
+  useStage.setState({ effect });
+}
 
 /** Says what was just removed, with Undo. */
 export function undoNote(text: string) {

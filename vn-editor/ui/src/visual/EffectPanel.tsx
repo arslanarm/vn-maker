@@ -13,7 +13,7 @@ import { allowedKinds, effectiveEffect, useForEvery, withField, type EffectChip,
 import { EFFECT_MS_MAX, PACES, pacePath, secondsOf, msOfSeconds } from "./scrub";
 
 /** The noun "Use for every …" talks about; inserts share show/hide. */
-const NOUN: Record<EffectChip, "entrance" | "exit" | "move" | "expression" | "background"> = {
+const NOUN: Record<EffectChip, "entrance" | "exit" | "move" | "expression" | "background" | "scene"> = {
   entrance: "entrance",
   exit: "exit",
   move: "move",
@@ -21,6 +21,8 @@ const NOUN: Record<EffectChip, "entrance" | "exit" | "move" | "expression" | "ba
   background: "background",
   insertIn: "entrance",
   insertOut: "exit",
+  sceneIn: "scene",
+  sceneOut: "scene",
 };
 
 /** 24 × 16 pictures of each kind: a figure (filled) and what happens to it. */
@@ -74,7 +76,6 @@ export function EffectPanel({ chip, patch, theme, onChange, onUseForEvery, note 
   const pinned = value.duration_ms > EFFECT_MS_MAX;
   return (
     <section className="effect-panel" data-testid="effect-panel" data-chip={chip} aria-label={t(`effect.chip.${chip}` as MessageKey)}>
-      <h3 className="effect-title">{t(`effect.chip.${chip}` as MessageKey)}</h3>
       <ScopeNote scope="here">{t("effect.scope")}</ScopeNote>
       <ControlRow label={t("effect.kind")} twoLine>
         <span className="effect-kinds" role="radiogroup" aria-label={t("effect.kind")} data-testid="effect-kinds">
@@ -115,7 +116,7 @@ export function EffectPanel({ chip, patch, theme, onChange, onUseForEvery, note 
           onClick={() => { if (plan.kind !== "nothing") onUseForEvery(); }}>
           {t(`effect.every.${noun}` as MessageKey)}
         </button>
-        {plan.kind === "nothing" && <small className="effect-every-hint">{t(`effect.already.${noun}` as MessageKey)}</small>}
+        {plan.kind === "nothing" && !note && <small className="effect-every-hint">{t(`effect.already.${noun}` as MessageKey)}</small>}
         {plan.kind === "write" && (chip === "insertIn" || chip === "insertOut") && (
           <small className="effect-every-hint" data-testid="effect-every-shared">{t(`effect.shared.${noun}` as MessageKey)}</small>
         )}
