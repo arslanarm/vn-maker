@@ -20,7 +20,7 @@ test("Shell error banner from a failing structured API call shows plain text and
   await expect(fold).toBeVisible();
   await expect(fold).not.toHaveAttribute("open", "");
   await expect(fold.getByTestId("details-text")).toContainText("code: io.save");
-  await expect(fold.getByTestId("details-text")).toContainText("raw backend failure");
+  await expect(fold.getByTestId("details-text")).toContainText("raw: disk full at /tmp/raw");
 });
 
 test("Export failure renders plain message with a closed Details fold", async ({ page }) => {
