@@ -856,9 +856,23 @@ pub fn style_import(
             .map_err(|raw| CommandError::from(io_app_error("io.read", raw)))?,
         None => vn_core::validate::AssetIndex::from_paths(std::iter::empty::<&str>()),
     };
+    let file_name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
     crate::style_host::read_style_file(&path, &assets)
         .map(Some)
-        .map_err(style_command_error)
+        .map_err(|error| style_file_error(error, &file_name))
+}
+
+/// A style-file read error that names the chosen file in `params.file`
+/// (shown in the editor's Details fold, never in the main message).
+fn style_file_error(error: crate::style_host::StyleHostError, file_name: &str) -> CommandError {
+    let mut app = error.to_app_error();
+    if !file_name.is_empty() {
+        app = app.with_param("file", file_name);
+    }
+    CommandError::from(app)
 }
 
 fn my_styles_dir() -> PathBuf {

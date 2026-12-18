@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AnimationImportResult, AssetSource } from "../api/types";
-import { readImageBytes } from "../assets/animation";
+import { animationImportError, readImageBytes } from "../assets/animation";
 import { errorMessage, errorPresentation } from "../errors";
 import { t } from "../i18n";
 import { issueText } from "../problems/translate";
@@ -9,6 +9,7 @@ import { ErrorNotice } from "./ErrorNotice";
 import { DetailsFold } from "./DetailsFold";
 import { presentIssue } from "../problems/present";
 import { getLocale } from "../i18n";
+import { useI18n } from "../I18nProvider";
 import { slugify } from "../project/slug";
 
 interface FileInfo {
@@ -28,6 +29,7 @@ export function AnimationImportDialog({
   onImported: (result: AnimationImportResult) => void;
   suggestLoop?: boolean;
 }) {
+  useI18n();
   const api = useEditor((state) => state.api);
   const [kind, setKind] = useState<"file" | "sequence">("file");
   const [files, setFiles] = useState<FileInfo[]>([]);
@@ -41,6 +43,8 @@ export function AnimationImportDialog({
   const [delays, setDelays] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // Form checks keep the i18n key, not the text, so they re-render on en↔ru.
+  const [formError, setFormError] = useState<Parameters<typeof t>[0] | null>(null);
   const [issues, setIssues] = useState<Awaited<ReturnType<typeof api.animationImport>>["issues"]>([]);
   const [previewIndex, setPreviewIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -66,6 +70,7 @@ export function AnimationImportDialog({
 
   async function chooseFiles(list: File[]) {
     setError(null);
+    setFormError(null);
     setIssues([]);
     const infos: FileInfo[] = [];
     const nextDelays: number[] = [];
@@ -73,18 +78,22 @@ export function AnimationImportDialog({
       for (const file of list) {
         const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
         if (["mp4", "webm", "avi", "mov"].includes(ext)) {
-          throw new Error(t("animation.videoUnsupported", { name: file.name }));
+          throw animationImportError("asset.import.video_unsupported", file.name, `video file (.${ext}) is not an animation source`);
         }
         if (kind === "file" && !["gif", "png", "apng", "webp"].includes(ext)) {
-          throw new Error(t("animation.badSource", { name: file.name }));
+          throw animationImportError("asset.import.unsupported_source", file.name, `.${ext} is not GIF/APNG/WebP/PNG`);
         }
         if (kind === "sequence" && !["png", "webp"].includes(ext)) {
-          throw new Error(t("animation.badFrame", { name: file.name }));
+          throw animationImportError("asset.import.bad_frame", file.name, `.${ext} sequence frame is not PNG/WebP`);
         }
         const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
         const info = await readImageBytes(bytes, file.name);
         if (infos[0] && (infos[0].width !== info.width || infos[0].height !== info.height)) {
-          throw new Error(t("animation.mixedDims", { name: file.name }));
+          throw animationImportError(
+            "asset.import.mixed_frames",
+            file.name,
+            `${info.width}x${info.height} differs from the first frame ${infos[0].width}x${infos[0].height}`,
+          );
         }
         infos.push({ file, bytes, width: info.width, height: info.height, frameCount: info.frameCount });
         nextDelays.push(Math.max(10, Math.round(1000 / Math.max(1, fps))));
@@ -103,9 +112,7 @@ export function AnimationImportDialog({
         }
       }
     } catch (cause) {
-      {
-        setError(cause);
-      }
+      setError(cause);
       setFiles([]);
     }
   }
@@ -135,17 +142,18 @@ export function AnimationImportDialog({
 
   async function submit() {
     setError(null);
+    setFormError(null);
     setIssues([]);
     if (!logicalName) {
-      setError(t("animation.nameNeeded"));
+      setFormError("animation.nameNeeded");
       return;
     }
     if (files.length === 0 || (kind === "file" && files.length !== 1)) {
-      setError(t("animation.sourceNeeded"));
+      setFormError("animation.sourceNeeded");
       return;
     }
     if (kind === "file" && files[0].frameCount > 1 && delaysEnabled && delays.length !== files[0].frameCount) {
-      setError(t("animation.delayCount"));
+      setFormError("animation.delayCount");
       return;
     }
     setBusy(true);
@@ -171,14 +179,12 @@ export function AnimationImportDialog({
       });
       if (result.issues.some((issue) => issue.severity === "error")) {
         setIssues(result.issues);
-        setError(t("animation.invalid"));
+        setFormError("animation.invalid");
         return;
       }
       onImported(result);
     } catch (cause) {
-      {
-        setError(cause);
-      }
+      setError(cause);
     } finally {
       setBusy(false);
     }
@@ -299,7 +305,7 @@ export function AnimationImportDialog({
           </p>
         )}
         <p className="warning-text">{t("animation.fullscreenWarning")}</p>
-        <ErrorNotice error={error} />
+        <ErrorNotice error={formError ? t(formError) : error} testId="animation-import-error" />
         {issues.length > 0 && (
           <ul className="rich-problems" role="alert">
             {issues.map((issue, index) => <li key={index}>{issueText(issue)}<DetailsFold details={presentIssue(issue, getLocale()).details} className="inline-details" /></li>)}

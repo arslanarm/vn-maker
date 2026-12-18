@@ -1566,6 +1566,8 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
     IssueCodeSpec::app("asset.import.unsupported_source", FixTargetKind::None),
     IssueCodeSpec::app("asset.import.bad_frame", FixTargetKind::None),
     IssueCodeSpec::app("asset.import.mixed_frames", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.video_unsupported", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.undecodable", FixTargetKind::None),
     IssueCodeSpec::app("asset.import.too_many_files", FixTargetKind::None),
     IssueCodeSpec::app("asset.import.invalid_animation", FixTargetKind::None),
     IssueCodeSpec::app("asset.import.failed", FixTargetKind::None),

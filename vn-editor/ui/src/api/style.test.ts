@@ -10,7 +10,7 @@ import {
   resetMock,
   seedMock,
 } from "./mock";
-import { styleErrorMessage } from "./style";
+import { localizeStyleError, styleErrorMessage } from "./style";
 
 initSync({
   module: fs.readFileSync("src/wasm/vn_core_wasm_bg.wasm"),
@@ -162,5 +162,35 @@ describe("mock style API", () => {
       expect(russian).not.toBe(english);
       expect(russian).toMatch(/[А-Яа-яЁё]/);
     }
+  });
+
+  it("keeps the parser error and the file name of a broken style for Details (P6 F5b)", async () => {
+    const failure = await importFile("not json{", "broken.vnstyle.json").catch((error: unknown) => error);
+    expect(failure).toMatchObject({ code: "style.parse", path: "broken.vnstyle.json" });
+    const record = failure as { message: string; raw?: string };
+    expect(record.message).toContain("This file isn’t a valid VN-Maker style");
+    expect(record.raw).toBeTruthy();
+    expect(record.raw).not.toBe(record.message);
+    expect(record.raw).not.toContain("valid VN-Maker style");
+  });
+
+  it("native style.parse keeps raw details and params.file", () => {
+    const localized = localizeStyleError({
+      code: "style.parse",
+      message: "style.vnstyle.json: expected value at line 1 column 1",
+      details: "style.vnstyle.json: expected value at line 1 column 1",
+      params: { file: "broken.vnstyle.json" },
+    });
+    expect(localized).toEqual({
+      code: "style.parse",
+      message: "This file isn’t a valid VN-Maker style. Choose a style file exported from VN-Maker.",
+      raw: "style.vnstyle.json: expected value at line 1 column 1",
+      path: "broken.vnstyle.json",
+    });
+    // Other codes keep the plain sentence only.
+    expect(localizeStyleError({ code: "style.too_large", message: "Style file is larger than 1024 KiB." })).toEqual({
+      code: "style.too_large",
+      message: "This style file is too large. Choose a smaller style file.",
+    });
   });
 });

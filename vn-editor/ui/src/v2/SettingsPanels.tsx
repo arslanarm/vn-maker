@@ -47,6 +47,10 @@ import {
 } from "./controls";
 import { AssetPicker } from "../components/AssetPicker";
 import { useEditor } from "../store";
+import type { Issue } from "../gen/Issue";
+import { rowIssues } from "../problems/fieldIssues";
+import { presentIssue } from "../problems/present";
+import { DetailsFold } from "../components/DetailsFold";
 
 type Doc = Theme | Screens;
 
@@ -522,6 +526,34 @@ function openScreensContentField(field: string) {
   window.dispatchEvent(new CustomEvent("vn-open-screens-content", { detail: { field } }));
 }
 
+const NO_ISSUES: Issue[] = [];
+
+/** A settings row's own problems: plain message + closed Details fold at the field. */
+function SettingRowIssues({ list, kind }: { list: Issue[]; kind: "theme" | "screens" }) {
+  if (list.length === 0) return null;
+  const locale = getLocale();
+  return (
+    <div className={`v2-setting-issues ${kind}-issues`} data-testid="setting-issues">
+      {list.map((issue, index) => {
+        const presented = presentIssue(issue, locale);
+        const fieldAttr = kind === "screens" ? { "data-screens-issue-field": issue.field } : { "data-theme-issue-field": issue.field };
+        return (
+          <div key={`${issue.field}-${issue.message}-${index}`} className="v2-setting-issue">
+            <p
+              className={issue.severity === "error" ? `error-text ${kind}-issue` : `muted ${kind}-warning ${kind}-issue`}
+              role={issue.severity === "error" ? "alert" : undefined}
+              {...fieldAttr}
+            >
+              {presented.message}
+            </p>
+            <DetailsFold details={presented.details} className="inline-details" />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function borderDefaults(_join: string) {
   return { color: "#000000", width: 0 };
 }
@@ -567,6 +599,16 @@ export function SettingRow({
   const rowKey = joined ?? first.path;
   const changed = rowSettings.some((setting) => settingChanged(document, setting, owner, pathHint));
   const rowFocusPath = joinedPath ?? materializePath(first.path, document, owner, pathHint);
+  const snapshotIssues = useEditor((state) => state.snapshot?.issues ?? NO_ISSUES);
+  const issues = useMemo(
+    () =>
+      rowIssues(
+        snapshotIssues,
+        joinedPath ? [joinedPath] : rowSettings.map((setting) => materializePath(setting.path, document, owner, pathHint)),
+        kind,
+      ),
+    [snapshotIssues, joinedPath, rowSettings, document, owner, pathHint, kind],
+  );
   const hint = {
     title: rowLabel(rowSettings, ru),
     text: rowHint(rowSettings, ru),
@@ -677,7 +719,7 @@ export function SettingRow({
 
   return (
     <div
-      className={`v2-setting-row${changed ? " changed" : ""}${highlighted ? " issue-focus" : ""}`}
+      className={`v2-setting-row${changed ? " changed" : ""}${highlighted ? " issue-focus" : ""}${issues.some((issue) => issue.severity === "error") ? " has-issue" : ""}`}
       data-setting-path={rowKey}
       data-testid={testId}
       onPointerDownCapture={() => useEditor.getState().beginHistoryGroup()}
@@ -700,6 +742,7 @@ export function SettingRow({
       >
         {controls}
       </ControlRow>
+      <SettingRowIssues list={issues} kind={kind} />
       {showHint && (
         <p className="v2-setting-hint">
           {hint.text}
@@ -868,7 +911,9 @@ export function InspectorPanel({
           <p className="muted">{ru ? "У этого элемента нет основных настроек." : "This element has no main settings."}</p>
         ) : (
           groups.map((group, index) => (
-            <section className="v2-inspector-group" key={`${index}:${group.label}`}>
+            // Keyed by the first row, not the localized label: an en↔ru switch
+            // keeps the rows (and their open Details folds) mounted.
+            <section className="v2-inspector-group" key={`${index}:${group.rows[0]?.key ?? ""}`}>
               <h4>{group.label}</h4>
               {group.rows.map((row) => {
                 const isScreens = row.settings[0].file === "screens";
