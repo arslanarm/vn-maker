@@ -20,6 +20,7 @@ import { currentCharacter, importOntoStage, moveCharacter, moveInsert, undoNote,
 import { StageTyping, type LineFallback } from "./StageTyping";
 import { cycleHit, hitsAt, outlineRect, reachOf, storyTarget, type Reach } from "./storyElements";
 import { stageTab } from "./keyboardRegions";
+import { StageNote } from "./StageNote";
 import { focusPanel } from "./regionFocus";
 import {
   CORNERS,
@@ -104,7 +105,8 @@ export function StoryStage({
   const [ghost, setGhost] = useState<string | null>(null);
   const [files, setFiles] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
-  const [note, setNote] = useState(false);
+  /** Counts changes made in every scene; 0: no note. */
+  const [note, setNote] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [typing, setTyping] = useState<{ stepId: string; start: { x: number; y: number } | { offset: number }; serial: number } | null>(null);
   const [answerTyping, setAnswerTyping] = useState<number | null>(null);
@@ -236,13 +238,11 @@ export function StoryStage({
     const before = lastTheme.current;
     lastTheme.current = { theme: snapshot?.theme, revision: historyRevision };
     if (before.theme === snapshot?.theme) return;
-    setNote(before.revision === historyRevision);
+    // A change in every scene brings a new note; Undo or Redo takes it away.
+    setNote((count) => (before.revision === historyRevision ? count + 1 : 0));
   }, [snapshot?.theme, historyRevision]);
-  useEffect(() => {
-    if (!note) return;
-    const timer = window.setTimeout(() => setNote(false), 10_000);
-    return () => window.clearTimeout(timer);
-  }, [note, snapshot?.theme]);
+  const closeEverywhereNote = useCallback(() => setNote(0), []);
+  const closeSessionNote = useCallback(() => useStage.setState({ note: null }), []);
 
   const selectable = useMemo(
     () =>
@@ -658,12 +658,6 @@ export function StoryStage({
     return () => window.clearTimeout(timer);
   }, [answerTyping, answerButtons]);
 
-  useEffect(() => {
-    if (!sessionNote) return;
-    const timer = window.setTimeout(() => useStage.setState({ note: null }), 10_000);
-    return () => window.clearTimeout(timer);
-  }, [sessionNote]);
-
   // ---- drawing -------------------------------------------------------------
 
   const draftRect = draft ? (draft.kind === "character" ? shownRect(draft.now) : draft.now) : null;
@@ -817,21 +811,35 @@ export function StoryStage({
         />
       )}
       {sessionNote && !note && (
-        <p className="stage-note" role="status" data-testid="stage-note">
-          {sessionNote.text}{" "}
-          {sessionNote.action && (
-            <button type="button" onClick={() => { sessionNote.action!.run(); useStage.setState({ note: null }); }}>{sessionNote.action.label}</button>
-          )}
-        </p>
+        <StageNote
+          key={noteKey(sessionNote)}
+          text={sessionNote.text}
+          action={sessionNote.action}
+          onGone={closeSessionNote}
+        />
       )}
-      {note && (
-        <p className="stage-note" role="status" data-testid="stage-note">
-          {t("stage.changedEverywhere")}{" "}
-          <button type="button" onClick={() => { useEditor.getState().undo(); setNote(false); }}>{t("shell.undo")}</button>
-        </p>
+      {note > 0 && (
+        <StageNote
+          key={`everywhere:${note}`}
+          text={t("stage.changedEverywhere")}
+          action={{ label: t("shell.undo"), run: () => useEditor.getState().undo() }}
+          onGone={closeEverywhereNote}
+        />
       )}
     </div>
   );
+}
+
+const noteKeys = new WeakMap<object, number>();
+let nextNoteKey = 1;
+/** Each new note object starts its own time. */
+function noteKey(note: object): number {
+  let key = noteKeys.get(note);
+  if (key === undefined) {
+    key = nextNoteKey++;
+    noteKeys.set(note, key);
+  }
+  return key;
 }
 
 /** The editor's own controls on the stage: clicks there are not for the player. */
