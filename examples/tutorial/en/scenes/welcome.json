@@ -34,13 +34,13 @@
       "type": "line",
       "id": "welcome_line_3",
       "speaker": "anna",
-      "text": "Now look at the first step, 'background'. Pick another picture, like the hallway. That's task 3: swap a background."
+      "text": "Now look at the first moment: the background. Drag the hallway from the shelf onto the picture. That's task 3: swap a background."
     },
     {
       "type": "line",
       "id": "welcome_line_4",
       "speaker": "anna",
-      "text": "A scene is just a list of steps: background, characters, lines, choices. You can add, reorder and delete them."
+      "text": "A scene is a row of moments under the picture: backgrounds, characters, lines, choices. Add one with “+”; “Show every step” opens the exact list."
     },
     {
       "type": "line",

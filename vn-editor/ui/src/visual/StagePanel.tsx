@@ -3,10 +3,21 @@ import { AssetPicker, AssetThumb } from "../components/AssetPicker";
 import { errorMessage } from "../errors";
 import type { AssetEntry } from "../api/types";
 import { previewFor } from "../assets/preview";
-import { t } from "../i18n";
+import { t, type MessageKey } from "../i18n";
+import { EffectPanel, PacePicker } from "./EffectPanel";
+import { HotspotsFields } from "../screens/SceneEditor";
+import { hotspotList, useHotspotEdit } from "../scene/hotspot-edit";
+import { CAMERA_ZOOM_MAX, CAMERA_ZOOM_MIN, cameraOfStep, clampCamera, USUAL_CAMERA, type CameraValues } from "./cameraFrame";
+import { useCameraBefore, writeCamera } from "./CameraStage";
+import { EFFECT_MS_MAX, msOfSeconds, secondsOf } from "./scrub";
+import type { Easing } from "../gen/Easing";
+import { cleanPatch, themeCategory, useForEvery, withPatch, withThemeDefault, type EffectChip, type EffectPatch, type ThemeTransition } from "./effectChoice";
+import { effectField } from "./effectTarget";
 import { useI18n } from "../I18nProvider";
 import { assetReferences } from "../project/references";
-import { characterName, cleanAssetName } from "../scene/moments";
+import { characterName, cleanAssetName, groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
+import { StillImage } from "./StillImage";
+import { stillCard } from "./stillRules";
 import {
   SPRITE_SCALE_MIN,
   SPRITE_X_MAX,
@@ -24,9 +35,9 @@ import type { Step } from "../gen/Step";
 import type { Exit } from "../gen/Exit";
 import { inspectorRows } from "../theme/inspector";
 import { themeForEditing } from "../theme/defaults";
-import { ControlRow, FreePlacePad, HintLine, ScopeNote, Segments, SliderNumber } from "../v2/controls";
+import { ControlRow, FreePlacePad, HintLine, NumberField, ScopeNote, Segments, SliderNumber, Switch, TimeSlider } from "../v2/controls";
 import { swallowNextClick } from "./clickGuard";
-import { addFromShelf, characterFromPicture, currentCharacter, importCharacters, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage } from "./stageSession";
+import { openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage } from "./stageSession";
 import { guessPictureUse } from "./pictureUse";
 import { shapeOfPicture } from "./pictureShape";
 import { homeOnStage } from "./StageAnswers";
@@ -58,17 +69,75 @@ export function StagePanel({ sceneId, stepIndex, forms }: { sceneId: string; ste
   const step = useEditor((state) => state.snapshot?.project.scenes[sceneId]?.steps[stepIndex]) as Step | undefined;
   const [scenePanel] = useScenePanel();
   const target = selectedId ? storyTarget({ id: selectedId, source: "scene" }) : null;
+  const effect = useStage((state) => state.effect);
+  const shownType = useEditor((state) => state.snapshot?.project.scenes[sceneId]?.steps[stepIndex]?.type);
   if (target?.kind === "sprite") return <CharacterPanel character={target.character} sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "insert") return <InsertPanel insert={target.insert} sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "text") return <LinePanel sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "answer") return <ChoicePanel sceneId={sceneId} stepIndex={stepIndex} />;
   if (selectedId?.startsWith("game.") && !target && inspectorRows(selectedId).length > 0) return <EverySceneSettings owner={selectedId} />;
+  if (effect?.kind === "camera" && !selectedId) return <CameraSettings sceneId={sceneId} stepId={effect.stepId} />;
+  if (effect && !selectedId && effect.kind !== "camera" && effect.kind !== "shake" && effect.kind !== "sceneEffect") return <EffectSettings sceneId={sceneId} chip={effect.kind} stepId={effect.stepId} />;
   const kind = panelKind(scenePanel, step);
+  if (kind === "exit" && forms) return <EndingPanel sceneId={sceneId} form={forms.ending} />;
+  if (shownType === "hotspots" && !effect) return <HotspotPanel sceneId={sceneId} stepIndex={stepIndex} />;
+  if (kind === "form" && step?.type === "camera") return <CameraSettings sceneId={sceneId} stepId={step.id} stepIndex={stepIndex} />;
   if (kind === "line") return <LinePanel sceneId={sceneId} stepIndex={stepIndex} />;
   if (kind === "choice") return <ChoicePanel sceneId={sceneId} stepIndex={stepIndex} />;
   if (kind === "form" && step && forms) return <StepFormPanel sceneId={sceneId} stepIndex={stepIndex} step={step} form={forms.step} />;
-  if (kind === "exit" && forms) return <EndingPanel sceneId={sceneId} form={forms.ending} />;
   return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
+}
+
+/** The effect of a moment chip (frame 08). One change is one undo step;
+ * "Use for every …" changes the theme and drops this moment's own setting in
+ * the same step. */
+function EffectSettings({ sceneId, chip, stepId }: { sceneId: string; chip: EffectChip; stepId: string }) {
+  const snapshot = useEditor((state) => state.snapshot);
+  const mutateProject = useEditor((state) => state.mutateProject);
+  const [note, setNote] = useState<{ kind: "same" | "wrote"; for: string } | null>(null);
+  const field = effectField(chip);
+  const scene = snapshot?.project.scenes[sceneId];
+  if (!snapshot || !scene || !field) return null;
+  const owner: Record<string, unknown> | undefined = chip === "sceneIn" || chip === "sceneOut"
+    ? (scene as unknown as Record<string, unknown>)
+    : (scene.steps.find((item) => item.id === stepId) as unknown as Record<string, unknown> | undefined);
+  if (!owner) return null;
+  const category = themeCategory(chip);
+  const theme = (themeForEditing(snapshot.theme) as unknown as { transitions: Record<string, ThemeTransition> }).transitions[category];
+  const patch = cleanPatch(owner[field] as EffectPatch | null | undefined);
+  const key = `${sceneId}:${stepId}:${chip}`;
+  const write = (next: EffectPatch | null) =>
+    mutateProject((project) => {
+      const target = project.scenes[sceneId];
+      if (!target) return project;
+      if (chip === "sceneIn" || chip === "sceneOut") return { ...project, scenes: { ...project.scenes, [sceneId]: withPatch(target, field, next) } };
+      const steps = target.steps.map((item) => (item.id === stepId ? withPatch(item, field, next) : item));
+      return { ...project, scenes: { ...project.scenes, [sceneId]: { ...target, steps } } };
+    });
+  const useEvery = () => {
+    const plan = useForEvery(patch, theme);
+    if (plan.kind === "nothing") return;
+    const editor = useEditor.getState();
+    editor.endHistoryGroup();
+    editor.beginHistoryGroup();
+    write(null);
+    if (plan.kind === "write") {
+      const now = useEditor.getState().snapshot?.theme ?? null;
+      useEditor.getState().updateTheme(withThemeDefault(themeForEditing(now), category, plan.theme));
+    }
+    useEditor.getState().endHistoryGroup();
+    setNote({ kind: plan.kind === "write" ? "wrote" : "same", for: key });
+  };
+  return (
+    <section className="stage-panel stage-effect" data-testid="stage-inspector" data-effect={chip}>
+      <div className="stage-panel-head reach-here">
+        <h2>{t(`effect.chip.${chip}` as MessageKey)}</h2>
+        <button type="button" className="small" onClick={() => openEffect(null)} data-testid="stage-back">{t("stage.back")}</button>
+      </div>
+      <EffectPanel chip={chip} patch={patch} theme={theme} onChange={write} onUseForEvery={useEvery}
+        note={note?.for === key ? { kind: note.kind, onUndo: () => { useEditor.getState().undo(); setNote(null); } } : null} />
+    </section>
+  );
 }
 
 /** The plain name of a step's kind, as the "+" menu says it. */
@@ -106,6 +175,73 @@ function StepFormPanel({ sceneId, stepIndex, step, form }: { sceneId: string; st
   );
 }
 
+/** The camera step of a camera chip (frame 09): what dragging the frame
+ * does, as numbers, plus its time, pace and wait. */
+function CameraSettings({ sceneId, stepId, stepIndex }: { sceneId: string; stepId: string; stepIndex?: number }) {
+  const snapshot = useEditor((state) => state.snapshot);
+  const mutateProject = useEditor((state) => state.mutateProject);
+  const draft = useStage((state) => state.cameraDraft);
+  const before = useCameraBefore(sceneId, stepId);
+  const scene = snapshot?.project.scenes[sceneId];
+  const index = scene ? scene.steps.findIndex((item) => item.id === stepId) : -1;
+  const step = index >= 0 ? scene!.steps[index] : undefined;
+  if (!scene || !step || step.type !== "camera") return null;
+  const camera = draft ?? cameraOfStep(step, before);
+  const aim = () => useStage.setState({ cameraView: "aim" });
+  const setCamera = (next: CameraValues) => { aim(); writeCamera(sceneId, stepId, clampCamera(next)); };
+  const setField = (patch: Partial<{ duration_ms: number; easing: Easing; wait: boolean }>) => {
+    aim();
+    mutateProject((project) => {
+      const target = project.scenes[sceneId];
+      if (!target) return project;
+      const steps = target.steps.map((item) => (item.id === stepId ? ({ ...item, ...patch } as typeof item) : item));
+      return { ...project, scenes: { ...project.scenes, [sceneId]: { ...target, steps } } };
+    });
+  };
+  const duration = Number(step.duration_ms ?? 0);
+  const pinned = duration > EFFECT_MS_MAX;
+  return (
+    <section className="stage-panel stage-camera" data-testid="stage-inspector" data-effect="camera">
+      <div className="stage-panel-head reach-here">
+        <h2>{t("effect.chip.camera")}</h2>
+        <button type="button" className="small" onClick={() => openEffect(null)} data-testid="stage-back">{t("stage.back")}</button>
+      </div>
+      <ScopeNote scope="here">{t("camera.scope")}</ScopeNote>
+      <PlayerWillSee sceneId={sceneId} momentStepId={cameraMomentStep(scene, index)} />
+      <ControlRow label={t("camera.zoom")}>
+        <span data-testid="camera-zoom">
+          <SliderNumber label={t("camera.zoom")} value={camera.zoom} min={CAMERA_ZOOM_MIN} max={CAMERA_ZOOM_MAX} step={0.05} unit="×" mark={1}
+            onChange={(zoom) => setCamera({ ...camera, zoom })} />
+        </span>
+      </ControlRow>
+      <ControlRow label={t("camera.aim")}>
+        <span className="camera-aim-fields" data-testid="camera-aim">
+          <label>↔<NumberField label={t("camera.across")} value={Math.round(camera.x * 1000) / 10} min={0} max={100} step={0.1} onChange={(x) => setCamera({ ...camera, x: x / 100 })} /><em>%</em></label>
+          <label>↕<NumberField label={t("camera.down")} value={Math.round(camera.y * 1000) / 10} min={0} max={100} step={0.1} onChange={(y) => setCamera({ ...camera, y: y / 100 })} /><em>%</em></label>
+        </span>
+      </ControlRow>
+      <small className="camera-aim-keys">{t("camera.aimKeys")}</small>
+      <ControlRow label={t("camera.takes")}>
+        <span className="effect-time" data-testid="camera-time" data-pinned={pinned ? "true" : undefined}>
+          <TimeSlider label={t("camera.takes")} value={secondsOf(duration)} max={pinned ? secondsOf(duration) : EFFECT_MS_MAX / 1000}
+            onChange={(seconds) => setField({ duration_ms: msOfSeconds(seconds) })} />
+        </span>
+      </ControlRow>
+      <ControlRow label={t("effect.pace")}>
+        <PacePicker value={(step.easing ?? "ease_in_out") as Easing} onChange={(easing) => setField({ easing })} />
+      </ControlRow>
+      <ControlRow label={t("camera.wait")}>
+        <Switch label={t("camera.wait")} checked={Boolean(step.wait)} onChange={(wait) => setField({ wait })} />
+      </ControlRow>
+      <div className="camera-actions">
+        <button type="button" className="v2-button" data-testid="camera-shake" onClick={() => { useEditor.getState().insertStep(sceneId, index + 1, "camera_shake"); openEffect(null); }}>{t("camera.shake")}</button>
+        <button type="button" className="v2-button" data-testid="camera-full" disabled={camera.zoom === 1 && camera.x === 0.5 && camera.y === 0.5} onClick={() => setCamera({ ...USUAL_CAMERA })}>{t("camera.full")}</button>
+      </div>
+      {stepIndex != null && <StepActions sceneId={sceneId} stepIndex={stepIndex} />}
+    </section>
+  );
+}
+
 const ENDINGS: Exit["type"][] = ["end", "goto", "choice", "branch"];
 
 /** How the scene ends: its kind as segments, then that kind's own form. */
@@ -129,6 +265,55 @@ function EndingPanel({ sceneId, form }: { sceneId: string; form: SceneForms["end
       <div className="stage-step-form inspector" data-testid="stage-ending-form">
         {form(exit, setExit)}
       </div>
+    </section>
+  );
+}
+
+/** The step whose still shows the camera's moment once it has stopped. */
+function cameraMomentStep(scene: { steps: { id: string }[]; exit: Parameters<typeof groupSceneMoments>[1] }, index: number): string | null {
+  const moments = groupSceneMoments(scene.steps as Parameters<typeof groupSceneMoments>[0], scene.exit);
+  const moment = momentForStep(moments, index);
+  if (moment < 0) return null;
+  return scene.steps[stepForMoment(moments, moment)]?.id ?? null;
+}
+
+/** "Player will see" (frame 09): the player's own still of the moment, with
+ * the camera where it stops. */
+function PlayerWillSee({ sceneId, momentStepId }: { sceneId: string; momentStepId: string | null }) {
+  const request = useMemo(() => (momentStepId ? { scene: sceneId, step: momentStepId } : null), [sceneId, momentStepId]);
+  if (!request) return null;
+  return (
+    <figure className="camera-player-sees" data-testid="camera-player-sees">
+      <figcaption>{t("camera.playerSees")}</figcaption>
+      <StillImage card={stillCard.moment(sceneId, momentStepId!)} request={request} className="camera-player-still" />
+    </figure>
+  );
+}
+
+/** The hotspots of the moment (frame 10): how the step ends, its views and
+ * every zone's settings; the zone chosen on the stage is open and in view. */
+function HotspotPanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
+  const snapshot = useEditor((state) => state.snapshot);
+  const updateStep = useEditor((state) => state.updateStep);
+  const edit = useHotspotEdit();
+  const panel = useRef<HTMLElement>(null);
+  const scene = snapshot?.project.scenes[sceneId];
+  const step = scene?.steps[stepIndex];
+  const chosen = step && edit.stepId === step.id ? edit.index : null;
+  const path = step && edit.stepId === step.id ? edit.path : "hotspots";
+  useEffect(() => {
+    if (chosen == null) return;
+    panel.current?.querySelector<HTMLElement>(`[data-testid="hotspot-${path}[${chosen}]"]`)?.scrollIntoView({ block: "nearest" });
+  }, [chosen, path]);
+  if (!snapshot || !scene || step?.type !== "hotspots") return null;
+  const empty = hotspotList(step, path).length === 0;
+  return (
+    <section ref={panel} className="stage-panel stage-hotspots" data-testid="stage-inspector" data-hotspots={step.id}>
+      <div className="stage-panel-head reach-here"><h2>{t("step.hotspots")}</h2></div>
+      <ScopeNote scope="here">{t("hotspots.scope")}</ScopeNote>
+      {empty && <p className="stage-format-hint" data-testid="hotspots-draw-hint">{t("hotspots.drawHint")}</p>}
+      <HotspotsFields project={snapshot.project} scene={scene} step={step} assets={snapshot.assets} theme={snapshot.theme} onChange={(next) => updateStep(sceneId, stepIndex, next)} />
+      <StepActions sceneId={sceneId} stepIndex={stepIndex} />
     </section>
   );
 }

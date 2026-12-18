@@ -1,3 +1,4 @@
+import { stepEffect, type EffectKind } from "../visual/effectTarget";
 import type { Step } from "../gen/Step";
 import { sceneTargets } from "./targets";
 
@@ -110,7 +111,8 @@ export function momentPreviewStep(moments: Moment[], momentIndex: number): numbe
   return stepForMoment(moments, momentIndex);
 }
 
-export type MomentChip = { kind: string; label: string };
+/** `step` / `effect`: the chip opens that step's effect on the stage (frame 08). */
+export type MomentChip = { kind: string; label: string; step?: number; effect?: EffectKind };
 
 export function cleanAssetName(path: string | null | undefined): string {
   if (!path) return "";
@@ -131,7 +133,10 @@ export function momentChips(moment: Moment, steps: Step[], translate: (key: any,
     if (step.type === "show") shown.set(step.character, step.expression);
     else if (step.type === "hide") shown.delete(step.character);
   }
-  for (const step of steps.slice(moment.start, moment.end + 1)) {
+  for (let at = moment.start; at <= moment.end && at < steps.length; at += 1) {
+    const step = steps[at];
+    const count = chips.length;
+    const was = step.type === "show" ? { shown: shown.has(step.character), expression: shown.get(step.character) } : { shown: false };
     if (step.type === "background") chips.push({ kind: "background", label: "" });
     else if (step.type === "show") {
       const name = characterName(project ?? {}, step.character);
@@ -153,6 +158,8 @@ export function momentChips(moment: Moment, steps: Step[], translate: (key: any,
     else if (step.type === "scene_effect") chips.push({ kind: "effect", label: translate("step.scene_effect") });
     else if (step.type === "camera_shake") chips.push({ kind: "effect", label: translate("step.camera_shake") });
     else if (step.type === "hotspots") chips.push({ kind: "hotspots", label: translate("step.hotspots") });
+    const effect = stepEffect(step, was);
+    if (effect && chips.length > count) Object.assign(chips[chips.length - 1], { step: at, effect });
   }
   return chips;
 }

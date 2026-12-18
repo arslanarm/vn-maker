@@ -10,3 +10,29 @@ describe("hotspot edit store", () => {
     expect(useHotspotEdit.getState()).toMatchObject({ stepId: null, index: null, tool: "select" });
   });
 });
+
+import { addHotspotToStep, hotspotList, hotspotName, newHotspot, nextHotspotId, removeHotspotFromStep } from "./hotspot-edit";
+
+describe("hotspot list edits (stage drawing)", () => {
+  const flat = { id: "h", type: "hotspots", complete: "manual", hotspots: [{ id: "hotspot_1" }] };
+  const viewed = { id: "h", type: "hotspots", complete: "manual", views: [{ id: "v1", hotspots: [] }, { id: "v2", hotspots: [{ id: "hotspot_1" }, { id: "hotspot_3" }] }] };
+
+  it("adds a drawn rectangle or a free shape as a new hotspot and says where it went", () => {
+    const rect = { kind: "rect", x: 0.1, y: 0.2, w: 0.3, h: 0.2 };
+    const added = addHotspotToStep(flat, "hotspots", newHotspot(flat.hotspots, { area: rect }));
+    expect(added.index).toBe(1);
+    expect(hotspotList(added.step, "hotspots")[1]).toMatchObject({ id: "hotspot_2", area: rect, target: null, then: "continue" });
+    expect(flat.hotspots).toHaveLength(1);
+    const inView = addHotspotToStep(viewed, "views[1].hotspots", newHotspot(viewed.views[1].hotspots, { target: { kind: "sprite", character: "anna" } }));
+    expect(inView.index).toBe(2);
+    expect(hotspotList(inView.step, "views[1].hotspots")[2]).toMatchObject({ id: "hotspot_2", area: null, target: { kind: "sprite", character: "anna" } });
+  });
+
+  it("removes a hotspot and names it by its hint, then its id", () => {
+    expect(hotspotList(removeHotspotFromStep(viewed, "views[1].hotspots", 0), "views[1].hotspots")).toEqual([{ id: "hotspot_3" }]);
+    expect(nextHotspotId([{ id: "hotspot_1" }, { id: "hotspot_2" }])).toBe("hotspot_3");
+    expect(hotspotName({ id: "door", tooltip: " Open the door " }, 0)).toBe("Open the door");
+    expect(hotspotName({ id: "door", tooltip: null }, 0)).toBe("door");
+    expect(hotspotList(flat, "views[9].hotspots")).toEqual([]);
+  });
+});

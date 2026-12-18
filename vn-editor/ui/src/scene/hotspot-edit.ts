@@ -1,12 +1,15 @@
 import { create } from "zustand";
 
-export type HotspotTool = "select" | "rect" | "polygon" | "sprite" | "insert";
+/** `free`: draw a free shape with the pointer (R8, frame 10). */
+export type HotspotTool = "select" | "rect" | "polygon" | "free" | "sprite" | "insert";
 
 export interface HotspotEditState {
   stepId: string | null;
   path: string;
   index: number | null;
   tool: HotspotTool;
+  /** "Show as player sees": the stage without the editor's outlines. */
+  playerView: boolean;
   select: (stepId: string, path: string, index: number | null) => void;
   setTool: (tool: HotspotTool) => void;
   clear: () => void;
@@ -17,6 +20,7 @@ export const useHotspotEdit = create<HotspotEditState>((set) => ({
   path: "hotspots",
   index: null,
   tool: "select",
+  playerView: false,
   select: (stepId, path, index) => set({ stepId, path, index }),
   setTool: (tool) => set({ tool }),
   clear: () => set({ stepId: null, index: null, tool: "select" }),
@@ -42,4 +46,61 @@ export function updateHotspotInStep(
     }
   }
   return copy;
+}
+
+/** The hotspots under `path` ("hotspots" or "views[N].hotspots"). */
+export function hotspotList(step: any, path: string): any[] {
+  if (path === "hotspots") return step?.hotspots ?? [];
+  const match = /^views\[(\d+)\]\.hotspots$/.exec(path);
+  return match ? step?.views?.[Number(match[1])]?.hotspots ?? [] : [];
+}
+
+function withList(step: any, path: string, list: any[]): any {
+  const copy = structuredClone(step);
+  if (path === "hotspots") copy.hotspots = list;
+  else {
+    const match = /^views\[(\d+)\]\.hotspots$/.exec(path);
+    if (match && copy.views?.[Number(match[1])]) copy.views[Number(match[1])].hotspots = list;
+  }
+  return copy;
+}
+
+/** `hotspot_1`, `hotspot_2`, …: the first id the list does not use. */
+export function nextHotspotId(list: Array<{ id?: string }>): string {
+  let n = 1;
+  while (list.some((item) => item.id === `hotspot_${n}`)) n += 1;
+  return `hotspot_${n}`;
+}
+
+/** A new hotspot over `area`, or wrapped around a character or insert. */
+export function newHotspot(list: Array<{ id?: string }>, place: { area: unknown } | { target: unknown }): any {
+  return {
+    id: nextHotspotId(list),
+    area: "area" in place ? place.area : null,
+    target: "target" in place ? place.target : null,
+    tooltip: null,
+    cursor: "pointer",
+    hover_image: null,
+    condition: null,
+    effects: [],
+    once: false,
+    required: false,
+    then: "continue",
+  };
+}
+
+/** The step with `hotspot` added at the end of `path`; its index. */
+export function addHotspotToStep(step: any, path: string, hotspot: any): { step: any; index: number } {
+  const list = hotspotList(step, path);
+  return { step: withList(step, path, [...list, hotspot]), index: list.length };
+}
+
+/** The step without hotspot `index` of `path`. */
+export function removeHotspotFromStep(step: any, path: string, index: number): any {
+  return withList(step, path, hotspotList(step, path).filter((_: unknown, i: number) => i !== index));
+}
+
+/** What a hotspot is called on the stage and in the panel. */
+export function hotspotName(hotspot: { id?: string; tooltip?: string | null } | undefined, index: number): string {
+  return hotspot?.tooltip?.trim() || hotspot?.id || `hotspot_${index + 1}`;
 }

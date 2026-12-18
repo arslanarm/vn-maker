@@ -85,6 +85,27 @@ describe("writing the edit", () => {
     expect(steps[edit.stepIndex]).toEqual(line("s3"));
   });
 
+  it("moves the character in a later moment the way it always moves (R5 carry-over)", () => {
+    const custom = {
+      ...show,
+      transition: { kind: "slide", direction: "left", duration_ms: 400 },
+      move_transition: { kind: "slide", duration_ms: 250, easing: "ease_out" },
+      expression_transition: { kind: "dissolve", duration_ms: 180 },
+    } as unknown as Step;
+    const added = placeCharacter(project([custom, line("s2"), line("s3")]), "s", 2, "mars", "calm", place)!.project.scenes.s!.steps[2];
+    expect(added).toMatchObject({ type: "show", move_transition: { kind: "slide", duration_ms: 250, easing: "ease_out" } });
+    // The entrance and the expression change stay with the first step.
+    expect(added).not.toHaveProperty("transition");
+    expect(added).not.toHaveProperty("expression_transition");
+  });
+
+  it("writes no move animation when the character follows the game's usual one", () => {
+    const added = placeCharacter(project([show, line("s2"), line("s3")]), "s", 2, "mars", "calm", place)!.project.scenes.s!.steps[2];
+    expect(added).not.toHaveProperty("move_transition");
+    expect(added).not.toHaveProperty("transition");
+    expect(added).not.toHaveProperty("expression_transition");
+  });
+
   it("moves an insert the same way, keeping its picture and style", () => {
     const insert: Step = {
       type: "insert_show", id: "s1", insert: "photo", asset: "a.png",

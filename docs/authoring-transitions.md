@@ -160,6 +160,15 @@ current visual state and replaces the old target.
 - **Play transition** in the step preview plays the previous settled state into
   the current step, using the real player; the still preview shows the settled
   result.
+- The effect marks on a moment card open that transition on the stage: an
+  entrance, exit, move, expression change, background change, insert or camera
+  move. A bar under the stage shows it part-way, drawn by the player; drag along
+  it or press ▶. The panel has the kind, **Time** (0–5 s), **Pace**, **A click
+  can skip it** and **Use for every …**, which makes it the theme default in one
+  undo step (see [the editor guide](authoring-editor.md#effects-on-the-stage)).
+  Scene changes, shakes and blur/dim/tint have ▶ only. With Reduce motion the
+  effect doesn't play by itself; dragging the bar still works. A player template
+  older than this feature shows a still picture with a grey bar.
 
 ## Performance notes
 

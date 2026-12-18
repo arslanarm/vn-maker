@@ -125,6 +125,15 @@ impl EffectsAnim {
         }
     }
 
+    /// Length of the running animation in ms, 0 when there is none.
+    pub fn running_ms(&self) -> f64 {
+        if self.is_done() {
+            0.0
+        } else {
+            self.duration_ms
+        }
+    }
+
     pub fn is_done(&self) -> bool {
         self.duration_ms <= 0.0 || self.elapsed_ms >= self.duration_ms
     }

@@ -67,3 +67,128 @@ export function stampBounds(area: { kind: "rect"; x: number; y: number; w: numbe
   }
   return polygonBounds(area.points) ?? { x: 0, y: 0, w: 0, h: 0 };
 }
+
+// ---- Editing a hotspot on the big stage (design frame 10). Pure. ----
+
+/** vn-core: a polygon has 3..=64 points. */
+export const POLYGON_MIN_POINTS = 3;
+export const POLYGON_MAX_POINTS = 64;
+
+export type HotspotAreaValue = { kind: "rect"; x: number; y: number; w: number; h: number } | { kind: "polygon"; points: NormalizedPoint[] };
+
+const tidy = (value: number) => Math.round(clamp01(value) * 1000) / 1000;
+const tidyPoint = (point: NormalizedPoint): NormalizedPoint => ({ x: tidy(point.x), y: tidy(point.y) });
+
+/** Drag one point; it stays on the picture. */
+export function moveVertex(points: NormalizedPoint[], index: number, to: NormalizedPoint): NormalizedPoint[] {
+  if (index < 0 || index >= points.length) return points;
+  return points.map((point, i) => (i === index ? tidyPoint(to) : point));
+}
+
+function distanceToSegment(p: NormalizedPoint, a: NormalizedPoint, b: NormalizedPoint): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = dx * dx + dy * dy;
+  const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/** Add a point on the edge nearest to `at` (a click on the outline). Returns
+ * the new points and the new point's index, or null at the 64-point limit. */
+export function insertVertex(points: NormalizedPoint[], at: NormalizedPoint): { points: NormalizedPoint[]; index: number } | null {
+  if (points.length < 2 || points.length >= POLYGON_MAX_POINTS) return null;
+  let best = 0;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < points.length; i += 1) {
+    const distance = distanceToSegment(at, points[i], points[(i + 1) % points.length]);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = i;
+    }
+  }
+  const index = best + 1;
+  return { points: [...points.slice(0, index), tidyPoint(at), ...points.slice(index)], index };
+}
+
+/** Move a whole area; it stops at the picture's edges without changing shape. */
+export function moveArea(area: HotspotAreaValue, dx: number, dy: number): HotspotAreaValue {
+  const box = stampBounds(area);
+  const clampedDx = Math.min(1 - (box.x + box.w), Math.max(-box.x, dx));
+  const clampedDy = Math.min(1 - (box.y + box.h), Math.max(-box.y, dy));
+  if (area.kind === "rect") return { ...area, x: tidy(area.x + clampedDx), y: tidy(area.y + clampedDy) };
+  return { kind: "polygon", points: area.points.map((p) => tidyPoint({ x: p.x + clampedDx, y: p.y + clampedDy })) };
+}
+
+/** A rectangle as four points, clockwise from the top left, for point editing. */
+export function rectToPolygon(rect: { x: number; y: number; w: number; h: number }): NormalizedPoint[] {
+  return [
+    { x: rect.x, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y + rect.h },
+    { x: rect.x, y: rect.y + rect.h },
+  ].map(tidyPoint);
+}
+
+function orientation(a: NormalizedPoint, b: NormalizedPoint, c: NormalizedPoint): number {
+  const value = (b.y - a.y) * (c.x - b.x) - (b.x - a.x) * (c.y - b.y);
+  return Math.abs(value) < 1e-12 ? 0 : value > 0 ? 1 : 2;
+}
+
+function segmentsCross(p1: NormalizedPoint, q1: NormalizedPoint, p2: NormalizedPoint, q2: NormalizedPoint): boolean {
+  const o1 = orientation(p1, q1, p2);
+  const o2 = orientation(p1, q1, q2);
+  const o3 = orientation(p2, q2, p1);
+  const o4 = orientation(p2, q2, q1);
+  return o1 !== o2 && o3 !== o4 && o1 !== 0 && o2 !== 0 && o3 !== 0 && o4 !== 0;
+}
+
+/** True if two edges that don't share a point cross (vn-core
+ * `polygon_self_intersection`). */
+export function selfIntersects(points: NormalizedPoint[]): boolean {
+  const n = points.length;
+  for (let i = 0; i < n; i += 1) {
+    for (let j = i + 1; j < n; j += 1) {
+      if (j === i + 1 || (i === 0 && j === n - 1)) continue;
+      if (segmentsCross(points[i], points[(i + 1) % n], points[j], points[(j + 1) % n])) return true;
+    }
+  }
+  return false;
+}
+
+function simplify(points: NormalizedPoint[], tolerance: number): NormalizedPoint[] {
+  if (points.length <= 2) return points;
+  let index = 0;
+  let farthest = 0;
+  const first = points[0];
+  const last = points[points.length - 1];
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const distance = distanceToSegment(points[i], first, last);
+    if (distance > farthest) {
+      farthest = distance;
+      index = i;
+    }
+  }
+  if (farthest <= tolerance) return [first, last];
+  const left = simplify(points.slice(0, index + 1), tolerance);
+  const right = simplify(points.slice(index), tolerance);
+  return [...left.slice(0, -1), ...right];
+}
+
+/** A free shape drawn with the pointer becomes a polygon of 3..64 points:
+ * the stroke is smoothed until it fits. Null if it is too small to click. */
+export function polygonFromStroke(stroke: NormalizedPoint[], minSize = 0.02): NormalizedPoint[] | null {
+  const points = stroke.map(tidyPoint).filter((p, i, all) => i === 0 || p.x !== all[i - 1].x || p.y !== all[i - 1].y);
+  const box = polygonBounds(points);
+  if (!box || (box.w < minSize && box.h < minSize)) return null;
+  let tolerance = 0.002;
+  let result = simplify(points, tolerance);
+  while (result.length > POLYGON_MAX_POINTS) {
+    tolerance *= 1.5;
+    result = simplify(points, tolerance);
+  }
+  // The stroke closes itself: drop a last point that lands on the first.
+  if (result.length > 3 && Math.hypot(result[0].x - result[result.length - 1].x, result[0].y - result[result.length - 1].y) < minSize) {
+    result = result.slice(0, -1);
+  }
+  return result.length >= POLYGON_MIN_POINTS ? result : null;
+}
