@@ -485,6 +485,7 @@ async fn run_loaded(
                 &mut story,
                 &mut layout,
                 &mut ui,
+                preview_screen.map(|(screen, _)| screen),
                 &mut swap_count,
             );
             apply_still_request(project, &mut story, &mut ui, &fonts, &theme, &layout);
@@ -4818,6 +4819,7 @@ fn apply_swap_request(
     story: &mut Story<'static>,
     layout: &mut UiLayout,
     ui: &mut Ui,
+    preview_screen: Option<crate::preview::PreviewScreen>,
     swaps_used: &mut usize,
 ) -> bool {
     let request = match crate::preview::take_swap_request() {
@@ -4859,7 +4861,11 @@ fn apply_swap_request(
     crate::italic::clear_italic_cache();
     clear_caption_cache();
     *layout = UiLayout::new(theme, screen_width(), screen_height());
-    ui.menu = None;
+    // A menu preview is drawn from `ui.menu`: rebuild it for the new theme.
+    // Story swaps keep no menu, so a closing pause never stays stale.
+    ui.menu = preview_screen.and_then(|screen| {
+        preview_menu(screen, bundle, theme, story, crate::preview::credits_tab())
+    });
     ui.auto_wait = 0.0;
     *swaps_used += 1;
     crate::visual_query::reset_text_hidden();
