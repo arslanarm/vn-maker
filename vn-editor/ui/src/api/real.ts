@@ -73,7 +73,8 @@ export const tauriApi: EditorApi = {
       if (payload.type === "leave") return handler({ type: "leave" });
       const x = payload.position.x / window.devicePixelRatio;
       const y = payload.position.y / window.devicePixelRatio;
-      handler(payload.type === "drop" ? { type: "drop", x, y, paths: payload.paths } : { type: "over", x, y });
+      if (payload.type === "drop") return handler({ type: "drop", x, y, paths: payload.paths });
+      handler(payload.type === "enter" ? { type: "over", x, y, paths: payload.paths } : { type: "over", x, y });
     });
     return () => void stop.then((unlisten) => unlisten());
   },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Step } from "../gen/Step";
-import { groupMoments, groupSceneMoments, isWaitStep, momentForStep, stepForMoment } from "./moments";
+import { groupMoments, groupSceneMoments, isWaitStep, momentForStep, momentSounds, soundBadge, stepForMoment } from "./moments";
 
 const line = (id: string) => ({ id, type: "line", text: "x" }) as Step;
 const bg = (id: string) => ({ id, type: "background", asset: "a" }) as Step;
@@ -105,5 +105,17 @@ describe("moments extras", () => {
     expect(nextSceneTargets({ steps: [{ id: "h", type: "hotspots", complete: "all_required", hotspots: [{ id: "x", cursor: "pointer", effects: [], once: false, required: false, tooltip: null, hover_image: null, condition: null, area: null, target: null, then: { goto: "hot" } }] } as any], exit: { type: "end" } })).toEqual(["hot"]);
     expect(nextSceneTargets({ steps: [line("a")], exit: { type: "choice", options: [{ text: "x", target: "one" }, { text: "y", target: "two" }] } })).toEqual(["one", "two"]);
     expect(nextSceneTargets({ steps: [], exit: { type: "end" } })).toEqual([]);
+  });
+});
+
+describe("sounds on a moment card", () => {
+  const sound = (id: string, asset: string) => ({ id, type: "sound", asset }) as Step;
+  it("names each sound of the moment and counts them on the badge", () => {
+    const steps = [sound("s1", "audio/door_close.ogg"), line("l1"), sound("s2", "audio/rain.ogg"), sound("s3", "audio/knock.wav"), line("l2")];
+    const [first, second] = groupMoments(steps);
+    expect(momentSounds(first, steps)).toEqual(["door_close"]);
+    expect(momentSounds(second, steps)).toEqual(["rain", "knock"]);
+    expect(soundBadge(1)).toBe("♪");
+    expect(soundBadge(2)).toBe("♪2");
   });
 });

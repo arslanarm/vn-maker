@@ -119,6 +119,19 @@ export function momentChips(moment: Moment, steps: Step[], translate: (key: any,
   return chips;
 }
 
+/** Sounds played in the moment, by name. A card shows them as ♪ even when it
+ * has no room for chips. */
+export function momentSounds(moment: Moment, steps: Step[]): string[] {
+  return steps
+    .slice(moment.start, moment.end + 1)
+    .flatMap((step) => (step.type === "sound" ? [cleanAssetName(step.asset) || step.asset] : []));
+}
+
+/** `♪` for one sound, `♪2` for two. */
+export function soundBadge(count: number): string {
+  return count > 1 ? `♪${count}` : "♪";
+}
+
 export function momentThumbnail(moment: Moment, steps: Step[]) {
   let background: string | null = null;
   for (let i = 0; i <= Math.min(moment.end, steps.length - 1); i += 1) {
