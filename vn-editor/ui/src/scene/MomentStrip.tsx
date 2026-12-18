@@ -210,7 +210,8 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                   className={answers.length ? "via" : undefined}
                   title={answers.length ? t("strip.viaAnswers", { answers: answers.map((answer) => t("strip.answerQuoted", { answer })).join(", "), scene: project.scenes[id].title }) : undefined}
                   data-testid={`moment-next-${id}`}
-                  aria-label={`${t("strip.nextScene")} ${index + 1}: ${answers.length ? t("strip.viaAnswers", { answers: answers.map((answer) => t("strip.answerQuoted", { answer })).join(", "), scene: project.scenes[id].title }) : project.scenes[id].title}`}
+                  aria-label={`${t("strip.nextScene")} ${index + 1}`}
+                  aria-description={answers.length ? t("strip.viaAnswers", { answers: answers.map((answer) => t("strip.answerQuoted", { answer })).join(", "), scene: project.scenes[id].title }) : undefined}
                   onClick={() => onSelectScene(id)}
                 >
                   {answers.length > 0 && (
