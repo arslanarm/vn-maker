@@ -25,7 +25,7 @@ import { homeOnStage } from "./StageAnswers";
 import { choiceKey } from "./answerFit";
 import { addAnswer, answers, answerToNewScene, moveAnswer, removeAnswer, setAnswerText, setDestination } from "./stageChoices";
 import { FormatControls, type FormatEdit } from "./StageFormat";
-import { lineAt, removeStep, setLineText, setSpeaker } from "./stageLines";
+import { lineAt, lineTextRows, removeStep, setLineText, setSpeaker } from "./stageLines";
 import { parseLine, retype, styleIn, writeLine } from "./stageRich";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import type { Project } from "../gen/Project";
@@ -268,13 +268,6 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
       <p className="stage-format-hint">{t("stage.lineKeys")}</p>
     </section>
   );
-}
-
-/** Rows the text box takes: all of a short line, the start of a long one. */
-const LINE_TEXT_ROWS = { min: 3, max: 10, letters: 34 };
-export function lineTextRows(text: string): number {
-  const rows = text.split("\n").reduce((sum, row) => sum + Math.max(1, Math.ceil(row.length / LINE_TEXT_ROWS.letters)), 0);
-  return Math.min(LINE_TEXT_ROWS.max, Math.max(LINE_TEXT_ROWS.min, rows));
 }
 
 /** The words of the line as written, tags and all: where a line the stage
