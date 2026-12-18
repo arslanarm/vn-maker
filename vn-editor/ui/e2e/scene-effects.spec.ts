@@ -117,7 +117,7 @@ test("scene effect and insert validation issues jump to their fields", async ({ 
   const form = page.locator(".inspector .form");
   await form.getByLabel("Apply Tint").check();
   await form.locator('input[data-issue-field="tint"]').fill("notacolor");
-  await page.getByRole("button", { name: /Problems/ }).click();
+  await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
   await page.locator(".v2-problem-card", { hasText: "Scene tint colour" }).locator(".v2-repair").first().click();
   await expect
     .poll(() => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.issueField ?? ""))
@@ -128,7 +128,7 @@ test("scene effect and insert validation issues jump to their fields", async ({ 
   await page.locator(".add-step select").selectOption("insert_show");
   await page.getByRole("button", { name: "Add step" }).click();
   await page.locator('.inspector input[data-issue-field="insert"]').fill("Bad Id");
-  await page.getByRole("button", { name: /Problems/ }).click();
+  await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
   await page.locator(".v2-problem-card", { hasText: "insert ID is invalid" }).locator(".v2-repair").first().click();
   await expect
     .poll(() => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.issueField ?? ""))

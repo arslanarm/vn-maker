@@ -55,6 +55,6 @@ test("preview validation errors show a plain message and open Problems", async (
   await expect(screenFold).not.toHaveAttribute("open", "");
   await screenFold.locator("summary").click();
   await expect(screenFold.getByTestId("details-text")).toContainText(/code: \S+/);
-  await screenError.getByRole("link", { name: "Open Problems" }).click();
+  await screenError.getByRole("button", { name: "Open Problems" }).click();
   await expect(page.getByRole("heading", { name: "Problems" })).toBeVisible();
 });

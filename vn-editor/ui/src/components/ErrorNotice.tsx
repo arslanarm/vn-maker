@@ -1,5 +1,5 @@
 import { errorMessage, errorPresentation } from "../errors";
-import { navigateToTarget, targetIsFixable } from "../problems/navigate";
+import { navigateToTarget, targetIsFixable } from "../state/navigate";
 import { useI18n } from "../I18nProvider";
 import { DetailsFold } from "./DetailsFold";
 

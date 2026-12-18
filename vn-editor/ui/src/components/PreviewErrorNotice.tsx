@@ -3,7 +3,7 @@ import { errorPresentation, previewErrorInfo } from "../errors";
 import { t } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import type { FixTarget } from "../gen/FixTarget";
-import { navigateToTarget } from "../problems/navigate";
+import { navigateToTarget } from "../state/navigate";
 import { DetailsFold } from "./DetailsFold";
 import { useEditor } from "../store";
 
@@ -40,16 +40,13 @@ export function PreviewErrorNotice({
       {showProblems && (
         <>
           {" "}
-          <a
-            href="#problems"
-            className="link"
-            onClick={(event) => {
-              event.preventDefault();
-              setTab("problems");
-            }}
+          <button
+            type="button"
+            className="small export-error-action"
+            onClick={() => setTab("problems")}
           >
             {t("preview.openProblems")}
-          </a>
+          </button>
         </>
       )}
       {!showProblems && action && (

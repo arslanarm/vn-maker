@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { BannerSlotContext } from "../components/BannerSlot";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { LanguageSwitch } from "../components/LanguageSwitch";
@@ -16,7 +17,7 @@ import { ProblemsPanel, issueKey, missingKind, isExitIssue } from "./ProblemsPan
 import { StepPreview } from "./StepPreview";
 import type { Issue } from "../gen/Issue";
 import { presentIssue, targetActionLabel } from "../problems/present";
-import { navigateToTarget, targetIsFixable } from "../problems/navigate";
+import { navigateToTarget, targetIsFixable } from "../state/navigate";
 import { ProjectScreen } from "./ProjectScreen";
 import { SceneEditor } from "./SceneEditor";
 import { ThemeScreen } from "./ThemeScreen";
@@ -50,7 +51,7 @@ export function Shell() {
   useI18n();
   const { locale } = useI18n();
   const noticeKey = useEditor((state) => state.noticeKey);
-  const screenPrefix = locale === "ru" ? "Экран предпросмотра" : "Preview screen";
+  const screenPrefix = t("preview.screenPrefix");
   const [prevTab, setPrevTab] = useState<Tab>("scenes");
   const [stripMode, setStripMode] = useState<StripMode>("moments");
   const [exitSelected, setExitSelected] = useSceneExitSelected();
@@ -243,6 +244,8 @@ export function Shell() {
   }, [setTab]);
 
   const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null);
+  const [bannerSlot, setBannerSlot] = useState<HTMLDivElement | null>(null);
+  const [bannerRect, setBannerRect] = useState<{ left: number; top: number; width: number; maxHeight: number } | null>(null);
   const [sceneStep] = useSceneStepIndex();
   const [themeScreen, setThemeScreen] = useThemeScreen<PreviewScreenId>();
   useEffect(() => {
@@ -327,6 +330,31 @@ export function Shell() {
     setTab(prevTab === "problems" || prevTab === "export" ? "scenes" : prevTab);
   }
   const previewInTab = tab === "scenes" || tab === "theme" || tab === "problems";
+  useEffect(() => {
+    if (!stageEl) {
+      setBannerRect(null);
+      return;
+    }
+    const measure = () => {
+      const rect = stageEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      setBannerRect({
+        left: rect.left + 8,
+        top: rect.top + 8,
+        width: Math.max(120, rect.width - 16),
+        maxHeight: Math.max(96, rect.height / 2),
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stageEl);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [stageEl, tab]);
+
   const sceneMarks = activeScene ? allIssues.filter((issue: Issue) => issue.scene === activeScene.id).flatMap((issue: Issue) => {
     const moments = groupSceneMoments(activeScene.steps, activeScene.exit);
     if (moments.length === 0) return [];
@@ -357,6 +385,7 @@ export function Shell() {
     setExitSelected(Boolean(moment.exitOnly));
   }
   return (
+    <BannerSlotContext.Provider value={bannerSlot}>
     <div className={`shell v2-shell${tutorialDocked ? " with-tutorial-panel" : ""}`} data-tab={tab}>
       <header className="topbar">
         <div>
@@ -414,38 +443,42 @@ export function Shell() {
         </div>
       </header>
 
-      {(error || notice) && (
-        <div className="v2-banners">
-          {error && (
-            <StoreErrorBanner
-              source={errorSource}
-              text={errorPreviewSource ? errorText : errorSource ? null : error}
-              action={errorProblems ? (
-                <>
-                  {" "}
-                  <a
-                    href="#problems"
-                    className="link"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      setTab("problems");
-                    }}
-                  >
-                    {t("preview.openProblems")}
-                  </a>
-                </>
-              ) : undefined}
-              onDismiss={clearNotices}
-            />
-          )}
-          {notice && (
-            <div className="notice" role="status">
-              {noticeKey ? t(noticeKey) : notice}{" "}
-              <button onClick={clearNotices}>{t("common.dismiss")}</button>
-            </div>
-          )}
-        </div>
-      )}
+      <div
+        className="v2-banners"
+        style={bannerRect ? {
+          left: bannerRect.left,
+          top: bannerRect.top,
+          width: bannerRect.width,
+          maxWidth: "none",
+          maxHeight: bannerRect.maxHeight,
+          transform: "none",
+        } : undefined}
+      >
+        <div className="v2-banner-slot" ref={setBannerSlot} />
+        {error && (
+          <StoreErrorBanner
+            source={errorSource}
+            text={errorPreviewSource ? errorText : errorSource ? null : error}
+            action={errorProblems ? (
+              <button
+                type="button"
+                className="small export-error-action"
+                data-testid="error-banner-action"
+                onClick={() => setTab("problems")}
+              >
+                {t("preview.openProblems")}
+              </button>
+            ) : undefined}
+            onDismiss={clearNotices}
+          />
+        )}
+        {notice && (
+          <div className="notice" role="status">
+            {noticeKey ? t(noticeKey) : notice}{" "}
+            <button onClick={clearNotices}>{t("common.dismiss")}</button>
+          </div>
+        )}
+      </div>
 
       <StageContext.Provider value={stageEl}>
         <div className={`body${fullBleed ? " v2-body-full" : ""}`}>
@@ -486,13 +519,13 @@ export function Shell() {
                 <div className={`v2-stage${previewInTab ? "" : " v2-stage-fallback"}`} ref={setStageEl} data-testid="v2-stage">
                   {tab === "problems" && problemIssue && missingVisual && (
                     <div className="v2-stage-problem" data-testid="stage-problem">
-                      <strong>{problemIssue.kind === "insert_missing_asset" ? (locale === "ru" ? "Не хватает картинки" : "The picture is missing") : missing === "character" ? (locale === "ru" ? "Не хватает картинки персонажа" : "The character picture is missing") : missing === "theme" ? (locale === "ru" ? "Не хватает картинки" : "A theme picture is missing") : (locale === "ru" ? "Не хватает фоновой картинки" : "The background picture is missing")}</strong>
+                      <strong>{problemIssue.kind === "insert_missing_asset" ? t("problems.stage.insertMissing") : missing === "character" ? t("problems.stage.characterMissing") : missing === "theme" ? t("problems.stage.themeMissing") : t("problems.stage.backgroundMissing")}</strong>
                       {(() => { const params = (problemIssue.params ?? {}) as Record<string, unknown>; const raw = params.asset ?? params.file ?? params.path ?? params.image; return typeof raw === "string" && raw ? <span className="v2-stage-problem-file">{raw.split("/").pop() ?? raw}</span> : null; })()}
                       {problemTarget && targetIsFixable(problemTarget) && <button type="button" className="v2-repair primary" onClick={() => navigateToTarget(problemTarget, {})}>{targetActionLabel(problemTarget, locale)}</button>}
                     </div>
                   )}
                   {tab === "problems" && problemIssue && !missingVisual && (soundMissing || exitLike || !problemTarget || (problemTarget.kind !== "story_field" && problemTarget.kind !== "story_scene")) && (
-                    <div className="v2-stage-problem plain" data-testid="stage-problem"><p>{soundMissing ? (locale === "ru" ? "Игроки не услышат этот звук." : "Players won’t hear this sound.") : problemPresented?.message}</p></div>
+                    <div className="v2-stage-problem plain" data-testid="stage-problem"><p>{soundMissing ? t("problems.stage.soundMissing") : problemPresented?.message}</p></div>
                   )}
                   {tab === "problems" && (!problemIssue || (!missingVisual && !soundMissing && !exitLike && problemTarget && (problemTarget.kind === "story_field" || problemTarget.kind === "story_scene"))) && activeScene && <StepPreview scene={activeScene} step={activeScene.steps[sceneStep]} stepIndex={sceneStep} />}
                   {!previewInTab && snapshot && (
@@ -539,7 +572,7 @@ export function Shell() {
                       />
                       {tab === "theme" && themeScreen === "game" && (
                         <div className="v2-strip-with" data-testid="show-it-with">
-                          <span>{locale === "ru" ? "Показать с" : "Show it with"}</span>
+                          <span>{t("shell.showItWith")}</span>
                           {(["normal", "choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip", "toast"] as PreviewGameState[]).map((state) => (
                             <button
                               key={state}
@@ -590,5 +623,6 @@ export function Shell() {
         </div>
       </div>
     </div>
+    </BannerSlotContext.Provider>
   );
 }
