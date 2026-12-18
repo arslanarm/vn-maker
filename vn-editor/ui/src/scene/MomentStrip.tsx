@@ -21,12 +21,12 @@ const ICON: Record<string, string> = {
   line: "message-square", choice: "split", hotspots: "mouse-pointer-click", caption: "type",
   background: "image", show: "user-round", hide: "log-out", insert_show: "images",
   music: "music", sound: "volume-2", camera: "video", scene_effect: "sparkles",
-  camera_shake: "vibrate", set: "flag", jump: "arrow-right",
+  camera_shake: "vibrate", set: "flag", jump: "arrow-right", insert_hide: "log-out",
 };
 const CHIP_ICON: Record<string, string> = { background: "image", show: "log-in", move: "move", face: "user-round", hide: "log-out", music: "music", sound: "volume-2", choice: "split", scene: "clapperboard", camera: "video", insert: "images", effect: "sparkles" };
 const ADD_GROUPS: { title: string; types: AddType[] }[] = [
   { title: "strip.playerClicks", types: ["line", "choice", "hotspots", "caption"] },
-  { title: "strip.onPicture", types: ["background", "show", "hide", "insert_show"] },
+  { title: "strip.onPicture", types: ["background", "show", "hide", "insert_show", "insert_hide"] },
   { title: "strip.feelingLogic", types: ["music", "sound", "camera", "scene_effect", "camera_shake", "set", "jump"] },
 ];
 

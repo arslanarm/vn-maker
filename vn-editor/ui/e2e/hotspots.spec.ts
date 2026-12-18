@@ -1,15 +1,15 @@
 import { expect, test } from "@playwright/test";
+import { addStep, panel } from "./v2";
 
 test("hotspots step: required/goto, preview overlay, views/nav and graph edge", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".add-step select").selectOption("hotspots");
-  await page.getByRole("button", { name: "Add step" }).click();
-  const form = page.locator(".hotspots-form");
+  await addStep(page, "hotspots");
+  const form = panel(page).locator(".hotspots-form");
   await form.locator('select[data-issue-field="complete"]').selectOption("all_required");
-  await page.getByTestId("add-hotspot-hotspots").click();
-  const item = page.locator(".hotspot-item").first();
+  await panel(page).getByTestId("add-hotspot-hotspots").click();
+  const item = panel(page).locator(".hotspot-item").first();
   await item.locator('input[type="checkbox"]').nth(0).check(); // required
   await item.getByLabel("On activation").selectOption("goto");
   const target = item.getByLabel("Target scene");
@@ -27,9 +27,9 @@ test("hotspots step: required/goto, preview overlay, views/nav and graph edge", 
 
   // Switch to views, add view, link nav, add camera substep in examine.
   await form.getByRole("button", { name: "Multiple views…" }).click();
-  await page.getByTestId("add-hotspot-view").click();
-  await expect(page.getByTestId("hotspot-view-1")).toBeVisible();
-  const view1 = page.getByTestId("hotspot-view-0");
+  await panel(page).getByTestId("add-hotspot-view").click();
+  await expect(panel(page).getByTestId("hotspot-view-1")).toBeVisible();
+  const view1 = panel(page).getByTestId("hotspot-view-0");
   await view1.getByLabel(/Navigation links Right/).selectOption("view_2");
   await view1.getByTestId("add-hotspot-views[0].hotspots").click();
   const second = view1.locator(".hotspot-item").nth(1);

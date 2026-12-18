@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { addStep, panel, selectStepByText } from "./v2";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEElEQVR4nGP4z8DwHwohFABFzAf5Zsv/OQAAAABJRU5ErkJggg==",
@@ -33,8 +34,8 @@ test("imports a PNG frame sequence, animates the thumbnail and sets talk", async
   // Source frames are visible in Assets but hidden from the image picker.
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".steps li button.step").filter({ hasText: "BACKGROUND" }).first().click();
-  await page.getByRole("button", { name: "Choose Background image" }).click();
+  await selectStepByText(page, "BACKGROUND");
+  await panel(page).getByRole("button", { name: "Choose Background image" }).click();
   const picker = page.getByRole("dialog", { name: "Choose image" });
   await expect(picker.getByRole("option", { name: /talk_seq\.anim\.json/ })).toBeVisible();
   await expect(picker.getByRole("option", { name: /frame1\.png/ })).toHaveCount(0);
@@ -60,7 +61,7 @@ test("imports a PNG frame sequence, animates the thumbnail and sets talk", async
   // Preview plays the speaker's talk animation on the sprite while the line is shown.
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".steps li button.step").filter({ hasText: "Nice" }).first().click();
+  await selectStepByText(page, "Nice");
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   const talkSprite = player.locator('#still-sprites img[data-talk="true"]');
   await expect(talkSprite).toBeVisible({ timeout: 5000 });
@@ -71,13 +72,12 @@ test("insert_show can bind to a character expression without an asset", async ({
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await page.locator(".add-step select").selectOption("insert_show");
-  await page.getByRole("button", { name: "Add step" }).click();
-  await expect(page.getByRole("button", { name: "Choose Insert image" })).toBeVisible();
-  await page.getByTestId("insert-bind-character").check();
-  await expect(page.getByRole("button", { name: "Choose Insert image" })).toHaveCount(0);
-  await expect(page.locator('.inspector select[data-issue-field="character"]')).toBeVisible();
-  await expect(page.locator('.inspector .expression-picker[data-issue-field="expression"]')).toBeVisible();
+  await addStep(page, "insert_show");
+  await expect(panel(page).getByRole("button", { name: "Choose Insert image" })).toBeVisible();
+  await panel(page).getByTestId("insert-bind-character").check();
+  await expect(panel(page).getByRole("button", { name: "Choose Insert image" })).toHaveCount(0);
+  await expect(panel(page).locator('select[data-issue-field="character"]')).toBeVisible();
+  await expect(panel(page).locator('.expression-picker[data-issue-field="expression"]')).toBeVisible();
   const state = await page.evaluate(() => {
     const store = (window as unknown as {
       __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: Array<Record<string, unknown>> }> } } } };
