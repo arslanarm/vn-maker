@@ -432,7 +432,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
         // A stored file that can't be used is named, and doesn't hide the others.
         <div key={entry.file} className="style-stored-error" data-testid={`style-stored-error-${entry.file}`}>
           <b>{entry.file}</b>
-          <StyleError error={entry.error} />
+          <ErrorNotice error={entry.error} className="error style-error" />
         </div>
       ))}
       {myStyles.length === 0 ? (
