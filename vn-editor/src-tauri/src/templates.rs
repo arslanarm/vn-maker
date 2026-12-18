@@ -16,19 +16,7 @@ pub struct SearchResult {
     pub checked: Vec<PathBuf>,
 }
 
-fn candidates(
-    resource_dir: Option<&Path>,
-    env: Option<&OsStr>,
-    cwd: &Path,
-    #[cfg_attr(not(debug_assertions), allow(unused_variables))] manifest_dir: &Path,
-) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    if let Some(resources) = resource_dir {
-        out.push(resources.join("templates"));
-    }
-    if let Some(env) = env {
-        out.push(PathBuf::from(env));
-    }
+fn push_dist_templates(out: &mut Vec<PathBuf>, cwd: &Path) {
     let mut here = Some(cwd);
     while let Some(dir) = here {
         out.push(dir.join("dist/templates"));
@@ -38,22 +26,61 @@ fn candidates(
         }
         here = dir.parent();
     }
-    #[cfg(debug_assertions)]
-    out.push(manifest_dir.join("../../dist/templates"));
+}
+
+fn candidates(
+    resource_dir: Option<&Path>,
+    env: Option<&OsStr>,
+    cwd: &Path,
+    manifest_dir: &Path,
+    debug: bool,
+) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if debug {
+        // `target/debug/templates` is a copied resource and goes stale when
+        // `scripts/build-player.sh` rebuilds the checkout's `dist/templates`.
+        if let Some(env) = env {
+            out.push(PathBuf::from(env));
+        }
+        push_dist_templates(&mut out, cwd);
+        out.push(manifest_dir.join("../../dist/templates"));
+        if let Some(resources) = resource_dir {
+            out.push(resources.join("templates"));
+        }
+    } else {
+        if let Some(resources) = resource_dir {
+            out.push(resources.join("templates"));
+        }
+        if let Some(env) = env {
+            out.push(PathBuf::from(env));
+        }
+        push_dist_templates(&mut out, cwd);
+    }
     out
 }
 
-/// Search order: resources → `VN_EDITOR_TEMPLATES` → `dist/templates` in the
-/// current directory and its ancestors → source manifest (debug only).
+fn find_in(
+    resource_dir: Option<&Path>,
+    env: Option<&OsStr>,
+    cwd: &Path,
+    manifest_dir: &Path,
+    debug: bool,
+) -> SearchResult {
+    let checked = candidates(resource_dir, env, cwd, manifest_dir, debug);
+    let path = checked.iter().find(|path| path.is_dir()).cloned();
+    SearchResult { path, checked }
+}
+
+/// Search order. Release: resources → `VN_EDITOR_TEMPLATES` → `dist/templates`
+/// in the current directory and its ancestors. Debug: `VN_EDITOR_TEMPLATES` →
+/// checkout `dist/templates` (cwd ancestors, then manifest) → copied resources.
 pub fn find(
     resource_dir: Option<&Path>,
     env: Option<&OsStr>,
     cwd: &Path,
     manifest_dir: &Path,
 ) -> SearchResult {
-    let checked = candidates(resource_dir, env, cwd, manifest_dir);
-    let path = checked.iter().find(|path| path.is_dir()).cloned();
-    SearchResult { path, checked }
+    find_in(resource_dir, env, cwd, manifest_dir, cfg!(debug_assertions))
 }
 
 pub fn for_app(app: &tauri::AppHandle) -> SearchResult {
@@ -102,7 +129,7 @@ mod tests {
     }
 
     #[test]
-    fn resource_dir_wins_over_everything() {
+    fn release_keeps_resources_first_and_debug_prefers_checkout_dist() {
         let root = temp("order");
         let resource = root.join("resource");
         let env = root.join("env");
@@ -117,10 +144,55 @@ mod tests {
             std::fs::create_dir_all(dir.join("templates")).ok();
         }
         std::fs::create_dir_all(resource.join("templates")).unwrap();
-        let result = find(Some(&resource), Some(env.as_os_str()), &repo, &manifest);
-        assert_eq!(result.path, Some(resource.join("templates")));
-        assert_eq!(result.checked[0], resource.join("templates"));
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::create_dir_all(repo.join("dist/templates")).unwrap();
+
+        let release = find_in(
+            Some(&resource),
+            Some(env.as_os_str()),
+            &repo,
+            &manifest,
+            false,
+        );
+        assert_eq!(release.path, Some(resource.join("templates")));
+        assert_eq!(release.checked[0], resource.join("templates"));
+
+        let debug = find_in(Some(&resource), None, &repo, &manifest, true);
+        assert_eq!(debug.path, Some(repo.join("dist/templates")));
+        assert!(debug.checked.contains(&resource.join("templates")));
+
+        let env_wins = find_in(
+            Some(&resource),
+            Some(env.as_os_str()),
+            &repo,
+            &manifest,
+            true,
+        );
+        assert_eq!(env_wins.path, Some(env));
         std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn debug_uses_manifest_dist_when_cwd_is_outside_the_checkout() {
+        let root = temp("manifest-priority");
+        let resource = root.join("resource");
+        let manifest_root = temp("manifest");
+        let manifest = manifest_root.join("m/deep");
+        let outside = root.join("outside");
+        std::fs::create_dir_all(resource.join("templates")).unwrap();
+        std::fs::create_dir_all(outside.join(".git")).unwrap();
+        std::fs::create_dir_all(&manifest).unwrap();
+        std::fs::create_dir_all(manifest_root.join("dist/templates")).unwrap();
+
+        let debug = find_in(Some(&resource), None, &outside, &manifest, true);
+        assert_eq!(
+            debug.path.map(|path| std::fs::canonicalize(path).unwrap()),
+            Some(std::fs::canonicalize(manifest_root.join("dist/templates")).unwrap())
+        );
+        let release = find_in(Some(&resource), None, &outside, &manifest, false);
+        assert_eq!(release.path, Some(resource.join("templates")));
+        std::fs::remove_dir_all(root).ok();
+        std::fs::remove_dir_all(manifest_root).ok();
     }
 
     #[test]
@@ -149,6 +221,7 @@ mod tests {
 
         std::fs::remove_dir_all(&env).ok();
         std::fs::remove_dir_all(repo.join("dist/templates")).ok();
+        #[cfg(debug_assertions)]
         assert_eq!(
             find(None, None, &nested, &manifest)
                 .path
