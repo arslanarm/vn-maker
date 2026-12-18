@@ -3,6 +3,7 @@ import type { FixTarget } from "../gen/FixTarget";
 import type { FixTargetKind } from "../gen/FixTargetKind";
 import type { Severity } from "../gen/Severity";
 import { tp, type Locale } from "../i18n";
+import { builtInSettingName } from "../theme/settingsCatalog";
 
 export type PlainLocale = Locale;
 
@@ -282,7 +283,7 @@ addFamily("theme_value", "A theme value is invalid. Check the highlighted settin
   ["max_slots", "Too many save slots ({value}; limit {max} for this thumbnail size). Reduce the slot count or choose a smaller thumbnail.", "Слишком много слотов сохранения ({value}; предел {max} для такого размера миниатюры). Уменьшите число слотов или размер миниатюры."],
   ["storage", "Saves may need about {value} MB, above the {max} MB limit. Reduce the slot count or thumbnail size.", "Сохранения могут занять около {value} МБ при лимите {max} МБ. Уменьшите число слотов или размер миниатюры."],
   ["unused_tab", "Tab “{value}” has no settings, so it would be empty. Add a setting or remove the tab.", "Вкладка «{value}» не содержит настроек и будет пустой. Добавьте настройку или уберите вкладку."],
-  ["omitted", "The layout omits the built-in setting “{value}”. Add it to the layout.", "Раскладка не содержит встроенную настройку «{value}». Добавьте её в раскладку."],
+  ["omitted", "The menu has no “{setting}” setting. Add it to one of the groups.", "В меню нет настройки «{setting}». Добавьте её в одну из групп."],
   ["placeholder", "This text must include the required placeholder.", "Текст должен содержать обязательную подстановку."],
   ["parse", "The theme file couldn’t be read because it isn’t valid JSON. Restore it from a backup or reset the theme to defaults.", "Файл темы не удалось прочитать: это некорректный JSON. Восстановите его из резервной копии или сбросьте тему к настройкам по умолчанию."],
   ["loader_image", "The title background is too large to embed in the web loading screen, so the loading screen uses the background colour instead. Choose a smaller image if you want it on the loading screen.", "Фоновое изображение титула слишком большое для экрана загрузки веб-версии, поэтому используется цвет фона. Выберите изображение меньше, если оно нужно на экране загрузки."],
@@ -434,6 +435,7 @@ function paramsFor(issue: Issue, locale: PlainLocale): Record<string, string> {
     variable: raw.variable_name ?? raw.variable ?? "",
     target: raw.target ?? "",
     value: raw.value ?? "",
+    setting: builtInSettingName(raw.value ?? "", locale === "ru"),
     actual: raw.actual ?? "",
     expected: raw.expected ?? "",
     allowed: raw.allowed ?? "",

@@ -8,7 +8,7 @@ import { getLocale } from "../i18n";
 import { useEditor } from "../store";
 import { formatFileSize } from "../project/exportSteps";
 import { matchesIssueField } from "../problems/fieldIssues";
-import { SETTINGS } from "../theme/settingsCatalog";
+import { builtInSettingName } from "../theme/settingsCatalog";
 import {
   MAX_PLAYER_FONT_CHOICES,
   addDefaultCaptionStyle,
@@ -40,12 +40,8 @@ const FONT_CHOICE_OWNERS = new Set(["game.dialogue.box", "game.dialogue.text", "
 /** Catalog rows a list block replaces (they would be a single `<select>`). */
 export const LIST_BLOCK_PATHS = new Set(["options.groups[].items"]);
 
-const OPTION_LABELS: Record<string, { en: string; ru: string }> =
-  (SETTINGS.find((setting) => setting.path === "options.groups[].items")?.options as Record<string, { en: string; ru: string }> | undefined) ?? {};
-
 function optionLabel(id: string, ru: boolean): string {
-  const label = OPTION_LABELS[id];
-  return label ? (ru ? label.ru : label.en) : id;
+  return builtInSettingName(id, ru);
 }
 
 const NO_ISSUES: Issue[] = [];
@@ -64,10 +60,53 @@ export function hasThemeListBlocks(owner: string, theme: Theme, where: "inspecto
   if (optionGroupIndex(theme, owner) !== null) return true;
   if (owner === "save.slots" || owner === "save.pages" || owner.startsWith("save.slot.")) return true;
   if (where === "all" && (FONT_CHOICE_OWNERS.has(owner) || (focusPath ?? "").startsWith("fonts."))) return true;
-  if (owner === "game.hotspots.overlay" || /^game\.insert\./.test(owner)) return true;
-  const caption = owner.match(/^game\.caption\.(.+)$/);
-  return Boolean(caption && theme.captions?.styles?.[caption[1]]);
+  return owner === "game.hotspots.overlay" || /^game\.insert\./.test(owner);
 }
+
+/** A caption frame field (`captions.styles.<id>.frame.*`, also as a catalog pattern). */
+export function isCaptionFramePath(path: string): boolean {
+  return /^captions\.styles\.[^.]+\.frame\./.test(path);
+}
+
+/** The caption style a `game.caption.<id>` owner edits, and whether it has a frame. */
+export function captionFrameOwner(owner: string, theme: Theme): { id: string; framed: boolean } | null {
+  const caption = owner.match(/^game\.caption\.(.+)$/);
+  if (!caption || !theme.captions?.styles?.[caption[1]]) return null;
+  return { id: caption[1], framed: captionHasFrame(theme, caption[1]) };
+}
+
+/** The add/remove line of a caption's single "Frame" section. Without a frame it
+ * is the whole section; with one it sits under the frame fields. */
+export function CaptionFrameControl({ theme, id, onTheme }: { theme: Theme; id: string; onTheme: (next: Theme) => void }) {
+  const ru = getLocale() === "ru";
+  const framed = captionHasFrame(theme, id);
+  return (
+    <div className="v2-list-row v2-caption-frame" data-testid="list-caption-frame">
+      {framed ? (
+        <button
+          type="button"
+          className="danger v2-caption-frame-remove"
+          data-testid="list-caption-frame-remove"
+          onClick={() => onTheme(setCaptionFrame(theme, id, false))}
+        >
+          {ru ? "✕ Убрать рамку" : "✕ Remove the frame"}
+        </button>
+      ) : (
+        <>
+          <span className="v2-list-label">{ru ? "Без рамки" : "No frame"}</span>
+          <span className="v2-list-tools">
+            <button type="button" className="v2-list-add" data-testid="list-caption-frame-add" onClick={() => onTheme(setCaptionFrame(theme, id, true))}>
+              {ru ? "Добавить рамку" : "Add frame"}
+            </button>
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The title of a caption's single "Frame" section. */
+export const CAPTION_FRAME_TITLE = { en: "Frame", ru: "Рамка" };
 
 export function ThemeListBlocks({
   owner,
@@ -219,41 +258,6 @@ export function ThemeListBlocks({
     );
   }
 
-  // A caption style: its frame.
-  const caption = owner.match(/^game\.caption\.(.+)$/);
-  if (lists && caption && theme.captions?.styles?.[caption[1]]) {
-    const id = caption[1];
-    const framed = captionHasFrame(theme, id);
-    blocks.push(
-      <section key="caption-frame" className="v2-list-block" data-testid="list-caption-frame">
-        <header className="v2-list-head">
-          <h4>{ru ? "Рамка субтитра" : "Caption frame"}</h4>
-        </header>
-        <div className="v2-list-row">
-          <span className="v2-list-label">{framed ? (ru ? "Есть рамка" : "Has a frame") : (ru ? "Без рамки" : "No frame")}</span>
-          <span className="v2-list-tools">
-            {framed ? (
-              <button
-                type="button"
-                className="danger v2-list-remove"
-                data-testid="list-caption-frame-remove"
-                aria-label={ru ? "Убрать рамку" : "Remove the frame"}
-                title={ru ? "Убрать рамку" : "Remove the frame"}
-                onClick={() => onTheme(setCaptionFrame(theme, id, false))}
-              >
-                ✕
-              </button>
-            ) : (
-              <button type="button" className="v2-list-add" data-testid="list-caption-frame-add" onClick={() => onTheme(setCaptionFrame(theme, id, true))}>
-                {ru ? "Добавить рамку" : "Add frame"}
-              </button>
-            )}
-          </span>
-        </div>
-      </section>,
-    );
-  }
-
   // Insert styles: every style, the selected one opens its settings.
   const insert = owner.match(/^game\.insert\.(.+)$/);
   if (lists && insert) {
@@ -266,7 +270,7 @@ export function ThemeListBlocks({
         testId="list-insert-styles"
         items={ids.map((id) => ({
           key: id,
-          label: insertStyleLabel(id, ids, ru) + (id === insert[1] ? (ru ? " (открыт)" : " (open)") : ""),
+          label: insertStyleLabel(id, ids, ru),
           onOpen: id === insert[1] ? undefined : () => select(`game.insert.${id}`),
           keepReason: id === "default" ? keep : undefined,
         }))}
@@ -275,7 +279,8 @@ export function ThemeListBlocks({
           onTheme(removeInsertStyle(theme, id));
           if (id === insert[1]) select("game.insert.default");
         }}
-        removedText={(label) => (ru ? `${label.replace(/ \(открыт\)$/, "")} удалён.` : `${label.replace(/ \(open\)$/, "")} removed.`)}
+        removedText={(label) => (ru ? `${label} удалён.` : `${label} removed.`)}
+        current={insert[1]}
         add={{
           label: ru ? "+ Стиль вставки" : "+ Insert style",
           testId: "list-insert-styles-add",

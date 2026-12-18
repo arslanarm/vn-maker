@@ -40,4 +40,13 @@ describe("plain rendering of real validator issues", () => {
       }
     }
   });
+
+  it("names an omitted settings-screen setting in words, not by its key", () => {
+    const issue = fixture.find((item) => item.reason === "omitted" && item.params?.value === "skip.unread");
+    expect(issue).toBeDefined();
+    setCurrentLocale("en");
+    expect(issueText(issue!)).toBe("The menu has no “Skip unread lines” setting. Add it to one of the groups.");
+    setCurrentLocale("ru");
+    expect(issueText(issue!)).toBe("В меню нет настройки «Пропускать непрочитанное». Добавьте её в одну из групп.");
+  });
 });

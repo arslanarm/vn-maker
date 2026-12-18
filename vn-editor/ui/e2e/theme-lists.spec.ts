@@ -15,7 +15,7 @@ const TEXT = {
     skipUnread: "Skip unread lines",
     removedFromGroup: "“Skip unread lines” removed from the group.",
     undo: "Undo",
-    omitted: /omits the built-in setting/,
+    omitted: "The menu has no “Skip unread lines” setting. Add it to one of the groups.",
     addItem: "+ Add item",
     estimate60: "Manual slots: 60 (limit 60) · about 2.9 MB in the browser",
     overStorage: /Over 4 MB/,
@@ -37,7 +37,7 @@ const TEXT = {
     skipUnread: "Пропускать непрочитанное",
     removedFromGroup: "«Пропускать непрочитанное» убран из группы.",
     undo: "Отменить",
-    omitted: /встроенн/,
+    omitted: "В меню нет настройки «Пропускать непрочитанное». Добавьте её в одну из групп.",
     addItem: "+ Добавить пункт",
     estimate60: "Ручных слотов: 60 (предел 60) · примерно 2,9 МБ в браузере",
     overStorage: /Больше 4 МБ/,
@@ -197,11 +197,15 @@ for (const locale of ["en", "ru"] as const) {
     await expect(caption).toHaveAttribute("data-owner", "game.caption.default");
     const frame = caption.getByTestId("list-caption-frame");
     await expect(frame).toContainText(text.noFrame);
+    // One "Frame" section: no fields of a frame that isn't there.
+    await expect(caption.locator('[data-setting-path*=".frame."]')).toHaveCount(0);
     await frame.getByTestId("list-caption-frame-add").click();
     await expect(frame.getByTestId("list-caption-frame-add")).toHaveCount(0);
+    await expect(caption.locator('[data-setting-path*=".frame."]').first()).toBeVisible();
     expect(await themeAt(page, "captions.styles.default.frame.mode")).toBe("nine_slice");
     await frame.getByTestId("list-caption-frame-remove").click();
     await expect(frame).toContainText(text.noFrame);
+    await expect(caption.locator('[data-setting-path*=".frame."]')).toHaveCount(0);
     expect(await themeAt(page, "captions.styles.default.frame")).toBeNull();
   });
 
@@ -221,7 +225,8 @@ for (const locale of ["en", "ru"] as const) {
     await expect(inspector).toHaveAttribute("data-owner", "game.insert.style_1");
     expect(await themeAt(page, "inserts.styles.style_1.opacity")).toBe(1);
     const again = page.getByTestId("v2-inspector").getByTestId("list-insert-styles");
-    await again.getByRole("button", { name: text.remove(`${text.style1}${locale === "ru" ? " (открыт)" : " (open)"}`) }).click();
+    await expect(again.locator('[data-list-row][aria-current="true"]')).toHaveAttribute("data-list-row", "style_1");
+    await again.getByRole("button", { name: text.remove(text.style1) }).click();
     await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "game.insert.default");
     expect(await themeAt(page, "inserts.styles.style_1")).toBeNull();
     await page.getByTestId("v2-inspector").getByTestId("list-insert-styles-note").getByRole("button", { name: text.undo }).click();

@@ -114,7 +114,7 @@ test("theme tab edits font faces and insert styles", async ({ page }) => {
   await insert.getByTestId("list-insert-styles-add").click();
   const inspector = page.getByTestId("v2-inspector");
   await expect(inspector).toHaveAttribute("data-owner", "game.insert.style_1");
-  await inspector.getByTestId("list-insert-styles").getByRole("button", { name: "Remove: Style 2 (open)" }).click();
+  await inspector.getByTestId("list-insert-styles").getByRole("button", { name: "Remove: Style 2" }).click();
   await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "game.insert.default");
   expect(await themeAt(page, "inserts.styles.style_1")).toBeNull();
 });

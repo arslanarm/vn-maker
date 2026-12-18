@@ -24,7 +24,7 @@ test("Screens Design: options groups warning, save pages estimate, preview updat
   await expect(items.locator('[data-list-row="skip.unread"]')).toBeVisible();
   await items.getByRole("button", { name: "Remove: Skip unread lines" }).click();
   await expect(
-    items.locator(".theme-issue").filter({ hasText: /omits the built-in setting/ }).filter({ hasText: "skip.unread" }),
+    items.locator(".theme-issue").filter({ hasText: "The menu has no “Skip unread lines” setting." }),
   ).toBeVisible();
 
   // Save/Load pages: the demo has 2 columns × 3 rows × 10 manual pages with

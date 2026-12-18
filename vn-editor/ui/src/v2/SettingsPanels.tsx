@@ -51,7 +51,15 @@ import type { Issue } from "../gen/Issue";
 import { matchesIssueField, rowIssueMessage, rowIssues, type RowNumberShape } from "../problems/fieldIssues";
 import { presentIssue } from "../problems/present";
 import { DetailsFold } from "../components/DetailsFold";
-import { LIST_BLOCK_PATHS, ThemeListBlocks, hasThemeListBlocks } from "./ThemeListBlocks";
+import {
+  CAPTION_FRAME_TITLE,
+  CaptionFrameControl,
+  LIST_BLOCK_PATHS,
+  ThemeListBlocks,
+  captionFrameOwner,
+  hasThemeListBlocks,
+  isCaptionFramePath,
+} from "./ThemeListBlocks";
 
 type Doc = Theme | Screens;
 
@@ -950,8 +958,11 @@ export function InspectorPanel({
   const snapshotIssues = useEditor((state) => state.snapshot?.issues ?? NO_ISSUES);
   // As in All settings: the field a problem points at, or one with an error,
   // shows even with its switch off.
+  // A caption without a frame shows only "No frame · Add frame", not the fields of a frame it hasn't got.
+  const captionFrame = captionFrameOwner(owner, theme);
   const rows = inspectorRows(owner).filter((row) =>
     !row.settings.some((setting) => LIST_BLOCK_PATHS.has(setting.path)) &&
+    !(captionFrame && !captionFrame.framed && row.settings.some((setting) => isCaptionFramePath(setting.path))) &&
     row.settings.every((setting) => {
       const doc = setting.file === "screens" ? currentScreens : theme;
       return settingShownOrFocused(setting, doc, focusPath) || settingHasError(setting, doc, snapshotIssues, owner, focusPath);
@@ -1033,8 +1044,17 @@ export function InspectorPanel({
                   />
                 );
               })}
+              {captionFrame?.framed && group.rows.every((row) => row.settings.some((setting) => isCaptionFramePath(setting.path))) && (
+                <CaptionFrameControl theme={theme} id={captionFrame.id} onTheme={onTheme} />
+              )}
             </section>
           ))
+        )}
+        {captionFrame && !captionFrame.framed && (
+          <section className="v2-inspector-group">
+            <h4>{ru ? CAPTION_FRAME_TITLE.ru : CAPTION_FRAME_TITLE.en}</h4>
+            <CaptionFrameControl theme={theme} id={captionFrame.id} onTheme={onTheme} />
+          </section>
         )}
         <ThemeListBlocks
           owner={owner}
@@ -1094,8 +1114,10 @@ export function AllSettingsPanel({
     const found = query.trim() ? searchSettings(query, ru, owner) : allSettingsForFocus(owner, focusPath ?? null);
     // A field the editor was asked to open, or one with an error, shows even
     // when its switch is off.
+    const unframed = captionFrameOwner(owner, theme)?.framed === false;
     const list = found.filter((setting) => {
       if (LIST_BLOCK_PATHS.has(setting.path) && !query.trim()) return false;
+      if (unframed && ownerPatternMatches(setting.owner, owner) && isCaptionFramePath(setting.path)) return false;
       const doc = setting.file === "screens" ? currentScreens : theme;
       const settingOwner = ownerPatternMatches(setting.owner, owner) ? owner : undefined;
       return settingShownOrFocused(setting, doc, focusPath) || settingHasError(setting, doc, snapshotIssues, settingOwner, focusPath);
@@ -1195,6 +1217,10 @@ export function AllSettingsPanel({
       !query.trim() &&
       !allSettingsForOwner(owner).some((setting) => setting.path === targetSetting.path),
   );
+  const captionFrame = query.trim() ? null : captionFrameOwner(owner, theme);
+  const lastFrameKey = captionFrame?.framed
+    ? [...splitRows.active].reverse().find((group) => isCaptionFramePath(group.settings[0]?.path ?? ""))?.key
+    : undefined;
   const renderGroups = (list: typeof grouped) => {
     let lastPart = "";
     return list.map((group) => {
@@ -1237,6 +1263,7 @@ export function AllSettingsPanel({
             />
             {first.inactive && <p className="v2-inactive-note">{ru ? first.inactive.ru : first.inactive.en}</p>}
           </div>
+          {captionFrame && group.key === lastFrameKey && <CaptionFrameControl theme={theme} id={captionFrame.id} onTheme={onTheme} />}
         </div>
       );
     });
@@ -1287,6 +1314,12 @@ export function AllSettingsPanel({
           />
         )}
         {renderGroups(splitRows.active)}
+        {captionFrame && !captionFrame.framed && (
+          <div className="v2-all-row-wrap">
+            <h4 className="v2-all-part">{ru ? CAPTION_FRAME_TITLE.ru : CAPTION_FRAME_TITLE.en}</h4>
+            <CaptionFrameControl theme={theme} id={captionFrame.id} onTheme={onTheme} />
+          </div>
+        )}
         {!query.trim() && splitRows.inactive.length > 0 && (
           <details
             className="v2-all-inactive-group"
