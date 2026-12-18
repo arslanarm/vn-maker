@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { BannerSlotContext } from "../components/BannerSlot";
 import type { Theme } from "../api/types";
 import { t } from "../i18n";
 import { useEditor } from "../store";
@@ -41,6 +43,7 @@ export function ScreenPreview({
   hideScreenPicker?: boolean;
   revealOnClick?: boolean;
 }) {
+  const bannerSlot = useContext(BannerSlotContext);
   const snapshot = useEditor((state) => state.snapshot);
   const api = useEditor((state) => state.api);
   const visualEditMode = useEditor((state) => state.visualEditMode);
@@ -190,7 +193,9 @@ export function ScreenPreview({
           {t("preview.mockBadge")}
         </div>
       )}
-      {error !== null && <PreviewErrorNotice error={error} className="error" testId="screen-preview-error" />}
+      {error !== null && (bannerSlot
+        ? createPortal(<PreviewErrorNotice error={error} className="error" testId="screen-preview-error" />, bannerSlot)
+        : <PreviewErrorNotice error={error} className="error" testId="screen-preview-error" />)}
       <div style={{ width: "100%", aspectRatio: "16 / 9", overflow: "hidden", position: "relative", background: "#000", borderRadius: 6 }}>
         {url && (
           <iframe

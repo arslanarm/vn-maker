@@ -235,6 +235,8 @@ export function AssetPicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [folder, setFolder] = useState("");
+  const [folderOpen, setFolderOpen] = useState(false);
+  const folderRef = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<string | null>(value);
   const [error, setError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
@@ -264,6 +266,7 @@ export function AssetPicker({
     setSelected(value);
     setQuery("");
     setFolder("");
+    setFolderOpen(false);
     setError(null);
     const frame = requestAnimationFrame(() => search.current?.focus());
     const onKey = (event: KeyboardEvent) => {
@@ -293,6 +296,16 @@ export function AssetPicker({
       window.removeEventListener("keydown", onKey);
     };
   }, [open, value]);
+
+
+  useEffect(() => {
+    if (!folderOpen) return;
+    const onPointer = (event: PointerEvent) => {
+      if (!folderRef.current?.contains(event.target as Node)) setFolderOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointer, true);
+    return () => window.removeEventListener("pointerdown", onPointer, true);
+  }, [folderOpen]);
 
   useEffect(() => {
     let alive = true;
@@ -432,14 +445,30 @@ export function AssetPicker({
                 placeholder={t("assetPicker.search")}
                 aria-label={t("assetPicker.search")}
               />
-              <select value={folder} onChange={(event) => setFolder(event.target.value)} aria-label={t("assetPicker.filterFolder")}>
-                <option value="">{t("assetPicker.allFolders")}</option>
-                {folders.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
+              <div className="asset-folder-filter" ref={folderRef}>
+                <button
+                  type="button"
+                  className="small"
+                  aria-label={t("assetPicker.filterFolder")}
+                  aria-haspopup="listbox"
+                  aria-expanded={folderOpen}
+                  onClick={() => setFolderOpen((open) => !open)}
+                >
+                  {folder ? folder.split("/").pop() || folder : t("assetPicker.allFolders")} ▾
+                </button>
+                {folderOpen && (
+                  <div className="asset-folder-menu" role="listbox" aria-label={t("assetPicker.filterFolder")}>
+                    <button type="button" role="option" aria-selected={folder === ""} onClick={() => { setFolder(""); setFolderOpen(false); }}>
+                      {t("assetPicker.allFolders")}
+                    </button>
+                    {folders.map((item) => (
+                      <button key={item} type="button" role="option" aria-selected={folder === item} title={item} onClick={() => { setFolder(item); setFolderOpen(false); }}>
+                        {item.split("/").pop() || item}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <button type="button" className="small" disabled={importing} onClick={() => void startImport()}>
                 {importing ? t("assetPicker.importing") : t("assetPicker.import")}
               </button>
@@ -542,7 +571,7 @@ export function AssetPicker({
                   </p>
                 )}
                 <p className="muted">
-                  {selected ? selected : t("assetPicker.selectAsset")}
+                  {selected ? selected.split("/").pop() || selected : t("assetPicker.selectAsset")}
                   {previewInfo.width ? ` · ${previewInfo.width}×${previewInfo.height}` : ""}
                 </p>
                 <div className="row">

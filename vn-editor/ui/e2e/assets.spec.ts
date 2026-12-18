@@ -45,3 +45,29 @@ test("assets: import, use in a character, and refuse deleting a referenced file"
   await expect(detail.locator(".library-usage").getByText(/character/)).toBeVisible();
   await expect(detail.getByRole("button", { name: "Delete anyway" })).toBeVisible();
 });
+
+
+for (const locale of ["en", "ru"] as const) {
+  test(`Library: Use own colour fits the character panel at 1280 (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.addInitScript((lang) => localStorage.setItem("vn-editor-locale", lang), locale);
+    await page.goto("/");
+    await page.getByRole("button", { name: locale === "ru" ? "Открыть демо-проект" : "Open demo project" }).click();
+    await page.getByRole("button", { name: locale === "ru" ? "Библиотека" : "Library", exact: true }).click();
+    await page.getByRole("button", { name: locale === "ru" ? "Персонажи" : "Characters", exact: true }).click();
+    const clear = page.getByRole("button", { name: locale === "ru" ? "Убрать цвет" : "Clear colour", exact: true });
+    if (await clear.count()) await clear.first().click();
+    const use = page.getByRole("button", { name: locale === "ru" ? "Свой цвет" : "Use own colour", exact: true });
+    await expect(use).toBeVisible();
+    const box = await use.evaluate((element) => {
+      const panel = element.closest(".library-detail-panel")!.getBoundingClientRect();
+      const rect = element.getBoundingClientRect();
+      return {
+        fits: rect.left >= panel.left - 1 && rect.right <= panel.right + 1 && element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1,
+      };
+    });
+    expect(box.fits).toBe(true);
+    await use.click();
+    await expect(page.getByRole("button", { name: locale === "ru" ? "Убрать цвет" : "Clear colour", exact: true })).toBeVisible();
+  });
+}

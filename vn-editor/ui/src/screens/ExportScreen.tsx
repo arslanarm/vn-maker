@@ -4,7 +4,7 @@ import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { errorMessage, errorPresentation } from "../errors";
 import { exportProblemsActionLabel, presentError, targetActionLabel } from "../problems/present";
-import { navigateToTarget } from "../problems/navigate";
+import { navigateToTarget } from "../state/navigate";
 import { DetailsFold } from "../components/DetailsFold";
 import type { FixTarget } from "../gen/FixTarget";
 import { useEditor } from "../store";
