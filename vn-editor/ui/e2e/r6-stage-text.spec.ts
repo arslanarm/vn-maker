@@ -117,6 +117,9 @@ test("bold a word on the stage and see it in the player", async ({ page }) => {
     expect(apart).toBe(true);
   }
   await bar.getByRole("button", { name: "More" }).click();
+  // Pointing at the bar points at nothing on the stage under it.
+  await bar.hover();
+  await expect(page.getByTestId("stage-hover")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("stage-text")).toHaveCount(0);
   const bold = frame(page).locator("#still-line .rich-run").first();

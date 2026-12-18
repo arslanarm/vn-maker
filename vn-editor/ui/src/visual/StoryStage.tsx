@@ -323,6 +323,12 @@ export function StoryStage({
   function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     const current = gesture.current;
     if (!current) {
+      // Over the editor's own controls (the format bar, a tag, a menu)
+      // nothing on the stage under them is pointed at.
+      if ((event.target as HTMLElement).closest(OWN_CONTROLS)) {
+        setHoveredId(null);
+        return;
+      }
       const point = pointOf(event);
       setHoveredId(point ? hitsAt(selectable, point.x, point.y)[0]?.id ?? null : null);
       return;
