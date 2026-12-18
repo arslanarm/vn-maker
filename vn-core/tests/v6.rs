@@ -232,7 +232,6 @@ fn v6_new_step_validation_rules() {
     );
 }
 
-
 #[test]
 fn visual_state_at_reaches_a_choice_after_a_silent_set_step() {
     let scene = r##"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
