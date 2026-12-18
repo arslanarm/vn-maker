@@ -166,8 +166,10 @@ export class StageClient {
    * `hide` asks the player to draw that button without its words, or to draw
    * them again. Null when there is no such answer, and from players before
    * this request (old templates): then the editor types in its own box. */
-  async choiceText(index: number, hide: boolean): Promise<StageTextMetrics | null> {
-    const answer = await this.request({ type: "vn-preview-visual", op: "choice_text", choice: index, hide });
+  /** Answer `index` as its button shows it. `hide` hides or shows its words
+   * (the field types over them); left out, it changes nothing. */
+  async choiceText(index: number, hide?: boolean): Promise<StageTextMetrics | null> {
+    const answer = await this.request({ type: "vn-preview-visual", op: "choice_text", choice: index, ...(hide === undefined ? {} : { hide }) });
     const text = answer?.text as StageTextMetrics | undefined;
     return text?.rect && text.font && text.align === "center" ? text : null;
   }
@@ -237,7 +239,7 @@ export async function measureAnswer(
   client: Pick<StageClient, "choiceText">,
   index: number,
   source: string,
-  hide: boolean,
+  hide: boolean | undefined,
   wait = SHOWN_WAIT_MS,
 ): Promise<StageTextMetrics | null> {
   const until = Date.now() + wait;

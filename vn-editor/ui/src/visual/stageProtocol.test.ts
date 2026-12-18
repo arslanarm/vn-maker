@@ -89,6 +89,9 @@ describe("stage client", () => {
     expect(await ask(answer)).toEqual(answer);
     expect(await ask({ ...answer, align: undefined })).toBeNull();
     expect(await ask({ rect: null, hidden: true })).toBeNull();
+    // Measuring only: the question leaves `hide` out, so an answer being typed stays hidden.
+    void client.choiceText(1);
+    expect(sent[sent.length - 1]).not.toHaveProperty("hide");
   });
 
   it("waits for the player to show the answer just written, and gives up on an old one", async () => {

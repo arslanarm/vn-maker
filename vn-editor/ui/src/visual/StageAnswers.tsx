@@ -15,6 +15,7 @@ import {
   type ChoiceHome,
   type Destination,
 } from "./stageChoices";
+import { answerFits, choiceKey } from "./answerFit";
 import { StageFonts } from "./stageFonts";
 import { measureAnswer, type StageClient } from "./stageProtocol";
 import { parseLine, retype, writeLine } from "./stageRich";
@@ -24,6 +25,50 @@ import { StageTextField } from "./StageTextField";
 import type { VisualElementHit, VisualRect } from "./types";
 
 const fonts = new StageFonts();
+
+/** Pause after the last change before the answers are measured again: the
+ * warning follows typing without flickering at every letter. */
+const FIT_DEBOUNCE_MS = 400;
+
+/** Measures every answer of the choice on the stage and tells the panel and
+ * the tags which ones spill over their button (`useStage().unfit`). Words
+ * being typed stay hidden: the question leaves `hide` out. An old template
+ * answers nothing, so nothing is flagged. */
+function useAnswerFit(home: ChoiceHome, buttons: Array<{ index: number; rect: VisualRect }>, frame: { width: number; height: number }) {
+  const client = useStage((state) => state.client);
+  const project = useEditor((state) => state.snapshot?.project);
+  const key = choiceKey(home);
+  const texts = project ? answers(project, home).map((answer) => answer.text) : [];
+  const shape = buttons.map(({ index, rect }) => `${index}:${rect.w.toFixed(4)}:${rect.h.toFixed(4)}`).join(",");
+  const watch = `${key}|${JSON.stringify(texts)}|${shape}|${frame.width}x${frame.height}`;
+  useEffect(() => {
+    if (!client) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void Promise.all(
+        buttons.map(async ({ index, rect }) => {
+          const text = texts[index];
+          if (text === undefined) return null;
+          const metrics = await measureAnswer(client, index, text, undefined);
+          return answerFits(metrics, rect.w * frame.width) ? null : index;
+        }),
+      ).then((found) => {
+        if (cancelled) return;
+        const unfit = found.filter((index): index is number => index !== null);
+        useStage.setState({ unfit: { choice: key, answers: unfit } });
+      });
+    }, FIT_DEBOUNCE_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // `watch` stands for everything the measurement depends on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, watch]);
+  useEffect(() => () => {
+    if (useStage.getState().unfit?.choice === key) useStage.setState({ unfit: null });
+  }, [key]);
+}
 
 const percent = (rect: VisualRect): CSSProperties => ({
   left: `${rect.x * 100}%`,
@@ -65,6 +110,8 @@ export function StageAnswers({
 }) {
   const project = useEditor((state) => state.snapshot?.project);
   const [menu, setMenu] = useState<number | null>(null);
+  useAnswerFit(home, buttons, frame);
+  const unfit = useStage((state) => (state.unfit?.choice === choiceKey(home) ? state.unfit.answers : null));
   if (!project) return null;
   const list = answers(project, home);
   const order = sceneStoryOrder(project);
@@ -101,6 +148,7 @@ export function StageAnswers({
         const unset = answer.to !== "continue" && !project.scenes[answer.to.scene];
         const label = answer.to === "continue" ? t("stage.goesOn") : unset ? t("stage.whereTo") : titleOf(answer.to.scene);
         const where = answer.to === "continue" || unset ? label : t("stage.leadsToScene", { name: label });
+        const spills = unfit?.includes(index) ?? false;
         return (
           <div key={index}>
             {typing === index && (
@@ -150,9 +198,14 @@ export function StageAnswers({
                 className={`stage-destination-button${answer.to === "continue" ? " here" : ""}${unset ? " unset" : ""}`}
                 aria-haspopup="menu"
                 aria-expanded={menu === index}
-                aria-label={`${t("stage.answer", { n: index + 1 })}: ${where}`}
+                aria-label={`${t("stage.answer", { n: index + 1 })}: ${where}${spills ? `. ${t("stage.answerSpills")}` : ""}`}
                 onClick={() => setMenu(menu === index ? null : index)}
               >
+                {spills && (
+                  <i className="stage-fit-mark" role="img" aria-label={t("stage.answerSpills")} title={t("stage.answerSpills")} data-testid={`stage-answer-spills-${index}`}>
+                    ⚠
+                  </i>
+                )}
                 {answer.conditional && <em title={t("stage.conditionalHint")}>{t("stage.conditional")}</em>}
                 <span>{unset ? label : `→ ${label}`}</span>
               </button>

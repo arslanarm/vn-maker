@@ -177,6 +177,8 @@ test("Delete removes the selected line, with Undo", async ({ page }) => {
 
 /** The answer being typed on its button (the editor's own box when the
  * player can't measure answers). */
+const LONG_EN = " here on the roof a little longer, looking at the lights of the town below, and say nothing at all until the wind turns cold and the last train has gone by; stay here on the roof a little longer, looking at the lights of the town below, and say nothing at all until the wind turns cold and the last train has gone by";
+const LONG_RU = ", Остаться ещё немного на крыше, смотреть на огни города внизу и ничего не говорить, пока ветер не станет холодным и не пройдёт последний поезд; остаться ещё немного на крыше, смотреть на огни города внизу и ничего не говорить, пока ветер не станет холодным и не пройдёт последний поезд";
 const answerText = (page: Page) => page.locator('[data-testid="stage-answer-text"][data-ready] .stage-text-field');
 
 async function openChoice(page: Page) {
@@ -436,6 +438,68 @@ test("an answer left empty goes when typing stops, with Undo; the last one stays
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("stage-answer-text")).toHaveCount(0);
   expect(await labels()).toEqual([""]);
+});
+
+for (const locale of ["en", "ru"] as const) {
+  test(`an answer too long for its button is flagged in the panel and on its tag, and shortening it clears that (${locale})`, async ({ page }) => {
+    await openScene(page, { locale });
+    await openChoice(page);
+    const spills = locale === "ru" ? "Не помещается на кнопке" : "Doesn't fit on the button";
+    const note = page.getByTestId("stage-answer-fit-0");
+    const mark = page.getByTestId("stage-answer-spills-0");
+    const button = (await page.locator('[data-stage-item="game.choice.0"]').boundingBox())!;
+    await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+    await expect(answerText(page)).toBeFocused();
+    await expect(note).toHaveCount(0);
+    await page.keyboard.press("End");
+    await page.keyboard.insertText(locale === "ru" ? LONG_RU : LONG_EN);
+    // After the player measured it: a line under the answer in the panel, a mark on its tag.
+    await expect(note).toContainText(spills);
+    await expect(note).toContainText(locale === "ru" ? "Сократите ответ" : "Shorten it");
+    await expect(mark).toHaveAttribute("aria-label", spills);
+    await expect(mark).toHaveAttribute("title", spills);
+    await expect(page.getByTestId("stage-destination-0").getByRole("button")).toHaveAccessibleName(new RegExp(spills));
+    await expect(page.getByTestId("stage-answer-spills-1")).toHaveCount(0);
+    // Shorter again: both go.
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText(locale === "ru" ? "Остаться" : "Stay");
+    await expect(note).toHaveCount(0);
+    await expect(mark).toHaveCount(0);
+  });
+}
+
+test("the warning's link opens All settings on the answer buttons' size", async ({ page }) => {
+  await openScene(page);
+  await openChoice(page);
+  const button = (await page.locator('[data-stage-item="game.choice.0"]').boundingBox())!;
+  await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+  await expect(answerText(page)).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.insertText(LONG_EN);
+  await page.keyboard.press("Escape");
+  await page.getByTestId("stage-answer-fit-0").getByRole("button", { name: "Answer buttons in All settings" }).click();
+  await expect(page.getByTestId("v2-all-settings")).toBeVisible();
+  await expect(page.locator('.v2-all-settings [data-setting-path="choices.height"].issue-focus')).toBeVisible();
+});
+
+test("a player that can't measure answers flags nothing", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("vn-mock-old-choices", "1"));
+  await openScene(page);
+  await openChoice(page);
+  await page.evaluate((label) => {
+    const { sceneId, mutateProject } = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState();
+    mutateProject((project: never) => {
+      const all = project as unknown as { scenes: Record<string, { steps: Step[] }> };
+      const steps = all.scenes[sceneId].steps.map((step) => (step.id === "ask" ? { ...step, options: [{ label, then: "continue" }, ...step.options!.slice(1)] } : step));
+      return { ...all, scenes: { ...all.scenes, [sceneId]: { ...all.scenes[sceneId], steps } } };
+    });
+  }, LONG_EN);
+  await page.locator('[data-stage-item="game.choice.0"]').focus();
+  await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-choice", "step");
+  // The stage asked (and the old player never answered): nothing is flagged.
+  await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-fit-checked", "", { timeout: 15_000 });
+  await expect(page.getByTestId("stage-answer-fit-0")).toHaveCount(0);
+  await expect(page.getByTestId("stage-answer-spills-0")).toHaveCount(0);
 });
 
 test("a player that can't measure answers gets the editor's own box", async ({ page }) => {

@@ -47,6 +47,9 @@ interface StageSession {
   textField: { api: TextFieldApi; state: FormatState; wait: number; words: boolean; x: number } | null;
   /** A note under the stage that offers Undo. */
   note: { text: string; action?: { label: string; run: () => void } } | null;
+  /** Answers of the choice on the stage whose words spill over their button,
+   * as the player measured them (`choiceKey`). Null: nothing measured. */
+  unfit: { choice: string; answers: number[] } | null;
 }
 
 export const useStage = create<StageSession>(() => ({
@@ -58,6 +61,7 @@ export const useStage = create<StageSession>(() => ({
   dropPlace: null,
   textField: null,
   note: null,
+  unfit: null,
 }));
 
 /** Says what was just removed, with Undo. */
