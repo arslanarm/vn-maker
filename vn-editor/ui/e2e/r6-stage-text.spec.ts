@@ -213,6 +213,37 @@ test("answers are typed on their buttons; Enter adds one", async ({ page }) => {
   await expect(page.getByTestId("stage-destination-0")).toContainText("Continue here");
 });
 
+test("markup in an answer label is styled on the choice button, not shown as tags", async ({ page }) => {
+  await openScene(page);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__;
+    const { sceneId, mutateProject } = store.getState() as unknown as {
+      sceneId: string;
+      mutateProject: (edit: (project: any) => unknown) => void;
+    };
+    mutateProject((project) => ({
+      ...project,
+      scenes: {
+        ...project.scenes,
+        [sceneId]: {
+          ...project.scenes[sceneId],
+          steps: project.scenes[sceneId].steps.map((step: any) =>
+            step.id === "ask"
+              ? { ...step, options: step.options.map((option: any, index: number) => (index === 0 ? { ...option, label: "{b}Stay{/b}" } : option)) }
+              : step,
+          ),
+        },
+      },
+    }));
+  });
+  await openChoice(page);
+  const choices = frame(page).locator("#still-choices");
+  const run = choices.locator(".rich-run").first();
+  await expect(run).toHaveText("Stay");
+  await expect(run).toHaveCSS("font-weight", "700");
+  await expect(choices).not.toContainText("{b}");
+});
+
 test("New scene from an answer links it, offers to open it, and the Map shows the arrow", async ({ page }) => {
   await openScene(page);
   await openChoice(page);

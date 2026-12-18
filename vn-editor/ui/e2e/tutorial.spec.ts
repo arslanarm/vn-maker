@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { panel as stagePanel, typeLineOnStage } from "./v2";
 
 type Store = { getState: () => any };
 
@@ -25,13 +26,12 @@ test("tutorial: first run, all 8 steps, style_floor, persistence, reset", async 
 
   await clickStep(page, "change_line");
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
-  await page.getByLabel("Text").fill("My very first line");
+  await typeLineOnStage(page, "My very first line");
   await expect(page.getByTestId("tutorial-step-change_line")).toHaveAttribute("data-done", "1");
 
   await clickStep(page, "add_choice");
-  await page.getByRole("button", { name: "+ Option" }).click();
-  const optionForm = page.locator(".inspector div.form").first();
-  await optionForm.locator('[data-issue-field="options[2].label"]').fill("A new choice");
+  await stagePanel(page).getByTestId("stage-add-answer").click();
+  await stagePanel(page).getByLabel("Answer 3").fill("A new choice");
   await expect(page.getByTestId("tutorial-step-add_choice")).toHaveAttribute("data-done", "1");
 
   await clickStep(page, "swap_background");
