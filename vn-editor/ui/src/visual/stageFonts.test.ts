@@ -44,6 +44,26 @@ describe("stage fonts", () => {
     expect(page).toEqual(["vn-stage-2 400 normal", "vn-stage-2 700 normal"]);
   });
 
+  it("asks once more when the player did not answer in time", async () => {
+    const { client, page, fonts } = setup({ "assets/r.ttf": { hash: "1" } });
+    const asked: string[] = [];
+    let late = true;
+    const slow = {
+      font: async (file: string, have?: string) => {
+        asked.push(file);
+        // The first request for the regular face runs out of time.
+        if (file === "assets/r.ttf" && late) {
+          late = false;
+          return null;
+        }
+        return client.font(file, have);
+      },
+    };
+    expect(await fonts.family(slow, { ...faces, bold: null })).toBe(`vn-stage-1, ${STAGE_FALLBACK_FONT}`);
+    expect(asked).toEqual(["assets/r.ttf", "assets/r.ttf"]);
+    expect(page).toEqual(["vn-stage-1 400 normal"]);
+  });
+
   it("falls back to the editor's UI font for a too large, missing or broken font", async () => {
     const large = setup({ "assets/r.ttf": { hash: "1", size: MAX_STAGE_FONT_BYTES + 1 } });
     expect(await large.fonts.family(large.client, faces)).toBe(STAGE_FALLBACK_FONT);

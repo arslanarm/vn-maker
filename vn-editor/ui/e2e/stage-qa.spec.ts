@@ -328,6 +328,26 @@ for (const locale of ["en", "ru"] as const) {
     await expect.poll(() => playerHidesLetters(page)).toBe(false);
     await expect.poll(async () => (await scene(page)).steps.find((step) => step.id === "one")!.text).toBe(`One two three${more}`);
   });
+
+  test(`a preview reloaded while typing keeps the selection, and the new player hides its letters (${locale})`, async ({ page }) => {
+    await openScene(page, locale);
+    await typeInLine(page);
+    // Select the last word.
+    await page.keyboard.press("End");
+    for (let i = 0; i < "three".length; i += 1) await page.keyboard.press("Shift+ArrowLeft");
+    // A failed hot-swap reloads the preview once, into the other slot.
+    const preview = page.locator('iframe[data-testid="preview-frame"]');
+    const slot = await preview.getAttribute("data-slot");
+    await preview.evaluate((frame) => {
+      (frame as HTMLIFrameElement).contentWindow!.postMessage({ type: "swap_project", project_json: '{"meta":', theme_json: "null" }, "*");
+    });
+    await expect(preview).not.toHaveAttribute("data-slot", slot!);
+    await expect(page.getByTestId("story-stage")).toHaveAttribute("data-stage-mode", "live");
+    await expect(page.getByTestId("stage-text")).toHaveAttribute("data-ready", "true");
+    await expect.poll(() => playerHidesLetters(page)).toBe(true);
+    await page.keyboard.type(rest);
+    await expect.poll(async () => (await scene(page)).steps.find((step) => step.id === "one")!.text).toBe(`One two ${rest}`);
+  });
 }
 
 test("F5: Edit as text opens the line's words in the panel, Esc closes them", async ({ page }) => {
