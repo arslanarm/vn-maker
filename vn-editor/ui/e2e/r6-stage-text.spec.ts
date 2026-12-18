@@ -480,6 +480,8 @@ test("the warning's link opens All settings on the answer buttons' size", async 
   await page.getByTestId("stage-answer-fit-0").getByRole("button", { name: "Answer buttons in All settings" }).click();
   await expect(page.getByTestId("v2-all-settings")).toBeVisible();
   await expect(page.locator('.v2-all-settings [data-setting-path="choices.height"].issue-focus')).toBeVisible();
+  // The game preview shows a choice: the buttons being resized.
+  await expect(page.getByTestId("show-with-choice")).toHaveClass(/\bactive\b/);
 });
 
 test("a player that can't measure answers flags nothing", async ({ page }) => {

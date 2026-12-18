@@ -15,7 +15,7 @@ import {
 } from "../scene/spriteLimits";
 import { useEditor } from "../store";
 import { InspectorPanel } from "../v2/SettingsPanels";
-import { setThemeScreen } from "../v2/stage";
+import { setThemeGameState, setThemeScreen } from "../v2/stage";
 import { inspectorRows } from "../theme/inspector";
 import { themeForEditing } from "../theme/defaults";
 import { ControlRow, FreePlacePad, HintLine, ScopeNote, Segments, SliderNumber } from "../v2/controls";
@@ -262,9 +262,12 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
 }
 
 /** The answers of the choice on the stage, without typing on the buttons. */
-/** All settings on the size of the answer buttons, with that row highlighted. */
+/** All settings on the size of the answer buttons, with that row highlighted
+ * and the game preview showing a choice. */
 function openAnswerButtons() {
   setThemeScreen("game");
+  // The preview shows the answers whose size is being changed.
+  setThemeGameState("choice");
   useEditor.getState().setVisualSelectedId("game.choices");
   useEditor.getState().setTab("theme");
   // ThemeScreen listens once it is on screen.

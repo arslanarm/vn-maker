@@ -1931,7 +1931,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-fit-mark { font-style: normal; font-size: 12px; line-height: 1; color: var(--v2-warn); }
 .stage-answers .stage-fit-note { display: grid; gap: 2px; margin: 2px 0 4px; padding: 4px 8px; border-left: 2px solid var(--v2-warn); background: var(--v2-warn-bg); color: #ffe3ab; font-size: 12px; line-height: 1.35; }
 .stage-answers .stage-fit-note b { font-weight: 600; color: var(--v2-warn); }
-.stage-answers .stage-fit-note button.link { padding: 0; color: #ffe3ab; text-decoration: underline; cursor: pointer; font: inherit; }
+.v2-shell .v2-panel .content .stage-answers .stage-fit-note button.link { justify-self: start; height: auto; padding: 0; border: 0; background: none; color: #ffe3ab; text-decoration: underline; cursor: pointer; font: inherit; }
 .stage-answers .v2-field { width: 100%; box-sizing: border-box; }
 .stage-answer-tools { display: flex; gap: 3px; flex-wrap: wrap; }
 .v2-shell .stage-format .v2-segment[aria-checked="true"] { background: var(--v2-raise2); color: var(--v2-ink); }
