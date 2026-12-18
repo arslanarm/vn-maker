@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Exit } from "../gen/Exit";
 import type { Step } from "../gen/Step";
+import { storyOrderedIds } from "../graph/layout";
+import { sceneStoryOrder } from "../scene/storyOrder";
 import { sceneChangeLines, sceneChangeScrub, sceneChangeWinner } from "./sceneScrub";
 
 const bg = (id: string) => ({ id, type: "background", asset: "a.png" }) as Step;
@@ -107,5 +109,38 @@ describe("which setting a scene change plays", () => {
   it("the same scene listed twice in an ending counts once", () => {
     const twice = withScenes({ start: { exit: choice("hall", "hall") } });
     expect(sceneChangeLines(twice, "start", "sceneOut")?.shown).toEqual({ key: "to", scene: "hall" });
+  });
+});
+
+describe("the first scene that leads in follows the Scenes list, not the Map", () => {
+  // start → (a | b); a → x → end; b → end. Two branches lead into "end".
+  const branches: Proj = {
+    meta: { start_scene: "start" },
+    scenes: {
+      start: scene("start", [line("s1")], choice("a", "b")),
+      a: scene("a", [line("a1")], { type: "goto", scene: "x" } as Exit),
+      x: scene("x", [line("x1")], { type: "goto", scene: "end" } as Exit),
+      b: scene("b", [line("b1")], { type: "goto", scene: "end" } as Exit),
+      end: scene("end", [line("e1")], { type: "end" } as Exit),
+    },
+  };
+
+  it("takes the inbound scene that comes first in sceneStoryOrder (breadth-first)", () => {
+    expect(sceneStoryOrder(branches as never)).toEqual(["start", "a", "b", "x", "end"]);
+    expect(sceneChangeScrub(branches, "end", "sceneIn")?.from?.scene).toBe("b");
+    expect(sceneChangeLines(branches, "end", "sceneIn")?.shown).toEqual({ key: "fromMany", scene: "b", count: 2 });
+  });
+
+  it("where the Map's depth-first layout order would have picked the other branch", () => {
+    const edges = [
+      { id: "e1", source: "start", target: "a" },
+      { id: "e2", source: "start", target: "b" },
+      { id: "e3", source: "a", target: "x" },
+      { id: "e4", source: "x", target: "end" },
+      { id: "e5", source: "b", target: "end" },
+    ];
+    const map = storyOrderedIds(Object.keys(branches.scenes), edges, "start");
+    expect(map).toEqual(["start", "a", "x", "end", "b"]);
+    expect(map.find((id) => id === "x" || id === "b")).toBe("x");
   });
 });
