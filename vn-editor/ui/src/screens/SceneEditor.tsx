@@ -697,7 +697,7 @@ function makeHotspot(list: HotspotData[]): HotspotData {
   } as HotspotData;
 }
 
-function HotspotsFields({
+export function HotspotsFields({
   project,
   scene,
   step,
@@ -744,8 +744,8 @@ function HotspotsFields({
     update({ views: list });
   }
   const viewIds = (views ?? []).map((view) => view.id).filter(Boolean);
-  const clearHotspotEdit = useHotspotEdit((edit) => edit.clear);
-  useEffect(() => () => clearHotspotEdit(), [step.id, clearHotspotEdit]);
+  // The stage edits whichever hotspots step it shows (R8), so leaving this
+  // form keeps the chosen zone: the stage panel shows the same step.
 
   function renderHotspotList(
     list: HotspotData[],
@@ -935,7 +935,7 @@ function HotspotsFields({
   );
 }
 
-function HotspotEditor({
+export function HotspotEditor({
   stepId,
   listPrefix,
   project,
@@ -1330,7 +1330,8 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
         </div>
       );
     case "hotspots":
-      return <HotspotsFields project={project} scene={scene} step={step} assets={assets} theme={theme} onChange={onChange} />;
+      // R8: the zones are drawn on the stage and set in the panel above.
+      return <p className="muted" data-testid="hotspots-on-stage">{t("hotspots.onStage")}</p>;
     case "camera": {
       const background = scene.steps
         .slice(0, Math.max(0, scene.steps.findIndex((item) => item.id === step.id)) + 1)

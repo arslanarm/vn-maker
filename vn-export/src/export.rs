@@ -83,6 +83,10 @@ pub struct TemplateMeta {
     /// Narrow gate for tabs and small controls with their own sounds.
     #[serde(default)]
     pub control_sounds_version: u32,
+    /// Preview-only gate for the editor's scrub bar (effects part-way).
+    /// Export never refuses a template for it.
+    #[serde(default)]
+    pub effect_scrub_version: u32,
     pub player_version: String,
 }
 
@@ -104,6 +108,7 @@ impl TemplateMeta {
             credits_styling_version: SUPPORTED_CREDITS_STYLING_VERSION,
             credits_autoscroll_version: SUPPORTED_CREDITS_AUTOSCROLL_VERSION,
             control_sounds_version: SUPPORTED_CONTROL_SOUNDS_VERSION,
+            effect_scrub_version: SUPPORTED_EFFECT_SCRUB_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }

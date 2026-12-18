@@ -216,7 +216,7 @@ test("an edit in a later moment leaves earlier moments alone, undo keeps the mom
   expect(after.find((step) => step.id === "enter")!.position).toBe("center");
   const added = after[after.findIndex((step) => step.id === "two") - 1];
   expect(added).toMatchObject({ type: "show", character: "anna", expression: "neutral" });
-  await expect(page.getByTestId("moment-1").locator("[data-kind=move]")).toHaveText("Анна");
+  await expect(page.getByTestId("moment-col-1").locator("[data-kind=move]")).toHaveText("Анна");
   await page.getByTestId("history-undo").click();
   expect((await steps(page)).map((step) => step.id)).not.toContain(added.id);
   await expect(page.getByTestId("moment-1")).toHaveClass(/active/);

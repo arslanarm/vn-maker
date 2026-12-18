@@ -181,7 +181,14 @@ export function placeCharacter(
     stepIndex,
     (step): step is ShowStep => step.type === "show" && step.character === character,
     withPlace,
-    (id) => withPlace({ type: "show", id, character, expression, position: "center" }),
+    (id, earlier) => {
+      const step: ShowStep = { type: "show", id, character, expression, position: "center" };
+      // The character moves the way it always moves: a custom move animation
+      // carries over. Its entrance and expression change don't (the
+      // character is already there, the expression is the same).
+      if (earlier?.move_transition) step.move_transition = earlier.move_transition;
+      return withPlace(step);
+    },
   );
 }
 

@@ -576,7 +576,7 @@
       function postCapabilities() {
         try {
           if (window.parent && window.parent !== window) {
-            window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }) } : {}) }, "*");
+            window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" ? {} : { effect_scrub: 1 }) } : {}) }, "*");
           }
         } catch (e) {}
       }
@@ -644,6 +644,8 @@
         } else if (data.type === "swap_project") {
           handleSwap(data);
         } else if (data.type === "show_state") {
+          // Another moment: the scrubbed effect is over.
+          delete document.body.dataset.mockScrub;
           if (data.scene) currentSceneId = data.scene;
           // Tests: a template from before the scene's end choice on the stage
           // ignores `exit` and shows the moment of its step, without answers.
@@ -657,6 +659,71 @@
         }
       });
       postCapabilities();
+    </script>
+
+    <script>
+      // The scrub bar (`vn-preview-scrub`, effect_scrub_version 1): the mock
+      // answers with the step's effect length (its own fields over the
+      // theme's) and marks the stage with the time. Every request is
+      // logged on the parent window for the e2e tests. `vn-mock-no-scrub=1`
+      // acts like a template from before it: no capability, no answer.
+      (function () {
+        const params = new URLSearchParams(location.search);
+        if (params.get("visual_edit") !== "1" || !window.parent || window.parent === window) return;
+        const log = (window.parent.__vnScrubLog = window.parent.__vnScrubLog || []);
+        function lengthOf(step, theme) {
+          if (!step) return 0;
+          const defaults = (theme && theme.transitions) || {};
+          // The step's own fields over the theme's (spec/transitions §4).
+          const ms = (value, category) => {
+            const own = value || {};
+            const base = defaults[category] || {};
+            const kind = own.kind || base.kind || "none";
+            const duration = own.duration_ms != null ? own.duration_ms : base.duration_ms;
+            return kind !== "none" && Number(duration) > 0 ? Number(duration) : 0;
+          };
+          switch (step.type) {
+            case "show":
+              return Math.max(ms(step.transition, "show"), step.move_transition ? ms(step.move_transition, "move") : 0, step.expression_transition ? ms(step.expression_transition, "expression") : 0);
+            case "hide":
+            case "insert_hide":
+              return ms(step.transition, "hide");
+            case "insert_show":
+              return ms(step.transition, "show");
+            case "background":
+              return ms(step.transition, "background");
+            case "camera":
+            case "camera_shake":
+            case "scene_effect":
+              return Number(step.duration_ms) > 0 ? Number(step.duration_ms) : 0;
+            default:
+              return 0;
+          }
+        }
+        window.addEventListener("message", function (event) {
+          const data = event.data || {};
+          if (event.source !== window.parent || data.type !== "vn-preview-scrub" || typeof data.seq !== "number") return;
+          if (localStorage.getItem("vn-mock-no-scrub") === "1") return;
+          log.push({ scene: data.scene, step: data.step, t_ms: data.t_ms });
+          const snapshot = window.parent.__vnMockSnapshot || {};
+          // The last project the mock drew, or the editor's newer one while a swap is on its way.
+          const stepIn = (project) => ((((project && project.scenes[data.scene]) || {}).steps) || []).find((item) => item.id === data.step);
+          const store = window.parent.__VN_EDITOR_STORE__;
+          const editing = store && store.getState().snapshot;
+          const step = stepIn(lastGoodProject) || stepIn(snapshot.project) || stepIn(editing && editing.project);
+          const answer = { type: "vn-preview-scrub-result", seq: data.seq };
+          if (!step) {
+            answer.error = "unknown step `" + data.step + "`";
+          } else {
+            const length = lengthOf(step, lastGoodTheme || snapshot.theme);
+            const t = length > 0 ? Math.min(length, Math.max(0, Number(data.t_ms) || 0)) : 0;
+            answer.duration_ms = length;
+            answer.t_ms = t;
+            document.body.dataset.mockScrub = data.step + "@" + t;
+          }
+          window.parent.postMessage(answer, "*");
+        });
+      })();
     </script>
 
     <script>
@@ -910,6 +977,16 @@
             const node = document.querySelector(`#still-stage .still-insert[data-insert="${CSS.escape(id)}"]`);
             node.style.left = insert.position.x * 100 + "%";
             node.style.top = insert.position.y * 100 + "%";
+          }
+          if (patch.camera) {
+            if (!shownState) return "no scene";
+            const camera = { zoom: 1, x: 0.5, y: 0.5, ...(shownState.visual.camera || {}), ...patch.camera };
+            shownState.visual.camera = camera;
+            const applied = cameraTransform(camera);
+            sceneLayer.style.transform = applied.transform;
+            sceneLayer.dataset.zoom = String(applied.zoom);
+            sceneLayer.dataset.x = String(camera.x);
+            sceneLayer.dataset.y = String(camera.y);
           }
           return null;
         }

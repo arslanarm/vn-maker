@@ -79,7 +79,7 @@ export function focusPanel(): boolean {
 function focusStrip(): boolean {
   const strip = regionElement("strip");
   if (!strip) return false;
-  const current = strip.querySelector<HTMLElement>(":is([aria-current=true], [aria-pressed=true], .active, .selected)");
+  const current = strip.querySelector<HTMLElement>(":is([aria-current=true], [aria-pressed=true], .active, .selected):is(button, a[href], [tabindex]:not([tabindex='-1']))");
   const target = current && shown(current) ? current : firstFocusable(strip);
   target?.focus();
   return Boolean(target);

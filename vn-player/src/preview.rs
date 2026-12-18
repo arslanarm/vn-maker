@@ -171,6 +171,8 @@ pub enum StageQueue {
     LivePatch = 0,
     MomentStill = 1,
     Font = 2,
+    /// The editor's scrub bar: a step's effect part-way.
+    Scrub = 3,
 }
 
 /// Pop one queued stage request JSON; always `None` natively.
