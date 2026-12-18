@@ -2269,7 +2269,6 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .effect-kind { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 44px; padding: 4px 4px; line-height: 1.15; text-align: center; overflow-wrap: normal; word-break: keep-all; hyphens: manual; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font-size: 11px; cursor: pointer; }
 .effect-kind svg { flex: none; }
 .effect-kind > span { min-width: 0; }
-.effect-kind[aria-checked="true"] { border-color: var(--v2-here); background: var(--v2-here-bg); color: #bfe1ff; }
 .effect-kind:focus-visible, .effect-pace button:focus-visible, .effect-every-button:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 1px; }
 .effect-every { display: flex; flex-direction: column; gap: 4px; }
 .v2-shell .v2-panel .content button.effect-every-button, .effect-every-button { align-self: flex-start; border: 1px solid var(--v2-all); color: var(--v2-all); background: transparent; }
@@ -2325,7 +2324,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .hotspot-toolbar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 4px; align-items: center; max-width: calc(100% - 24px); padding: 4px; border: 1px solid var(--v2-line); border-radius: 8px; background: var(--v2-chrome); box-shadow: 0 8px 22px #000a; pointer-events: auto; overflow-x: auto; }
 .hotspot-toolbar button { height: 26px; padding: 0 9px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--v2-ink); font: 12px var(--v2-font); white-space: nowrap; cursor: pointer; }
 .hotspot-toolbar button:hover { background: var(--v2-raise); }
-.hotspot-toolbar button[aria-pressed="true"] { border-color: var(--v2-here); background: var(--v2-here-bg); color: #bfe1ff; }
+.hotspot-toolbar button[aria-pressed="true"] { border-color: #8a8a90; background: var(--v2-raise2); color: var(--v2-ink); font-weight: 600; }
 .hotspot-toolbar button:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 1px; }
 .hotspot-toolbar-gap { width: 1px; align-self: stretch; margin: 2px 2px; background: var(--v2-line); }
 .stage-zones { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; }
@@ -2383,6 +2382,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .scrub-bar.greyed { height: auto; min-height: 38px; padding-top: 4px; padding-bottom: 4px; }
 .scrub-bar.greyed .scrub-track { flex: 0 0 40px; }
 .scrub-bar.greyed .scrub-why { flex: 1 1 auto; max-width: none; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }
-/* The chosen effect kind and pace are blue (this moment); the panel's button rule must not hide them. */
-.v2-shell .v2-panel .content button.effect-kind[aria-checked="true"], .effect-kind[aria-checked="true"] { border: 1px solid var(--v2-here); background: var(--v2-here-bg); color: #bfe1ff; }
-.v2-shell .v2-panel .content .effect-pace button[aria-checked="true"], .effect-pace button[aria-checked="true"] { border: 1px solid var(--v2-here); background: var(--v2-here-bg); color: #bfe1ff; }
+/* The chosen effect kind and pace use the neutral selected look of every segment control (§3 idea 5,
+   §13.4: colour means reach or state). The panel's button rule must not hide it. */
+.v2-shell .v2-panel .content button.effect-kind[aria-checked="true"], .effect-kind[aria-checked="true"] { border: 1px solid #8a8a90; background: var(--v2-raise2); color: var(--v2-ink); font-weight: 600; }
+.v2-shell .v2-panel .content .effect-pace button[aria-checked="true"], .effect-pace button[aria-checked="true"] { border: 1px solid #8a8a90; background: var(--v2-raise2); color: var(--v2-ink); }
