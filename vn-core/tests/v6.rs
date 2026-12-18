@@ -231,3 +231,26 @@ fn v6_new_step_validation_rules() {
         "{issues:?}"
     );
 }
+
+#[test]
+fn visual_state_at_reaches_a_choice_after_a_silent_set_step() {
+    let scene = r##"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"set","id":"s0","variable":"ready","value":true},
+        {"type":"choice","id":"c1","options":[
+            {"label":"Always","then":"continue"},
+            {"label":"When ready","then":"continue","condition":{"all":[{"variable":"ready","op":"eq","value":true}]}}
+        ]}
+    ],"exit":{"type":"end"}}"##;
+    let mut files = project_files(6, scene);
+    files.insert(
+        "project.json".into(),
+        r#"{"format_version":6,"title":"Test","start_scene":"start","variables":[{"id":"ready","name":"Ready","kind":"bool","default":false}]}"#.into(),
+    );
+    let project = Project::from_files(files).unwrap();
+    let at = vn_core::story::visual_state_at(&project, "start", 1).unwrap();
+    let choice = at.choice.expect("choice at step 1");
+    assert_eq!(choice.len(), 2);
+    assert_eq!(at.choice_options, vec![0, 1]);
+    assert_eq!(choice[0].text, "Always");
+    assert_eq!(choice[1].text, "When ready");
+}

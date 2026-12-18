@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { addAnswerCondition, addStep, answerConditionField, panel } from "./v2";
 import { dragSceneToFreeSpot, mapSettled, mapTransform } from "./map";
 
 test("branching graph: nodes, choice labels, node click selects the scene", async ({ page }) => {
@@ -307,19 +308,21 @@ test("choice step supports continue and goto and draws a Goto edge", async ({ pa
   await page.getByRole("heading", { name: "Scenes" }).waitFor();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
 
-  await page.locator(".add-step select").selectOption("choice");
-  await page.getByRole("button", { name: "Add step" }).click();
-  const form = page.locator(".inspector div.form").first();
-  await form.getByRole("button", { name: "+ Option" }).click();
-  await form.locator('[data-issue-field="options[1].label"]').fill("Leave");
-  const option2 = form.locator(".nested-item", { hasText: "Option 2" });
-  await option2.getByLabel("Only show when conditions hold").check();
-  await option2.getByRole("button", { name: "+ Condition" }).click();
-  await expect(option2.locator(".condition-row")).toHaveCount(1);
-  await form
-    .locator('select[data-issue-field="options[1].then.goto"]')
-    .selectOption("talk");
-  await expect(page.locator(".steps .step", { hasText: "? 2 options" })).toBeVisible();
+  await addStep(page, "choice");
+  await panel(page).getByTestId("stage-add-answer").click();
+  const second = panel(page).getByTestId("stage-panel-answer-1");
+  await second.locator("input").fill("Leave");
+  await second.locator("select").first().selectOption("talk");
+  const condition = await addAnswerCondition(page, 1);
+  await expect(condition.locator(".condition-row")).toHaveCount(1);
+  await answerConditionField(page, 1).selectOption("met_anna");
+  await expect(answerConditionField(page, 1)).toHaveValue("met_anna");
+  await expect.poll(() => page.evaluate(() => {
+    const s = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    const steps = s.snapshot.project.scenes.rooftop.steps;
+    const step = steps.find((x: any) => x.type === "choice");
+    return step?.options?.length === 2 && Boolean(step.options[1].condition);
+  })).toBe(true);
 
   await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
   const leave = page.locator(".graph-edge-label").filter({ hasText: "Leave · Met Ann…" });

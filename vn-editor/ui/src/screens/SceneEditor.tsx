@@ -154,15 +154,22 @@ export function SceneEditor() {
     if (!requestedField || !scene) return;
     if (targetStep != null && stepIndex !== targetStep) return;
     const frame = requestAnimationFrame(() => {
-      const root = document.querySelector(".inspector");
+      const panelRoot = document.querySelector<HTMLElement>('[data-testid="stage-inspector"]');
+      const oldRoot = document.querySelector<HTMLElement>(".inspector");
       // Core reports some step fields (scene_effect) as `steps[N].field`;
       // step forms bind the inner field name.
       const innerField = requestedField.replace(/^steps\[\d+\]\./, "");
       const exact = innerField.replace(/"/g, '\\"');
-      let target =
+      const raw = requestedField.replace(/"/g, '\\"');
+      const find = (root: HTMLElement | null) =>
         root?.querySelector<HTMLElement>(`[data-issue-field="${exact}"]`) ??
-        root?.querySelector<HTMLElement>(`[data-issue-field="${requestedField.replace(/"/g, '\\"')}"]`) ??
-        root?.querySelector<HTMLElement>("input, select, textarea");
+        root?.querySelector<HTMLElement>(`[data-issue-field="${raw}"]`) ??
+        null;
+      let target = find(panelRoot) ?? find(oldRoot);
+      if (!target) {
+        target = panelRoot?.querySelector<HTMLElement>("input, select, textarea") ??
+          oldRoot?.querySelector<HTMLElement>("input, select, textarea") ?? null;
+      }
       if (target && !target.matches("input, select, textarea, button, [contenteditable='true']")) {
         target = target.querySelector<HTMLElement>("input, select, textarea, button") ?? target;
       }

@@ -169,6 +169,29 @@ export function Shell() {
     takePendingOpen(sceneId);
   }, [sceneId]);
 
+  // Problems "Open this moment" on an answer (condition, no options) opens the
+  // v2 panel that holds that field: the step choice or the scene's ending.
+  const requestedStep = useEditor((state) => state.requestedStep);
+  const requestedField = useEditor((state) => state.requestedField);
+  useEffect(() => {
+    if (!sceneId || !requestedField) return;
+    if (!/^(?:options|options\[\d+\](?:\..*)?|exit\.options.*)$/.test(requestedField)) return;
+    const scene = useEditor.getState().snapshot?.project.scenes[sceneId];
+    if (!scene) return;
+    const stepIndex = requestedStep?.sceneId === sceneId ? requestedStep.step : null;
+    const step = stepIndex != null ? scene.steps[stepIndex] : undefined;
+    if (step?.type === "choice") {
+      useEditor.getState().setVisualSelectedId(null);
+      setScenePanel("step");
+      return;
+    }
+    if (scene.exit.type === "choice" && stepIndex == null) {
+      useEditor.getState().setVisualSelectedId(null);
+      setScenePanel("exit");
+      setExitSelected(true);
+    }
+  }, [sceneId, requestedStep, requestedField, setExitSelected]);
+
   useEffect(() => {
     if (!notice || !noticeAutoDismiss) return;
     const value = notice;

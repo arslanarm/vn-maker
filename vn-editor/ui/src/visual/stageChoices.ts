@@ -3,6 +3,7 @@
  * (every answer leads to a scene). Pure: no DOM, no store. */
 import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
+import type { Condition } from "../gen/Condition";
 import { createScene, updateScene } from "../scene/model";
 
 export type ChoiceHome = { kind: "step"; sceneId: string; stepId: string } | { kind: "exit"; sceneId: string };
@@ -119,6 +120,32 @@ export function setDestination(project: Project, home: ChoiceHome, index: number
       if (at !== index) return option;
       if ("label" in option) return { ...option, then: to === "continue" ? ("continue" as const) : { goto: to.scene } };
       return { ...option, target: (to as { scene: string }).scene };
+    }),
+  );
+}
+
+/** The condition of one answer, or null when it is always shown. */
+export function answerCondition(project: Project, home: ChoiceHome, index: number): Condition | null {
+  const scene = project.scenes[home.sceneId];
+  if (!scene) return null;
+  if (home.kind === "exit") {
+    if (scene.exit.type !== "choice") return null;
+    return scene.exit.options[index]?.condition ?? null;
+  }
+  const step = scene.steps.find((item) => item.id === home.stepId);
+  if (step?.type !== "choice") return null;
+  return step.options[index]?.condition ?? null;
+}
+
+/** Set, replace or remove (null) the condition of one answer. */
+export function setAnswerCondition(project: Project, home: ChoiceHome, index: number, condition: Condition | null): Project {
+  return editAnswers(project, home, (options) =>
+    options.map((option, at) => {
+      if (at !== index) return option;
+      const next = { ...option } as typeof option & { condition?: Condition };
+      if (condition) next.condition = condition;
+      else delete next.condition;
+      return next;
     }),
   );
 }
