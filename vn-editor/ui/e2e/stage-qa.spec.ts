@@ -221,6 +221,11 @@ for (const locale of ["en", "ru"] as const) {
     await expect(page.getByTestId("stage-format-panel").getByRole("button", { name: locale === "ru" ? "Жирный" : "Bold" })).toBeDisabled();
     // At most eight rows: the box scrolls, the panel doesn't grow with it.
     expect(await page.getByTestId("stage-line-text").getAttribute("rows")).toBe("8");
+    // ...and the box really is that tall, not one control row.
+    const area = page.getByTestId("stage-line-text");
+    const lineHeight = await area.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
+    expect((await area.boundingBox())!.height).toBeGreaterThanOrEqual(lineHeight * 8);
+    expect(await area.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
     // One history with the stage.
     await page.keyboard.type("Now ");
     await expect.poll(async () => (await scene(page)).steps.find((step) => step.id === "one")!.text!.startsWith("Now The wind")).toBe(true);
