@@ -311,16 +311,28 @@ look the same. Set them again if you want them.
 
 ## Editor, preview and validation
 
-- In the step inspector you can add/remove/reorder hotspots (later = on top),
-  edit id, tooltip, cursor, condition/effects, `once`, `required`, the `then`
-  mode (`goto`/`continue`/`examine`) and the area/target numerically.
-- On the live preview: choose the aspect (16:9 / 4:3 / 21:9), drag/resize/move
-  rectangles, click to add polygon points (double-click/Enter finishes, up to
-  64 points; snap and coordinate readout), or stamp a visible sprite/insert as a
-  target. Edits sync both ways with the numeric fields; zooming the preview does
-  not change normalized coordinates. The interactive preview supports hover,
-  clicks, Tab/arrow focus, Enter, show-all, hint, H, views/nav, transitions,
-  visited/once/required simulation and examine with camera restore.
+- Click the hotspots moment in the strip. The zones are drawn on the big stage
+  and their settings are in the panel beside it. In the editor a hotspot is
+  called a **Zone** (Зона).
+- The toolbar under the picture (**Draw zones**, Рисование зон) has
+  **Rectangle** (Прямоугольник), **Free shape** (Свободная форма) and **Around
+  …** (Вокруг: …) for each character or insert on the stage. With no zone
+  selected, drawing makes a new zone and selects it. With a zone selected, the
+  tool redraws that zone's area. Free shape follows the pointer and keeps up to
+  64 points.
+- Drag a zone to move it, drag its handles to resize a rectangle or move a
+  point, double-click the selected free shape to add a point and Alt-click a
+  point to remove it. Each zone is a named button: Tab reaches it, the arrows
+  move it and **Delete** removes it.
+- In the panel you can reorder zones (later = on top) and edit id, tooltip,
+  cursor, condition/effects, `once`, `required`, the `then` mode
+  (`goto`/`continue`/`examine`) and the area/target in numbers. The stage and the
+  numbers stay in step; zooming the preview does not change the coordinates.
+- **Show as player sees** (Как видит игрок) hides the editing handles and lets
+  you play the moment: hover, clicks, Tab/arrow focus, Enter, show-all, hint, H,
+  views/nav, transitions, visited/once/required and examine with camera
+  restore. Press it again to go back to editing. **Aspect** (16:9 / 4:3 / 21:9)
+  shows how the zones sit in other window shapes.
 - Multi-view steps have a views editor (add/reorder; per-view background, camera,
   nav links, hotspot list), required/complete controls and a hint/progress
   preview. Examine substeps are edited as a small linear list (only the allowed

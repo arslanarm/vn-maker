@@ -226,6 +226,54 @@ you can fill it in in the panel. A new **Line** is typed right on the stage: the
 cursor waits in the empty dialogue box with **Type the line here** (Напишите
 реплику здесь).
 
+### Effects on the stage
+
+The marks on the selected card are buttons too. Click **Entrance** (Появление),
+**Exit** (Исчезновение), **Move** (Перемещение), **Expression change** (Смена
+выражения), **Background change** (Смена фона), **Insert appears** / **Insert
+goes** (Вставка появляется / исчезает) or **Camera** (Камера) to open that effect
+on the stage. The mark turns blue and the panel shows its settings:
+
+- **Effect** (Эффект): pictures of the kinds this place allows; arrows move
+  between them;
+- **Time** (Время) in seconds, from 0 to 5 s in steps of 0.05 s. A longer time
+  from an older project is kept and shown as it is;
+- **Pace** (Темп): how the effect speeds up and slows down;
+- **A click can skip it** (Можно пропустить щелчком).
+
+Under the stage a bar shows the effect part-way, drawn by the game itself. Drag
+along it to see any moment of the effect, or press ▶ to play it. When the
+computer asks for reduced motion, the effect does not play by itself when you
+open it; dragging and ▶ still work. **Scene starts** (Начало сцены), **Scene
+ends** (Конец сцены), **Shake** (Тряска) and **Scene effect** (Эффект сцены, blur,
+dim or tint) have ▶ only and
+a grey bar that says why. An older player template shows a still picture and a
+grey bar; the settings in the panel still work.
+
+**Use for every entrance** (Для всех появлений), and the same button for the
+other kinds, makes this effect the game's usual one and lets this step follow it.
+A violet note says what changed, with **Undo** (Отменить); it all undoes in one
+step. If the step already uses the usual effect, the button is faded. Characters
+and inserts share one entrance and one exit setting, so the panel says so on an
+insert.
+
+### The camera on the stage
+
+Click the **Camera** (Камера) mark, or select a camera step. The stage shows the
+whole picture with a blue frame: what the player sees when the camera stops.
+
+- Drag the frame to aim; drag a corner to zoom. One drag is one undo step.
+- With the frame focused, the arrows aim it by 1% (10% with Shift), and **+** and
+  **−** zoom.
+- The panel has **Zoom** (Приближение, 1× to 8×), **Aim** (Прицел) **Across** and
+  **Down** (По ширине, По высоте) in per cent, **Move takes** (Движение длится),
+  **Pace**, **Wait until it stops** (Ждать, пока не остановится), **Shake**
+  (Тряска, adds a shake after this step) and **Full view** (Весь кадр).
+- The camera never shows past the edge of the picture: the numbers are kept
+  inside what the zoom allows.
+- ▶ plays the move as the player sees it; **Aim the camera** (Навести камеру)
+  brings the frame back.
+
 ### Seeing every step
 
 **Show every step** (Показать все шаги) turns the strip into one card per step.
