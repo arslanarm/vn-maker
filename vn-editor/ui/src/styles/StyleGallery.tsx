@@ -372,8 +372,8 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
         </div>
       </div>
 
-      {loadError !== null && <ErrorNotice error={loadError} />}
-      {error !== null && <ErrorNotice error={error} testId="style-error" />}
+      {loadError !== null && <ErrorNotice error={loadError} className="error style-error" />}
+      {error !== null && <ErrorNotice error={error} testId="style-error" className="error style-error" />}
       {status && <div className="notice" role="status" data-testid="style-status">{status}</div>}
 
       <div className="style-grid" data-testid="style-presets">
@@ -422,9 +422,9 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
               {t("visual.stylePlacementNote")}
             </p>
           )}
-          {previewError !== null && <ErrorNotice error={previewError} />}
+          {previewError !== null && <ErrorNotice error={previewError} className="error style-error" />}
           {detailMissing.length > 0 && (
-            <div className="error" role="alert" data-testid="style-missing-assets">
+            <div className="error style-error" role="alert" data-testid="style-missing-assets">
               {t("visual.styleMissingAsset", { list: detailMissing.join(", ") })}
             </div>
           )}
@@ -489,7 +489,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
                 ))}
               </select>
             </label>
-            {saveError !== null && <ErrorNotice error={saveError} testId="style-save-error" />}
+            {saveError !== null && <ErrorNotice error={saveError} testId="style-save-error" className="error style-error" />}
             <div className="row spread">
               <span className="muted" data-testid="style-save-id">
                 id: {uniqueStyleId(styleIdFromName(meta.name), usedStyleIds)}

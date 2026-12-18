@@ -731,7 +731,10 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 /* Style gallery */
 .style-panel { align-content: start; }
 .style-error { display: grid; gap: 0.4rem; align-items: start; min-width: 0; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
-.style-error-message { display: block; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.style-error-message, .style-error .error-notice-message { display: block; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.style-error .v2-details, .style-error .style-error-details { display: block; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.style-error .v2-details summary { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.style-error .v2-details pre { margin: 0; padding: 6px; min-width: 0; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 .style-error .style-error-details { display: block; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
 .style-error .style-error-details summary { cursor: pointer; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .style-error .style-error-details pre { margin: 0.35rem 0 0; padding: 0; min-width: 0; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
