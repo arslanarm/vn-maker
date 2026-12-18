@@ -135,3 +135,37 @@ fn reaching_the_step_means_still_in_the_scene_and_waiting_on_that_step() {
     let line = visual_state_at(&p, "s", 1).unwrap();
     assert!(reaches_step(&p, "s", 1, &line, None));
 }
+
+#[test]
+fn the_game_itself_still_follows_the_jump() {
+    // Only the editor's still stays in the scene: playing the same scene,
+    // which is what saves and rollback record, still leaves it at the jump.
+    let p = project(&format!(
+        r#"{{"type":"choice","id":"c1","options":[{{"label":"Ask","then":"continue","effects":[{{"type":"set","variable":"met","value":true}}]}}]}},
+           {{"type":"jump","id":"j","to":"other","when":{{"all":[{{"variable":"met","op":"eq","value":true}}]}}}},
+           {LATER}"#
+    ));
+    let mut story = vn_core::Story::start_at(&p, "s").unwrap();
+    assert!(matches!(
+        story.advance(),
+        vn_core::story::Event::Choice { .. }
+    ));
+    story.choose(0).unwrap();
+    let mut lines = Vec::new();
+    loop {
+        match story.advance() {
+            vn_core::story::Event::Line { text, .. } => lines.push(text),
+            vn_core::story::Event::End => break,
+            vn_core::story::Event::Choice { .. } => {
+                panic!("the game never reaches the later choice")
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(lines, ["Elsewhere"]);
+    // The still of the later choice stays in the scene all the same.
+    assert_eq!(
+        labels(&visual_state_at(&p, "s", 3).unwrap()),
+        ["Stay", "Go"]
+    );
+}

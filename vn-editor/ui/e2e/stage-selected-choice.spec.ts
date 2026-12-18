@@ -19,8 +19,16 @@ type Store = {
 type Win = { __VN_EDITOR_STORE__: Store };
 
 const words = {
-  en: { open: "Open demo project", inPanel: "This answer isn't on the stage yet: go on typing it in the panel." },
-  ru: { open: "Открыть демо-проект", inPanel: "Этого ответа пока нет на сцене: продолжайте печатать его в панели." },
+  en: {
+    open: "Open demo project",
+    inPanel: "This answer isn't on the stage yet. Finish typing it in the panel.",
+    stay: "Shown as if you stay in this scene: jumps before the selected moment are skipped; at moment 2, answer 1 is picked.",
+  },
+  ru: {
+    open: "Открыть демо-проект",
+    inPanel: "Этого ответа пока нет на сцене. Допечатайте его в панели.",
+    stay: "Показано, если остаться в этой сцене: переходы до выбранного момента пропущены; в моменте 2 выбран ответ 1.",
+  },
 } as const;
 
 /** The demo's "talk" scene with a second choice after its first one. The
@@ -85,7 +93,7 @@ for (const lang of ["en", "ru"] as const) {
     // The stage shows this choice, and the note says how it got there.
     await expect(shown(page)).toContainText("Stay");
     await expect(shown(page)).toContainText("Go");
-    await expect(page.getByTestId("preview-assumed")).toContainText("stayed in this scene");
+    await expect(page.getByTestId("preview-assumed")).toHaveText(words[lang].stay);
     const first = await options(page, "choice_continue");
     // Answer 2 on the stage is the second choice's answer 2.
     await typeOnAnswer(page, 1);
@@ -119,5 +127,10 @@ for (const lang of ["en", "ru"] as const) {
     // ...and then the answer goes on in the panel, with a note.
     await expect(page.getByTestId("stage-note")).toContainText(words[lang].inPanel);
     await expect(page.getByTestId("stage-answer-holding")).toHaveCount(0);
+    // The answer's panel field has the focus, the caret at its end.
+    const input = page.getByTestId("stage-answer-input-2");
+    await expect(input).toBeFocused();
+    await page.keyboard.type("!");
+    await expect.poll(() => options(page, "second")).toEqual(["Stay", "Go", "Later!"]);
   });
 }

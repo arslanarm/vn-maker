@@ -547,8 +547,17 @@ export function StoryStage({
   function answerToPanel(index: number) {
     setAnswerTyping(null);
     useStage.setState({ note: { text: t("stage.answerInPanel") } });
-    const field = answerHome?.kind === "exit" ? `exit.options[${index}].text` : `options[${index}].label`;
-    useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: field });
+    // The answer's field in the panel takes the focus, the caret at its end,
+    // so the next key goes on with the word.
+    let tries = 0;
+    const focus = () => {
+      const input = document.querySelector<HTMLInputElement>(`[data-testid="stage-answer-input-${index}"]`);
+      if (input) {
+        input.focus({ preventScroll: false });
+        input.setSelectionRange(input.value.length, input.value.length);
+      } else if (++tries < 20) window.requestAnimationFrame(focus);
+    };
+    window.requestAnimationFrame(focus);
   }
 
   /** The step whose line is on the stage. */

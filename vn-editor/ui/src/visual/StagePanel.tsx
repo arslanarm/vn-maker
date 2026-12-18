@@ -803,6 +803,7 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
               </span>
               <input
                 className="v2-field"
+                data-testid={`stage-answer-input-${index}`}
                 aria-label={t("stage.answer", { n: index + 1 })}
                 value={doc ? doc.text : answer.text}
                 readOnly={!doc}
