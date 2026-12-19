@@ -200,10 +200,9 @@ test("hotspot overlay uses global history: one Ctrl+Z / undo button = one app un
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await addStep(page, "hotspots");
-  await page.getByTestId("add-hotspot-hotspots").click();
 
-  const item = page.locator(".hotspot-item").first();
-  await item.getByTestId("hotspot-draw-rect").click();
+  // The stage toolbar's Rectangle draws the first zone.
+  await page.getByTestId("hotspot-tool-rect").click();
   const overlay = page.getByTestId("hotspot-edit-overlay");
   await expect(overlay).toHaveAttribute("data-tool", "rect");
   const points = () =>
@@ -248,7 +247,7 @@ test("hotspot overlay uses global history: one Ctrl+Z / undo button = one app un
   await expect.poll(async () => (await points())?.w).toBeCloseTo(drawn.w, 2);
   // One more undo removes the drawn shape, not the whole hotspot step.
   await overlay.getByTestId("hotspot-undo").click();
-  await expect.poll(async () => (await points())?.w).not.toBeCloseTo(drawn.w, 2);
+  await expect.poll(async () => (await points())?.w ?? 0).not.toBeCloseTo(drawn.w, 2);
   expect((await state(page)).snapshot.project.scenes.rooftop.steps.some((step: any) => step.type === "hotspots")).toBe(true);
 });
 

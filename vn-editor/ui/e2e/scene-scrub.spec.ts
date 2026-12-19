@@ -61,7 +61,7 @@ const stage = (page: Page) => page.frameLocator('iframe[data-testid="preview-fra
 async function setEffect(page: Page, kind: string, seconds: string) {
   const panel = page.getByTestId("stage-inspector");
   await panel.locator(`[data-testid=effect-kinds] [data-kind="${kind}"]`).click();
-  const time = panel.locator("[data-testid=effect-time] input[type=number]");
+  const time = panel.locator("[data-testid=effect-time] input.v2-number");
   await time.fill(seconds);
   await time.press("Enter");
 }

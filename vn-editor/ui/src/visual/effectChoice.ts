@@ -9,6 +9,18 @@ import type { TransitionKind } from "../../../../vn-core/bindings/TransitionKind
 /** A moment chip that has an effect panel. Inserts use the show/hide defaults
  * (vn-core `insert_fallback`). */
 export type EffectChip = "entrance" | "exit" | "move" | "expression" | "background" | "insertIn" | "insertOut" | "sceneIn" | "sceneOut";
+/** A hotspots step's own transitions (no chip: they sit in its panel). Their
+ * defaults are theme.json `hotspots.<field>`, not `transitions.*`. */
+export type HotspotEffect = "zonesIn" | "hoverIn" | "viewChange";
+/** Anything the effect panel can edit. */
+export type PanelEffect = EffectChip | HotspotEffect;
+
+/** The step field and the theme `hotspots.*` default of each hotspot effect. */
+export const HOTSPOT_EFFECT_FIELD: Record<HotspotEffect, "appear_transition" | "hover_transition" | "view_transition"> = {
+  zonesIn: "appear_transition",
+  hoverIn: "hover_transition",
+  viewChange: "view_transition",
+};
 /** theme.json `transitions.<category>`. */
 export type ThemeCategory = "show" | "hide" | "move" | "expression" | "background" | "scene";
 
@@ -54,8 +66,9 @@ export function themeCategory(chip: EffectChip): ThemeCategory {
 }
 
 /** spec/transitions §3.2 (vn-core `TransitionContext::allows`), in catalog order. */
-export function allowedKinds(chip: EffectChip): TransitionKind[] {
+export function allowedKinds(chip: PanelEffect): TransitionKind[] {
   switch (chip) {
+    case "viewChange":
     case "move":
       return ["none", "slide"];
     case "expression":
@@ -132,4 +145,11 @@ export function withThemeDefault<T extends object>(theme: T, category: ThemeCate
   const source = theme as { transitions?: Record<string, unknown> };
   const clean = Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined && v !== null));
   return { ...theme, transitions: { ...(source.transitions ?? {}), [category]: clean } } as T;
+}
+
+/** The theme with `hotspots.<field>` replaced. */
+export function withHotspotThemeDefault<T extends object>(theme: T, effect: HotspotEffect, value: ThemeTransition): T {
+  const source = theme as { hotspots?: Record<string, unknown> };
+  const clean = Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined && v !== null));
+  return { ...theme, hotspots: { ...(source.hotspots ?? {}), [HOTSPOT_EFFECT_FIELD[effect]]: clean } } as T;
 }
