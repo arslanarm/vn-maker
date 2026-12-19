@@ -25,6 +25,7 @@ import { undoNote, useStage } from "./stageSession";
 import type { StageTextMetrics } from "./stageText";
 import { StageTextField, type FieldSelection, type TextFieldApi } from "./StageTextField";
 import { StageFormatBar } from "./StageFormat";
+import { physicalLetter } from "./formatKeys";
 import type { VisualElementHit, VisualRect } from "./types";
 
 const fonts = new StageFonts();
@@ -330,7 +331,7 @@ function AnswerOnButton({ index, frame, ...props }: AnswerProps & { index: numbe
           words={selection.words}
           context="answer"
           x={selection.x}
-          top={props.rect.y}
+          top={props.rect.y - 24 / frame.height}
           bottom={props.rect.y + props.rect.h}
           stage={frame}
         />
@@ -394,7 +395,7 @@ function AnswerField({
       onKeyDown={(event) => {
         event.stopPropagation();
         if (event.nativeEvent.isComposing) return;
-        const key = event.key.toLowerCase();
+        const key = physicalLetter(event.nativeEvent);
         if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === "z" || key === "y")) {
           event.preventDefault();
           if (key === "y" || event.shiftKey) useEditor.getState().redo();
