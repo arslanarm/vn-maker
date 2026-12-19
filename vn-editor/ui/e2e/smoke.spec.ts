@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openAllSettingsFor, searchAllSettings, themeAt } from "./design";
+import { addStep, lineField, panel, selectStepByText, showMoments } from "./v2";
 
 test("open the demo, see scenes, save", async ({ page }) => {
   await page.goto("/");
@@ -113,19 +114,33 @@ test("scene editor: edit a line, add a choice option, delete a step, flag and sa
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
 
-  // Add a dialogue line and edit its text.
-  await page.getByRole("button", { name: "Add step" }).click();
-  const text = page.getByLabel("Text");
+  // Add a dialogue line and edit its text on the stage.
+  const beforeSteps = await page.evaluate(() => {
+    const state = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    return state.snapshot.project.scenes.rooftop.steps.length as number;
+  });
+  await addStep(page, "line");
+  await expect.poll(async () => page.evaluate(() => {
+    const state = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    return state.snapshot.project.scenes.rooftop.steps.length as number;
+  })).toBe(beforeSteps + 1);
+  const text = await lineField(page);
   await text.fill("An edited line");
-  await expect(text).toHaveValue("An edited line");
+  await expect(text).toHaveText("An edited line");
 
   // Add a choice option (the demo rooftop already ends with a choice).
-  const optionButtons = page.getByRole("button", { name: "+ Option" });
-  await optionButtons.first().click();
-  await expect(page.getByText("Option 3", { exact: true })).toBeVisible();
+  await showMoments(page);
+  await page.getByTestId("moment-ending").click();
+  await panel(page).getByTestId("stage-add-answer").click();
+  await expect(panel(page).getByLabel("Answer 3")).toBeVisible();
 
-  // Delete the added step via its list button.
-  await page.locator('.step-buttons button[title="Delete"]').last().click();
+  // Delete the added step from its panel.
+  await selectStepByText(page, "An edited line");
+  await panel(page).getByRole("button", { name: "Remove line" }).click();
+  await expect.poll(async () => page.evaluate(() => {
+    const state = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    return state.snapshot.project.scenes.rooftop.steps.length as number;
+  })).toBe(beforeSteps);
 
   // A new scene is unreachable, so Problems must update after debounce.
   await page.getByRole("button", { name: "+ Scene" }).click();

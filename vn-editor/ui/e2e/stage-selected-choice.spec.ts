@@ -22,11 +22,13 @@ const words = {
   en: {
     open: "Open demo project",
     inPanel: "This answer isn't on the stage yet. Finish typing it in the panel.",
+    ending: "How it ends",
     stay: "Shown as if you stay in this scene: jumps before the selected moment are skipped; at moment 2, answer 1 is picked.",
   },
   ru: {
     open: "Открыть демо-проект",
     inPanel: "Этого ответа пока нет на сцене. Допечатайте его в панели.",
+    ending: "Как заканчивается сцена",
     stay: "Показано, если остаться в этой сцене: переходы до выбранного момента пропущены; в моменте 2 выбран ответ 1.",
   },
 } as const;
@@ -156,6 +158,11 @@ for (const lang of ["en", "ru"] as const) {
     await typeOnAnswer(page, 0);
     await expect(anyField(page)).toBeFocused({ timeout: 15_000 });
     await expect(page.getByTestId("stage-answer-input-0")).toHaveValue(before.ending[0]);
+    // The same ending panel as when the ending is opened from its link.
+    const inspector = page.getByTestId("stage-inspector");
+    await expect(inspector).toHaveAttribute("data-choice", "exit");
+    await expect(inspector).toHaveAttribute("data-ending", "choice");
+    await expect(inspector.getByRole("heading", { name: words[lang].ending })).toBeVisible();
     // Enter adds the next answer to the ending (after answer 1), shown and
     // focused; the choice is untouched.
     await page.keyboard.press("End");

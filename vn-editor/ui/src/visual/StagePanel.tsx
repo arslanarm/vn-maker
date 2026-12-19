@@ -73,6 +73,7 @@ export function StagePanel({ sceneId, stepIndex, forms }: { sceneId: string; ste
   const selectedId = useEditor((state) => state.visualSelectedId);
   const step = useEditor((state) => state.snapshot?.project.scenes[sceneId]?.steps[stepIndex]) as Step | undefined;
   const [scenePanel] = useScenePanel();
+  const exitType = useEditor((state) => state.snapshot?.project.scenes[sceneId]?.exit.type);
   const target = selectedId ? storyTarget({ id: selectedId, source: "scene" }) : null;
   const effect = useStage((state) => state.effect);
   const shownType = useEditor((state) => state.snapshot?.project.scenes[sceneId]?.steps[stepIndex]?.type);
@@ -84,7 +85,11 @@ export function StagePanel({ sceneId, stepIndex, forms }: { sceneId: string; ste
   if (effect?.kind === "camera" && !selectedId) return <CameraSettings sceneId={sceneId} stepId={effect.stepId} />;
   if (effect && !selectedId && effect.kind !== "camera" && effect.kind !== "shake" && effect.kind !== "sceneEffect") return <EffectSettings sceneId={sceneId} chip={effect.kind} stepId={effect.stepId} />;
   const kind = panelKind(scenePanel, step);
-  if (kind === "exit" && forms) return <EndingPanel sceneId={sceneId} form={forms.ending} />;
+  if (kind === "exit" && forms) {
+    return exitType === "choice"
+      ? <ChoicePanel sceneId={sceneId} stepIndex={stepIndex} ending />
+      : <EndingPanel sceneId={sceneId} form={forms.ending} />;
+  }
   if (shownType === "hotspots" && !effect) return <HotspotPanel sceneId={sceneId} stepIndex={stepIndex} />;
   if (kind === "form" && step?.type === "camera") return <CameraSettings sceneId={sceneId} stepId={step.id} stepIndex={stepIndex} />;
   if (kind === "line") return <LinePanel sceneId={sceneId} stepIndex={stepIndex} />;
@@ -280,6 +285,26 @@ function CameraSettings({ sceneId, stepId, stepIndex }: { sceneId: string; stepI
 
 const ENDINGS: Exit["type"][] = ["end", "goto", "choice", "branch"];
 
+/** The kind of the scene's ending as segments (shared by the ending form and
+ * the ending choice's own panel). */
+function EndingKinds({ sceneId }: { sceneId: string }) {
+  const exit = useEditor((state) => state.snapshot?.project.scenes[sceneId]?.exit) as Exit | undefined;
+  if (!exit) return null;
+  const setExit = (next: Exit) => useEditor.getState().setExit(sceneId, next);
+  return (
+    <Segments
+      label={t("scene.exitType")}
+      value={exit.type}
+      options={ENDINGS.map((type) => ({ value: type, label: t(`exit.${type}` as any) }))}
+      onChange={(type) => {
+        if (type === exit.type) return;
+        const project = useEditor.getState().snapshot?.project;
+        if (project) setExit(createExit(type, project, sceneId));
+      }}
+    />
+  );
+}
+
 /** How the scene ends: its kind as segments, then that kind's own form. */
 function EndingPanel({ sceneId, form }: { sceneId: string; form: SceneForms["ending"] }) {
   const exit = useEditor((state) => state.snapshot?.project.scenes[sceneId]?.exit) as Exit | undefined;
@@ -288,16 +313,7 @@ function EndingPanel({ sceneId, form }: { sceneId: string; form: SceneForms["end
   return (
     <section className="stage-panel stage-step-panel stage-ending-panel" data-testid="stage-inspector" data-ending={exit.type}>
       <Head title={t("stage.ending")} />
-      <Segments
-        label={t("scene.exitType")}
-        value={exit.type}
-        options={ENDINGS.map((type) => ({ value: type, label: t(`exit.${type}` as any) }))}
-        onChange={(type) => {
-          if (type === exit.type) return;
-          const project = useEditor.getState().snapshot?.project;
-          if (project) setExit(createExit(type, project, sceneId));
-        }}
-      />
+      <EndingKinds sceneId={sceneId} />
       <div className="stage-step-form inspector" data-testid="stage-ending-form">
         {form(exit, setExit)}
       </div>
@@ -747,7 +763,7 @@ function openAnswerButtons() {
   );
 }
 
-function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
+function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; stepIndex: number; ending?: boolean }) {
   const project = useEditor((state) => state.snapshot?.project);
   const issues = useEditor((state) => state.snapshot?.issues ?? []);
   const requestedField = useEditor((state) => state.requestedField);
@@ -755,7 +771,10 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [openConditions, setOpenConditions] = useState<Record<number, boolean>>({});
   const [exitSelected] = useSceneExitSelected();
-  const home = project ? homeOnStage(project, sceneId, stepIndex, undefined, exitSelected) : null;
+  const home = project ? (ending ? { kind: "exit" as const, sceneId } : homeOnStage(project, sceneId, stepIndex, undefined, exitSelected)) : null;
+  // The scene's ending, however it was opened (its panel, or its own card's
+  // answers on the stage): one heading and the ending's kinds above it.
+  const isEnding = ending || home?.kind === "exit";
   const unfit = useStage((state) => (home && state.unfit?.choice === choiceKey(home) ? state.unfit.answers : null));
   // Problems -> Fix on an answer condition opens that answer's fold before
   // the editor's focus frame runs.
@@ -805,8 +824,9 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
       (home.kind === "exit" ? issue.step == null : issue.step === stepIndex),
     );
   return (
-    <section className="stage-panel" data-testid="stage-inspector" data-choice={home.kind} data-fit-checked={unfit ? "" : undefined}>
-      <Head title={t("stage.choice")} />
+    <section className={`stage-panel${isEnding ? " stage-step-panel stage-ending-panel" : ""}`} data-testid="stage-inspector" data-choice={home.kind} data-ending={isEnding ? "choice" : undefined} data-fit-checked={unfit ? "" : undefined}>
+      {isEnding ? <Head title={t("stage.ending")} /> : <Head title={t("stage.choice")} />}
+      {isEnding && <EndingKinds sceneId={sceneId} />}
       <ol className="stage-answers">
         {list.map((answer, index) => {
           const doc = parseLine(answer.text);
@@ -964,7 +984,7 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
           );
         })}
       </ol>
-      <button type="button" className="small" onClick={() => change((current) => addAnswer(current, home, list.length - 1))} data-testid="stage-add-answer">
+      <button type="button" className="small" data-issue-field="options" onClick={() => change((current) => addAnswer(current, home, list.length - 1))} data-testid="stage-add-answer">
         + {t("stage.addAnswer")}
       </button>
       {list.length <= 1 && <p className="stage-format-hint">{t("stage.lastAnswer")}</p>}
