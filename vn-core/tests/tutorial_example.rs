@@ -73,7 +73,16 @@ fn load_variant(lang: &str) -> (Project, Theme, Vec<String>) {
     let on_disk = project_texts(&root);
     let project = Project::from_files(on_disk.clone()).unwrap();
     let files = project.to_files().unwrap();
-    assert_eq!(files, on_disk, "{lang}: project files must be canonical");
+    // The tutorial stays a v9 project (#itrtuxc5): saving it changes only
+    // the version line of project.json.
+    let mut expected = on_disk.clone();
+    let meta = expected.get_mut("project.json").unwrap();
+    assert!(meta.contains("\"format_version\": 9,"), "{lang}: {meta}");
+    *meta = meta.replace(
+        "\"format_version\": 9,",
+        &format!("\"format_version\": {},", vn_core::FORMAT_VERSION),
+    );
+    assert_eq!(files, expected, "{lang}: project files must be canonical");
     let reparsed = Project::from_files(files.clone()).unwrap();
     assert_eq!(project, reparsed);
     assert_eq!(files, reparsed.to_files().unwrap());

@@ -1,0 +1,12 @@
+{
+  "id": "s",
+  "title": "S",
+  "graph_pos": {
+    "x": 0.0,
+    "y": 0.0
+  },
+  "steps": [],
+  "exit": {
+    "type": "end"
+  }
+}

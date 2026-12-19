@@ -206,6 +206,30 @@ function replaceStrings<T>(value: T, from: string, to: string, counter: { count:
 
 /** Rewrite one asset path in every reference kind: characters, scenes (incl.
  * nested hotspots), theme and screens. Pure: returns new slices. */
+/** The asset's credit entry (`meta.assets`, format v10) follows its file on a
+ * rename (#itrtuxc5). It is a key, not a reference, so it isn't counted. */
+export function moveAssetCredit(project: Project, from: string, to: string): Project {
+  const credits = project.meta.assets;
+  if (!credits || !(from in credits) || from === to) return project;
+  const next: Record<string, NonNullable<typeof credits>[string]> = {};
+  for (const [path, credit] of Object.entries(credits)) {
+    if (path === from) next[to] = credit;
+    else if (path !== to) next[path] = credit;
+  }
+  return { ...project, meta: { ...project.meta, assets: next } };
+}
+
+/** The asset's credit entry goes with a deleted file. */
+export function removeAssetCredit(project: Project, path: string): Project {
+  const credits = project.meta.assets;
+  if (!credits || !(path in credits)) return project;
+  const next = { ...credits };
+  delete next[path];
+  const meta: Project["meta"] = { ...project.meta, assets: next };
+  if (Object.keys(next).length === 0) delete meta.assets;
+  return { ...project, meta };
+}
+
 export function rewriteAssetReferences(
   project: Project,
   theme: Theme | null,
@@ -217,7 +241,7 @@ export function rewriteAssetReferences(
     return { project, theme, screens, replaced: 0 };
   }
   const counter = { count: 0 };
-  const nextProject = replaceStrings(project, from, to, counter);
+  const nextProject = moveAssetCredit(replaceStrings(project, from, to, counter), from, to);
   const nextTheme = theme ? replaceStrings(theme, from, to, counter) : theme;
   const nextScreens = screens ? replaceStrings(screens, from, to, counter) : screens;
   return {
