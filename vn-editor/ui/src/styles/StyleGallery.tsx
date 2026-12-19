@@ -17,6 +17,7 @@ import {
   buildStylePresetFromTheme,
   presetDisplayDescription,
   presetDisplayName,
+  styleApplyReady,
   styleHasBlockingIssues,
   styleHasPlacement,
   styleIdFromName,
@@ -236,15 +237,19 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
 
   const activeIssues = merged && active && merged.id === active.id ? merged.issues : [];
   const activeBlocked = activeIssues.length > 0 && styleHasBlockingIssues(activeIssues);
-  const selectedReady = Boolean(
-    selected && merged && merged.id === selected.id && !previewError && !activeBlocked,
-  );
+  const readyState = (storedTheme: Theme | null) => ({
+    selectedId: selected?.id ?? null,
+    merged,
+    previewError: Boolean(previewError),
+    blocked: activeBlocked,
+    storedTheme,
+  });
+  // Disabled while the merge is of a theme the store no longer holds (#n4dmst45).
+  const selectedReady = styleApplyReady(readyState(snapshotTheme));
 
   function applySelected() {
-    if (!selected || !merged || merged.id !== selected.id) return;
-    // Undo right before the click: the merge is of the theme before the Undo
-    // and would undo it. The new merge follows on the next render.
-    if (merged.base !== (useEditor.getState().snapshot?.theme ?? null)) return;
+    // The store now, not this render: an Undo right before the click.
+    if (!merged || !styleApplyReady(readyState(useEditor.getState().snapshot?.theme ?? null))) return;
     onApply(merged.theme);
     setSelected(null);
     setHovered(null);

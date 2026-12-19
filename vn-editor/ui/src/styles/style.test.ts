@@ -17,6 +17,7 @@ import {
   styleHasPlacement,
   styleIdFromName,
   styleIssueMessages,
+  styleApplyReady,
   styleMissingAssetsFromIssues,
   uniqueStyleId,
   uniqueStylePresetId,
@@ -61,6 +62,23 @@ async function openStore() {
 }
 
 describe("style gallery helpers", () => {
+  it("Apply is not ready while the merge is of a theme the store no longer holds (#n4dmst45)", () => {
+    const before = themeForEditing(null) as any;
+    const undone = themeForEditing(null) as any;
+    const ready = { selectedId: "noir", merged: { id: "noir", base: before }, previewError: false, blocked: false, storedTheme: before };
+    expect(styleApplyReady(ready)).toBe(true);
+    // Undo replaced the store's theme: the merge is stale until the next one.
+    expect(styleApplyReady({ ...ready, storedTheme: undone })).toBe(false);
+    expect(styleApplyReady({ ...ready, merged: { id: "noir", base: undone }, storedTheme: undone })).toBe(true);
+    // The other reasons stay.
+    expect(styleApplyReady({ ...ready, merged: { id: "other", base: before } })).toBe(false);
+    expect(styleApplyReady({ ...ready, selectedId: null })).toBe(false);
+    expect(styleApplyReady({ ...ready, merged: null })).toBe(false);
+    expect(styleApplyReady({ ...ready, previewError: true })).toBe(false);
+    expect(styleApplyReady({ ...ready, blocked: true })).toBe(false);
+  });
+
+
   beforeEach(() => {
     resetMock();
     seedMock(snapshot);
