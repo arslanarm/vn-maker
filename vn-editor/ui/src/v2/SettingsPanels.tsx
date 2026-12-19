@@ -698,10 +698,13 @@ export function SettingRow({
         const last = path.split(".").pop() ?? "";
         return last === "color" || last.endsWith("_color") ? "color" : "width";
       };
-      const objectJoin = Boolean(joinedValue && typeof joinedValue === "object");
+      const flatJoin = rowSettings.every((setting) => /_(?:color|width)$/.test(setting.path.split(".").pop() ?? ""));
+      const objectJoin = !flatJoin;
       const base =
         objectJoin
-          ? (joinedValue as { color?: string; width?: number })
+          ? (joinedValue && typeof joinedValue === "object"
+              ? (joinedValue as { color?: string; width?: number })
+              : borderDefaults(joined))
           : Object.fromEntries(rowSettings.map((setting) => [
               fieldOf(setting.path),
               getValueAtPath(document, materializePath(setting.path, document, owner, pathHint)),
