@@ -77,10 +77,19 @@ for (const lang of LANGS) {
     const pace = panel.locator('[data-testid=effect-pace] [aria-checked="true"]');
     await expect(pace).toHaveCount(1);
     expect(await look('[data-testid=effect-pace] [aria-checked="true"]')).not.toBe(await look('[data-testid=effect-pace] [aria-checked="false"] >> nth=0'));
-    const seconds = panel.locator("[data-testid=effect-time] input[type=number]");
-    await seconds.fill("0.6");
+    const seconds = panel.locator("[data-testid=effect-time] input.v2-number");
+    // «Время» (#uda4n6az item 4): Russian shows and takes «0,6», English "0.6";
+    // the other mark is understood too.
+    const own = lang === "ru" ? "0,6" : "0.6";
+    const other = lang === "ru" ? "0.7" : "0,7";
+    await seconds.fill(other);
+    await seconds.press("Enter");
+    await expect.poll(async () => (await rooftop(page)).find((step) => step.id === showId)?.transition).toEqual({ kind: "fade", duration_ms: 700 });
+    await expect(seconds).toHaveValue(lang === "ru" ? "0,7" : "0.7");
+    await seconds.fill(own);
     await seconds.press("Enter");
     await expect.poll(async () => (await rooftop(page)).find((step) => step.id === showId)?.transition).toEqual({ kind: "fade", duration_ms: 600 });
+    await expect(seconds).toHaveValue(own);
 
     // The bar asks the player for the effect part-way.
     const bar = page.getByTestId("scrub-bar");
@@ -121,7 +130,7 @@ for (const lang of LANGS) {
     await openDemo(page, lang);
     await page.getByTestId("moment-effect-0-entrance").click();
     await page.locator('[data-testid=effect-kinds] [data-kind="dissolve"]').click();
-    const seconds = page.locator("[data-testid=effect-time] input[type=number]");
+    const seconds = page.locator("[data-testid=effect-time] input.v2-number");
     await seconds.fill("1");
     await seconds.press("Enter");
     const track = page.getByTestId("scrub-track");
@@ -333,7 +342,7 @@ for (const lang of LANGS) {
     await chip.click();
     await expect(page.getByTestId("camera-frame")).toBeVisible();
     const cameraId = await chip.getAttribute("data-step");
-    const time = page.getByTestId("camera-time").locator("input[type=number]");
+    const time = page.getByTestId("camera-time").locator("input.v2-number");
     await time.fill("1");
     await time.press("Enter");
     const track = page.getByTestId("scrub-track");
