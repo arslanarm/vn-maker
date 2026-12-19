@@ -694,16 +694,24 @@ export function SettingRow({
   };
   const controls: ReactNode = (() => {
     if (joined && joinedPath && rowSettings.every((s) => s.control === "border")) {
+      const fieldOf = (path: string): "color" | "width" => {
+        const last = path.split(".").pop() ?? "";
+        return last === "color" || last.endsWith("_color") ? "color" : "width";
+      };
+      const objectJoin = Boolean(joinedValue && typeof joinedValue === "object");
       const base =
-        joinedValue && typeof joinedValue === "object"
+        objectJoin
           ? (joinedValue as { color?: string; width?: number })
-          : borderDefaults(joined);
+          : Object.fromEntries(rowSettings.map((setting) => [
+              fieldOf(setting.path),
+              getValueAtPath(document, materializePath(setting.path, document, owner, pathHint)),
+            ]));
       const normalized = {
         color: typeof base.color === "string" ? base.color : "#000000",
         width: typeof base.width === "number" ? base.width : 0,
       };
       return rowSettings.map((setting) => {
-        const field = setting.path.split(".").pop() as "color" | "width";
+        const field = fieldOf(setting.path);
         return (
           <SettingControl
             key={setting.path}
@@ -714,6 +722,10 @@ export function SettingRow({
             sample={sample}
             theme={theme}
             onChange={(next) => {
+              if (!objectJoin) {
+                onChange(updateSettingDocument(document, setting, next, isScreens, owner, pathHint));
+                return;
+              }
               const merged = { ...normalized, [field]: next };
               if (field === "color" && normalized.width <= 0) merged.width = 2;
               onChange(
