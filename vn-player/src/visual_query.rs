@@ -1397,22 +1397,21 @@ fn settings_screen(
             None,
         );
     }
+    // Group ids match vn-core's `option_group_elements` (`options.group.<group.id>`).
+    // The built-in layout has no theme groups, so its rows have no group area.
+    let (_, _, custom) = crate::options::resolve_layout(theme);
     for group in &geom.groups {
         let rows: Vec<Area> = group.rows.iter().map(|r| r.rect).collect();
         if rows.is_empty() {
             continue;
         }
-        let group_area = union(&rows);
-        push(
-            out,
-            &format!("options.group.{}", group.title_key),
-            group_area,
-            theme,
-            screens,
-            screen,
-            state,
-            None,
-        );
+        let group_id = custom.then(|| options_group_id(&group.id));
+        if let Some(id) = &group_id {
+            // The title and the rows: a click on the title picks the group.
+            let mut area = rows.clone();
+            area.push(group.title);
+            push(out, id, union(&area), theme, screens, screen, state, None);
+        }
         for row in &group.rows {
             push(
                 out,
@@ -1422,10 +1421,15 @@ fn settings_screen(
                 screens,
                 screen,
                 state,
-                Some(&format!("options.group.{}", group.title_key)),
+                group_id.as_deref(),
             );
         }
     }
+}
+
+/// The visual element id of a settings-screen group, as vn-core names it.
+fn options_group_id(group_id: &str) -> String {
+    format!("options.group.{group_id}")
 }
 
 fn save_screen(
@@ -4045,5 +4049,157 @@ mod tests {
         };
         assert!(top("extras").starts_with("extras.jukebox"));
         assert!(top("credits").starts_with("extras.credits."));
+    }
+
+    #[test]
+    fn settings_screen_ids_match_vn_core_for_every_group_and_widget() {
+        let project = demo_project();
+        let screens = demo_screens();
+        let demo = Theme::from_json(include_str!("../../examples/demo/theme.json")).unwrap();
+        let options = demo
+            .options
+            .clone()
+            .expect("the demo has its own settings layout");
+        // The preview shows the first tab; show each tab first in turn so every group is drawn.
+        for tab in &options.tabs.items {
+            let mut theme = demo.clone();
+            let layout = theme.options.as_mut().unwrap();
+            layout.tabs.items.sort_by_key(|item| item.id != tab.id);
+            let snap = visual_query(
+                &theme,
+                &project,
+                Some(&screens),
+                "settings",
+                "settings",
+                (1280.0, 720.0),
+                VisualOp::Rects,
+                None,
+                None,
+                None,
+            );
+            let core: Vec<String> = vn_core::visual_elements::option_group_elements(&theme)
+                .into_iter()
+                .map(|element| element.id)
+                .collect();
+            let expected: Vec<String> = options
+                .groups
+                .iter()
+                .filter(|group| group.tab == tab.id && !group.items.is_empty())
+                .map(|group| format!("options.group.{}", group.id))
+                .collect();
+            let groups: Vec<&VisualElementRect> = snap
+                .elements
+                .iter()
+                .filter(|e| e.id.starts_with("options.group."))
+                .collect();
+            assert_eq!(
+                groups.iter().map(|e| e.id.clone()).collect::<Vec<_>>(),
+                expected,
+                "tab {}",
+                tab.id
+            );
+            for group in &groups {
+                assert!(
+                    core.contains(&group.id),
+                    "{} is not a vn-core element",
+                    group.id
+                );
+                assert_eq!(group.kind, "group");
+                // A click on the group's title picks the group; on a row, the widget.
+                let at = |x: f32, y: f32| {
+                    visual_query(
+                        &theme,
+                        &project,
+                        Some(&screens),
+                        "settings",
+                        "settings",
+                        (1280.0, 720.0),
+                        VisualOp::ElementAt,
+                        Some(x),
+                        Some(y),
+                        None,
+                    )
+                    .at
+                    .map(|e| e.id)
+                };
+                let rect = group.rect;
+                assert_eq!(
+                    at(rect.x + rect.w * 0.5, rect.y + 2.0).as_deref(),
+                    Some(group.id.as_str())
+                );
+                let first_row = snap
+                    .elements
+                    .iter()
+                    .find(|e| e.child_of.as_deref() == Some(group.id.as_str()))
+                    .unwrap();
+                let centre = (
+                    first_row.rect.x + first_row.rect.w * 0.5,
+                    first_row.rect.y + first_row.rect.h * 0.5,
+                );
+                assert_eq!(at(centre.0, centre.1), Some(first_row.id.clone()));
+            }
+            let widgets: Vec<&VisualElementRect> = snap
+                .elements
+                .iter()
+                .filter(|e| e.id.starts_with("options.widget."))
+                .collect();
+            assert!(!widgets.is_empty(), "tab {}", tab.id);
+            for widget in widgets {
+                let parent = widget
+                    .child_of
+                    .as_deref()
+                    .expect("a widget belongs to its group");
+                assert!(
+                    expected.iter().any(|id| id == parent),
+                    "{} -> {parent}",
+                    widget.id
+                );
+                let group = options
+                    .groups
+                    .iter()
+                    .find(|g| format!("options.group.{}", g.id) == parent)
+                    .unwrap();
+                assert!(group
+                    .items
+                    .iter()
+                    .any(|item| widget.id == format!("options.widget.{item}")));
+            }
+            // Every settings-screen id the player names is one vn-core knows.
+            for element in snap
+                .elements
+                .iter()
+                .filter(|e| e.id.starts_with("options."))
+            {
+                assert!(
+                    vn_core::visual_elements::visual_element(&element.id, &theme, Some(&screens))
+                        .is_some(),
+                    "{} is unknown to vn-core",
+                    element.id
+                );
+            }
+        }
+        // The built-in layout has no theme groups: no group area, widgets stand alone.
+        let theme = Theme::default();
+        let snap = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "settings",
+            "settings",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            None,
+        );
+        assert!(snap
+            .elements
+            .iter()
+            .all(|e| !e.id.starts_with("options.group.")));
+        assert!(snap
+            .elements
+            .iter()
+            .filter(|e| e.id.starts_with("options.widget."))
+            .all(|e| e.child_of.is_none()));
     }
 }
