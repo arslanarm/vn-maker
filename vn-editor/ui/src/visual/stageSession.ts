@@ -89,6 +89,8 @@ interface StageSession {
   effectScrub: boolean;
   /** The player can show a scene change part-way (`scene_transition_scrub`). */
   sceneScrub: boolean;
+  /** Stills open on the stage the scenes leading in left (`still_lead_in`). */
+  stillLeadIn: boolean;
   /** A camera chip: `aim` shows the whole picture with the frame on it,
    * `watch` shows the move from the scrub bar. */
   cameraView: "aim" | "watch";
@@ -123,6 +125,7 @@ export const useStage = create<StageSession>(() => ({
   effect: null,
   effectScrub: false,
   sceneScrub: false,
+  stillLeadIn: false,
   cameraView: "aim",
   cameraDraft: null,
   shelfTab: "pictures",

@@ -90,6 +90,21 @@ describe("stills", () => {
     expect(player.log).toEqual(["a sent"]);
   });
 
+  it("sends the scenes leading in only to a player with still_lead_in", async () => {
+    const sent: (string[] | undefined)[] = [];
+    const player = { still: async (request: StillRequest & { have?: string }) => (sent.push(request.lead_in), { key: String(sent.length), bytes: new ArrayBuffer(1) }) };
+    const { stills } = setup();
+    const carried: StillRequest = { scene: "b", step: "b1", lead_in: ["a"] };
+    // A template from before still_lead_in: no lead_in, a clean stage as before.
+    stills.attach(player, 2);
+    await stills.request("b1", carried);
+    stills.attach(player, 2, 1);
+    await stills.request("b1", carried);
+    // The start scene, or one nothing leads into: nothing to send.
+    await stills.request("a1", { scene: "a", step: "a1", lead_in: [] });
+    expect(sent).toEqual([undefined, ["a"], undefined]);
+  });
+
   it("keeps the picture while no player is open, and forgets it on clear", async () => {
     const { stills, dropped } = setup();
     stills.attach(fakePlayer({ a: "A" }), 2);

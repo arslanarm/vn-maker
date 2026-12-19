@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StageTextMetrics } from "./stageText";
-import { firstPicture, measureAnswer, parseStageCapabilities, stageMode, StageClient, stillVersion } from "./stageProtocol";
+import { firstPicture, measureAnswer, parseStageCapabilities, stageMode, StageClient, stillForPlayer, stillVersion } from "./stageProtocol";
 
 type Sent = Record<string, unknown> & { seq: number };
 
@@ -36,6 +36,9 @@ describe("stage capabilities", () => {
     // Scene changes on the bar: only a player with scene_transition_scrub_version 1.
     expect(parseStageCapabilities({ ...r2, effect_scrub: 1 })?.sceneScrub).toBe(0);
     expect(parseStageCapabilities({ ...r2, effect_scrub: 1, scene_transition_scrub: 1 })?.sceneScrub).toBe(1);
+    // Stills that carry over the scene leading in: only a player with still_lead_in_version 1.
+    expect(parseStageCapabilities(r2)?.stillLeadIn).toBe(0);
+    expect(parseStageCapabilities({ ...r2, still_lead_in: 1 })?.stillLeadIn).toBe(1);
     for (const flag of ["visual_query", "text_overlay", "live_patch", "story_elements"]) {
       expect(stageMode(parseStageCapabilities({ ...r2, [flag]: undefined })), flag).toBe("still");
     }
@@ -43,6 +46,19 @@ describe("stage capabilities", () => {
   it("ignores other messages", () => {
     expect(parseStageCapabilities({ type: "vn-preview-ready" })).toBeNull();
     expect(parseStageCapabilities("text")).toBeNull();
+  });
+});
+
+describe("stillForPlayer", () => {
+  it("keeps lead_in for a player with still_lead_in and drops it for an older one", () => {
+    const carried = { scene: "b", step: "b1", lead_in: ["a"] };
+    expect(stillForPlayer(carried, 1)).toEqual(carried);
+    expect(stillForPlayer(carried, 0)).toEqual({ scene: "b", step: "b1" });
+    expect(stillForPlayer({ scene: "a", exit: true as const, lead_in: [] }, 1)).toEqual({ scene: "a", exit: true });
+    const plain = { scene: "a", step: "a1" };
+    expect(stillForPlayer(plain, 1)).toBe(plain);
+    // The gate is its own: lead_in never raises the moment_stills version asked for.
+    expect(stillVersion(carried)).toBe(1);
   });
 });
 

@@ -57,10 +57,12 @@ export interface VisualStateAt {
 
 let ready: Promise<unknown> | null = null;
 
-export async function visualStateAt(project: Project, scene: string, stepIndex: number): Promise<VisualStateAt> {
+/** `leadIn`: the scenes leading into `scene`, oldest first (`leadInChain`);
+ * the scene opens on the stage they leave. Empty: a clean stage. */
+export async function visualStateAt(project: Project, scene: string, stepIndex: number, leadIn: string[] = []): Promise<VisualStateAt> {
   if (!ready) ready = init();
   await ready;
-  const value = JSON.parse(visual_state_at(JSON.stringify(project), scene, stepIndex)) as VisualStateAt | { error: string };
+  const value = JSON.parse(visual_state_at(JSON.stringify(project), scene, stepIndex, leadIn)) as VisualStateAt | { error: string };
   if (value && typeof value === "object" && "error" in value) throw new Error(value.error);
   return value as VisualStateAt;
 }

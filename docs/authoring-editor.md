@@ -64,6 +64,16 @@ The strip shows one card per moment:
 
 Click a card to see that moment on the stage.
 
+A scene starts with what the scene before it left on the stage, as in the
+game: its background and characters stay until the scene changes them. The
+cards and the stage show this too. If several scenes lead into this one, they
+use the first one in the **Scenes** list. While the stage still shows something
+from it, the line above the stage says what, for example **Shown: background as
+at the end of “Rooftop”** (Показано: фон — как в конце «Rooftop»), or
+**characters**, or **background and characters**. Anything else the stage assumed follows in the same line,
+after «;». The start scene, and a scene nothing leads into, start
+empty. An older player template shows these first moments on an empty stage.
+
 ### Arranging the picture on the stage
 
 Point at something on the stage to see its name, and click to select it. Click
@@ -210,10 +220,10 @@ earlier choice whose first answer would lead elsewhere. The scene's ending has
 a card of its own when the scene ends with a choice: select it to edit the
 ending's answers on the stage and in the panel. To get there the stage
 stays in the scene: it picks an answer that goes on here and skips jumps before
-the selected moment. The line above the stage says so, for example **Shown as
-if you stay in this scene: jumps before the selected moment are skipped; at
-moment 2, answer 1 is picked** (Показано, если остаться в этой сцене: переходы
-до выбранного момента пропущены; в моменте 2 выбран ответ 1). A new answer
+the selected moment. The line above the stage says so, for example **Shown:
+jumps before the selected moment are skipped; at moment 2, answer 1 is picked**
+(Показано: переходы до выбранного момента пропущены; в моменте 2 выбран ответ
+1). A new answer
 added with **Enter** keeps everything you type. If its button doesn't come up
 on the stage, the note **This answer isn't on the stage yet. Finish typing it
 in the panel** (Этого ответа пока нет на сцене. Допечатайте его в панели)

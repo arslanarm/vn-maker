@@ -193,6 +193,9 @@
           // A scene change part-way (`vn-preview-scrub` with `to_scene`,
           // scene_transition_scrub_version 1).
           payload.scene_transition_scrub = 1;
+          // A still opens on the stage the scenes leading in left (`lead_in`,
+          // still_lead_in_version 1).
+          payload.still_lead_in = 1;
         }
         var target = VISUAL_EDIT && VISUAL_EXPECTED_ORIGIN ? VISUAL_EXPECTED_ORIGIN : "*";
         window.parent.postMessage(payload, target);
@@ -251,7 +254,13 @@
     if (data.exit === true) params.set("exit", "1");
     params.set("still", "1");
     params.set("audio", "0");
-    pendingStill.push("?" + params.toString());
+    var query = "?" + params.toString();
+    // The scenes leading in, oldest first (still_lead_in_version 1): each id
+    // encoded on its own, so the commas between them stay commas.
+    if (Array.isArray(data.lead_in) && data.lead_in.length) {
+      query += "&lead_in=" + data.lead_in.filter(function (id) { return typeof id === "string"; }).map(encodeURIComponent).join(",");
+    }
+    pendingStill.push(query);
     if (pendingStill.length > 8) pendingStill.shift();
   });
 
