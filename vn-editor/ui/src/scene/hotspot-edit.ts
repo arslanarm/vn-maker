@@ -1,7 +1,8 @@
 import { create } from "zustand";
+import { t } from "../i18n";
 
 /** `free`: draw a free shape with the pointer (R8, frame 10). */
-export type HotspotTool = "select" | "rect" | "polygon" | "free" | "sprite" | "insert";
+export type HotspotTool = "select" | "rect" | "free";
 
 export interface HotspotEditState {
   stepId: string | null;
@@ -101,6 +102,8 @@ export function removeHotspotFromStep(step: any, path: string, index: number): a
 }
 
 /** What a hotspot is called on the stage and in the panel. */
+/** What the author reads for a zone: its hint, else «Зона N» by order. The id
+ * is only shown in the error details (§13.2). */
 export function hotspotName(hotspot: { id?: string; tooltip?: string | null } | undefined, index: number): string {
-  return hotspot?.tooltip?.trim() || hotspot?.id || `hotspot_${index + 1}`;
+  return hotspot?.tooltip?.trim() || t("hotspots.zoneNumber", { number: index + 1 });
 }

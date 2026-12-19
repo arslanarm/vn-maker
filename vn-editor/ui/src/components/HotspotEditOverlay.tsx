@@ -50,8 +50,6 @@ export function HotspotEditOverlay({
   const undo = useEditor((state) => state.undo);
   const [preview, setPreview] = useState<{ index: number; area: HotspotAreaData } | null>(null);
   const previewRef = useRef<{ index: number; area: HotspotAreaData } | null>(null);
-  const suppressClick = useRef(false);
-  const addTimer = useRef<number | null>(null);
   const updatePreview = (value: { index: number; area: HotspotAreaData } | null) => {
     previewRef.current = value;
     setPreview(value);
@@ -106,18 +104,12 @@ export function HotspotEditOverlay({
     select(step.id, listPrefix, null);
   };
 
-  useEffect(() => () => { if (addTimer.current != null) window.clearTimeout(addTimer.current); }, []);
-
   useEffect(() => {
     if (edit.stepId !== step.id) return;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
-      if (event.key === "Enter" && tool === "polygon") {
-        setTool("select");
-      } else if (event.key === "Escape") {
-        setTool("select");
-      }
+      if (event.key === "Escape") setTool("select");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -151,11 +143,16 @@ export function HotspotEditOverlay({
     return snapshot?.issues.find((issue) => issue.scene === scene.id && issue.step === stepIndex && issue.field.includes(prefix)) ?? null;
   };
 
+  /** Keep the drag's moves and release on this page: without it they go to
+   * the preview frame under the (click-through) overlay and the drag stops. */
+  function holdPointer(event: React.PointerEvent) {
+    try { (event.currentTarget as Element).setPointerCapture(event.pointerId); } catch { /* synthetic events have no pointer */ }
+  }
+
   function startMove(index: number, event: React.PointerEvent) {
     event.stopPropagation();
     event.preventDefault();
-    suppressClick.current = true;
-    if (addTimer.current != null) { window.clearTimeout(addTimer.current); addTimer.current = null; }
+    holdPointer(event);
     const area = shapeArea(index);
     if (!area) return;
     if (area.kind === "rect") {
@@ -200,8 +197,7 @@ export function HotspotEditOverlay({
   function startResize(index: number, handle: number, event: React.PointerEvent) {
     event.stopPropagation();
     event.preventDefault();
-    suppressClick.current = true;
-    if (addTimer.current != null) { window.clearTimeout(addTimer.current); addTimer.current = null; }
+    holdPointer(event);
     const area = shapeArea(index);
     if (!area || area.kind !== "rect") return;
     const corners: [number, number][] = [
@@ -225,8 +221,7 @@ export function HotspotEditOverlay({
   function startPointDrag(index: number, pointIndex: number, event: React.PointerEvent) {
     event.stopPropagation();
     event.preventDefault();
-    suppressClick.current = true;
-    if (addTimer.current != null) { window.clearTimeout(addTimer.current); addTimer.current = null; }
+    holdPointer(event);
     const area = shapeArea(index);
     if (!area || area.kind !== "polygon") return;
     if (event.altKey) {
@@ -298,23 +293,7 @@ export function HotspotEditOverlay({
     window.addEventListener("pointerup", up);
   }
 
-  function beginPolygonAdd(event: React.MouseEvent) {
-    if (tool !== "polygon" || selectedIndex == null) return;
-    if (suppressClick.current) { suppressClick.current = false; return; }
-    if ((event.target as Element).closest(".hotspot-edit-control, .hotspot-edit-handle")) return;
-    if (addTimer.current != null) window.clearTimeout(addTimer.current);
-    const point = norm(event.clientX, event.clientY);
-    const index = selectedIndex;
-    addTimer.current = window.setTimeout(() => {
-      addTimer.current = null;
-      const latest = areaFromCurrent(index);
-      const base = latest?.kind === "polygon" ? latest.points : [];
-      if (base.length >= 64) return;
-      commit(index, { area: { kind: "polygon", points: [...base, point] }, target: null });
-    }, 180);
-  }
-
-  const interactive = tool === "rect" || tool === "polygon" || tool === "free";
+  const interactive = tool === "rect" || tool === "free";
   const sprites = Object.keys(stateAt?.visual.sprites ?? {});
   const insertIds = Object.keys(stateAt?.visual.inserts ?? {});
   return (
@@ -323,13 +302,8 @@ export function HotspotEditOverlay({
       className={`hotspot-edit-overlay${interactive ? " drawing" : ""}${playerView ? " player-view" : ""}`}
       data-testid="hotspot-edit-overlay"
       data-tool={tool}
-      onPointerDownCapture={() => { suppressClick.current = false; }}
       onPointerDown={beginRectDraw}
-      onClick={beginPolygonAdd}
       onDoubleClick={(event) => {
-        if (addTimer.current != null) { window.clearTimeout(addTimer.current); addTimer.current = null; }
-        suppressClick.current = false;
-        if (tool === "polygon") { setTool("select"); return; }
         // Double-click on a chosen free shape's edge adds a point there.
         if (tool === "select" && selectedIndex != null && selectedArea?.kind === "polygon") {
           const added = insertVertex(selectedArea.points, norm(event.clientX, event.clientY));
@@ -342,20 +316,6 @@ export function HotspotEditOverlay({
           <button type="button" className="small" data-testid="hotspot-undo" disabled={!canUndo} onClick={() => { updatePreview(null); undo(); }}>
             ↶
           </button>
-          {(tool === "sprite" || tool === "insert") && (
-            <span className="hotspot-stamp-options">
-              {tool === "sprite" && sprites.map((id) => (
-                <button type="button" key={id} className="small" data-testid={`hotspot-stamp-option-${id}`} onClick={() => selectedIndex != null && commit(selectedIndex, { target: { kind: "sprite", character: id }, area: null })}>
-                  {id}
-                </button>
-              ))}
-              {tool === "insert" && insertIds.map((id) => (
-                <button type="button" key={id} className="small" data-testid={`hotspot-stamp-option-${id}`} onClick={() => selectedIndex != null && commit(selectedIndex, { target: { kind: "insert", insert: id }, area: null })}>
-                  {id}
-                </button>
-              ))}
-            </span>
-          )}
         </div>
       )}
       {!playerView && list.map((hotspot, index) => {
@@ -366,7 +326,11 @@ export function HotspotEditOverlay({
         return (
           <button key={`zone-${index}`} type="button" className={`hotspot-zone hotspot-edit-control${selectedIndex === index ? " selected" : ""}${box ? "" : " listed"}`}
             data-testid={`hotspot-zone-${index}`} aria-pressed={selectedIndex === index}
-            aria-label={t("hotspots.zone", { name: target ? `${name} (${target.kind === "sprite" ? characterName(snapshot?.project ?? {}, target.character) : target.insert})` : name })}
+            aria-label={(() => {
+              const named = target ? `${name} (${target.kind === "sprite" ? characterName(snapshot?.project ?? {}, target.character) : target.insert})` : name;
+              // «Зона: Дверь» for a hint; a zone named by its order reads «Зона 2».
+              return (hotspot as { tooltip?: string | null }).tooltip?.trim() ? t("hotspots.zone", { name: named }) : named;
+            })()}
             style={box ? { left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` } : undefined}
             onPointerDown={(event) => { if (selectedIndex === index && tool === "select") startMove(index, event); }}
             onClick={(event) => { event.stopPropagation(); select(step.id, listPrefix, index); }}

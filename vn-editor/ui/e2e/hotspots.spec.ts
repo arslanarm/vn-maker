@@ -7,10 +7,10 @@ test("hotspots step: required/goto, preview overlay, views/nav and graph edge", 
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await addStep(page, "hotspots");
   const form = panel(page).locator(".hotspots-form");
-  await form.locator('select[data-issue-field="complete"]').selectOption("all_required");
+  await form.getByRole("radio", { name: "All required hotspots" }).click();
   await panel(page).getByTestId("add-hotspot-hotspots").click();
-  const item = panel(page).locator(".hotspot-item").first();
-  await item.locator('input[type="checkbox"]').nth(0).check(); // required
+  const item = panel(page).getByTestId("hotspot-fields");
+  await item.getByRole("switch", { name: "Required" }).click();
   await item.getByLabel("On activation").selectOption("goto");
   const target = item.getByLabel("Target scene");
   await target.selectOption("hallway");
@@ -32,7 +32,10 @@ test("hotspots step: required/goto, preview overlay, views/nav and graph edge", 
   const view1 = panel(page).getByTestId("hotspot-view-0");
   await view1.getByLabel(/Navigation links Right/).selectOption("view_2");
   await view1.getByTestId("add-hotspot-views[0].hotspots").click();
-  const second = view1.locator(".hotspot-item").nth(1);
+  // The new zone is chosen: its fields follow the zone cards.
+  await expect(view1.getByTestId("hotspot-views[0].hotspots[1]")).toHaveClass(/selected/);
+  const second = panel(page).getByTestId("hotspot-fields");
+  await expect(second).toHaveAttribute("data-zone", "views[0].hotspots[1]");
   await second.getByLabel("On activation").selectOption("examine");
   await second.getByRole("button", { name: "+ Substep" }).click();
   await expect(second.locator(".hotspot-substep")).toBeVisible();

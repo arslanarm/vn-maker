@@ -13,18 +13,18 @@ async function waitMockFrame(page: import("@playwright/test").Page): Promise<Fra
   return mockFrame(page);
 }
 
-async function addHotspotsStep(page: import("@playwright/test").Page) {
+async function addHotspotsStep(page: import("@playwright/test").Page, withZone = true) {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await addStep(page, "hotspots");
-  await panel(page).getByTestId("add-hotspot-hotspots").click();
+  if (withZone) await panel(page).getByTestId("add-hotspot-hotspots").click();
 }
 
 test("draw rect on preview, aspect switch keeps normalized coords, numeric fields sync", async ({ page }) => {
-  await addHotspotsStep(page);
-  const item = panel(page).locator(".hotspot-item").first();
-  await item.getByTestId("hotspot-draw-rect").click();
+  await addHotspotsStep(page, false);
+  // The stage toolbar's Rectangle draws the first zone.
+  await page.getByTestId("hotspot-tool-rect").click();
   const overlay = page.getByTestId("hotspot-edit-overlay");
   await expect(overlay).toHaveAttribute("data-tool", "rect");
   await expect(overlay).toHaveCSS("pointer-events", "auto");
@@ -52,7 +52,9 @@ test("draw rect on preview, aspect switch keeps normalized coords, numeric field
   expect(area.y).toBeCloseTo(0.3, 1);
   expect(area.w).toBeCloseTo(0.4, 1);
   expect(area.h).toBeCloseTo(0.4, 1);
-  await expect(item.locator('[data-issue-field$=".area.x"]')).toHaveValue(String(area.x));
+  // The «Position and size» fold shows the same values in %.
+  await panel(page).getByTestId("hotspot-points").locator("summary").click();
+  await expect(panel(page).locator('[data-issue-field$=".area.x"] input')).toHaveValue(String(Math.round(area.x * 1000) / 10));
   // Switch aspect: the same normalized rect is still shown at same % coordinates.
   await page.locator('[data-aspect="21:9"]').click();
   await page.waitForTimeout(350);
@@ -77,51 +79,55 @@ test("draw rect on preview, aspect switch keeps normalized coords, numeric field
   await overlay.getByTestId("hotspot-undo").click();
 });
 
-test("drag polygon point, add points, enforce 64-point limit", async ({ page }) => {
-  await addHotspotsStep(page);
-  const item = panel(page).locator(".hotspot-item").first();
-  await item.getByLabel("Area shape").selectOption("polygon");
-  await item.getByTestId("hotspot-draw-polygon").click();
+test("drag a free shape's point, add points in the fold, enforce 64-point limit", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
+  await addStep(page, "hotspots");
   const overlay = page.getByTestId("hotspot-edit-overlay");
-  await expect(overlay).toHaveAttribute("data-tool", "polygon");
   await overlay.scrollIntoViewIfNeeded();
-  const handle = overlay.locator('.hotspot-edit-handle.point[data-point="0"]');
-  await expect(handle).toBeVisible({ timeout: 8000 });
   const sb = await overlay.boundingBox();
-  const hb = await handle.boundingBox();
-  if (!sb || !hb) throw new Error("no handles");
-  const beforePoints = await page.evaluate(() => {
+  if (!sb) throw new Error("no overlay box");
+  // Draw a free shape with the stage toolbar; the new zone is chosen.
+  await page.getByTestId("hotspot-tool-free").click();
+  const cx = sb.x + sb.width * 0.3;
+  const cy = sb.y + sb.height * 0.4;
+  await page.mouse.move(cx, cy - 60);
+  await page.mouse.down();
+  for (const [dx, dy] of [[60, -30], [90, 20], [60, 70], [0, 80], [-60, 40], [-60, -20]]) await page.mouse.move(cx + dx, cy + dy, { steps: 4 });
+  await page.mouse.up();
+  const item = panel(page).getByTestId("hotspot-fields");
+  await expect(overlay).toHaveAttribute("data-tool", "select");
+  type P = { x: number; y: number };
+  const points = () => page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
-    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
+    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points as P[];
   });
-  await handle.hover();
+  await expect(overlay.locator(".hotspot-edit-handle.point").first()).toBeVisible({ timeout: 8000 });
+  const start = await points();
+  const beforePoints = start.length;
+  // The right-most point, away from the move handle at the top.
+  const right = start.reduce((best, p, i) => (p.x > start[best].x ? i : best), 0);
+  const hb = await overlay.locator(`.hotspot-edit-handle.point[data-point="${right}"]`).boundingBox();
+  if (!hb) throw new Error("no handles");
   await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
   await page.mouse.down();
-  await page.mouse.move(sb.x + sb.width * 0.6, sb.y + sb.height * 0.6, { steps: 8 });
+  await page.mouse.move(sb.x + sb.width * 0.7, sb.y + sb.height * 0.6, { steps: 8 });
   await page.mouse.up();
-  await expect.poll(async () => page.evaluate(() => {
-    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
-    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points[0].x;
-  })).toBeGreaterThan(0.5);
-  const first = await page.evaluate(() => {
-    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
-    const step = store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots");
-    return step.hotspots[0].area.points[0];
-  });
-  expect(first.x).toBeGreaterThan(0.5);
-  expect(first.y).toBeGreaterThan(0.5);
-  await expect.poll(async () => page.evaluate(() => {
-    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
-    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
-  })).toBe(beforePoints);
-  // Real click on empty background adds a point while polygon tool is active.
-  await page.mouse.click(sb.x + sb.width * 0.3, sb.y + sb.height * 0.8);
-  await expect.poll(async () => (await item.locator(".hotspot-points .row").count())).toBe(beforePoints + 1);
+  await expect.poll(async () => (await points())[right].x).toBeGreaterThan(0.6);
+  await expect.poll(async () => (await points()).length).toBe(beforePoints);
+  // «Points (N)» lists them in %; «+ Point» adds up to 64.
+  const fold = item.getByTestId("hotspot-points");
+  await expect(fold.locator("summary")).toHaveText(`Points (${beforePoints})`);
+  await fold.locator("summary").click();
+  await expect(fold.locator('[data-testid^="hotspot-point-"]')).toHaveCount(beforePoints);
+  await expect(fold).toContainText("Arrows: 1 %, with Shift — 10 %");
   const add = item.getByTestId("hotspot-add-point");
-  for (let i = 0; i < 60; i += 1) await add.click();
+  for (let i = beforePoints; i < 64; i += 1) await add.click();
   await expect(add).toBeDisabled();
   await expect(add).toContainText("64/64");
-  // Alt-click removes a polygon vertex (until 3 remain); double-click closes the polygon tool.
+  await expect(fold.locator("summary")).toHaveText("Points (64)");
+  // Alt-click removes a polygon vertex (until 3 remain).
   const before = await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
     return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
@@ -147,97 +153,12 @@ test("drag polygon point, add points, enforce 64-point limit", async ({ page }) 
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
     return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
   })).toBe(beforeMove);
-  await page.mouse.dblclick(sb.x + sb.width * 0.15, sb.y + sb.height * 0.85);
-  await expect(overlay).toHaveAttribute("data-tool", "select");
-  await expect.poll(async () => page.evaluate(() => {
-    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
-    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
-  })).toBe(before - 1);
 });
 
-test("polygon tool adds a point after double-click finish and re-select", async ({ page }) => {
+test("view nav arrow switches view, hint/show-all work, once hides, «Around Anna» makes a zone on the sprite", async ({ page }) => {
   await addHotspotsStep(page);
-  const item = panel(page).locator(".hotspot-item").first();
-  await item.getByLabel("Area shape").selectOption("polygon");
-  await item.getByTestId("hotspot-draw-polygon").click();
-  const overlay = page.getByTestId("hotspot-edit-overlay");
-  await expect(overlay).toHaveAttribute("data-tool", "polygon");
-  await expect(overlay.locator(".hotspot-edit-handle.point").first()).toBeVisible({ timeout: 8000 });
-  await overlay.scrollIntoViewIfNeeded();
-  const sb = await overlay.boundingBox();
-  if (!sb) throw new Error("no overlay box");
-  const count = () => page.evaluate(() => {
-    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
-    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
-  });
-  const before = await count();
-  await page.mouse.dblclick(sb.x + sb.width * 0.8, sb.y + sb.height * 0.3);
-  await expect(overlay).toHaveAttribute("data-tool", "select");
-  await expect.poll(count).toBe(before);
-  // Re-entering polygon mode must not swallow the first real click.
-  await item.getByTestId("hotspot-draw-polygon").click();
-  await expect(overlay).toHaveAttribute("data-tool", "polygon");
-  await overlay.scrollIntoViewIfNeeded();
-  const sb2 = await overlay.boundingBox();
-  if (!sb2) throw new Error("no overlay box after re-entering polygon");
-  await page.mouse.click(sb2.x + sb2.width * 0.3, sb2.y + sb2.height * 0.8);
-  await expect.poll(count).toBe(before + 1);
-});
-
-test("click adds a point after a drag released outside the overlay", async ({ page }) => {
-  await addHotspotsStep(page);
-  const item = panel(page).locator(".hotspot-item").first();
-  await item.getByLabel("Area shape").selectOption("polygon");
-  await item.getByTestId("hotspot-draw-polygon").click();
-  const overlay = page.getByTestId("hotspot-edit-overlay");
-  await expect(overlay).toHaveAttribute("data-tool", "polygon");
-  await expect(overlay.locator(".hotspot-edit-handle.point").first()).toBeVisible({ timeout: 8000 });
-  await overlay.scrollIntoViewIfNeeded();
-  const sb = await overlay.boundingBox();
-  const moveHandle = overlay.getByTestId("hotspot-move-handle");
-  const mb = await moveHandle.boundingBox();
-  if (!sb || !mb) throw new Error("no overlay or move handle");
-  const count = () => page.evaluate(() => {
-    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
-    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
-  });
-  const before = await count();
-  await page.mouse.move(mb.x + mb.width / 2, mb.y + mb.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(sb.x + sb.width + 60, sb.y + sb.height + 40, { steps: 6 });
-  await page.mouse.up();
-  await expect.poll(count).toBe(before);
-  await page.mouse.click(sb.x + sb.width * 0.3, sb.y + sb.height * 0.8);
-  await expect.poll(count).toBe(before + 1);
-});
-
-test("single click selects the polygon tool again after double-click finishes a polygon", async ({ page }) => {
-  await addHotspotsStep(page);
-  const item = panel(page).locator(".hotspot-item").first();
-  await item.getByLabel("Area shape").selectOption("polygon");
-  await item.getByTestId("hotspot-draw-polygon").click();
-  const overlay = page.getByTestId("hotspot-edit-overlay");
-  await expect(overlay).toHaveAttribute("data-tool", "polygon");
-  await expect(overlay.locator(".hotspot-edit-handle.point").first()).toBeVisible({ timeout: 8000 });
-  await overlay.scrollIntoViewIfNeeded();
-  const sb = await overlay.boundingBox();
-  if (!sb) throw new Error("no overlay box");
-  const count = () => page.evaluate(() => {
-    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
-    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
-  });
-  const before = await count();
-  await page.mouse.dblclick(sb.x + sb.width * 0.8, sb.y + sb.height * 0.3);
-  await expect(overlay).toHaveAttribute("data-tool", "select");
-  await expect.poll(count).toBe(before);
-  // The first single click after finishing must still work.
-  await item.getByTestId("hotspot-draw-polygon").click();
-  await expect(overlay).toHaveAttribute("data-tool", "polygon");
-});
-test("view nav arrow switches view, hint/show-all work, once hides, target stamp sets sprite", async ({ page }) => {
-  await addHotspotsStep(page);
-  const item = panel(page).locator(".hotspot-item").first();
-  await item.locator('input[type="checkbox"]').nth(1).check(); // once
+  const item = panel(page).getByTestId("hotspot-fields");
+  await item.getByRole("switch", { name: "Once" }).click();
   const frame = await waitMockFrame(page);
   await expect(frame.locator('[data-hotspot="hotspot_1"]')).toBeVisible();
   // R8: zones on the stage cover the picture until "Show as player sees".
@@ -255,12 +176,13 @@ test("view nav arrow switches view, hint/show-all work, once hides, target stamp
   // Target stamp: pick the visible Anna sprite (back to editing the zones).
   await page.getByTestId("hotspot-tool-player").click();
   await expect(page.getByTestId("hotspot-tool-player")).toHaveAttribute("aria-pressed", "false");
-  await item.getByTestId("hotspot-stamp-sprite").click();
-  await page.getByTestId("hotspot-stamp-option-anna").click();
+  await page.getByTestId("hotspot-tool-around-anna").click();
   await expect.poll(() => page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
-    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].target;
+    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[1].target;
   })).toEqual({ kind: "sprite", character: "anna" });
+  // Its card says what it is around.
+  await expect(panel(page).getByTestId("hotspot-hotspots[1]")).toContainText(/Around (Anna|Анна)/);
 
   // Views: two views, right nav link on view 1 switches preview away from view 1.
   await panel(page).locator(".hotspots-form").getByRole("button", { name: "Multiple views…" }).click();

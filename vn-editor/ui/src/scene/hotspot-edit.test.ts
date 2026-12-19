@@ -4,8 +4,8 @@ import { useHotspotEdit } from "./hotspot-edit";
 describe("hotspot edit store", () => {
   it("selects a hotspot/tool and clears", () => {
     useHotspotEdit.getState().select("h1", "hotspots", 2);
-    useHotspotEdit.getState().setTool("polygon");
-    expect(useHotspotEdit.getState()).toMatchObject({ stepId: "h1", path: "hotspots", index: 2, tool: "polygon" });
+    useHotspotEdit.getState().setTool("free");
+    expect(useHotspotEdit.getState()).toMatchObject({ stepId: "h1", path: "hotspots", index: 2, tool: "free" });
     useHotspotEdit.getState().clear();
     expect(useHotspotEdit.getState()).toMatchObject({ stepId: null, index: null, tool: "select" });
   });
@@ -28,11 +28,12 @@ describe("hotspot list edits (stage drawing)", () => {
     expect(hotspotList(inView.step, "views[1].hotspots")[2]).toMatchObject({ id: "hotspot_2", area: null, target: { kind: "sprite", character: "anna" } });
   });
 
-  it("removes a hotspot and names it by its hint, then its id", () => {
+  it("removes a hotspot and names it by its hint, else «Zone N» by order (never the id)", () => {
     expect(hotspotList(removeHotspotFromStep(viewed, "views[1].hotspots", 0), "views[1].hotspots")).toEqual([{ id: "hotspot_3" }]);
     expect(nextHotspotId([{ id: "hotspot_1" }, { id: "hotspot_2" }])).toBe("hotspot_3");
     expect(hotspotName({ id: "door", tooltip: " Open the door " }, 0)).toBe("Open the door");
-    expect(hotspotName({ id: "door", tooltip: null }, 0)).toBe("door");
+    expect(hotspotName({ id: "door", tooltip: null }, 0)).toBe("Zone 1");
+    expect(hotspotName({ id: "hotspot_7", tooltip: "  " }, 2)).toBe("Zone 3");
     expect(hotspotList(flat, "views[9].hotspots")).toEqual([]);
   });
 });

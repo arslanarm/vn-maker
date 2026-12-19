@@ -18,7 +18,7 @@ const words = {
     undo: "Undo",
     old: "This preview can't show effects part-way. The settings still work",
     scene: "Use ▶ to watch a scene change",
-    zone: "Zone: hotspot_1",
+    zone: "Zone 1",
   },
   ru: {
     open: "Открыть демо-проект",
@@ -30,7 +30,7 @@ const words = {
     undo: "Отменить",
     old: "Этот предпросмотр не показывает эффект по ходу. Настройки работают",
     scene: "Смену сцены смотрите кнопкой ▶",
-    zone: "Зона: hotspot_1",
+    zone: "Зона 1",
   },
 } as const;
 
@@ -256,7 +256,8 @@ for (const lang of LANGS) {
     expect((await hotspots())[1].area.points.length).toBeGreaterThanOrEqual(3);
 
     // The free shape leads to the hallway.
-    const item = page.getByTestId("hotspot-hotspots[1]");
+    await expect(page.getByTestId("hotspot-hotspots[1]")).toHaveClass(/selected/);
+    const item = page.getByTestId("hotspot-fields");
     await item.locator("select").filter({ has: page.locator('option[value="goto"]') }).selectOption("goto");
     await item.locator("select").filter({ has: page.locator('option[value="hallway"]') }).selectOption("hallway");
     await expect.poll(async () => (await hotspots())[1].then).toEqual({ goto: "hallway" });
