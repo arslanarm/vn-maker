@@ -219,51 +219,66 @@ fn credit_line(path: &str, credit: &AssetCredit) -> String {
     format!("- {}", parts.join(" — "))
 }
 
-/// The generated `licenses/CREDITS.md`, or `None` when no asset entry has any
-/// data (export then copies the hand-written file as before, byte for byte).
-///
-/// Assets are grouped by licence in [`LICENCES`] order and sorted by path;
-/// the artist's own work is not listed. The hand-written credits text
-/// follows verbatim as "Other notes".
-pub fn credits_markdown(project: &Project, hand_written: Option<&str>) -> Option<String> {
-    let entries: Vec<(&String, &AssetCredit)> = project
+/// One licence group of asset credits: entries sorted by path.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CreditGroup<'a> {
+    /// `None` collects entries with data but no licence yet.
+    pub licence: Option<Licence>,
+    pub entries: Vec<(&'a str, &'a AssetCredit)>,
+}
+
+impl CreditGroup<'_> {
+    /// The group heading: the licence label, or "Licence not set".
+    pub fn label(&self) -> &'static str {
+        self.licence.map_or("Licence not set", Licence::label)
+    }
+}
+
+/// Asset credits grouped as every credits list shows them: [`LICENCES`]
+/// order without the artist's own work, then entries with no licence.
+/// Empty entries and groups are left out. The generated credits file and
+/// the in-game credits page are both built from this.
+pub fn asset_credit_groups(project: &Project) -> Vec<CreditGroup<'_>> {
+    let entries: Vec<(&str, &AssetCredit)> = project
         .meta
         .assets
         .iter()
         .filter(|(_, credit)| !credit.is_empty())
+        .map(|(path, credit)| (path.as_str(), credit))
         .collect();
-    if entries.is_empty() {
+    LICENCES
+        .into_iter()
+        .filter(|licence| *licence != Licence::Own)
+        .map(Some)
+        .chain([None])
+        .filter_map(|licence| {
+            let entries: Vec<_> = entries
+                .iter()
+                .copied()
+                .filter(|(_, credit)| credit.licence == licence)
+                .collect();
+            (!entries.is_empty()).then_some(CreditGroup { licence, entries })
+        })
+        .collect()
+}
+
+/// The generated `licenses/CREDITS.md`, or `None` when no asset entry has any
+/// data (export then copies the hand-written file as before, byte for byte).
+///
+/// Assets are grouped by [`asset_credit_groups`]; the hand-written credits
+/// text follows verbatim as "Other notes".
+pub fn credits_markdown(project: &Project, hand_written: Option<&str>) -> Option<String> {
+    if project.meta.assets.values().all(AssetCredit::is_empty) {
         return None;
     }
     let mut out = String::from("# Credits\n");
-    let mut groups: Vec<(&str, Vec<String>)> = Vec::new();
-    for licence in LICENCES {
-        if licence == Licence::Own {
-            continue;
-        }
-        let lines: Vec<String> = entries
-            .iter()
-            .filter(|(_, credit)| credit.licence == Some(licence))
-            .map(|(path, credit)| credit_line(path, credit))
-            .collect();
-        if !lines.is_empty() {
-            groups.push((licence.label(), lines));
-        }
-    }
-    let unset: Vec<String> = entries
-        .iter()
-        .filter(|(_, credit)| credit.licence.is_none())
-        .map(|(path, credit)| credit_line(path, credit))
-        .collect();
-    if !unset.is_empty() {
-        groups.push(("Licence not set", unset));
-    }
+    let groups = asset_credit_groups(project);
     if !groups.is_empty() {
         out.push_str("\n## Assets\n");
-        for (label, lines) in groups {
-            out.push_str(&format!("\n### {label}\n"));
-            for line in lines {
-                out.push_str(&line);
+        for group in &groups {
+            out.push_str(&format!("\n### {}\n", group.label()));
+            for (path, credit) in &group.entries {
+                out.push_str(&credit_line(path, credit));
                 out.push('\n');
             }
         }
