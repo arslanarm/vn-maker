@@ -21,7 +21,8 @@
       #still-stage .still-insert-img { display: block; width: 100%; height: 100%; object-fit: contain; }
       #still-stage .still-sprite { position: absolute; transform: translate(-50%, -100%); }
       #still-stage .still-line { box-sizing: border-box; position: absolute; left: 4%; top: 68%; width: 92%; height: 24%; overflow: hidden; padding: 12px 16px; background: rgba(8, 10, 18, .88); border: 2px solid #7896d2; color: #fff; white-space: pre-wrap; }
-      #still-stage .still-line.caption { left: 10%; width: 80%; top: 12%; height: auto; background: none; border: 0; text-align: center; font: 600 clamp(18px, 4vw, 48px) Georgia, serif; letter-spacing: 0.06em; }
+      #still-stage .still-line.caption { left: 10%; width: 80%; top: 12%; height: auto; background: none; border: 0; text-align: center; font: 600 clamp(18px, 4vw, 48px) Georgia, serif; line-height: 1.25; letter-spacing: 0.06em; }
+      #still-stage .still-line.caption .still-text::before { content: "\200b"; }
       #still-stage .rich-tag { color: #8fb7ff; }
       #still-stage .rich-shake, #still-stage .rich-wave { display: inline; }
       @font-face { font-family: "Mock Golos"; src: url("../fonts/golos/golos-text-cyrillic-wght-normal.woff2") format("woff2"); font-weight: 400 900; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }

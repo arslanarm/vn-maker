@@ -4063,6 +4063,22 @@ mod tests {
         assert_eq!(text["font_file"], "assets/n.ttf");
         assert!((text["wrap_width"].as_f64().unwrap() - caption.rect.w as f64).abs() < 0.01);
         assert!((text["font"]["baseline"].as_f64().unwrap() - 40.0).abs() < 0.01);
+        // While the editor hides the player's letters, the caption's rect and
+        // text response stay the full geometry of the real text.
+        set_text_hidden(true);
+        let hidden_snap = stage_snapshot_with(&theme, 7, None);
+        let hidden_caption = hidden_snap
+            .elements
+            .iter()
+            .find(|element| element.id == "game.dialogue.caption")
+            .expect("caption while typing");
+        assert_eq!(hidden_caption.rect, caption.rect);
+        let hidden_text = text_response(&theme, &hidden_snap, Some(&overlay));
+        assert_eq!(hidden_text["hidden"], true);
+        assert_eq!(hidden_text["rect"], text["rect"]);
+        assert_eq!(hidden_text["wrap_width"], text["wrap_width"]);
+        assert_eq!(hidden_text["lines"], text["lines"]);
+        reset_text_hidden();
     }
 
     #[test]
