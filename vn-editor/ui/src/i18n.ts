@@ -3847,14 +3847,29 @@ function storedLocale(): Locale | null {
   }
 }
 
+/** The editor's language was picked before (by the author or on a first
+ * start), so the system's language no longer decides it. */
+let localeChosen = storedLocale() !== null;
 let currentLocale: Locale = storedLocale() ?? detectLocale();
+
+export function isLocaleChosen(): boolean {
+  return localeChosen;
+}
+
+/** On the very first start the editor speaks the system's language (QA D5):
+ * `ru_RU.UTF-8` → ru. Null: keep the language as it is. */
+export function firstStartLocale(chosen: boolean, osLocale: string | null | undefined): Locale | null {
+  if (chosen || !osLocale) return null;
+  return detectLocale(osLocale);
+}
 
 export function getLocale(): Locale {
   return currentLocale;
 }
 
-export function setCurrentLocale(locale: Locale): void {
+export function setCurrentLocale(locale: Locale, chosen = true): void {
   currentLocale = locale;
+  if (chosen) localeChosen = true;
   try {
     if (typeof localStorage !== "undefined") localStorage.setItem(STORAGE_KEY, locale);
     if (typeof document !== "undefined") document.documentElement.lang = locale;

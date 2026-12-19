@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { t } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { LanguageSwitch } from "../components/LanguageSwitch";
@@ -16,9 +16,16 @@ export function Welcome() {
   useI18n();
   const { recent, infoMock, saving, error, errorSource, openPath, create, startTutorial, openExample, clearNotices } = useEditor();
   const [title, setTitle] = useState("");
-  const [parent, setParent] = useState("/tmp/vn-editor-project");
+  const [parent, setParent] = useState("");
   const [resolution, setResolution] = useState(0);
   const [creating, setCreating] = useState(false);
+  // Documents/VN-Maker on every system, asked from the app (QA M6).
+  useEffect(() => {
+    if (!creating) return;
+    let live = true;
+    void useEditor.getState().api.defaultProjectsDir().then((dir) => { if (live) setParent((now) => now || dir); }, () => undefined);
+    return () => { live = false; };
+  }, [creating]);
   const picked = RESOLUTIONS[resolution];
   const exampleLabel = infoMock ? t("welcome.openDemo") : t("welcome.openExample");
 
@@ -76,8 +83,8 @@ export function Welcome() {
         )}
         {creating && (
           <form onSubmit={submit} className="form v2-welcome-form">
-            <label>{t("welcome.title")}<input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
-            <label>{t("welcome.parent")}<span className="row"><input value={parent} onChange={(event) => setParent(event.target.value)} required /><button type="button" onClick={() => void pickParent()}>{t("common.choose")}</button></span></label>
+            <label>{t("welcome.title")}<input data-testid="welcome-title" value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
+            <label>{t("welcome.parent")}<span className="row"><input data-testid="welcome-parent" value={parent} onChange={(event) => setParent(event.target.value)} required /><button type="button" onClick={() => void pickParent()}>{t("common.choose")}</button></span></label>
             <label>{t("welcome.resolution")}<select value={resolution} onChange={(event) => setResolution(Number(event.target.value))}>{RESOLUTIONS.map((option, index) => <option key={option.label} value={index}>{option.label}</option>)}</select></label>
             <div className="row"><button className="primary" type="submit" disabled={saving || !title.trim()}>{t("welcome.create")}</button><button type="button" onClick={() => setCreating(false)}>{t("common.cancel")}</button></div>
           </form>

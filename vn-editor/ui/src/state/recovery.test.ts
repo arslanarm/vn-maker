@@ -93,6 +93,7 @@ function api(snapshot: ProjectSnapshot = makeSnapshot()): EditorApi {
       screens_issues: [],
       runtime_stuck: null,
     })),
+    defaultProjectsDir: vi.fn(async () => "/home/artist/Documents/VN-Maker"),
     pickFolder: vi.fn(async () => null),
     pickImportFiles: vi.fn(async () => []),
     pickSaveFolder: vi.fn(async () => null),
