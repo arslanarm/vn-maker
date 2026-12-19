@@ -1053,14 +1053,21 @@ mod tests {
         );
         assert!(error.details.unwrap_or_default().contains("project.json"));
 
+        let future = vn_core::FORMAT_VERSION + 1;
         std::fs::write(
             root.join("project.json"),
-            r#"{"format_version":10,"title":"Future","start_scene":"start","variables":[]}"#,
+            format!(
+                r#"{{"format_version":{future},"title":"Future","start_scene":"start","variables":[]}}"#
+            ),
         )
         .unwrap();
         let error = read_project_dir(&root).unwrap_err().to_app_error();
         assert_eq!(error.code, "format.unsupported_version");
-        assert_eq!(error.params.get("found").map(String::as_str), Some("10"));
+        let found = future.to_string();
+        assert_eq!(
+            error.params.get("found").map(String::as_str),
+            Some(found.as_str())
+        );
         assert_eq!(
             error.target.as_deref(),
             Some(&vn_core::FixTarget::ProjectFolder)
