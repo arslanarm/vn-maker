@@ -24,13 +24,13 @@ const words = {
     inPanel: "This answer isn't on the stage yet. Finish typing it in the panel.",
     ending: "How it ends",
     // "talk" sets no background of its own: Rooftop's carries over (#9xu2ziyg).
-    stay: "Shown: background and characters as at the end of “Rooftop”; Shown as if you stay in this scene: jumps before the selected moment are skipped; at moment 2, answer 1 is picked.",
+    stay: "Shown: background and characters as at the end of “Rooftop”; jumps before the selected moment are skipped; at moment 2, answer 1 is picked.",
   },
   ru: {
     open: "Открыть демо-проект",
     inPanel: "Этого ответа пока нет на сцене. Допечатайте его в панели.",
     ending: "Как заканчивается сцена",
-    stay: "Показано: фон и персонажи — как в конце «Rooftop»; Показано, если остаться в этой сцене: переходы до выбранного момента пропущены; в моменте 2 выбран ответ 1.",
+    stay: "Показано: фон и персонажи — как в конце «Rooftop»; переходы до выбранного момента пропущены; в моменте 2 выбран ответ 1.",
   },
 } as const;
 

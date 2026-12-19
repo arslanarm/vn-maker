@@ -325,7 +325,7 @@ for candidate in web linux; do
     if wants "$candidate"; then OLD_TARGET="$candidate"; break; fi
 done
 if [ -n "$OLD_TARGET" ]; then
-    echo "==> export with a $OLD_TARGET template from before effect_scrub_version and scene_transition_scrub_version"
+    echo "==> export with a $OLD_TARGET template from before effect_scrub_version, scene_transition_scrub_version and still_lead_in_version"
     OLD_TEMPLATES="$OUT/old-scrub-templates"
     OLD_OUT="$OUT/old-scrub-out"
     rm -rf "$OLD_TEMPLATES" "$OLD_OUT"
@@ -343,7 +343,7 @@ PYEOF
     "$CLI" examples/demo --target "$OLD_TARGET" --templates "$OLD_TEMPLATES" --out "$OLD_OUT"
     OLD_GAME=$(find "$OLD_OUT" -maxdepth 1 \( -name "*-$OLD_TARGET.zip" -o -name "*-$OLD_TARGET.tar.gz" \) | head -n 1)
     [ -n "$OLD_GAME" ] || { echo "export with a template without effect_scrub_version produced nothing" >&2; exit 1; }
-    echo "old template without effect_scrub_version and scene_transition_scrub_version: export ok ($(basename "$OLD_GAME"))"
+    echo "old template without effect_scrub_version, scene_transition_scrub_version and still_lead_in_version: export ok ($(basename "$OLD_GAME"))"
     rm -rf "$OLD_TEMPLATES" "$OLD_OUT"
 fi
 
