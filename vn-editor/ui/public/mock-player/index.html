@@ -1066,7 +1066,7 @@
               el("menus.slider", r(0.15, 0.31, 0.7, 0.12)),
               el("menus.checkbox", r(0.15, 0.47, 0.7, 0.1)),
               el("menus.buttons", r(0.34, 0.82, 0.32, 0.08)),
-            ];
+            ].concat(screen === "settings" ? optionGroupElements() : []);
           }
           if (screen === "save" || screen === "load") {
             const grid = lastGoodTheme && lastGoodTheme.save_slots ? lastGoodTheme.save_slots.grid_positioning : null;
@@ -1202,6 +1202,31 @@
             else answer({ hash, bytes });
           });
         });
+        // The settings screen's own groups (first tab), named like vn-core and the
+        // player: `options.group.<group.id>`, its rows `options.widget.<setting>`.
+        // The built-in layout has no groups.
+        function optionGroupElements() {
+          const options = lastGoodTheme && lastGoodTheme.options;
+          const tabs = options && options.tabs && Array.isArray(options.tabs.items) ? options.tabs.items : [];
+          if (!tabs.length || !Array.isArray(options.groups)) return [];
+          const items = [];
+          const y = [0.27, 0.27];
+          options.groups
+            .filter((group) => group.tab === tabs[0].id && Array.isArray(group.items) && group.items.length)
+            .forEach((group) => {
+              const column = Number(group.column) === 1 ? 1 : 0;
+              const x = column ? 0.54 : 0.06;
+              const top = y[column];
+              const id = `options.group.${group.id}`;
+              // The title strip, then the rows: a click on the title picks the group.
+              items.push(el(id, r(x, top, 0.4, 0.05 + group.items.length * 0.06), { kind: "group", source: "theme" }));
+              group.items.forEach((setting, row) => {
+                items.push(el(`options.widget.${setting}`, r(x, top + 0.05 + row * 0.06, 0.4, 0.055), { kind: "widget", source: "theme", child_of: id }));
+              });
+              y[column] = top + 0.05 + group.items.length * 0.06 + 0.03;
+            });
+          return items;
+        }
         function inside(hit, x, y) {
           const rect = hit.rect;
           return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
