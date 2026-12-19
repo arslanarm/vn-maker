@@ -35,16 +35,26 @@ for (const lang of LANGS) {
     await expect(line(page)).toHaveAttribute("data-shown", "1");
     await expect(line(page)).toHaveAttribute("data-color", "#4664a0");
 
-    // A click on the line (28 % down the stage) opens its inspector.
+    // The line is 2 px, so its click target is 12 px around it: a click 5
+    // reference px above its centre (28 % down the stage) opens its inspector.
     const overlay = page.getByTestId("visual-overlay");
     await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
     const box = await overlay.boundingBox();
     if (!box) throw new Error("visual overlay has no box");
-    await page.mouse.click(box.x + box.width * 0.05, box.y + box.height * (0.28 + 1 / 720));
+    const px = box.height / 720;
+    const centre = box.y + box.height * 0.28 + 1 * px;
+    await page.mouse.click(box.x + box.width * 0.05, centre - 5 * px);
     const inspector = page.getByTestId("v2-inspector");
     await expect(inspector).toHaveAttribute("data-owner", "title.divider");
     await expect(inspector).toContainText(words[lang].owner);
-    await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "title.divider");
+    // The selection frame outlines the drawn line, not the click target.
+    const frame = page.getByTestId("visual-outline-selected");
+    await expect(frame).toHaveAttribute("data-visual-element-id", "title.divider");
+    const framed = await frame.boundingBox();
+    if (!framed) throw new Error("selection frame has no box");
+    expect(Math.abs(framed.y - (centre - px))).toBeLessThan(1.5);
+    // (at least its 2 px CSS border twice; well under the 12 px target)
+    expect(framed.height).toBeLessThan(Math.max(4.5, 12 * px * 0.6));
 
     // "Show" shows what the game draws; a click stores the choice.
     const show = inspector.getByTestId("inspector-setting-title.divider.enabled").getByRole("switch", { name: words[lang].show });

@@ -373,3 +373,33 @@ describe("parentLabelSide", () => {
     expect(parentLabelSide(bar, { x: 0.45, w: 0.08 })).toBe("right");
   });
 });
+
+describe("hit_rect: a thin element's larger click target (#gcqrk45y)", () => {
+  const line: VisualElementHit = {
+    id: "title.divider",
+    kind: "divider",
+    screen: "title",
+    state: "title",
+    rect: { x: 0, y: 0.28, w: 1, h: 2 / 720 },
+    hit_rect: { x: 0, y: 0.28 - 5 / 720, w: 1, h: 12 / 720 },
+    z: 4,
+    interactive: true,
+  } as VisualElementHit;
+
+  it("picks the line 5 px above it, but not 8 px above", () => {
+    const centre = 0.28 + 1 / 720;
+    expect(hitElementAt([line], 0.5, centre - 5 / 720)?.id).toBe("title.divider");
+    expect(hitElementAt([line], 0.5, centre - 8 / 720)).toBeNull();
+    const { hit_rect: _unused, ...plain } = line;
+    expect(hitElementAt([plain as VisualElementHit], 0.5, centre - 5 / 720)).toBeNull();
+  });
+
+  it("rejects a broken hit_rect", () => {
+    const answer = {
+      type: "vn-preview-visual-result", seq: 1, op: "element_at", screen: "title", state: "title", revision: 1,
+      element: { ...line, hit_rect: { x: 0, y: 0, w: Number.NaN, h: 1 } },
+    };
+    expect(parseVisualResult(answer)).toBeNull();
+    expect(parseVisualResult({ ...answer, element: line })?.element?.hit_rect).toEqual(line.hit_rect);
+  });
+});

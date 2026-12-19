@@ -70,6 +70,9 @@ pub struct VisualElementRect {
     /// Opaque-pixel bounding box of a sprite in screen coordinates (only for
     /// `game.sprite.<character>` elements).
     pub visible_rect: Option<Area>,
+    /// Click/hover target when it is larger than `rect` (a thin line); `rect`
+    /// stays the drawn shape the selection frame outlines.
+    pub hit_rect: Option<Area>,
     pub shape: Option<&'static str>,
     pub points: Option<Vec<(f32, f32)>>,
     pub z: usize,
@@ -254,6 +257,23 @@ pub fn title_divider_area(theme: &Theme, layout: &UiLayout) -> Option<Area> {
         w: area.w,
         h: layout.h(divider.thickness_px),
     })
+}
+
+/// Smallest click target for a thin element, in reference pixels.
+pub const MIN_HIT_HEIGHT_PX: f64 = 12.0;
+
+/// The click/hover target of a thin drawn rectangle: grown vertically to at
+/// least `min_h`, centred on the drawn shape. Taller shapes are unchanged.
+pub fn hit_area(drawn: Area, min_h: f32) -> Area {
+    if drawn.h >= min_h {
+        return drawn;
+    }
+    Area {
+        x: drawn.x,
+        y: drawn.y + (drawn.h - min_h) * 0.5,
+        w: drawn.w,
+        h: min_h,
+    }
 }
 
 /// Version label rectangle (only when `title.version_label.show`).
@@ -448,6 +468,7 @@ fn push(
         state: state.to_string(),
         rect,
         visible_rect: None,
+        hit_rect: None,
         shape: None,
         points: None,
         z,
@@ -524,7 +545,7 @@ fn contains(element: &VisualElementRect, x: f32, y: f32) -> bool {
             y as f64,
         );
     }
-    point_in_rect(element.rect, x, y)
+    point_in_rect(element.hit_rect.unwrap_or(element.rect), x, y)
 }
 
 fn menu_chrome(
@@ -699,6 +720,9 @@ fn title_screen(
             state,
             None,
         );
+        if let Some(last) = out.last_mut() {
+            last.hit_rect = Some(hit_area(area, layout.h(MIN_HIT_HEIGHT_PX)));
+        }
     }
     let actions = crate::runtime::title_actions(theme, true, true, screens);
     let rects = crate::runtime::title_rects(theme, layout, actions.len());
@@ -860,6 +884,7 @@ fn story_elements(
             state: state.to_string(),
             rect,
             visible_rect,
+            hit_rect: None,
             shape: None,
             points: None,
             z,
@@ -2054,6 +2079,9 @@ fn response_element(element: &VisualElementRect, layout: &UiLayout) -> serde_jso
     if let Some(visible_rect) = element.visible_rect {
         value["visible_rect"] = norm_area(visible_rect, layout);
     }
+    if let Some(hit_rect) = element.hit_rect {
+        value["hit_rect"] = norm_area(hit_rect, layout);
+    }
     if let Some(shape) = element.shape {
         value["shape"] = serde_json::json!(shape);
     }
@@ -2781,6 +2809,87 @@ mod tests {
         assert_eq!(hit.at.unwrap().id, "title.divider");
         let none = query(&hidden, VisualOp::Rects, None, None);
         assert!(!none.elements.iter().any(|e| e.id == "title.divider"));
+    }
+
+    #[test]
+    fn hit_area_grows_a_thin_line_to_the_minimum_around_its_centre() {
+        let thin = Area {
+            x: 10.0,
+            y: 100.0,
+            w: 500.0,
+            h: 2.0,
+        };
+        let target = hit_area(thin, 12.0);
+        assert_eq!(
+            target,
+            Area {
+                x: 10.0,
+                y: 95.0,
+                w: 500.0,
+                h: 12.0
+            }
+        );
+        assert_eq!(target.y + target.h * 0.5, thin.y + thin.h * 0.5);
+        let thick = Area {
+            x: 10.0,
+            y: 100.0,
+            w: 500.0,
+            h: 20.0,
+        };
+        assert_eq!(hit_area(thick, 12.0), thick);
+    }
+
+    #[test]
+    fn title_divider_click_target_is_12px_but_the_frame_is_the_line() {
+        let theme = Theme::default();
+        let project = demo_project();
+        let screens = demo_screens();
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let line = title_divider_area(&theme, &layout).unwrap();
+        let snap = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "title",
+            "title",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            None,
+        );
+        let element = snap
+            .elements
+            .iter()
+            .find(|e| e.id == "title.divider")
+            .unwrap();
+        // The selection frame outlines the drawn 2 px line...
+        assert_eq!(element.rect, line);
+        // ...the click target is 12 reference px centred on it.
+        let target = element.hit_rect.unwrap();
+        assert_eq!(target, hit_area(line, layout.h(MIN_HIT_HEIGHT_PX)));
+        assert!((target.h - layout.h(12.0)).abs() < 1e-4);
+        let json = response_element(element, &layout);
+        assert!(json["hit_rect"]["h"].as_f64().unwrap() > json["rect"]["h"].as_f64().unwrap());
+        // A click 5 px above the line still picks it; 8 px above does not.
+        let centre = line.y + line.h * 0.5;
+        for (dy, picks) in [(-layout.h(5.0), true), (-layout.h(8.0), false)] {
+            let at = visual_query(
+                &theme,
+                &project,
+                Some(&screens),
+                "title",
+                "title",
+                (1280.0, 720.0),
+                VisualOp::ElementAt,
+                Some(640.0),
+                Some(centre + dy),
+                None,
+            )
+            .at
+            .map(|e| e.id);
+            assert_eq!(at.as_deref() == Some("title.divider"), picks, "dy {dy}");
+        }
     }
 
     #[test]

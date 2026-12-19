@@ -39,6 +39,8 @@ export interface VisualElementHit {
   state?: string;
   rect: VisualRect;
   visible_rect?: VisualRect;
+  /** Click/hover target when larger than `rect` (a thin line). `rect` is what the selection frame outlines. */
+  hit_rect?: VisualRect;
   shape?: string;
   points?: Array<{ x: number; y: number }>;
   z?: number;
