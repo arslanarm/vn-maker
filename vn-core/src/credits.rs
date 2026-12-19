@@ -390,20 +390,26 @@ pub fn screen_credit_groups(project: &Project) -> Vec<ScreenCreditGroup> {
 /// `Some` only when the theme turns the page on and it has lines. The same
 /// bytes for both (canonical, 2-space, trailing newline).
 pub fn asset_credits_screen(project: &Project, theme: Option<&Theme>) -> Option<String> {
+    let screen = asset_credits_screen_data(project, theme)?;
+    let mut text = serde_json::to_string_pretty(&screen).ok()?;
+    text.push('\n');
+    Some(text)
+}
+
+/// The data behind [`asset_credits_screen`]: `None` when the theme leaves the
+/// page off or no file has a credit the page shows.
+pub fn asset_credits_screen_data(
+    project: &Project,
+    theme: Option<&Theme>,
+) -> Option<AssetCreditsScreen> {
     if !theme.is_some_and(|theme| theme.extras.credits.asset_credits) {
         return None;
     }
     let groups = screen_credit_groups(project);
-    if groups.is_empty() {
-        return None;
-    }
-    let screen = AssetCreditsScreen {
+    (!groups.is_empty()).then_some(AssetCreditsScreen {
         asset_credits_version: ASSET_CREDITS_VERSION,
         groups,
-    };
-    let mut text = serde_json::to_string_pretty(&screen).ok()?;
-    text.push('\n');
-    Some(text)
+    })
 }
 
 /// Read `asset_credits.json`; a newer version or unknown key is an error.

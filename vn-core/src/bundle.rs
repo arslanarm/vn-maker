@@ -117,6 +117,10 @@ pub enum BundleError {
     InvalidGameId {
         id: String,
     },
+    /// The project has a file at a path the exporter writes itself.
+    ReservedPath {
+        path: String,
+    },
     /// The media pipeline (MP3→OGG, font subsetting) failed.
     Media {
         path: String,
@@ -201,6 +205,10 @@ impl fmt::Display for BundleError {
             BundleError::InvalidGameId { id } => write!(
                 f,
                 "invalid game_id \"{id}\": use lowercase letters, digits and underscores"
+            ),
+            BundleError::ReservedPath { path } => write!(
+                f,
+                "the project has a file named \"{path}\" at its top level; the export writes a file with that name itself. Rename or move that file"
             ),
             BundleError::Media { path, message } => write!(f, "media \"{path}\": {message}"),
             BundleError::Invalid { issues } => {
