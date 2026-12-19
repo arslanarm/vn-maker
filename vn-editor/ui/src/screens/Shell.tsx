@@ -175,20 +175,31 @@ export function Shell() {
   const requestedField = useEditor((state) => state.requestedField);
   useEffect(() => {
     if (!sceneId || !requestedField) return;
-    if (!/^(?:options|options\[\d+\](?:\..*)?|exit\.options.*)$/.test(requestedField)) return;
     const scene = useEditor.getState().snapshot?.project.scenes[sceneId];
     if (!scene) return;
     const stepIndex = requestedStep?.sceneId === sceneId ? requestedStep.step : null;
     const step = stepIndex != null ? scene.steps[stepIndex] : undefined;
-    if (step?.type === "choice") {
-      useEditor.getState().setVisualSelectedId(null);
-      setScenePanel("step");
+    if (/^(?:options|options\[\d+\](?:\..*)?|exit\.options.*)$/.test(requestedField)) {
+      if (step?.type === "choice") {
+        useEditor.getState().setVisualSelectedId(null);
+        setScenePanel("step");
+        return;
+      }
+      if (scene.exit.type === "choice" && stepIndex == null) {
+        useEditor.getState().setVisualSelectedId(null);
+        setScenePanel("exit");
+        setExitSelected(true);
+      }
       return;
     }
-    if (scene.exit.type === "choice" && stepIndex == null) {
+    // Any other step field lands in the selected step's panel; a line's words
+    // open in the panel's text box, where its field lives.
+    if (step && stepIndex != null) {
       useEditor.getState().setVisualSelectedId(null);
-      setScenePanel("exit");
-      setExitSelected(true);
+      setScenePanel("step");
+      if (step.type === "line" && requestedField === "text") {
+        useStage.setState({ lineText: step.id, lineTextReason: null, lineTextCaret: null });
+      }
     }
   }, [sceneId, requestedStep, requestedField, setExitSelected]);
 

@@ -315,20 +315,20 @@ first tab of **Extras**, so you can click the others there only when
 **Achievements** is the first tab. Otherwise find the achievement in **Content**;
 its **Unlock condition** is the same condition.
 
-### Advanced editors…
+### All settings
 
-With nothing selected, **Advanced editors…** (Дополнительные редакторы…) opens
-the long form with every group of settings. You need it for lists and for things
-that are not visible on the stage:
+With nothing selected, **All settings…** (Все настройки…) opens every setting
+of the theme, with a search box. The lists and settings that are not visible on
+the stage are edited there:
 
-| Group | What is only here |
+| Area | What is here |
 | --- | --- |
-| **Sliders and switches** (Ползунки и переключатели) | The tabs and groups of the Settings screen: which settings are shown, where and in what order. **Use default layout** goes back to the usual one. Also the styles for pictures on top of the scene. |
-| **Save slots** (Слоты сохранений) | Pages, the number of rows and columns, the look of a card, and an estimate of how much room saves take in a browser. You can have up to 10 pages of saves, 1–3 columns and 1–6 rows per page, and at most 16 slots in all with large thumbnails (60 with small thumbnails or none). |
-| **Fonts** (Шрифты) | The game's fonts and up to three fonts the player can choose from. Export warns when the fonts the player can choose add more than 2 MB to the game in total. |
-| **Menus and buttons** (Меню и кнопки) | Decorations, watermark, side tab, close button, blur behind the menus. |
-| **Transitions** (Переходы) | The usual transitions of the whole game, see [transitions](authoring-transitions.md). |
-| **Hotspots & captions** (Активные зоны и субтитры) | Caption styles and the look of [hotspots](authoring-hotspots.md). |
+| **Sliders and switches** | The tabs and groups of the Settings screen: which settings are shown, where and in what order. Also the styles for pictures on top of the scene. |
+| **Save slots** | Pages, the number of rows and columns, the look of a card, and an estimate of how much room saves take in a browser. You can have up to 10 pages of saves, 1–3 columns and 1–6 rows per page, and at most 16 slots in all with large thumbnails (60 with small thumbnails or none). |
+| **Fonts** | The game's fonts and up to three fonts the player can choose from. Export warns when the fonts the player can choose add more than 2 MB to the game in total. |
+| **Menus and buttons** | Decorations, watermark, side tab, close button, blur behind the menus. |
+| **Transitions** | The usual transitions of the whole game, see [transitions](authoring-transitions.md). |
+| **Hotspots & captions** | Caption styles and the look of [hotspots](authoring-hotspots.md). |
 
 Press **Design** to return to the short panel.
 
@@ -431,8 +431,8 @@ place. Its settings choose the picture or colour, the size, how see-through it i
 and whether it is at the back or the front.
 
 Title decorations belong to the title screen. Menu decorations appear on all
-menus. To change their order, open **Advanced editors…** and the **Title screen**
-(Титульный экран) or **Menus and buttons** (Меню и кнопки) group.
+menus. To change their order, select the **Title screen** (Титульный экран) or
+**Menus and buttons** (Меню и кнопки) owner in **All settings…**.
 
 In the file, `anchor` is the point of the decoration that sticks to the screen
 (`top_left`, `top_center`, `top_right`, `center_left`, `center`, `center_right`,

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "../i18n";
 import { ControlRow, Segments, SliderNumber, Swatch } from "../v2/controls";
 import {
@@ -10,7 +10,7 @@ import {
   toggleFlag,
   type RichDoc,
 } from "./stageRich";
-import { nearestStep, SPEEDS, STRENGTH } from "./stageFormatModel";
+import { barPlace, nearestStep, SPEEDS, STRENGTH } from "./stageFormatModel";
 
 export type FormatState = ReturnType<typeof styleIn>;
 export type FormatEdit = (change: (doc: RichDoc, start: number, end: number) => RichDoc, options?: { at?: "caret" }) => void;
@@ -51,7 +51,7 @@ function Stacked({ label, children }: { label: string; children: ReactNode }) {
 
 /** Bold, colour, size, font and movement of words: the same controls on the
  * stage's bar and in the panel. */
-export function FormatControls({ state, edit, wait, words, variant }: {
+export function FormatControls({ state, edit, wait, words, variant, context = "line", title, hint }: {
   state: FormatState;
   edit: FormatEdit;
   /** Pause before the caret, in seconds; null hides the control. */
@@ -59,6 +59,12 @@ export function FormatControls({ state, edit, wait, words, variant }: {
   /** Words are selected: without them only the pause (at the caret) works. */
   words: boolean;
   variant: "bar" | "panel";
+  /** Answers appear at once: no typing speed or pause. */
+  context?: "line" | "answer";
+  /** Overrides the panel heading (selected words or the whole line). */
+  title?: string;
+  /** Overrides the panel hint; null hides it. */
+  hint?: string | null;
 }) {
   const [more, setMore] = useState(false);
   const motion = motionOf(state);
@@ -147,43 +153,48 @@ export function FormatControls({ state, edit, wait, words, variant }: {
           />
         </Stacked>
       )}
-      <Stacked label={t("stage.format.speed")}>
-        <Segments
-          label={t("stage.format.speed")}
-          value={nearestStep(SPEEDS, numberOr(state.speed, 1))}
-          disabled={off}
-          options={SPEEDS.map((step) => ({ value: step.name, label: t(step.label) }))}
-          onChange={(name) => {
-            const value = SPEEDS.find((step) => step.name === name)!.value;
-            edit((doc, start, end) => applyStyle(doc, start, end, { speed: value === 1 ? null : value }));
-          }}
-        />
-      </Stacked>
-      {wait !== null && (
-        <Stacked label={t("stage.format.pause")}>
-          <SliderNumber
-            label={t("stage.format.pause")}
-            value={wait}
-            {...WAIT}
-            step={0.1}
-            unit={t("stage.unit.seconds")}
-            onChange={(value) => edit((doc, start) => setWait(doc, start, value), { at: "caret" })}
-          />
-        </Stacked>
+      {context === "line" && (
+        <>
+          <Stacked label={t("stage.format.speed")}>
+            <Segments
+              label={t("stage.format.speed")}
+              value={nearestStep(SPEEDS, numberOr(state.speed, 1))}
+              disabled={off}
+              options={SPEEDS.map((step) => ({ value: step.name, label: t(step.label) }))}
+              onChange={(name) => {
+                const value = SPEEDS.find((step) => step.name === name)!.value;
+                edit((doc, start, end) => applyStyle(doc, start, end, { speed: value === 1 ? null : value }));
+              }}
+            />
+          </Stacked>
+          {wait !== null && (
+            <Stacked label={t("stage.format.pause")}>
+              <SliderNumber
+                label={t("stage.format.pause")}
+                value={wait}
+                {...WAIT}
+                step={0.1}
+                unit={t("stage.unit.seconds")}
+                onChange={(value) => edit((doc, start) => setWait(doc, start, value), { at: "caret" })}
+              />
+            </Stacked>
+          )}
+        </>
       )}
     </>
   );
 
   if (variant === "panel") {
+    const hintText = hint === null ? null : hint ?? (off ? t("stage.format.noWords") : t("stage.format.hint"));
     return (
       <div className="stage-format panel" data-testid="stage-format-panel">
-        <h4 className="stage-format-title">{wait === null ? t("stage.format.wholeLine") : t("stage.format.selected")}</h4>
+        <h4 className="stage-format-title">{title ?? (wait === null ? t("stage.format.wholeLine") : t("stage.format.selected"))}</h4>
         {flags}
         <ControlRow label={t("stage.format.color")}>{color}</ControlRow>
         <ControlRow label={t("stage.format.size")}>{size}</ControlRow>
         <ControlRow label={t("stage.format.font")}>{font}</ControlRow>
         {motionControls}
-        <p className="stage-format-hint">{off ? t("stage.format.noWords") : t("stage.format.hint")}</p>
+        {hintText !== null && <p className="stage-format-hint">{hintText}</p>}
       </div>
     );
   }
@@ -207,4 +218,59 @@ export function FormatControls({ state, edit, wait, words, variant }: {
 
 function Compact({ label, children }: { label: string; children: ReactNode }) {
   return <span className="stage-format-compact" role="group" aria-label={label}>{children}</span>;
+}
+
+/** The formatting bar over a selected word on the stage: shared by line and
+ * answer typing. It sits above the selection and never leaves the stage. */
+export function StageFormatBar({
+  state,
+  edit,
+  wait,
+  words,
+  context = "line",
+  x,
+  top,
+  bottom,
+  stage,
+}: {
+  state: FormatState;
+  edit: FormatEdit;
+  wait: number | null;
+  words: boolean;
+  context?: "line" | "answer";
+  /** Middle of the selection, as a share of the stage width. */
+  x: number;
+  /** Top and bottom of the thing being edited, shares of the stage height. */
+  top: number;
+  bottom: number;
+  stage: { width: number; height: number };
+}) {
+  const bar = useRef<HTMLDivElement>(null);
+  const [below, setBelow] = useState(false);
+  useLayoutEffect(() => {
+    const node = bar.current;
+    if (!node) return;
+    const place = () => {
+      const spot = barPlace({
+        stage,
+        bar: { width: node.offsetWidth, height: node.offsetHeight },
+        x,
+        top,
+        bottom,
+      });
+      node.style.left = `${spot.left}px`;
+      node.style.top = `${spot.top}px`;
+      node.style.visibility = "visible";
+      setBelow(spot.below);
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [stage.width, stage.height, x, top, bottom]);
+  return (
+    <div ref={bar} className={`stage-format-place${below ? " below" : ""}`} style={{ visibility: "hidden" }}>
+      <FormatControls state={state} edit={edit} wait={wait} words={words} variant="bar" context={context} />
+    </div>
+  );
 }

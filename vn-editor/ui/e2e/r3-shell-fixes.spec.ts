@@ -140,7 +140,7 @@ test("F5: at 1280x720 no panel select value is clipped (ru and en)", async ({ pa
         const ctx = canvas.getContext("2d")!;
         const result: { text: string; textWidth: number; available: number }[] = [];
         for (const select of document.querySelectorAll<HTMLSelectElement>(".v2-panel .content select")) {
-          if (select.closest(".add-element-palette") || select.classList.contains("rich-select")) continue;
+          if (select.closest(".add-element-palette")) continue;
           const rect = select.getBoundingClientRect();
           if (rect.width < 5 || rect.height < 5) continue;
           const style = getComputedStyle(select);

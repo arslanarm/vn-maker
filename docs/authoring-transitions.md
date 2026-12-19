@@ -2,9 +2,9 @@
 
 Transitions are set up with the shared **Transition** picker in the editor
 (scene properties, jump steps, choice options, background/show/hide/insert
-steps, and **Screens → Design → Advanced editors… → Transitions** for the whole
-game; in Russian: Экраны → Дизайн → Дополнительные редакторы… →
-Переходы). This guide explains what the fields
+steps, and **Screens → Design → All settings…** (search for *transition*) for
+the whole game; in Russian: Экраны → Дизайн → Все настройки…). This guide
+explains what the fields
 mean and how the player behaves; the examples show what the forms store.
 
 ## The shared Transition value

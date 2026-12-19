@@ -88,7 +88,7 @@ test("switch to Russian, walk the main tabs, stay Russian after reload", async (
   await page.getByTestId("export-close").click();
   await rail.getByRole("button", { name: "Сцены" }).click();
   await expect(page.getByRole("heading", { name: "Сцены" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Добавить шаг" })).toBeVisible();
+  await expect(page.locator(".v2-new-moment")).toContainText("Новый момент");
   await expect(page.getByRole("button", { name: "Сохранить", exact: true })).toBeVisible();
   await expect(page.getByText("Сохранено")).toBeVisible();
   await expectNoEnglishUi(page);
