@@ -126,7 +126,10 @@ for (const lang of LANGS) {
     const note = page.getByTestId("variable-added-note");
     await expect(note).toContainText(ru ? `Добавлена переменная ${id}.` : `Variable ${id} added.`);
     await expect(page.locator(".project-screen > .notice")).toHaveCount(0);
-    await note.getByRole("button", { name: ru ? "Отменить" : "Undo" }).click();
+    // At 1280 the Project panel is narrow: «Отменить» stays one word on one line.
+    const undo = note.getByRole("button", { name: ru ? "Отменить" : "Undo" });
+    expect(await undo.evaluate((button) => { const range = document.createRange(); range.selectNodeContents(button); return range.getClientRects().length; })).toBe(1);
+    await undo.click();
     await expect.poll(count).toBe(before);
     await expect(note).toHaveCount(0);
   });
