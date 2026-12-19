@@ -694,16 +694,27 @@ export function SettingRow({
   };
   const controls: ReactNode = (() => {
     if (joined && joinedPath && rowSettings.every((s) => s.control === "border")) {
+      const fieldOf = (path: string): "color" | "width" => {
+        const last = path.split(".").pop() ?? "";
+        return last === "color" || last.endsWith("_color") ? "color" : "width";
+      };
+      const flatJoin = rowSettings.every((setting) => /_(?:color|width)$/.test(setting.path.split(".").pop() ?? ""));
+      const objectJoin = !flatJoin;
       const base =
-        joinedValue && typeof joinedValue === "object"
-          ? (joinedValue as { color?: string; width?: number })
-          : borderDefaults(joined);
+        objectJoin
+          ? (joinedValue && typeof joinedValue === "object"
+              ? (joinedValue as { color?: string; width?: number })
+              : borderDefaults(joined))
+          : Object.fromEntries(rowSettings.map((setting) => [
+              fieldOf(setting.path),
+              getValueAtPath(document, materializePath(setting.path, document, owner, pathHint)),
+            ]));
       const normalized = {
         color: typeof base.color === "string" ? base.color : "#000000",
         width: typeof base.width === "number" ? base.width : 0,
       };
       return rowSettings.map((setting) => {
-        const field = setting.path.split(".").pop() as "color" | "width";
+        const field = fieldOf(setting.path);
         return (
           <SettingControl
             key={setting.path}
@@ -714,6 +725,10 @@ export function SettingRow({
             sample={sample}
             theme={theme}
             onChange={(next) => {
+              if (!objectJoin) {
+                onChange(updateSettingDocument(document, setting, next, isScreens, owner, pathHint));
+                return;
+              }
               const merged = { ...normalized, [field]: next };
               if (field === "color" && normalized.width <= 0) merged.width = 2;
               onChange(
@@ -1279,6 +1294,7 @@ export function AllSettingsPanel({
               type="button"
               className="small v2-all-reset"
               data-testid="reset-all-theme"
+              data-theme-reset="true"
               onClick={() => {
                 if (window.confirm(ru ? "Вернуть всё к исходному виду?" : "Reset everything to the original look?")) onResetAll();
               }}

@@ -23,7 +23,8 @@ import { measureAnswer, type StageClient } from "./stageProtocol";
 import { parseLine, retype, writeLine } from "./stageRich";
 import { undoNote, useStage } from "./stageSession";
 import type { StageTextMetrics } from "./stageText";
-import { StageTextField } from "./StageTextField";
+import { StageTextField, type FieldSelection, type TextFieldApi } from "./StageTextField";
+import { StageFormatBar } from "./StageFormat";
 import type { VisualElementHit, VisualRect } from "./types";
 
 const fonts = new StageFonts();
@@ -267,6 +268,8 @@ function AnswerOnButton({ index, frame, ...props }: AnswerProps & { index: numbe
   const client = useStage((state) => (measures ? state.client : null));
   const [metrics, setMetrics] = useState<StageTextMetrics | "own" | null>(null);
   const [closing, setClosing] = useState(false);
+  const [api, setApi] = useState<TextFieldApi | null>(null);
+  const [selection, setSelection] = useState<FieldSelection | null>(null);
   const latest = useRef(props);
   latest.current = props;
 
@@ -300,22 +303,39 @@ function AnswerOnButton({ index, frame, ...props }: AnswerProps & { index: numbe
     void measureAnswer(client, index, latest.current.text, true).then(() => latest.current.onClose());
   };
   return (
-    <StageTextField
-      client={client}
-      fonts={fonts}
-      metrics={metrics}
-      source={props.text}
-      frame={frame}
-      start={{ offset: parseLine(props.text)?.text.length ?? 0 }}
-      mode="answer"
-      onHide={(hidden) => void client.choiceText(index, hidden)}
-      onChange={props.onText}
-      onEnter={() => props.onEnter()}
-      onRemove={props.onRemove}
-      onMove={props.onMove}
-      onClose={close}
-      onFallback={() => setMetrics("own")}
-    />
+    <>
+      <StageTextField
+        client={client}
+        fonts={fonts}
+        metrics={metrics}
+        source={props.text}
+        frame={frame}
+        start={{ offset: parseLine(props.text)?.text.length ?? 0 }}
+        mode="answer"
+        onHide={(hidden) => void client.choiceText(index, hidden)}
+        onChange={props.onText}
+        onEnter={() => props.onEnter()}
+        onRemove={props.onRemove}
+        onMove={props.onMove}
+        onClose={close}
+        onFallback={() => setMetrics("own")}
+        onApi={setApi}
+        onSelect={setSelection}
+      />
+      {api && selection && (
+        <StageFormatBar
+          state={selection.style}
+          edit={(change, options) => api.edit(change, options)}
+          wait={selection.wait}
+          words={selection.words}
+          context="answer"
+          x={selection.x}
+          top={props.rect.y}
+          bottom={props.rect.y + props.rect.h}
+          stage={frame}
+        />
+      )}
+    </>
   );
 }
 

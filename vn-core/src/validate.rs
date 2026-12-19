@@ -2226,7 +2226,34 @@ impl<'a> Validator<'a> {
                             );
                         }
                         let mut nested = false;
-                        for s in &examine.steps {
+                        for (si, s) in examine.steps.iter().enumerate() {
+                            if let S::Line { speaker, text, .. } = s {
+                                if let Some(speaker) = speaker {
+                                    if !speaker.trim().is_empty()
+                                        && self.project.character(speaker).is_none()
+                                    {
+                                        self.push(
+                                            Severity::Error,
+                                            IssueKind::UnknownCharacter,
+                                            Some(scene),
+                                            Some(step_index),
+                                            format!("{hf}.then.examine.steps[{si}].speaker"),
+                                            format!(
+                                                "Examine line in scene \"{}\" uses character \"{speaker}\", which is not in the character library. Add the character or fix the id.",
+                                                self.label(scene)
+                                            ),
+                                            &[("character", speaker.as_str())],
+                                        );
+                                    }
+                                }
+                                self.check_rich_text(
+                                    Some(scene),
+                                    Some(step_index),
+                                    &format!("{hf}.then.examine.steps[{si}].text"),
+                                    text,
+                                    false,
+                                );
+                            }
                             match s {
                                 S::Line { .. }
                                 | S::InsertShow { .. }

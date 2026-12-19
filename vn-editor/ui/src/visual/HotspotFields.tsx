@@ -31,7 +31,7 @@ type HotspotData = NonNullable<HotspotsStep["hotspots"]>[number];
 type HotspotViewData = NonNullable<HotspotsStep["views"]>[number];
 type Point = { x: number; y: number };
 
-const HOTSPOT_SUBSTEP_TYPES = ["line", "insert_show", "insert_hide", "scene_effect", "camera", "set", "music", "sound"] as const;
+export const HOTSPOT_SUBSTEP_TYPES = ["line", "insert_show", "insert_hide", "scene_effect", "camera", "set", "music", "sound"] as const;
 const HOTSPOT_CURSORS = ["pointer", "default", "crosshair", "help"] as const;
 const MAX_POINTS = 64;
 
@@ -416,6 +416,7 @@ function ZoneFields({
                 step={substep}
                 assets={assets}
                 theme={theme}
+                fieldPrefix={`${prefix}.then.examine.steps[${si}].`}
                 onChange={(next) => update({ then: { examine: { steps: substeps.map((item, i) => (i === si ? next : item)) } } })}
               />
             </div>

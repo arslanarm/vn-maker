@@ -29,21 +29,6 @@ interface ResolvedVisual {
   hit: VisualElementHit;
 }
 
-export function VisualEditToggle() {
-  return (
-    <button
-      type="button"
-      className="small active"
-      data-testid="visual-edit-toggle"
-      aria-pressed={true}
-      title={t("visual.editModeTitle")}
-      onClick={() => undefined}
-    >
-      {t("visual.editMode")}
-    </button>
-  );
-}
-
 function percentBox(hit: VisualElementHit) {
   return {
     left: `${hit.rect.x * 100}%`,
