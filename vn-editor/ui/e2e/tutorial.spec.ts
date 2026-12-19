@@ -26,7 +26,10 @@ test("tutorial: first run, all 8 steps, style_floor, persistence, reset", async 
 
   await clickStep(page, "change_line");
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
-  await typeLineOnStage(page, "My very first line");
+  await page.waitForFunction(() => Boolean(document.querySelector('[data-testid="stage-line-text"], [data-testid="stage-text"]')), null, { timeout: 10_000 });
+  const lineArea = page.getByTestId("stage-line-text");
+  if (await lineArea.isVisible().catch(() => false)) await lineArea.fill("My very first line");
+  else await typeLineOnStage(page, "My very first line");
   await expect(page.getByTestId("tutorial-step-change_line")).toHaveAttribute("data-done", "1");
 
   await clickStep(page, "add_choice");
