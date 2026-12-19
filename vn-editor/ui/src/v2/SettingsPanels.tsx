@@ -1279,6 +1279,7 @@ export function AllSettingsPanel({
               type="button"
               className="small v2-all-reset"
               data-testid="reset-all-theme"
+              data-theme-reset="true"
               onClick={() => {
                 if (window.confirm(ru ? "Вернуть всё к исходному виду?" : "Reset everything to the original look?")) onResetAll();
               }}

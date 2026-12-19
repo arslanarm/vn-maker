@@ -440,14 +440,10 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .step-preview-frame.step-preview-hidden { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 
 /* Rich text editor */
-.rich-label { display: grid; gap: 0.3rem; }
-.rich-field { display: grid; gap: 0.35rem; min-width: 0; }
-.rich-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
 .rich-group { display: inline-flex; align-items: center; gap: 0.2rem; }
 .rich-btn { padding: 0.2rem 0.4rem; line-height: 1.1; min-width: 1.8rem; }
 .rich-number { width: 4.2rem; padding: 0.25rem 0.3rem; }
 .rich-select { max-width: 7rem; padding: 0.2rem 0.3rem; }
-.rich-toolbar input[type="color"] { width: 2rem; height: 1.7rem; padding: 0; border: 1px solid #33415c; background: transparent; }
 .rich-editor { position: relative; min-width: 0; border: 1px solid #33415c; border-radius: 6px; background: #0f1420; overflow: hidden; }
 .rich-highlight,
 .rich-input {
@@ -463,8 +459,6 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   tab-size: 2;
 }
 .rich-highlight { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: #dce7fb; }
-.rich-seg.rich-tag { color: #8fb7ff; background: rgba(80, 130, 220, 0.16); border-radius: 2px; }
-.rich-seg.rich-problem { color: #ffd7d7; background: rgba(220, 70, 70, 0.35); text-decoration: underline wavy #ff7a7a; }
 .rich-input { position: relative; z-index: 1; resize: vertical; background: transparent; color: transparent; caret-color: #fff; -webkit-text-fill-color: transparent; }
 .rich-input::selection { background: rgba(120, 160, 255, 0.35); }
 .rich-input:focus { outline: none; }
@@ -1044,7 +1038,6 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .targets legend, .v2-shell .targets label, .v2-shell .targets label.unavailable { color: var(--v2-ink); }
 .v2-shell .targets label.unavailable { color: var(--v2-mute); }
 .v2-shell .rich-editor > *, .v2-shell .rich-editor [contenteditable] { background: #151516; color: var(--v2-ink); }
-.v2-shell .rich-toolbar button, .v2-shell .rich-toolbar select, .v2-shell .graph-toolbar button, .v2-shell .graph-toolbar select { background: var(--v2-raise); color: var(--v2-ink); border-color: var(--v2-line); }
 .v2-shell .line-preview { border-color: var(--v2-line); color: var(--v2-ink); }
 .v2-shell .graph-node { border-color: #55555a; }
 .v2-shell .graph-node.selected { border-color: var(--v2-here); box-shadow: 0 0 0 2px var(--v2-here); }

@@ -873,6 +873,7 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
               <input
                 className="v2-field"
                 aria-label={t("stage.answer", { n: index + 1 })}
+                data-issue-field={home.kind === "exit" ? `options[${index}].text` : `options[${index}].label`}
                 value={doc ? doc.text : answer.text}
                 readOnly={!doc}
                 onChange={(event) => doc && change((current) => setAnswerText(current, home, index, writeLine(retype(doc, event.target.value, event.target.selectionStart ?? undefined))))}
