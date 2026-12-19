@@ -240,3 +240,31 @@ for (const lang of LANGS) {
     await expect(page.getByTestId("welcome-start-tutorial")).toHaveCount(0);
   });
 }
+
+for (const lang of LANGS) {
+  test(`at 1280×720 with the tutorial open, the line panel scrolls to its last field above the tutorial card (${lang})`, async ({ page }) => {
+    const ru = lang === "ru";
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.addInitScript((locale) => localStorage.setItem("vn-editor-locale", locale), lang);
+    await page.goto("/");
+    await page.getByTestId("welcome-start-tutorial").click();
+    // The Scenes list shows at least three whole rows, not one clipped row.
+    const rows = page.locator(".scene-list li");
+    await expect(rows).toHaveCount(4);
+    const tutorialTop = async () => (await page.getByTestId("tutorial-panel").boundingBox())!.y;
+    for (let i = 0; i < 3; i += 1) {
+      const row = (await rows.nth(i).boundingBox())!;
+      expect(row.y + row.height).toBeLessThanOrEqual(await tutorialTop());
+    }
+    await page.getByTestId("tutorial-step-change_line").locator("button.tutorial-step").click();
+    await page.getByTestId("tutorial-show-change_line").click();
+    await page.keyboard.press("Escape");
+    const inspector = page.getByTestId("stage-inspector");
+    await expect(inspector).toBeVisible();
+    const pause = inspector.getByText(ru ? "Пауза перед следующим словом" : "Pause before the next word").first();
+    await pause.scrollIntoViewIfNeeded();
+    const box = (await pause.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(await tutorialTop());
+    expect(box.y).toBeGreaterThan(40);
+  });
+}
