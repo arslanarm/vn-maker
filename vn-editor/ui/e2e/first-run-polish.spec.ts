@@ -283,3 +283,31 @@ test("the credits field keeps the usual outline on plain focus; yellow is only t
   expect(await outline(credits)).toBe(usual);
   expect(await outline(credits)).not.toBe("rgb(255, 210, 122)");
 });
+
+for (const lang of LANGS) {
+  test(`D3: the stage note says in plain words which answer the still took, by the card's number (${lang})`, async ({ page }) => {
+    const ru = lang === "ru";
+    await page.addInitScript((locale) => localStorage.setItem("vn-editor-locale", locale), lang);
+    await page.goto("/");
+    await page.getByRole("button", { name: ru ? "Открыть демо-проект" : "Open demo project" }).click();
+    await page.waitForFunction(() => Boolean((window as any).__VN_EDITOR_STORE__?.getState().snapshot?.project.scenes.rooftop));
+    // A choice whose answers both go on in the scene, before the last line.
+    await page.evaluate(() => {
+      const store = (window as any).__VN_EDITOR_STORE__.getState();
+      store.mutateProject((project: any) => {
+        const rooftop = project.scenes.rooftop;
+        const at = rooftop.steps.findIndex((step: any) => step.id === "s5");
+        const choice = { type: "choice", id: "ask_d3", options: [{ label: "Yes", then: "continue" }, { label: "No", then: "continue" }] };
+        const steps = [...rooftop.steps.slice(0, at), choice, ...rooftop.steps.slice(at)];
+        return { ...project, scenes: { ...project.scenes, rooftop: { ...rooftop, steps } } };
+      });
+    });
+    // Cards: 1 = up to the first line, 2 = the choice, 3 = the line after it.
+    await expect(page.getByTestId("moment-3")).toBeVisible();
+    await page.getByTestId("moment-2").click();
+    const note = page.getByTestId("preview-assumed");
+    await expect(note).toContainText(ru ? "Показано:" : "Shown:");
+    await expect(note).toContainText(ru ? "в моменте 2 выбран первый доступный ответ" : "at moment 2, the first answer the player can pick was chosen");
+    await expect(note).not.toContainText(/step \d|шаг \d|first visible/);
+  });
+}

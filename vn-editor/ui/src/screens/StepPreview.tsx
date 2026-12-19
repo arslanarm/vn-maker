@@ -557,7 +557,11 @@ export function StepPreview({
   const leadIn = carried && project
     ? { what: carried, scene: project.scenes[leadScene]?.title || leadScene, count: inboundScenes(project, scene.id).length }
     : null;
-  const assumedLine = stateAt ? stageAssumedLine(leadIn, stateAt.assumed ?? [], scene) : null;
+  const titles = useMemo(
+    () => Object.fromEntries(Object.values(project?.scenes ?? {}).map((item) => [item.id, item.title])),
+    [project?.scenes],
+  );
+  const assumedLine = stateAt ? stageAssumedLine(leadIn, stateAt.assumed ?? [], scene, titles) : null;
 
   return (
     <section className={`panel step-preview-panel${visible ? "" : " collapsed"}`} data-testid="step-preview">
