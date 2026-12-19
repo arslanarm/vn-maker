@@ -73,20 +73,46 @@ for (const locale of ["en", "ru"] as const) {
     await label.click();
     await expect(selected).toHaveAttribute("data-visual-element-id", "game.quick.inline");
     await expect(frame).toHaveCount(0);
-    const drag = (await page.getByTestId("visual-drag-move").boundingBox())!;
-    await page.keyboard.down("Alt");
-    await page.mouse.move(drag.x + drag.width / 2, drag.y + drag.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(drag.x + drag.width / 2 + 24, drag.y + drag.height / 2 - 60, { steps: 4 });
-    await page.mouse.up();
-    await page.keyboard.up("Alt");
+    const dragBar = async (dx: number, dy: number) => {
+      const drag = (await page.getByTestId("visual-drag-move").boundingBox())!;
+      await page.keyboard.down("Alt");
+      await page.mouse.move(drag.x + drag.width / 2, drag.y + drag.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(drag.x + drag.width / 2 + dx, drag.y + drag.height / 2 + dy, { steps: 4 });
+      await page.mouse.up();
+      await page.keyboard.up("Alt");
+    };
+    await dragBar(24, -60);
     const note = page.getByTestId("visual-quick-note");
     await expect(note).toContainText(locale === "ru" ? "Быстрое меню теперь стоит отдельно от окна диалога." : "The quick menu now stands apart from the dialogue box.");
     await expect(page.getByTestId("tutorial-step-move_quick_bar")).toHaveAttribute("data-done", "1");
-    const positioning = () => page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState(): any } }).__VN_EDITOR_STORE__.getState().snapshot.theme?.quick_bar?.positioning ?? null);
-    expect(await positioning()).not.toBeNull();
+    const quickBar = () => page.evaluate(() => {
+      const quick = (window as unknown as { __VN_EDITOR_STORE__: { getState(): any } }).__VN_EDITOR_STORE__.getState().snapshot.theme?.quick_bar ?? {};
+      return { positioning: quick.positioning ?? null, position: quick.position ?? null };
+    });
+    expect((await quickBar()).positioning).not.toBeNull();
+    // The panel says where the bar is: where it was dragged, not in the box.
+    const standsAt = page.getByRole("radiogroup", { name: locale === "ru" ? "Где стоит" : "Stands at" });
+    await expect(standsAt.getByRole("radio", { checked: true })).toHaveText(locale === "ru" ? "Где перетащили" : "Where you dragged it");
+    // One way back while the note is up.
+    await expect(page.getByTestId("visual-reset-position")).toHaveCount(0);
+    // The drag hint of the wide bar reads as lines, not a word per line.
+    await page.getByTestId("visual-drag-move").hover();
+    await expect(page.getByTestId("visual-drag-hint")).toBeVisible();
+    expect((await page.getByTestId("visual-drag-hint").boundingBox())!.width).toBeGreaterThanOrEqual(220);
+
+    // A second drag: "Put back in the box" still puts it back, not only the last drag.
+    await dragBar(-30, -20);
     await note.getByRole("button", { name: locale === "ru" ? "Вернуть в окно" : "Put back in the box" }).click();
-    await expect.poll(positioning).toBeNull();
+    await expect.poll(quickBar).toEqual({ positioning: null, position: null });
+    await expect(note).toHaveCount(0);
+    await expect(standsAt.getByRole("radio", { checked: true })).toHaveText(locale === "ru" ? "В окне диалога" : "In the dialogue box");
+
+    // "In the dialogue box" in the panel does the same.
+    await dragBar(24, -60);
+    await expect(note).toBeVisible();
+    await standsAt.getByRole("radio", { name: locale === "ru" ? "В окне диалога" : "In the dialogue box" }).click();
+    await expect.poll(async () => (await quickBar()).positioning).toBeNull();
     await expect(note).toHaveCount(0);
   });
 }

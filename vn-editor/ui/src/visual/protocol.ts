@@ -267,6 +267,13 @@ export function parentLabelSide(
   return child.x + child.w / 2 > parent.x + parent.w / 2 ? "left" : "right";
 }
 
+/** "Put back in the box": the bar loses its free place and stands in the
+ * dialogue box again, however many times it was dragged (QA M3). */
+export const QUICK_BACK_IN_BOX: readonly { path: string; value: undefined }[] = [
+  { path: "quick_bar.positioning", value: undefined },
+  { path: "quick_bar.position", value: undefined },
+];
+
 /** The first drag of the quick menu takes it out of the dialogue box: the
  * bar gets a place of its own (QA M3 note). */
 export function takesQuickBarOutOfBox(

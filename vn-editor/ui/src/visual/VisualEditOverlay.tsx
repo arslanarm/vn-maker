@@ -13,11 +13,13 @@ import {
   parseVisualResult,
   movableParent,
   parentLabelSide,
+  QUICK_BACK_IN_BOX,
   resolveHit,
   takesQuickBarOutOfBox,
 } from "./protocol";
 import { loadVisualElements } from "./registry";
 import { DragHandles } from "./DragHandles";
+import { commitThemePatches } from "./gesture";
 import { visualElementLabel } from "./elementLabel";
 import { VisualPopover } from "./VisualPopover";
 import type {
@@ -156,6 +158,12 @@ export function VisualEditOverlay({
   const [popoverOpen, setPopoverOpen] = useState(false);
   // The quick menu just left the dialogue box: a note with the way back (QA M3).
   const [outOfBox, setOutOfBox] = useState(false);
+  // The note holds only while the bar still has a free place: "In the
+  // dialogue box" in the panel puts it back as well.
+  const barDragged = useEditor((state) => {
+    const quick = state.snapshot?.theme?.quick_bar as { positioning?: unknown } | undefined;
+    return quick?.positioning !== undefined && quick?.positioning !== null;
+  });
   const registryRef = useRef<VisualElementInfo[]>([]);
   const rectsRef = useRef<VisualElementHit[]>([]);
   const sendRef = useRef<
@@ -493,7 +501,7 @@ export function VisualEditOverlay({
   }
 
   if (!active) return null;
-  const showOutOfBox = outOfBox && selected?.element.id === "game.quick.inline";
+  const showOutOfBox = outOfBox && barDragged && selected?.element.id === "game.quick.inline";
   const parent = movableParent(selected, registryRef.current, rects);
   const reverseHit = reverse
     ? rects.find((hit) => hit.id === reverse.id) ?? null
@@ -546,6 +554,7 @@ export function VisualEditOverlay({
           layout={layout}
           others={rects.filter((hit) => hit.id !== selected.hit.id && hit.source !== "scene").map((hit) => hit.rect)}
           iframeRef={iframeRef}
+          showReset={!showOutOfBox}
           onCommit={(patches) => {
             const theme = useEditor.getState().snapshot?.theme;
             if (takesQuickBarOutOfBox(selected.element.id, theme as never, patches)) setOutOfBox(true);
@@ -563,7 +572,7 @@ export function VisualEditOverlay({
             onClick={(event) => {
               event.stopPropagation();
               setOutOfBox(false);
-              useEditor.getState().undo();
+              commitThemePatches(useEditor.getState(), [...QUICK_BACK_IN_BOX]);
             }}
           >
             {t("visual.quickBackInBox")}

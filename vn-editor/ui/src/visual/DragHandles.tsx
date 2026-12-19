@@ -15,6 +15,7 @@ export function DragHandles({
   others,
   iframeRef,
   clickThrough = false,
+  showReset = true,
   onDraft,
   onCommit,
 }: {
@@ -26,6 +27,8 @@ export function DragHandles({
   iframeRef: RefObject<HTMLIFrameElement>;
   /** A press without movement stays a click for what is around. */
   clickThrough?: boolean;
+  /** Off while a note offers its own way back (the quick bar's "Put back in the box"). */
+  showReset?: boolean;
   onDraft?: (patches: import("./gesture").ThemePatch[] | null) => void;
   /** Just before a finished drag is written to the theme. */
   onCommit?: (patches: import("./gesture").ThemePatch[]) => void;
@@ -75,7 +78,7 @@ export function DragHandles({
           tabIndex={0}
         />
       )}
-      {drag.canMove && (
+      {drag.canMove && showReset && (
         <button
           type="button"
           className="small visual-reset-position"

@@ -51,6 +51,7 @@ import type { Issue } from "../gen/Issue";
 import { matchesIssueField, rowIssueMessage, rowIssues, type RowNumberShape } from "../problems/fieldIssues";
 import { presentIssue } from "../problems/present";
 import { DetailsFold } from "../components/DetailsFold";
+import { DRAGGED, FREE_PLACE_PATH, QUICK_BAR_POSITION, quickBarPlaceOptions, quickBarPlaceShown } from "./quickBarPlace";
 import {
   CAPTION_FRAME_TITLE,
   CaptionFrameControl,
@@ -780,6 +781,26 @@ export function SettingRow({
       const current = getValueAtPath(document, actualPath);
       const value = current === undefined ? defaultAt(actualPath) : current;
       const resolvedShown = typeof value === "number" ? shownValue(setting.show, value) : value;
+      if (!isScreens && actualPath === QUICK_BAR_POSITION) {
+        const doc = document as Record<string, unknown>;
+        const shownSetting = { ...setting, options: quickBarPlaceOptions(doc, setting.options ?? {}) };
+        return (
+          <SettingControl
+            key={setting.path}
+            setting={shownSetting}
+            shown={quickBarPlaceShown(doc, resolvedShown)}
+            assets={assets}
+            ru={ru}
+            sample={sample}
+            theme={theme}
+            onChange={(next) => {
+              if (next === DRAGGED) return;
+              const placed = updateSettingDocument(document, setting, next, isScreens, owner, pathHint);
+              onChange(removeThemePaths(placed as Theme, [FREE_PLACE_PATH]));
+            }}
+          />
+        );
+      }
       return (
         <SettingControl
           key={setting.path}
