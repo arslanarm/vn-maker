@@ -261,3 +261,42 @@ export function saveStorageEstimate(theme: Theme): {
     overStorage: estimate.estimateBytes > SAVE_STORAGE_WARN_BYTES,
   };
 }
+
+// ---------------------------------------------------------------------------
+// List rows found again in the theme at the key or click (#dgpepc7a);
+// the edit helper itself is `themeEditor` in ./editNow.
+// ---------------------------------------------------------------------------
+
+/** Where the row drawn at `index` is now (by its key); null once it is gone. */
+export function rowNow(drawnKeys: readonly string[], nowKeys: readonly string[], index: number): number | null {
+  const key = drawnKeys[index];
+  if (key === undefined) return null;
+  const at = nowKeys.indexOf(key);
+  return at >= 0 ? at : null;
+}
+
+/** The settings-group item list edits, from the drawn rows to the theme now. */
+export const optionItemsNow = {
+  move(now: Theme, drawn: Theme, owner: string, from: number, to: number): Theme | null {
+    const drawnGroup = optionGroupIndex(drawn, owner);
+    const group = optionGroupIndex(now, owner);
+    if (drawnGroup === null || group === null) return null;
+    const items = optionGroupItems(now, group);
+    const at = rowNow(optionGroupItems(drawn, drawnGroup), items, from);
+    if (at === null) return null;
+    const target = Math.max(0, Math.min(items.length - 1, at + (to - from)));
+    return target === at ? null : moveOptionGroupItem(now, group, at, target);
+  },
+  remove(now: Theme, drawn: Theme, owner: string, index: number): Theme | null {
+    const drawnGroup = optionGroupIndex(drawn, owner);
+    const group = optionGroupIndex(now, owner);
+    if (drawnGroup === null || group === null) return null;
+    const at = rowNow(optionGroupItems(drawn, drawnGroup), optionGroupItems(now, group), index);
+    return at === null ? null : removeOptionGroupItem(now, group, at);
+  },
+  add(now: Theme, owner: string, setting: string): Theme | null {
+    const group = optionGroupIndex(now, owner);
+    if (group === null || !optionGroupAddable(now, group).includes(setting)) return null;
+    return addOptionGroupItem(now, group, setting);
+  },
+};

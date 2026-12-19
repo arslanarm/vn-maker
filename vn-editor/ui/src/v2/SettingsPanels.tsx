@@ -7,6 +7,8 @@ import type { Setting, Text } from "../theme/settingsCatalog";
 import { settingFor, shownValue } from "../theme/settingsCatalog";
 import { getLocale } from "../i18n";
 import { emptyScreens } from "../project/screens";
+import { storedScreens, storedTheme } from "./storedNow";
+import { resetPaths, settingsEditor } from "./settingsEdit";
 import { defaultAt } from "../theme/defaults";
 import { getValueAtPath, removeThemePaths } from "../theme/themeEdit";
 import {
@@ -63,6 +65,8 @@ import {
 } from "./ThemeListBlocks";
 
 type Doc = Theme | Screens;
+
+const STORED = { theme: storedTheme, screens: storedScreens };
 
 function firstStoryLine(project: Project | null | undefined): string {
   let found = "";
@@ -650,7 +654,7 @@ export function SettingRow({
   ru,
   sample,
   owner,
-  onChange,
+  onEdit,
   onReset,
   showHint,
   onFocusPath,
@@ -666,7 +670,9 @@ export function SettingRow({
   ru: boolean;
   sample: string;
   owner?: string | null;
-  onChange: (next: Doc) => void;
+  /** `change` gets the document as it is now in the store, not this render's
+   * (#ywu3cd6a): a key right after Undo must not undo the Undo. */
+  onEdit: (change: (now: Doc) => Doc) => void;
   onReset: (paths: string[]) => void;
   showHint?: boolean;
   onFocusPath?: (path: string | null, kind: "theme" | "screens") => void;
@@ -705,19 +711,23 @@ export function SettingRow({
       };
       const flatJoin = rowSettings.every((setting) => /_(?:color|width)$/.test(setting.path.split(".").pop() ?? ""));
       const objectJoin = !flatJoin;
-      const base =
-        objectJoin
-          ? (joinedValue && typeof joinedValue === "object"
-              ? (joinedValue as { color?: string; width?: number })
-              : borderDefaults(joined))
-          : Object.fromEntries(rowSettings.map((setting) => [
-              fieldOf(setting.path),
-              getValueAtPath(document, materializePath(setting.path, document, owner, pathHint)),
-            ]));
-      const normalized = {
-        color: typeof base.color === "string" ? base.color : "#000000",
-        width: typeof base.width === "number" ? base.width : 0,
+      const borderOf = (doc: Doc) => {
+        const value = getValueAtPath(doc, joinedPath);
+        const base =
+          objectJoin
+            ? (value && typeof value === "object"
+                ? (value as { color?: string; width?: number })
+                : borderDefaults(joined))
+            : Object.fromEntries(rowSettings.map((setting) => [
+                fieldOf(setting.path),
+                getValueAtPath(doc, materializePath(setting.path, doc, owner, pathHint)),
+              ]));
+        return {
+          color: typeof base.color === "string" ? base.color : "#000000",
+          width: typeof base.width === "number" ? base.width : 0,
+        };
       };
+      const normalized = borderOf(document);
       return rowSettings.map((setting) => {
         const field = fieldOf(setting.path);
         return (
@@ -731,21 +741,22 @@ export function SettingRow({
             theme={theme}
             onChange={(next) => {
               if (!objectJoin) {
-                onChange(updateSettingDocument(document, setting, next, isScreens, owner, pathHint));
+                onEdit((now) => updateSettingDocument(now, setting, next, isScreens, owner, pathHint));
                 return;
               }
-              const merged = { ...normalized, [field]: next };
-              if (field === "color" && normalized.width <= 0) merged.width = 2;
-              onChange(
-                updateSettingDocument(
-                  document,
+              onEdit((now) => {
+                const border = borderOf(now);
+                const merged = { ...border, [field]: next };
+                if (field === "color" && border.width <= 0) merged.width = 2;
+                return updateSettingDocument(
+                  now,
                   { ...setting, path: joinedPath, join: undefined, show: undefined },
                   merged,
                   isScreens,
                   owner,
                   pathHint,
-                ),
-              );
+                );
+              });
             }}
           />
         );
@@ -761,7 +772,7 @@ export function SettingRow({
           ru={ru}
           sample={sample}
           theme={theme}
-          onChange={(next) => onChange(updateSettingDocument(document, setting, next, isScreens, owner, pathHint))}
+          onChange={(next) => onEdit((now) => updateSettingDocument(now, setting, next, isScreens, owner, pathHint))}
         />
       );
     }
@@ -778,7 +789,7 @@ export function SettingRow({
           ru={ru}
           sample={sample}
           theme={theme}
-          onChange={(next) => onChange(updateSettingDocument(document, setting, next, isScreens, owner, pathHint))}
+          onChange={(next) => onEdit((now) => updateSettingDocument(now, setting, next, isScreens, owner, pathHint))}
         />
       );
     }
@@ -814,8 +825,7 @@ export function SettingRow({
             theme={theme}
             onChange={(next) => {
               if (next === DRAGGED) return;
-              const placed = updateSettingDocument(document, setting, next, isScreens, owner, pathHint);
-              onChange(removeThemePaths(placed as Theme, [FREE_PLACE_PATH]));
+              onEdit((now) => removeThemePaths(updateSettingDocument(now, setting, next, isScreens, owner, pathHint) as Theme, [FREE_PLACE_PATH]));
             }}
           />
         );
@@ -829,7 +839,7 @@ export function SettingRow({
           ru={ru}
           sample={sample}
           theme={theme}
-          onChange={(next) => onChange(updateSettingDocument(document, setting, next, isScreens, owner, pathHint))}
+          onChange={(next) => onEdit((now) => updateSettingDocument(now, setting, next, isScreens, owner, pathHint))}
         />
       );
     });
@@ -895,65 +905,6 @@ function focusFirstControl(node: HTMLElement) {
   (control ?? node).focus({ preventScroll: true });
 }
 
-function resetPaths({
-  paths,
-  setting,
-  document,
-  isScreens,
-  owner,
-}: {
-  paths: string[];
-  setting: Setting;
-  document: Doc;
-  isScreens: boolean;
-  owner?: string | null;
-}): Doc {
-  let next: any = document;
-  for (const path of paths) {
-    const def = isScreens ? getValueAtPath(emptyScreens(), path) : defaultAt(path);
-    if (def === undefined) {
-      // Named styles and optional blocks have no entry in DEFAULT_THEME:
-      // remove the key so vn-core's default applies. Shadow colour reset removes
-      // the whole shadow; resetting its shift or softness restores that field's
-      // default while keeping the rest of the shadow.
-      const segments = path.split(".");
-      const shadowIndex = segments.indexOf("shadow");
-      if (shadowIndex >= 0) {
-        const shadowPath = segments.slice(0, shadowIndex + 1).join(".");
-        const field = segments[segments.length - 1];
-        if (field === "color" || field === "shadow" || shadowIndex === segments.length - 1) {
-          next = removeThemePaths(next, [shadowPath]);
-          continue;
-        }
-        const current = getValueAtPath(next, shadowPath);
-        const base = current && typeof current === "object" ? (current as Record<string, unknown>) : {};
-        const defaults: Record<string, unknown> = { color: "#000000", offset_x: 0, offset_y: 2, blur: 2 };
-        const merged: Record<string, unknown> = { ...defaults, ...base };
-        if (field === "offset") {
-          merged.offset_x = defaults.offset_x;
-          merged.offset_y = defaults.offset_y;
-        } else if (field in defaults) {
-          merged[field] = defaults[field];
-        } else {
-          next = removeThemePaths(next, [shadowPath]);
-          continue;
-        }
-        next = updateSettingDocument(next, { ...setting, path: shadowPath, show: undefined }, merged, isScreens, owner);
-        continue;
-      }
-      const outlineIndex = segments.indexOf("outline");
-      const removePath =
-        outlineIndex >= 0 && outlineIndex < segments.length - 1
-          ? segments.slice(0, outlineIndex + 1).join(".")
-          : path;
-      next = removeThemePaths(next, [removePath]);
-      continue;
-    }
-    next = updateSettingDocument(next, { ...setting, path, show: undefined }, def, isScreens, owner);
-  }
-  return next;
-}
-
 function groupInspectorRows(owner: string, rows: InspectorRow[], ru: boolean) {
   const groups: { label: string; rows: InspectorRow[] }[] = [];
   for (const row of rows) {
@@ -995,6 +946,7 @@ export function InspectorPanel({
   const ru = getLocale() === "ru";
   const sample = useMemo(() => firstStoryLine(project), [project]);
   const currentScreens = screens ?? emptyScreens();
+  const edit = settingsEditor(theme, currentScreens, onTheme, onScreens, STORED);
   const snapshotIssues = useEditor((state) => state.snapshot?.issues ?? NO_ISSUES);
   // As in All settings: the field a problem points at, or one with an error,
   // shows even with its switch off.
@@ -1089,11 +1041,8 @@ export function InspectorPanel({
                     sample={sample}
                     owner={owner}
                     pathHint={focusPath ?? null}
-                    onChange={(next) => (isScreens ? onScreens(next as Screens) : onTheme(next as Theme))}
-                    onReset={(paths) => {
-                      const next = resetPaths({ paths, setting: row.settings[0], document: isScreens ? currentScreens : theme, isScreens, owner });
-                      if (isScreens) onScreens(next as Screens); else onTheme(next as Theme);
-                    }}
+                    onEdit={(change) => edit(isScreens, change)}
+                    onReset={(paths) => edit(isScreens, (now) => resetPaths({ paths, setting: row.settings[0], document: now, isScreens, owner }))}
                     onFocusPath={focus}
                     highlighted={row.key === focusKey}
                   />
@@ -1156,6 +1105,7 @@ export function AllSettingsPanel({
     if (focusPath) setQuery("");
   }, [focusPath]);
   const currentScreens = screens ?? emptyScreens();
+  const edit = settingsEditor(theme, currentScreens, onTheme, onScreens, STORED);
   const snapshotIssues = useEditor((state) => state.snapshot?.issues ?? NO_ISSUES);
   const grouped = useMemo(() => {
     const found = query.trim() ? searchSettings(query, ru, owner) : allSettingsForFocus(owner, focusPath ?? null);
@@ -1300,11 +1250,8 @@ export function AllSettingsPanel({
               owner={materialOwner}
               pathHint={focusPath ?? null}
               showHint
-              onChange={(next) => (isScreens ? onScreens(next as Screens) : onTheme(next as Theme))}
-              onReset={(paths) => {
-                const next = resetPaths({ paths, setting: first, document: isScreens ? currentScreens : theme, isScreens, owner: materialOwner });
-                if (isScreens) onScreens(next as Screens); else onTheme(next as Theme);
-              }}
+              onEdit={(change) => edit(isScreens, change)}
+              onReset={(paths) => edit(isScreens, (now) => resetPaths({ paths, setting: first, document: now, isScreens, owner: materialOwner }))}
               onFocusPath={focus}
               highlighted={focusKey === (first.join ?? first.path)}
             />

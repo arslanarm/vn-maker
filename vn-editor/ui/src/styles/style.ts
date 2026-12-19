@@ -209,3 +209,17 @@ export function presetMatchesTheme(preset: StylePreset, theme: Theme | null): bo
 export function activeStylePreset(theme: Theme | null, presets: StylePreset[]): StylePreset | null {
   return presets.find((preset) => presetMatchesTheme(preset, theme)) ?? null;
 }
+
+/** "Apply" is ready only for the selected style's merge, without a preview
+ * error or blocking issues, and built on the theme the store holds now: after
+ * an Undo the merge of the theme before it would undo the Undo (#n4dmst45). */
+export function styleApplyReady(state: {
+  selectedId: string | null;
+  merged: { id: string; base: Theme | null } | null;
+  previewError: boolean;
+  blocked: boolean;
+  storedTheme: Theme | null;
+}): boolean {
+  const { selectedId, merged, previewError, blocked, storedTheme } = state;
+  return Boolean(selectedId && merged && merged.id === selectedId && !previewError && !blocked && merged.base === storedTheme);
+}

@@ -354,6 +354,10 @@ pub struct PreviewStart {
     pub still: bool,
     /// `?exit=1`: the choice the scene ends with, one past its last step.
     pub exit: bool,
+    /// `?lead_in=a,b` (`still_lead_in_version`): the scenes that lead into
+    /// `scene`, oldest first. The still opens on the stage they leave, as in
+    /// play; empty opens on a clean stage.
+    pub lead_in: Vec<String>,
 }
 
 /// Screen shown directly by an editor preview (`?screen=<id>`).
@@ -528,10 +532,19 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
     let mut audio = true;
     let mut still = false;
     let mut exit = false;
+    let mut lead_in = Vec::new();
     for pair in query.split('&') {
         let Some((key, value)) = pair.split_once('=') else {
             continue;
         };
+        if key == "lead_in" {
+            lead_in = value
+                .split(',')
+                .map(percent_decode)
+                .filter(|scene| !scene.is_empty())
+                .collect();
+            continue;
+        }
         let value = percent_decode(value);
         match key {
             "scene" => scene = Some(value),
@@ -550,6 +563,7 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
         audio: audio && !still,
         still,
         exit,
+        lead_in,
     })
 }
 
@@ -923,7 +937,8 @@ mod tests {
                 step: None,
                 audio: true,
                 still: false,
-                exit: false
+                exit: false,
+                lead_in: Vec::new()
             })
         );
         assert_eq!(
@@ -933,7 +948,8 @@ mod tests {
                 step: Some("step_2".into()),
                 audio: true,
                 still: false,
-                exit: false
+                exit: false,
+                lead_in: Vec::new()
             })
         );
         assert_eq!(
@@ -943,8 +959,23 @@ mod tests {
                 step: None,
                 audio: true,
                 still: false,
-                exit: false
+                exit: false,
+                lead_in: Vec::new()
             })
+        );
+    }
+
+    #[test]
+    fn parses_the_scenes_leading_in() {
+        let start = parse_query("?scene=c&step=l1&still=1&lead_in=a,b%2Cx,").unwrap();
+        assert_eq!(start.lead_in, ["a", "b,x"]);
+        assert_eq!(
+            parse_query("?scene=c").unwrap().lead_in,
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            parse_query("?scene=c&lead_in=").unwrap().lead_in,
+            Vec::<String>::new()
         );
     }
 
@@ -964,7 +995,8 @@ mod tests {
                 step: Some("s-1".into()),
                 audio: true,
                 still: false,
-                exit: false
+                exit: false,
+                lead_in: Vec::new()
             })
         );
         assert_eq!(parse_query("?scene=a+b").unwrap().scene, "a b");

@@ -5,7 +5,7 @@ import { caretAt, compositionLines, offsetIn, rangeIn, type Box } from "./stageC
 import { STAGE_FALLBACK_FONT, type StageFonts } from "./stageFonts";
 import type { StageClient } from "./stageProtocol";
 import { parseLine, replaceText, retype, runsOf, splitLine, styleIn, toggleFlag, writeLine, type LetterStyle, type RichDoc } from "./stageRich";
-import { formatFlagKey } from "./formatKeys";
+import { formatFlagKey, physicalLetter } from "./formatKeys";
 import {
   measureFirstBaseline,
   stageSpanStyle,
@@ -429,13 +429,13 @@ export function StageTextField({
         onKeyDown={(event) => {
           event.stopPropagation();
           if (event.nativeEvent.isComposing) return;
-          const flag = formatFlagKey(event);
+          const flag = formatFlagKey(event.nativeEvent);
           if (flag) {
             event.preventDefault();
             formatSelection(flag);
             return;
           }
-          const key = event.key.toLowerCase();
+          const key = physicalLetter(event.nativeEvent);
           if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === "z" || key === "y")) {
             // One history for the stage and the panel (A-37).
             event.preventDefault();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { previewQuery, screenForGroup, screenPreviewBase, screenPreviewPlan, showsCreditsTab } from "./preview-intent";
+import { previewQuery, screenForGroup, screenPreviewBase, screenPreviewPlan, screenSwapStep, showsCreditsTab } from "./preview-intent";
 
 describe("theme group -> player preview screen", () => {
   it("maps groups to the matching screen", () => {
@@ -89,5 +89,30 @@ describe("Screens preview: swap a tried style in place, load a new player for ed
       expect(screenPreviewPlan({ loadedBase: loaded, base: screenPreviewBase({ ...parts, ...edit }), canSwap: true })).toBe("reload");
     }
     expect(screenPreviewPlan({ loadedBase: loaded, base: loaded, canSwap: false })).toBe("reload");
+  });
+});
+
+describe("Screens preview: a look goes to the ready player once, never in a reload loop", () => {
+  const step = (o: Partial<Parameters<typeof screenSwapStep>[0]>) =>
+    screenSwapStep({ content: "A", handed: "", built: "A", known: true, supported: true, refused: null, ...o });
+
+  it("hands a swapping player its look once, then a tried style by swap", () => {
+    expect(step({})).toBe("swap");
+    expect(step({ handed: "A" })).toBe("none");
+    expect(step({ content: "B", handed: "A" })).toBe("swap");
+    expect(step({ known: false })).toBe("wait");
+  });
+
+  it("reloads a player without swap_project once: the new one, loaded with the look, is not reloaded again", () => {
+    expect(step({ content: "B", handed: "A", supported: false })).toBe("reload");
+    // The reload loads the player with "B"; it says again that it cannot swap.
+    expect(step({ content: "B", handed: "", built: "B", supported: false })).toBe("skip");
+  });
+
+  it("a refused look reloads once and is not sent again to the player loaded with it", () => {
+    // The refusal itself reloads; the new player was loaded with "B".
+    expect(step({ content: "B", handed: "", built: "B", refused: "B" })).toBe("skip");
+    // Another look still goes by swap.
+    expect(step({ content: "C", handed: "B", built: "B", refused: "B" })).toBe("swap");
   });
 });

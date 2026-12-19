@@ -394,6 +394,15 @@ pub struct VisualState {
 }
 
 impl VisualState {
+    /// What a scene change resets: camera, effects and inserts belong to one
+    /// scene; the background, characters and music carry over.
+    pub fn enter_scene(&mut self) {
+        self.camera = CameraState::default();
+        self.effects = SceneEffects::default();
+        self.inserts.clear();
+        self.insert_order.clear();
+    }
+
     /// Show/replace a sprite: it goes on top of every other sprite.
     pub fn show_sprite(&mut self, character: impl Into<String>, sprite: SpriteState) {
         let character = character.into();
@@ -632,6 +641,9 @@ pub struct Story<'a> {
     history: Vec<HistoryEntry>,
     history_pos: Option<usize>,
     history_limit: usize,
+    /// Preview replays only: no jump in this scene before this step fires, so
+    /// the replay stays in the scene up to a selected step.
+    held_jumps: Option<(String, usize)>,
 }
 
 /// Default rollback depth (one snapshot per visible stop). This is a technical
@@ -675,6 +687,7 @@ impl<'a> Story<'a> {
             history: Vec::new(),
             history_pos: None,
             history_limit: DEFAULT_HISTORY_LIMIT,
+            held_jumps: None,
             state: StoryState {
                 scene: scene_id,
                 step: 0,
@@ -710,6 +723,7 @@ impl<'a> Story<'a> {
             history: Vec::new(),
             history_pos: None,
             history_limit: DEFAULT_HISTORY_LIMIT,
+            held_jumps: None,
         })
     }
 
@@ -1149,9 +1163,14 @@ impl<'a> Story<'a> {
                         transition,
                         ..
                     } => {
-                        if when.as_ref().is_none_or(|condition| {
-                            evaluate_condition(&self.state.variables, condition)
-                        }) {
+                        let held = self.held_jumps.as_ref().is_some_and(|(scene, before)| {
+                            *scene == self.state.scene && index < *before
+                        });
+                        if !held
+                            && when.as_ref().is_none_or(|condition| {
+                                evaluate_condition(&self.state.variables, condition)
+                            })
+                        {
                             transitions += 1;
                             if transitions > MAX_TRANSITIONS_PER_ADVANCE {
                                 return self.end_stuck();
@@ -2121,12 +2140,7 @@ impl<'a> Story<'a> {
         }
         self.state.scene = target;
         self.state.step = 0;
-        // Camera, effects and inserts reset at scene start; they persist within
-        // a scene.
-        self.state.visual.camera = CameraState::default();
-        self.state.visual.effects = SceneEffects::default();
-        self.state.visual.inserts.clear();
-        self.state.visual.insert_order.clear();
+        self.state.visual.enter_scene();
         self.state.step_id = self
             .project
             .scene(&self.state.scene)
@@ -2592,13 +2606,31 @@ pub fn visual_state_at(
     scene_id: &str,
     step_index: usize,
 ) -> Result<StateAt, StoryError> {
-    let (first, first_choice) = replay_to(project, scene_id, step_index, false)?;
+    visual_state_from(project, scene_id, step_index, None)
+}
+
+/// [`visual_state_at`] for a scene that opens on `start`: the stage as the
+/// scene leading into it left it (see [`carried_visual`]). `None` opens on a
+/// clean stage, as the start scene does.
+pub fn visual_state_from(
+    project: &Project,
+    scene_id: &str,
+    step_index: usize,
+    start: Option<&VisualState>,
+) -> Result<StateAt, StoryError> {
+    let (first, first_choice) = replay_to(project, scene_id, step_index, start, false)?;
     if reaches_step(project, scene_id, step_index, &first, first_choice) {
         return Ok(first);
     }
-    let held = with_jumps_held(project, scene_id, step_index);
-    let (mut stayed, stayed_choice) = replay_to(&held, scene_id, step_index, true)?;
-    if held != *project {
+    let (mut stayed, stayed_choice) = replay_to(project, scene_id, step_index, start, true)?;
+    let jumps_before = project.scene(scene_id).is_some_and(|scene| {
+        scene
+            .steps
+            .iter()
+            .take(step_index)
+            .any(|step| matches!(step, Step::Jump { .. }))
+    });
+    if jumps_before {
         stayed.assumed.insert(
             0,
             "stayed in this scene: no jump before the selected step was taken".into(),
@@ -2613,25 +2645,29 @@ pub fn visual_state_at(
     )
 }
 
-/// A copy of the project where no jump before `step_index` in `scene_id`
-/// fires, so a replay stays in the scene up to the selected step.
-fn with_jumps_held(project: &Project, scene_id: &str, step_index: usize) -> Project {
-    let mut held = project.clone();
-    if let Some(scene) = held.scenes.get_mut(scene_id) {
-        for step in scene.steps.iter_mut().take(step_index) {
-            if let Step::Jump { when, .. } = step {
-                // No variable has an empty name: this never holds.
-                *when = Some(Condition {
-                    all: vec![Comparison {
-                        variable: String::new(),
-                        op: CompareOp::Eq,
-                        value: Value::Bool(true),
-                    }],
-                });
-            }
-        }
+/// The stage a scene opens on when `chain` leads into it, oldest scene first:
+/// each scene is replayed to its end (the same path [`visual_state_at`] takes
+/// for the scene's end) on the stage the one before it left, and a scene
+/// change then resets what a jump resets (camera, effects, inserts, the line).
+/// An empty chain is the clean stage of the start scene (`None`).
+pub fn carried_visual(
+    project: &Project,
+    chain: &[&str],
+) -> Result<Option<VisualState>, StoryError> {
+    let mut carried: Option<VisualState> = None;
+    for scene_id in chain {
+        let scene = project
+            .scene(scene_id)
+            .ok_or_else(|| StoryError::UnknownScene {
+                id: (*scene_id).to_string(),
+            })?;
+        let end = visual_state_from(project, scene_id, scene.steps.len(), carried.as_ref())?;
+        let mut visual = end.visual;
+        visual.enter_scene();
+        visual.current_line = None;
+        carried = Some(visual);
     }
-    held
+    Ok(carried)
 }
 
 /// Whether a replay shows the selected step: it is still in the scene and, at
@@ -2665,13 +2701,22 @@ pub fn reaches_step(
     }
 }
 
+/// `stay`: the second replay, which keeps to the scene up to the selected
+/// step (no earlier jump fires, choices and zones that leave are passed over).
 fn replay_to(
     project: &Project,
     scene_id: &str,
     step_index: usize,
+    start: Option<&VisualState>,
     stay: bool,
 ) -> Result<(StateAt, Option<usize>), StoryError> {
     let mut story = Story::start_at(project, scene_id)?;
+    if let Some(start) = start {
+        story.state.visual = start.clone();
+    }
+    if stay {
+        story.held_jumps = Some((scene_id.to_string(), step_index));
+    }
     let steps = project
         .scene(scene_id)
         .map(|scene| scene.steps.as_slice())

@@ -3140,6 +3140,10 @@ fn effect_scrub_gate_is_preview_only_and_never_refuses_an_export() {
     );
     assert!(!old.contains("scene_transition_scrub_version"));
     assert_eq!(meta.scene_transition_scrub_version, 0);
+    // So is the stills' lead-in.
+    assert_eq!(vn_export::TemplateMeta::current().still_lead_in_version, 1);
+    assert!(!old.contains("still_lead_in_version"));
+    assert_eq!(meta.still_lead_in_version, 0);
     // ...and exporting with it is never refused: the gate is for the
     // editor's preview only.
     for target in [ExportTarget::Linux, ExportTarget::Web] {

@@ -129,6 +129,23 @@ test("bold a word on the stage and see it in the player", async ({ page }) => {
   await expect(page.getByTestId("stage-format-panel").getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "mixed");
 });
 
+test("Ctrl+B with a Russian layout key code bolds and unbolds the selected words on the stage line", async ({ page }) => {
+  await openScene(page);
+  await typeInLine(page);
+  await page.keyboard.press("Home");
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press("Shift+ArrowRight");
+  const pressRu = () => page.evaluate(() => {
+    (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", {
+      key: "и", code: "KeyB", ctrlKey: true, bubbles: true, cancelable: true,
+    }));
+  });
+  await pressRu();
+  await expect.poll(async () => (await lines(page))[0].text).toBe("{b}One{/b} two three");
+  await expect(page.locator(".stage-text-field")).toHaveText("One two three");
+  await pressRu();
+  await expect.poll(async () => (await lines(page))[0].text).toBe("One two three");
+});
+
 test("Enter makes the next line by the same speaker; Shift+Enter breaks the line", async ({ page }) => {
   await openScene(page);
   await typeInLine(page);

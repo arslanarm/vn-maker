@@ -97,3 +97,24 @@ export function screenPreviewPlan(options: {
 }): "swap" | "reload" {
   return options.loadedBase !== null && options.loadedBase === options.base && options.canSwap ? "swap" : "reload";
 }
+
+/** What the Screens preview does with the look it should show on a ready
+ * player. `built` is the look the player was loaded with, `handed` the one
+ * last given to it ("" none yet), `refused` the last look a swap was refused
+ * for. A player loaded with a look it cannot swap, or refused, is not given
+ * it again: one reload at most, never a loop. */
+export function screenSwapStep(options: {
+  content: string;
+  handed: string;
+  built: string;
+  known: boolean;
+  supported: boolean;
+  refused: string | null;
+}): "none" | "wait" | "skip" | "swap" | "reload" {
+  const { content, handed, built, known, supported, refused } = options;
+  if (content === handed) return "none";
+  if (!known) return "wait";
+  if (content === built && (!supported || content === refused)) return "skip";
+  if (!supported) return "reload";
+  return "swap";
+}
