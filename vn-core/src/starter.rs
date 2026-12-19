@@ -7,8 +7,8 @@
 //! defaults. Existing projects are never touched.
 
 use crate::theme::{
-    Headings, HintStrings, MenuStrings, QuickStrings, SettingsStrings, Strings, Theme,
-    TitleStrings, ToastStrings,
+    CreditsStrings, Headings, HintStrings, MenuStrings, QuickStrings, SettingsStrings, Strings,
+    Theme, TitleStrings, ToastStrings,
 };
 
 /// The language of a new project's starter words: `"ru"` or English.
@@ -153,6 +153,10 @@ fn russian_strings() -> Strings {
             ),
             end: s("Клик или Enter — вернуться в меню"),
         },
+        credits: CreditsStrings {
+            asset_credits_title: s("Авторы материалов"),
+            other_licence: s("Другие лицензии"),
+        },
     }
 }
 
@@ -209,6 +213,16 @@ mod tests {
         assert_eq!(en.settings, SettingsStrings::default());
         assert_eq!(en.title.subtitle, "");
         assert_eq!(starter_strings("fr").menu, MenuStrings::default());
+    }
+
+    #[test]
+    fn russian_starts_with_russian_asset_authors_page_words() {
+        let ru = starter_strings("ru");
+        assert_eq!(ru.credits.asset_credits_title, "Авторы материалов");
+        assert_eq!(ru.credits.other_licence, "Другие лицензии");
+        assert_eq!(starter_strings("en").credits, CreditsStrings::default());
+        // The words alone leave the page off: an export packs no page.
+        assert!(!starter_theme("ru", 1280, 720).extras.credits.asset_credits);
     }
 
     #[test]
