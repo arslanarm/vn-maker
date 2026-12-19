@@ -80,7 +80,7 @@ test("A-20: renaming a used asset rewrites references and says what cannot be un
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
 });
 
-test("A-21: dropping a file on Scenes opens Assets import with the file instead of losing it", async ({ page }) => {
+test("A-21: a file dropped on Scenes beside the stage goes to the shelf instead of being lost (#ns9fqdp9)", async ({ page }) => {
   await openDemo(page);
   await page.evaluate(() => {
     const bytes = Uint8Array.from(
@@ -92,13 +92,11 @@ test("A-21: dropping a file on Scenes opens Assets import with the file instead 
     window.dispatchEvent(new DragEvent("dragover", { dataTransfer: transfer, bubbles: true, cancelable: true }));
     window.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }));
   });
-  await expect(page.getByRole("button", { name: "Pictures", exact: true })).toHaveClass(/active/);
-  const dialog = page.getByRole("dialog", { name: "Import assets" });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Import", exact: true }).click();
-  await expect(dialog).toContainText(/Imported 1/);
-  await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(page.locator(".asset-card").filter({ hasText: "dropped scene" })).toBeVisible();
+  // The same import as the shelf's own Import: no detour through the Library.
+  await expect(page.getByTestId("stage-note")).toContainText("Added 1 file — it's on the shelf");
+  await expect(page.getByRole("dialog", { name: "Import assets" })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().snapshot.assets.some((asset: { path: string }) => asset.path === "assets/images/dropped_scene.png"))).toBe(true);
+  await expect(page.getByTestId("library-screen")).toHaveCount(0);
 });
 
 test("A-22: removing a used expression asks, lists where it is used, and refuses while in use", async ({ page }) => {

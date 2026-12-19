@@ -373,6 +373,22 @@ pub fn bundled_style_presets() -> String {
     serde_json::to_string(&vn_core::style::bundled_presets()).unwrap_or_else(error_json)
 }
 
+/// A new project's starter words in the editor's language: the first scene's
+/// title and the theme JSON (QA D1). The mock's `projectCreate` uses it so the
+/// browser editor makes the same project as the desktop one.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn starter_project(lang: &str, base_width: u32, base_height: u32) -> String {
+    let theme = vn_core::starter::starter_theme(lang, base_width, base_height);
+    match theme.to_json() {
+        Ok(theme_json) => json!({
+            "scene_title": vn_core::starter::starter_scene_title(lang),
+            "theme": serde_json::from_str::<serde_json::Value>(&theme_json).unwrap_or_default(),
+        })
+        .to_string(),
+        Err(error) => error_json(error),
+    }
+}
+
 fn parse_screens_input(screens_json: &str) -> Result<Screens, String> {
     let text = screens_json.trim();
     if text.is_empty() || text == "null" {

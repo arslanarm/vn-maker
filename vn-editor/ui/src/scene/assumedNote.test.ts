@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Scene } from "../gen/Scene";
 import { setCurrentLocale } from "../i18n";
-import { assumedNote, stageAssumedLine } from "./assumedNote";
+import { assumedNote, stageAssumedLine, withAfterChoice } from "./assumedNote";
 
 afterEach(() => setCurrentLocale("en"));
 
@@ -44,10 +44,36 @@ describe("the note above the stage says what the still assumed (#29ztwput)", () 
     );
   });
 
-  it("other assumptions keep vn-core's words, under the one prefix", () => {
+  it("plain words with the strip's card number and the scene's title (QA D3)", () => {
+    const titles = { other: "Hallway" };
     expect(assumedNote(["step 2: took the first visible choice option"], scene)).toBe(
-      "Shown: step 2: took the first visible choice option.",
+      "Shown: at moment 2, the first answer the player can pick was chosen.",
     );
+    expect(assumedNote(["step 5: took the first visible hotspot"], scene)).toBe(
+      "Shown: at moment 5, the first zone the player can click was clicked.",
+    );
+    expect(assumedNote(['step 3 jumped to scene "other"'], scene, titles)).toBe(
+      "Shown: at moment 3, the story went to “Hallway”.",
+    );
+    expect(assumedNote(["stopped after too many transitions"], scene)).toBe("Shown: preview stopped: too many jumps in a row.");
+    // A scene with no title is named by its id; unknown words stay as they are.
+    expect(assumedNote(['step 3 jumped to scene "other"'], scene)).toBe("Shown: at moment 3, the story went to “other”.");
+    expect(assumedNote(["something new"], scene)).toBe("Shown: something new.");
+    setCurrentLocale("ru");
+    expect(assumedNote(["step 2: took the first visible choice option", 'step 3 jumped to scene "other"'], scene, { other: "Коридор" })).toBe(
+      "Показано: в моменте 2 выбран первый доступный ответ; в моменте 3 история ушла в «Коридор».",
+    );
+    expect(assumedNote(["step 5: took the first visible hotspot"], scene)).toBe("Показано: в моменте 5 нажата первая доступная зона.");
+    expect(assumedNote(["stopped after too many transitions"], scene)).toBe("Показано: показ остановлен: слишком много переходов подряд.");
+  });
+
+  it("says a choice was passed only once: not again when vn-core already named the answer", () => {
+    const after = "earlier in the scene, the first answer the player can pick was chosen";
+    expect(withAfterChoice(["step 2: took the first visible choice option"], after)).toEqual(["step 2: took the first visible choice option"]);
+    expect(withAfterChoice(["step 2: took answer 1 to stay in this scene"], after)).toEqual(["step 2: took answer 1 to stay in this scene"]);
+    expect(withAfterChoice(["step 2: passed over the choice to stay in this scene"], after)).toHaveLength(1);
+    expect(withAfterChoice([], after)).toEqual([after]);
+    expect(withAfterChoice(["step 5: took the first visible hotspot"], after)).toEqual(["step 5: took the first visible hotspot", after]);
   });
 });
 
@@ -59,7 +85,7 @@ describe("stageAssumedLine", () => {
     expect(stageAssumedLine(rooftop("characters"), [], scene)).toBe("Shown: characters as at the end of “Rooftop”.");
     expect(stageAssumedLine(rooftop("both", 3), [], scene)).toBe("Shown: background and characters as at the end of “Rooftop” (first of 3 scenes).");
     expect(stageAssumedLine(rooftop("background"), ["step 0: took the first visible choice option"], scene)).toBe(
-      "Shown: background as at the end of “Rooftop”; step 0: took the first visible choice option.",
+      "Shown: background as at the end of “Rooftop”; at moment 1, the first answer the player can pick was chosen.",
     );
     expect(stageAssumedLine(null, [], scene)).toBeNull();
     setCurrentLocale("ru");

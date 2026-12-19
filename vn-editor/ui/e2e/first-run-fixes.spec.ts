@@ -231,5 +231,7 @@ for (const locale of ["en", "ru"] as const) {
     await expect(progress.locator("li")).toHaveText(steps);
     // The mock's zip is 3.2 MB (the host measures the real file).
     await expect(page.getByTestId("export-size")).toHaveText(locale === "ru" ? "3,2 МБ" : "3.2 MB");
+    // "Credits" is a page in the game now; the file is the authors and licences (#ns9fqdp9).
+    await expect(page.getByTestId("export-credits")).toHaveText(locale === "ru" ? "авторы и лицензии: ASSETS.md" : "credits and licences: ASSETS.md");
   });
 }

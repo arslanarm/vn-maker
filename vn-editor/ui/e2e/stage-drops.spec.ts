@@ -38,7 +38,7 @@ const TEXT = {
     soundsBadge: "Sounds: door_close, chime",
     filePicture: "Show the picture as the background or a character, by its look · Shift — the other one",
     importTwo: "Import to the shelf: 2 files",
-    imported: "Imported 2 files — they're on the shelf",
+    imported: "Added 2 files — they're on the shelf",
     background: "Background changed.",
     undo: "Undo",
     sound: "Sound door_close is in moment 2.",
@@ -57,7 +57,7 @@ const TEXT = {
     soundsBadge: "Звуки: door_close, chime",
     filePicture: "Показать картинку фоном или персонажем — по её виду · Shift — наоборот",
     importTwo: "Импортировать на полку: 2 файла",
-    imported: "Импортировано 2 файла — они на полке",
+    imported: "Добавлено 2 файла — они на полке",
     background: "Фон сменён.",
     undo: "Отменить",
     sound: "Звук door_close — в моменте 2.",
@@ -164,6 +164,8 @@ for (const locale of ["en", "ru"] as const) {
     expect(show.character).toBe("kai_wave");
     // Where it was let go, not the usual place in the middle.
     expect(show.position).not.toBe("center");
+    // Dropped at x = 0.3, it stands at 0.3 (QA minor, #ns9fqdp9).
+    expect(Math.abs((show.position as { x: number }).x - 0.3)).toBeLessThan(0.03);
     expect((await steps(page)).map((step) => step.type)).toEqual(["background", "show", "line", "line"]);
     // The panel is open on the new character, with the cursor in its name.
     await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-character", "kai_wave");

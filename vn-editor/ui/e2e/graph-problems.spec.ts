@@ -293,7 +293,7 @@ test("jump step with a condition appears on the graph", async ({ page }) => {
   await jumpForm.getByLabel("Only when conditions hold").check();
   await jumpForm.getByRole("button", { name: "+ Condition" }).click();
   await expect(jumpForm.locator(".condition-row")).toHaveCount(1);
-  await expect(page.getByTestId("strip-steps").getByRole("button").filter({ hasText: "→ talk [if" })).toHaveCount(1);
+  await expect(page.getByTestId("strip-steps").getByRole("button").filter({ hasText: "→ Talking with Anna [if" })).toHaveCount(1);
 
   await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
   await expect(

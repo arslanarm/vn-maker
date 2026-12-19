@@ -75,7 +75,7 @@ for (const locale of LOCALES) {
       await store.validateNow();
     });
     await openProblems(page);
-    const card = page.getByTestId("problem-card").filter({ hasText: ru ? /нет вариантов|без вариантов|вариант/ : /no options|option/ }).first();
+    const card = page.getByTestId("problem-card").filter({ hasText: ru ? /нет ответов|без ответов|ответ/ : /no answers|answer/ }).first();
     await card.locator(".v2-problem-main").click();
     await card.getByTestId("problem-action").click();
     const add = page.getByTestId("stage-inspector").locator('button[data-issue-field="options"]');

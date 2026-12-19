@@ -428,7 +428,7 @@ function ZoneFields({
               ))}
             </select>
             <button type="button" className="small" onClick={() => {
-              const created = createStep(newSubstep as Step["type"], project, scene);
+              const created = createStep(newSubstep as Step["type"], project, scene, stepIndex);
               update({ then: { examine: { steps: [...substeps, created] } } });
             }}>{t("hotspots.addSubstep")}</button>
           </div>

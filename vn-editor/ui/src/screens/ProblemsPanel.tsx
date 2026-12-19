@@ -9,6 +9,7 @@ import { useEditor } from "../store";
 import { removeAssetCredit } from "../project/references";
 import { DetailsFold } from "../components/DetailsFold";
 import { cleanAssetName, groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
+import { placeLabel, stepKindName } from "../project/references";
 import { setSceneStepIndex } from "../v2/stage";
 import { t } from "../i18n";
 
@@ -122,7 +123,11 @@ export function ProblemsPanel({ onClose }: { onClose?: () => void } = {}) {
     const momentIndex = scene ? issueMomentIndex(scene.steps, scene.exit, issue) : -1;
     const file = fileLabel(issue);
     const sceneOnly = issue.kind === "unreachable_scene";
-    const place = scene ? `${scene.title}${sceneOnly ? "" : `, ${t("problems.moment", { number: momentIndex + 1 })}`}${file ? ` · ${file}` : ""}` : file;
+    // Named as the strip and the Library's "Used:" name it: «Rooftop › момент 3: фон».
+    const stepType = issue.step == null || isExitIssue(issue) ? null : scene?.steps[issue.step]?.type;
+    const place = scene
+      ? `${placeLabel(scene.title, scene.id, sceneOnly || momentIndex < 0 ? null : momentIndex + 1, stepType ? stepKindName(stepType) : null)}${file ? ` · ${file}` : ""}`
+      : file;
     const location = [scene ? `${scene.title} (${scene.id})` : issue.scene, issue.step == null ? null : t("problems.step", { number: issue.step + 1 }), issue.field || null].filter(Boolean).join(" · ");
     const why = consequence(issue, snapshot!.project);
     return (

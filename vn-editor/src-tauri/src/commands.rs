@@ -490,10 +490,17 @@ pub fn project_create(
     title: String,
     base_width: u32,
     base_height: u32,
+    lang: Option<String>,
 ) -> CommandResult<ProjectSnapshot> {
-    let (root, snapshot) =
-        project::create_project(Path::new(&parent_dir), &title, base_width, base_height)
-            .map_err(|error| CommandError::from(error.to_app_error()))?;
+    let lang = lang.unwrap_or_default();
+    let (root, snapshot) = project::create_project(
+        Path::new(&parent_dir),
+        &title,
+        base_width,
+        base_height,
+        &lang,
+    )
+    .map_err(|error| CommandError::from(error.to_app_error()))?;
     let root = std::fs::canonicalize(&root).map_err(|error| {
         CommandError::from(io_app_error(
             "io.open",
@@ -1544,7 +1551,7 @@ mod recovery_command_tests {
         std::fs::create_dir_all(&parent).unwrap();
         let data_dir = work.join("data");
         let (root, snapshot) =
-            project::create_project(&parent, "Save Recovery", 1280, 720).unwrap();
+            project::create_project(&parent, "Save Recovery", 1280, 720, "en").unwrap();
         let root = std::fs::canonicalize(root).unwrap();
         let state = state_with_project(&root, &snapshot);
         let mut edited = snapshot.project.clone();
@@ -1583,7 +1590,8 @@ mod recovery_command_tests {
         let work = temp_dir("open");
         let parent = work.join("parent");
         std::fs::create_dir_all(&parent).unwrap();
-        let (root, created) = project::create_project(&parent, "Active State", 1280, 720).unwrap();
+        let (root, created) =
+            project::create_project(&parent, "Active State", 1280, 720, "en").unwrap();
         assert!(recovery::valid_hash(&created.disk_hash));
         let root = std::fs::canonicalize(root).unwrap();
         let (project, theme, screens, assets) = project::read_project_dir(&root).unwrap();

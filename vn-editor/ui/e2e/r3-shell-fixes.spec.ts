@@ -162,7 +162,7 @@ test("F5: at 1280x720 no panel select value is clipped (ru and en)", async ({ pa
     await clipped("dialogue step");
     // Scenes: choice condition + option target.
     await page.locator(".scene-list").getByRole("button", { name: /Talking with Anna/ }).click();
-    await selectStepByText(page, locale === "ru" ? /вариант/i : /option/i);
+    await selectStepByText(page, locale === "ru" ? /ответ/i : /answer/i);
     await clipped("choice step");
     // Screens Styles font/theme selects.
     await page.locator(".rail button").filter({ hasText: locale === "ru" ? "Экраны" : "Screens" }).first().click();

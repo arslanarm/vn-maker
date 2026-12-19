@@ -42,6 +42,9 @@ h1, h2 { margin: 0 0 0.75rem; font-weight: 600; }
 }
 .error { background: #4a1f28; border: 1px solid #a5495b; }
 .notice { background: #1f3a2c; border: 1px solid #4c8c68; }
+.error > button, .notice > button { flex: 0 0 auto; white-space: nowrap; margin-left: auto; }
+.project-added-note { margin: 4px 0; color: var(--v2-mute); font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.project-added-note > button { flex: 0 0 auto; white-space: nowrap; }
 .welcome { max-width: 760px; margin: 0 auto; padding: 4rem 1.5rem; display: grid; gap: 1.25rem; }
 .welcome header { text-align: center; }
 .welcome h1 { font-size: 2.5rem; }
@@ -1085,6 +1088,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .library-asset-grid { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 100%; box-sizing: border-box; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
 .library-asset-grid .asset-card { display: grid; gap: 4px; padding: 5px; border: 1px solid var(--v2-line); border-radius: 6px; background: #1b1b1d; box-sizing: border-box; min-width: 0; width: 100%; max-width: 100%; overflow: hidden; }
 .library-asset-grid .asset-card.active { border-color: var(--v2-here); box-shadow: inset 0 0 0 1px var(--v2-here); }
+.library-game-look { margin-top: 16px; }
+.library-game-look h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--v2-mute); text-transform: none; }
 .asset-card-pick { display: grid; gap: 2px; text-align: left; padding: 0; border: 0; background: transparent; color: var(--v2-ink); min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; cursor: pointer; }
 .asset-card-pick strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
 .asset-card-pick .muted { font-size: 10.5px; }
@@ -1988,13 +1993,19 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   .v2-welcome { grid-template-columns: 1fr; }
   .v2-welcome-art { display: none; }
 }
-.v2-welcome-row { background: var(--v2-raise); border: 1px solid var(--v2-line); border-radius: 7px; padding: 8px 12px; display: grid; gap: 2px; }
-.v2-welcome-row.primary-row { background: var(--v2-ink); border-color: var(--v2-ink); }
-.v2-welcome-row button, .v2-welcome-row.primary-row button { background: none; border: 0; padding: 0; min-height: 0; width: auto; display: block; color: var(--v2-ink); }
-.v2-welcome-row.primary-row button, .v2-welcome-row.primary-row button strong { color: #171717; }
-.v2-welcome-row button strong { font-size: 13px; font-weight: 600; }
-.v2-welcome-row small { font-size: 11.5px; color: var(--v2-mute); }
-.v2-welcome-row.primary-row small { color: #4b4b4d; }
+/* Each Welcome card is one button: title and hint inside, hover and focus on
+   the whole card (#ns9fqdp9). */
+.v2-welcome-row { margin: 0; }
+.v2-welcome-row > button { width: 100%; min-height: 52px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 8px 12px; text-align: left; background: var(--v2-raise); border: 1px solid var(--v2-line); border-radius: 7px; color: var(--v2-ink); cursor: pointer; }
+.v2-welcome-row > button:hover:not(:disabled) { border-color: var(--v2-mute); background: #2a2a2d; }
+.v2-welcome-row > button:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 2px; }
+.v2-welcome-row.primary-row > button { background: var(--v2-ink); border-color: var(--v2-ink); color: #171717; }
+.v2-welcome-row.primary-row > button:hover:not(:disabled) { background: #fff; border-color: #fff; }
+.v2-welcome-row > button strong { font-size: 13px; font-weight: 600; }
+.v2-welcome-row > button small { font-size: 11.5px; color: var(--v2-mute); font-weight: 400; }
+.v2-welcome-row.primary-row > button small { color: #4b4b4d; }
+/* A quiet hint right under the Title field, like other field hints. */
+.v2-welcome-form .v2-welcome-lang-note { margin: -4px 0 0; font-size: 11.5px; line-height: 1.35; color: var(--v2-mute); }
 /* R10 round 4 */
 .v2-shell .tutorial-head { position: sticky; top: 0; z-index: 3; display: flex !important; align-items: center; gap: 6px; background: var(--v2-chrome); padding: 3px 0 4px; flex-wrap: nowrap; }
 .v2-shell .tutorial-head strong { flex: none; }
@@ -2010,10 +2021,6 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-welcome .v2-welcome-tools button, .v2-welcome .v2-welcome-tools select { background: var(--v2-raise) !important; color: var(--v2-ink) !important; border: 1px solid var(--v2-line) !important; }
 .v2-welcome .v2-welcome-tools button:hover { background: var(--v2-raise2) !important; }
 .v2-welcome .help-menu, .v2-welcome .help-menu * { background: var(--v2-chrome) !important; color: var(--v2-ink) !important; border-color: var(--v2-line) !important; }
-.v2-welcome-row:hover { background: var(--v2-raise2); }
-.v2-welcome-row.primary-row:hover { background: #ffffff; }
-.v2-welcome-row button:hover, .v2-welcome-row.primary-row button:hover { background: transparent !important; }
-.v2-welcome-row button:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 2px; }
 .v2-welcome-recents .recent .muted { color: var(--v2-mute) !important; }
 .v2-welcome-foot { margin-top: 0 !important; padding-top: 0; }
 
@@ -2578,3 +2585,6 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   width: 22px;
   min-width: 22px;
 }
+
+/* An empty stage: what to do first. Clicks go through to the stage. */
+.stage-empty-hint { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); margin: 0; padding: 8px 14px; border: 1px dashed var(--v2-line); border-radius: 6px; color: var(--v2-mute); background: rgba(20, 20, 22, 0.6); font-size: 13px; pointer-events: none; white-space: nowrap; }
