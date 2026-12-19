@@ -266,7 +266,7 @@ describe("mock plain host errors", () => {
       await capture(mockApi.assetsRename({ asset: "assets/images/a.png", new_name: "b.png" })),
       "“b.png” already exists",
       "«b.png» уже существует",
-      "Open Assets",
+      "Open in Library",
     );
     check(
       await capture(mockApi.assetsImport({ kind: "font", sources: [{ kind: "bytes", name: "game.otf", bytes: [1] }] })),

@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// Current on-disk format version. Bump it when `project.json` changes shape
 /// and add a migration step in [`crate::migrate`].
-pub const FORMAT_VERSION: u32 = 9;
+pub const FORMAT_VERSION: u32 = 10;
 
 /// A complete project: metadata plus characters and scenes keyed by id.
 ///
@@ -109,6 +109,90 @@ pub struct ProjectMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(type = "Record<string, unknown>"))]
     pub ui: Option<BTreeMap<String, serde_json::Value>>,
+    /// Who made each asset file and under which licence (format v10),
+    /// keyed by the project-relative asset path (`assets/images/bg.png`).
+    /// Editor-only: the player never reads it. The writer drops entries with
+    /// no data and omits the map when it is empty.
+    #[serde(
+        default,
+        skip_serializing_if = "asset_credits_are_empty",
+        serialize_with = "serialize_asset_credits"
+    )]
+    #[cfg_attr(
+        feature = "ts",
+        ts(optional, as = "Option<BTreeMap<String, AssetCredit>>")
+    )]
+    pub assets: BTreeMap<String, AssetCredit>,
+}
+
+/// Licence of one asset file, as picked in the editor's Library.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
+pub enum Licence {
+    /// CC0: no credit required.
+    Cc0,
+    /// CC BY 4.0: the author must be credited.
+    CcBy,
+    /// CC BY-SA 4.0: the author must be credited; share-alike.
+    CcBySa,
+    /// SIL Open Font License 1.1 (fonts only).
+    Ofl,
+    /// The artist's own work: not listed in the credits file.
+    Own,
+    /// Any other terms, described in `licence_text`.
+    Other,
+}
+
+/// `project.json` `assets.<path>`: author, source and licence of one file.
+/// Every field is optional; empty strings are omitted by the writer.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
+pub struct AssetCredit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub licence: Option<Licence>,
+    /// Who made the file (needed for CC BY and CC BY-SA).
+    #[serde(default, skip_serializing_if = "is_blank")]
+    pub author: Option<String>,
+    /// Where it came from: a URL or plain text.
+    #[serde(default, skip_serializing_if = "is_blank")]
+    pub source: Option<String>,
+    /// The terms in the artist's words, for `licence: "other"`.
+    #[serde(default, skip_serializing_if = "is_blank")]
+    pub licence_text: Option<String>,
+}
+
+impl AssetCredit {
+    /// True when the entry carries no data at all (the writer drops it).
+    pub fn is_empty(&self) -> bool {
+        self.licence.is_none()
+            && is_blank(&self.author)
+            && is_blank(&self.source)
+            && is_blank(&self.licence_text)
+    }
+}
+
+fn is_blank(value: &Option<String>) -> bool {
+    value.as_deref().is_none_or(|text| text.trim().is_empty())
+}
+
+fn asset_credits_are_empty(map: &BTreeMap<String, AssetCredit>) -> bool {
+    map.values().all(AssetCredit::is_empty)
+}
+
+fn serialize_asset_credits<S: serde::Serializer>(
+    map: &BTreeMap<String, AssetCredit>,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    use serde::ser::SerializeMap;
+    let mut out = serializer.serialize_map(None)?;
+    for (path, credit) in map.iter().filter(|(_, credit)| !credit.is_empty()) {
+        out.serialize_entry(path, credit)?;
+    }
+    out.end()
 }
 
 /// A declared story variable.

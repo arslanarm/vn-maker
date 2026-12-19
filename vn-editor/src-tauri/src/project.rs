@@ -343,7 +343,7 @@ pub fn validate_project_with_credits(
     screens: Option<&Screens>,
     credits: Option<&CreditsText>,
 ) -> Result<ValidationReport, String> {
-    let assets = asset_paths_with_credits(root, credits)?;
+    let mut assets = asset_paths_with_credits(root, credits)?;
     let mut anim_texts = BTreeMap::new();
     for asset in list_assets(root)? {
         if asset.path.ends_with(".anim.json") {
@@ -352,6 +352,8 @@ pub fn validate_project_with_credits(
             }
         }
     }
+    // Theme fonts with a licence file and animation parts need no credit entry.
+    vn_core::credits::add_credit_context(&mut assets, theme.as_ref(), &anim_texts);
     let anim_sources = vn_core::animation::AnimationSources {
         texts: anim_texts,
         dims: Default::default(),
@@ -523,6 +525,7 @@ pub fn create_project(
             start_scene: "start".into(),
             variables: Vec::new(),
             ui: None,
+            assets: Default::default(),
         },
         characters: BTreeMap::<String, Character>::new(),
         scenes: BTreeMap::from([(
@@ -1050,14 +1053,21 @@ mod tests {
         );
         assert!(error.details.unwrap_or_default().contains("project.json"));
 
+        let future = vn_core::FORMAT_VERSION + 1;
         std::fs::write(
             root.join("project.json"),
-            r#"{"format_version":10,"title":"Future","start_scene":"start","variables":[]}"#,
+            format!(
+                r#"{{"format_version":{future},"title":"Future","start_scene":"start","variables":[]}}"#
+            ),
         )
         .unwrap();
         let error = read_project_dir(&root).unwrap_err().to_app_error();
         assert_eq!(error.code, "format.unsupported_version");
-        assert_eq!(error.params.get("found").map(String::as_str), Some("10"));
+        let found = future.to_string();
+        assert_eq!(
+            error.params.get("found").map(String::as_str),
+            Some(found.as_str())
+        );
         assert_eq!(
             error.target.as_deref(),
             Some(&vn_core::FixTarget::ProjectFolder)

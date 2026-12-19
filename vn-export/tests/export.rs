@@ -2674,6 +2674,7 @@ fn player_facing_project_strips_editor_only_fields_and_keeps_player_format() {
                 default: vn_core::model::Value::Bool(false),
             }],
             ui: None,
+            assets: Default::default(),
         },
         characters: BTreeMap::new(),
         scenes: BTreeMap::from([(
@@ -2701,12 +2702,31 @@ fn player_facing_project_strips_editor_only_fields_and_keeps_player_format() {
     assert_eq!(vn_export::player_format_version(7), 7);
     assert_eq!(vn_export::player_format_version(8), 8);
     assert_eq!(vn_export::player_format_version(9), 8);
-    assert_eq!(vn_export::player_format_version(10), 10);
+    assert_eq!(vn_export::player_format_version(10), 8);
+    assert_eq!(vn_export::player_format_version(11), 11);
     assert_eq!(vn_export::player_format_version(1), 1);
+    // v10 asset credits are editor-only too: stripped from the player copy.
+    let mut v10_credited = make(10, None);
+    v10_credited.meta.assets.insert(
+        "assets/images/bg.png".into(),
+        vn_core::AssetCredit {
+            licence: Some(vn_core::Licence::CcBy),
+            author: Some("Jane".into()),
+            ..Default::default()
+        },
+    );
+    let player = vn_export::player_facing_project(&v10_credited);
+    assert_eq!(player.meta.format_version, 8);
+    assert!(player.meta.assets.is_empty());
+    assert_eq!(
+        v10_credited.meta.assets.len(),
+        1,
+        "the editor copy keeps its credits"
+    );
     // Guard: adding a new editor format must update the explicit mapping above.
     assert_eq!(
         vn_core::FORMAT_VERSION,
-        9,
+        10,
         "update player_format_version mapping for the new editor format"
     );
 }
@@ -2775,7 +2795,7 @@ fn v8_demo_and_migrated_v9_without_names_give_identical_bundles_byte_for_byte() 
         .unwrap();
     assert_eq!(
         migrated["project.json"]
-            .matches("\"format_version\": 9")
+            .matches(&format!("\"format_version\": {}", vn_core::FORMAT_VERSION))
             .count(),
         1
     );
@@ -3150,4 +3170,133 @@ fn effect_scrub_gate_is_preview_only_and_never_refuses_an_export() {
         export(&project, target, &templates, &out, ExportOptions::default())
             .unwrap_or_else(|err| panic!("{target:?}: {err:?}"));
     }
+}
+
+/// #itrtuxc5: per-asset credits. Without data, export is byte for byte as
+/// before (bundle, `licenses/CREDITS.md`, `THIRD_PARTY.txt`); with data the
+/// credits file is generated, the hand-written text kept as "Other notes",
+/// and the bundle is still the same (the player never sees the credits).
+#[test]
+fn asset_credits_generate_the_credits_file_and_old_projects_export_unchanged() {
+    let dir = temp_dir("asset-credits");
+    let project = dir.join("project");
+    minimal_project(
+        &project,
+        r#"{"type":"background","id":"b","asset":"assets/images/bg.png"}"#,
+    );
+    write(&project.join("assets/images/bg.png"), b"png");
+    write(&project.join("CREDITS.md"), b"Music: Kevin\r\nThanks!");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let run = |name: &str| {
+        let report = export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            dir.join(name),
+            ExportOptions::default(),
+        )
+        .unwrap();
+        let entries = tar_entries(Path::new(&report.output));
+        let get = |path: &str| {
+            find_entry(&entries, &format!("Test_Game-linux/{path}"))
+                .2
+                .clone()
+        };
+        (
+            get("game.vnb"),
+            get("licenses/CREDITS.md"),
+            get("licenses/THIRD_PARTY.txt"),
+            report,
+        )
+    };
+
+    // An old (v1) project with no credit data: exactly the old output.
+    let (old_bundle, old_credits, old_notices, report) = run("old");
+    assert_eq!(old_credits, b"Music: Kevin\r\nThanks!");
+    assert_eq!(
+        old_notices,
+        b"third party notices\nAsset credits: see licenses/CREDITS.md (from the project's CREDITS.md or ASSETS.md).\n"
+    );
+    assert_eq!(report.credits.as_deref(), Some("CREDITS.md"));
+
+    // The same project as v10 with credit data.
+    write(
+        &project.join("project.json"),
+        br#"{"format_version":10,"title":"Test Game","start_scene":"s","assets":{"assets/images/bg.png":{"licence":"cc_by","author":"Jane Doe","source":"https://example.org/bg"}}}"#,
+    );
+    let (bundle, credits, notices, report) = run("new");
+    assert_eq!(bundle, old_bundle, "the player-facing bundle is unchanged");
+    assert_eq!(
+        String::from_utf8(credits).unwrap(),
+        "# Credits\n\n## Assets\n\n### CC BY 4.0\n- assets/images/bg.png — Jane Doe — https://example.org/bg — https://creativecommons.org/licenses/by/4.0/\n\n## Other notes\n\nMusic: Kevin\r\nThanks!\n"
+    );
+    assert_eq!(
+        notices,
+        b"third party notices\nAsset credits: see licenses/CREDITS.md.\n"
+    );
+    assert_eq!(report.credits.as_deref(), Some("CREDITS.md"));
+    assert!(
+        report
+            .warnings
+            .iter()
+            .all(|issue| issue.kind != vn_core::IssueKind::MissingCredits),
+        "{:?}",
+        report.warnings
+    );
+    // Export never writes the artist's own file.
+    assert_eq!(
+        std::fs::read(project.join("CREDITS.md")).unwrap(),
+        b"Music: Kevin\r\nThanks!"
+    );
+
+    // Credit data and no hand-written file: generated without Other notes.
+    std::fs::remove_file(project.join("CREDITS.md")).unwrap();
+    let (_, credits, notices, report) = run("no-hand");
+    let credits = String::from_utf8(credits).unwrap();
+    assert!(
+        credits.starts_with("# Credits\n\n## Assets\n") && !credits.contains("Other notes"),
+        "{credits}"
+    );
+    assert_eq!(
+        notices,
+        b"third party notices\nAsset credits: see licenses/CREDITS.md.\n"
+    );
+    assert_eq!(report.credits.as_deref(), Some("CREDITS.md"));
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// A CC BY asset with no author is a warning in the export report, not a
+/// blocker.
+#[test]
+fn export_reports_credit_reasons_as_warnings() {
+    let dir = temp_dir("asset-credit-warnings");
+    let project = dir.join("project");
+    minimal_project(
+        &project,
+        r#"{"type":"background","id":"b","asset":"assets/images/bg.png"}"#,
+    );
+    write(
+        &project.join("project.json"),
+        br#"{"format_version":10,"title":"Test Game","start_scene":"s","assets":{"assets/images/bg.png":{"licence":"cc_by"}}}"#,
+    );
+    write(&project.join("assets/images/bg.png"), b"png");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+    let codes: Vec<String> = report
+        .warnings
+        .iter()
+        .filter(|issue| issue.kind == vn_core::IssueKind::MissingCredits)
+        .map(|issue| issue.code())
+        .collect();
+    assert_eq!(codes, ["missing_credits.author"]);
+    std::fs::remove_dir_all(dir).ok();
 }

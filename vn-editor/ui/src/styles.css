@@ -1059,6 +1059,27 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .library-usage > strong { display: block; font-size: 12px; font-weight: 600; line-height: 16px; }
 .library-usage ul { margin: 4px 0 0; padding-left: 16px; font-size: 11px; color: var(--v2-mute); }
 .library-usage li { margin-bottom: 2px; overflow-wrap: anywhere; }
+/* Author and licence (format v10): badge on cards, chip in the header, block in the panel. */
+.library-credit { display: grid; gap: 6px; }
+.library-credit > strong { display: block; font-size: 12px; font-weight: 600; line-height: 16px; }
+.library-credit > p { margin: 0; font-size: 11.5px; overflow-wrap: anywhere; }
+.library-credit .field { display: grid; gap: 3px; font-size: 11.5px; color: var(--v2-mute); }
+.library-credit input, .library-credit select, .library-credit textarea { width: 100%; box-sizing: border-box; background: #151516; color: var(--v2-ink); border: 1px solid var(--v2-line); border-radius: 5px; padding: 5px 6px; font: inherit; font-size: 12px; }
+.library-credit [aria-invalid="true"] { border-color: var(--v2-warn); }
+.library-credit-hint { font-size: 11.5px; line-height: 15px; color: var(--v2-mute); }
+.library-credit .field-issue { font-size: 11.5px; line-height: 15px; color: var(--v2-warn); }
+.library-credit .v2-link-button { justify-self: start; }
+.asset-card-pick .asset-credit-badge, .asset-credit-badge { justify-self: start; font-size: 10px; line-height: 14px; padding: 0 5px; border: 1px solid var(--v2-line); border-radius: 7px; color: var(--v2-mute); }
+.asset-credit-badge.missing { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; background: var(--v2-warn); display: inline-block; }
+.library-credit-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.library-credit-chip { display: inline-flex; gap: 6px; align-items: center; height: 24px; padding: 0 8px; border-radius: 12px; font-size: 11.5px; }
+.library-credit-chip.active { background: var(--v2-raise2); border-color: var(--v2-here); color: var(--v2-ink); }
+.library-credit-reason { font-size: 11.5px; }
+.library-own-done { margin: 0; font-size: 11.5px; }
+/* A plain question, not a warning: neutral like the notes. */
+.library-own-confirm { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; background: var(--v2-raise); border: 1px solid var(--v2-line); border-radius: 6px; }
+.library-own-confirm p { flex: 1 1 100%; margin: 0; font-size: 12px; line-height: 16px; }
+.library-own-confirm button { height: 26px; padding: 0 10px; font-size: 12px; }
 .library-detail-rename { display: grid; gap: 4px; }
 .library-detail-rename input { width: 100%; background: #151516; color: var(--v2-ink); border: 1px solid var(--v2-line); border-radius: 5px; padding: 5px 6px; }
 .library-asset-grid { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 100%; box-sizing: border-box; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }

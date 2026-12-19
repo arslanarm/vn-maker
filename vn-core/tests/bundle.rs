@@ -58,7 +58,13 @@ fn manifest_for(files: &BTreeMap<String, Vec<u8>>, version: u32) -> BundleManife
         bundle_version: version,
         project_title: "Крыша".into(),
         game_id: None,
-        format_version: vn_core::FORMAT_VERSION,
+        // The demo stays at its own (older) format version; the manifest
+        // records the version of the packed project.json.
+        format_version: files
+            .get("project.json")
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(bytes).ok())
+            .and_then(|value| value.get("format_version")?.as_u64())
+            .map_or(vn_core::FORMAT_VERSION, |version| version as u32),
         entries: files
             .iter()
             .map(|(path, bytes)| BundleEntry::from_bytes(path.clone(), bytes))
