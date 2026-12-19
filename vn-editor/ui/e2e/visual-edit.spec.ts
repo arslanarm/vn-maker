@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { selectStepByText } from "./v2";
 
 async function openThemePreview(page: Page) {
   await page.goto("/");
@@ -137,7 +138,7 @@ async function openChoiceOnStage(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: /Talking with Anna/ }).click();
-  await page.locator(".steps .step", { hasText: "? 2 options" }).click();
+  await selectStepByText(page, /\? 2 options/);
   const stage = page.getByTestId("story-stage");
   await expect(page.locator('[data-stage-item="game.choices"]')).toBeAttached({ timeout: 15_000 });
   // Between the two answers: a click on an answer's words types it (R6).

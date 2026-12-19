@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { everyStep, panel } from "./v2";
 
 // Fixes found while writing the author guides (#saacb2uc): one word per thing in
 // ru, old words still found, the every-scene panel header, the strip title.
@@ -169,8 +170,10 @@ for (const locale of ["en", "ru"] as const) {
     const ru = locale === "ru";
     await openDemo(page, locale);
 
-    // An undoable delete in a panel: the step's ×. Neutral at rest, red text when pointed at, no fill.
-    const cross = page.locator(".step-buttons button.icon.danger").first();
+    // An undoable delete in a panel: the step's Delete. Neutral at rest, red text when pointed at, no fill.
+    await everyStep(page);
+    await page.getByTestId("strip-step-2").click();
+    const cross = panel(page).getByTestId("stage-delete-step");
     await cross.scrollIntoViewIfNeeded();
     const rest = await look(cross);
     expect(rest.color).toBe(INK);

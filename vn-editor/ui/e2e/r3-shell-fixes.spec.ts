@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { selectStepByText } from "./v2";
 
 type Store = { getState: () => any; setState: (value: any) => void };
 
@@ -157,11 +158,11 @@ test("F5: at 1280x720 no panel select value is clipped (ru and en)", async ({ pa
     };
 
     // Scenes: dialogue transition selects.
-    await page.locator(".v2-panel .steps .step").filter({ hasText: locale === "ru" ? /Реплика/i : /Dialogue line/i }).first().click();
+    await selectStepByText(page, locale === "ru" ? /Реплика/i : /Dialogue line/i);
     await clipped("dialogue step");
     // Scenes: choice condition + option target.
-    await page.locator(".v2-panel button").filter({ hasText: /Talking with Anna/ }).first().click();
-    await page.locator(".v2-panel .steps .step").filter({ hasText: locale === "ru" ? /вариант/i : /option/i }).first().click();
+    await page.locator(".scene-list").getByRole("button", { name: /Talking with Anna/ }).click();
+    await selectStepByText(page, locale === "ru" ? /вариант/i : /option/i);
     await clipped("choice step");
     // Screens Styles font/theme selects.
     await page.locator(".rail button").filter({ hasText: locale === "ru" ? "Экраны" : "Screens" }).first().click();

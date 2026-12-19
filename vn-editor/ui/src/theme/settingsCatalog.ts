@@ -1271,3 +1271,12 @@ export function storedValue(show: SettingShow | undefined, shown: number): numbe
   if (show === "seconds") return Math.round(shown * 1000);
   return shown;
 }
+
+/** The built-in player setting `id` (e.g. `skip.unread`) in words, as the settings-screen group list shows it. */
+export function builtInSettingName(id: string, ru: boolean): string {
+  const options = SETTINGS.find((setting) => setting.path === "options.groups[].items")?.options as
+    | Record<string, { en: string; ru: string }>
+    | undefined;
+  const label = options?.[id];
+  return label ? (ru ? label.ru : label.en) : id;
+}

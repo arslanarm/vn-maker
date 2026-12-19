@@ -2581,12 +2581,101 @@ pub struct StateAt {
 
 /// Replay a scene from its start to `step_index` with default variables and
 /// return what the player sees there. Pure: no I/O, no timers, no audio.
+///
+/// The first replay takes the first visible answer at every earlier choice,
+/// as before. When that path never shows the selected step (it leaves the
+/// scene, ends, or stops at another choice), the selected step still wins: a
+/// second replay stays in the scene, so a selected choice shows its own
+/// answers. Every assumption is listed in `assumed`.
 pub fn visual_state_at(
     project: &Project,
     scene_id: &str,
     step_index: usize,
 ) -> Result<StateAt, StoryError> {
+    let (first, first_choice) = replay_to(project, scene_id, step_index, false)?;
+    if reaches_step(project, scene_id, step_index, &first, first_choice) {
+        return Ok(first);
+    }
+    let held = with_jumps_held(project, scene_id, step_index);
+    let (mut stayed, stayed_choice) = replay_to(&held, scene_id, step_index, true)?;
+    if held != *project {
+        stayed.assumed.insert(
+            0,
+            "stayed in this scene: no jump before the selected step was taken".into(),
+        );
+    }
+    Ok(
+        if reaches_step(project, scene_id, step_index, &stayed, stayed_choice) {
+            stayed
+        } else {
+            first
+        },
+    )
+}
+
+/// A copy of the project where no jump before `step_index` in `scene_id`
+/// fires, so a replay stays in the scene up to the selected step.
+fn with_jumps_held(project: &Project, scene_id: &str, step_index: usize) -> Project {
+    let mut held = project.clone();
+    if let Some(scene) = held.scenes.get_mut(scene_id) {
+        for step in scene.steps.iter_mut().take(step_index) {
+            if let Step::Jump { when, .. } = step {
+                // No variable has an empty name: this never holds.
+                *when = Some(Condition {
+                    all: vec![Comparison {
+                        variable: String::new(),
+                        op: CompareOp::Eq,
+                        value: Value::Bool(true),
+                    }],
+                });
+            }
+        }
+    }
+    held
+}
+
+/// Whether a replay shows the selected step: it is still in the scene and, at
+/// a step that waits (a line, a choice, active zones, the end choice), it is
+/// that step that waits. `choice_step` is the step of the shown choice
+/// (`None` for the scene's end choice or no choice).
+pub fn reaches_step(
+    project: &Project,
+    scene_id: &str,
+    step_index: usize,
+    at: &StateAt,
+    choice_step: Option<usize>,
+) -> bool {
+    let Some(scene) = project.scene(scene_id) else {
+        return false;
+    };
+    if at.scene != scene_id {
+        return false;
+    }
+    match scene.steps.get(step_index) {
+        Some(Step::Choice { options, .. }) => {
+            (at.choice.is_some() && choice_step == Some(step_index)) || options.is_empty()
+        }
+        Some(Step::Line { .. }) => at.line.is_some() && !at.finished,
+        Some(Step::Hotspots { .. }) => !at.finished && at.choice.is_none(),
+        Some(_) => !at.finished || step_index + 1 >= scene.steps.len(),
+        None => match scene.exit {
+            Exit::Choice { .. } => at.choice.is_some() && choice_step.is_none(),
+            _ => true,
+        },
+    }
+}
+
+fn replay_to(
+    project: &Project,
+    scene_id: &str,
+    step_index: usize,
+    stay: bool,
+) -> Result<(StateAt, Option<usize>), StoryError> {
     let mut story = Story::start_at(project, scene_id)?;
+    let steps = project
+        .scene(scene_id)
+        .map(|scene| scene.steps.as_slice())
+        .unwrap_or(&[]);
     let mut assumed = Vec::new();
     let mut guard = 0usize;
     let shown_options = |story: &Story| {
@@ -2620,16 +2709,50 @@ pub fn visual_state_at(
         };
         match event {
             Event::Choice { options } if event_step == step_index => {
-                return Ok(StateAt {
-                    scene: story.state.scene.clone(),
-                    step: step_index,
-                    visual: story.state.visual.clone(),
-                    line: story.state.visual.current_line.clone(),
-                    choice: Some(options),
-                    choice_options: shown_options(&story),
-                    assumed,
-                    finished: false,
+                return Ok((
+                    StateAt {
+                        scene: story.state.scene.clone(),
+                        step: step_index,
+                        visual: story.state.visual.clone(),
+                        line: story.state.visual.current_line.clone(),
+                        choice: Some(options),
+                        choice_options: shown_options(&story),
+                        assumed,
+                        finished: false,
+                    },
+                    Some(step_index),
+                ));
+            }
+            Event::Choice { .. } if stay => {
+                // The first answer that goes on in this scene; with none, the
+                // choice is passed over.
+                let stays = story.state.pending.as_ref().and_then(|pending| {
+                    let Some(Step::Choice { options, .. }) = steps.get(pending.step?) else {
+                        return None;
+                    };
+                    pending.options.iter().position(|&original| {
+                        matches!(
+                            options.get(original).map(|option| &option.then),
+                            Some(StepThen::Continue(_))
+                        )
+                    })
                 });
+                match stays {
+                    Some(visible) => {
+                        assumed.push(format!(
+                            "step {event_step}: took answer {} to stay in this scene",
+                            visible + 1
+                        ));
+                        let _ = story.choose(visible);
+                    }
+                    None => {
+                        assumed.push(format!(
+                            "step {event_step}: passed over the choice to stay in this scene"
+                        ));
+                        story.state.pending = None;
+                        story.state.step = event_step + 1;
+                    }
+                }
             }
             Event::Choice { .. } => {
                 assumed.push(format!(
@@ -2638,32 +2761,45 @@ pub fn visual_state_at(
                 let _ = story.choose(0);
             }
             Event::Hotspots { .. } if event_step == step_index => {
-                return Ok(StateAt {
-                    scene: story.state.scene.clone(),
-                    step: step_index,
-                    visual: story.state.visual.clone(),
-                    line: None,
-                    choice: None,
-                    choice_options: Vec::new(),
-                    assumed,
-                    finished: false,
-                });
+                return Ok((
+                    StateAt {
+                        scene: story.state.scene.clone(),
+                        step: step_index,
+                        visual: story.state.visual.clone(),
+                        line: None,
+                        choice: None,
+                        choice_options: Vec::new(),
+                        assumed,
+                        finished: false,
+                    },
+                    None,
+                ));
+            }
+            Event::Hotspots { .. } if stay => {
+                assumed.push(format!(
+                    "step {event_step}: passed over the active zones to stay in this scene"
+                ));
+                story.state.pending_hotspots = None;
+                story.state.step = event_step + 1;
             }
             Event::Hotspots { .. } => {
                 assumed.push(format!("step {event_step}: took the first visible hotspot"));
                 let _ = story.choose_hotspot(0);
             }
             Event::Line { .. } if event_step == step_index => {
-                return Ok(StateAt {
-                    scene: story.state.scene.clone(),
-                    step: step_index,
-                    visual: story.state.visual.clone(),
-                    line: story.state.visual.current_line.clone(),
-                    choice: None,
-                    choice_options: Vec::new(),
-                    assumed,
-                    finished: false,
-                });
+                return Ok((
+                    StateAt {
+                        scene: story.state.scene.clone(),
+                        step: step_index,
+                        visual: story.state.visual.clone(),
+                        line: story.state.visual.current_line.clone(),
+                        choice: None,
+                        choice_options: Vec::new(),
+                        assumed,
+                        finished: false,
+                    },
+                    None,
+                ));
             }
             Event::End => break,
             _ => {}
@@ -2697,17 +2833,25 @@ pub fn visual_state_at(
             })
             .collect::<Vec<_>>()
     });
-    Ok(StateAt {
-        scene: story.state.scene.clone(),
-        step: step_index,
-        visual: story.state.visual.clone(),
-        line: story.state.visual.current_line.clone(),
-        choice_options: choice
-            .as_ref()
-            .map(|_| shown_options(&story))
-            .unwrap_or_default(),
-        choice,
-        assumed,
-        finished: story.state.finished,
-    })
+    let choice_step = story
+        .state
+        .pending
+        .as_ref()
+        .and_then(|pending| pending.step);
+    Ok((
+        StateAt {
+            scene: story.state.scene.clone(),
+            step: step_index,
+            visual: story.state.visual.clone(),
+            line: story.state.visual.current_line.clone(),
+            choice_options: choice
+                .as_ref()
+                .map(|_| shown_options(&story))
+                .unwrap_or_default(),
+            choice,
+            assumed,
+            finished: story.state.finished,
+        },
+        choice_step,
+    ))
 }

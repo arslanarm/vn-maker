@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openAllSettingsFor, themeAt } from "./design";
 import { addStep, panel } from "./v2";
 
 test("adds a blur/dim scene effect and an image insert and shows them in the settled preview", async ({ page }) => {
@@ -79,34 +80,43 @@ test("theme tab edits font faces and insert styles", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("open-legacy-fields").click();
 
-  // Font role: choose a font, then add a bold face with a licence.
-  const dialogue = page.locator('[data-theme-path="fonts.dialogue"]');
-  await dialogue.locator('select[aria-label="Dialogue — Font file"]').selectOption("assets/fonts/LiberationSerif-Regular.ttf");
-  await expect(dialogue.locator('[data-theme-path="fonts.dialogue.bold"]')).toBeVisible();
-  await dialogue.locator('select[aria-label="Bold face — Font file"]').selectOption("assets/fonts/LiberationSerif-Regular.ttf");
-  await dialogue.locator('select[aria-label="Bold face — Licence file"]').selectOption("assets/fonts/LiberationSerif-LICENSE.txt");
-  await expect(dialogue.locator('select[aria-label="Bold face — Licence file"]')).toHaveValue("assets/fonts/LiberationSerif-LICENSE.txt");
+  // Font role: choose a font, then a bold face with a licence (All settings,
+  // the fonts' own fields).
+  await page.evaluate(() =>
+    window.dispatchEvent(new CustomEvent("vn-open-all-settings", { detail: { path: "fonts.dialogue.path", focus: true } })),
+  );
+  const all = page.getByTestId("v2-all-settings");
+  await all.getByTestId("all-setting-fonts.dialogue.path").locator("select").selectOption("assets/fonts/LiberationSerif-Regular.ttf");
+  await all.getByTestId("all-setting-fonts.dialogue.bold.path").locator("select").selectOption("assets/fonts/LiberationSerif-Regular.ttf");
+  await all.getByTestId("all-setting-fonts.dialogue.bold.license").locator("select").selectOption("assets/fonts/LiberationSerif-LICENSE.txt");
+  await expect.poll(() => themeAt(page, "fonts.dialogue.bold.license")).toBe("assets/fonts/LiberationSerif-LICENSE.txt");
+  expect(await themeAt(page, "fonts.dialogue.path")).toBe("assets/fonts/LiberationSerif-Regular.ttf");
+  await expect(all.getByTestId("all-setting-fonts.dialogue.bold.license").locator("select")).toHaveValue("assets/fonts/LiberationSerif-LICENSE.txt");
 
-  // Player font choice can be added and gets the same face editors.
-  await page.getByRole("button", { name: "+ Player choice" }).click();
-  const choice = page.locator('[data-theme-path="fonts.player_choices.0"]');
-  await expect(choice).toBeVisible();
-  await choice.locator('select[aria-label="choice_1 — Font file"]').selectOption("assets/fonts/LiberationSerif-Regular.ttf");
-  await expect(choice.locator('[data-theme-path="fonts.player_choices.0.italic"]')).toBeVisible();
+  // A player font choice can be added and gets the same face fields.
+  const box = await openAllSettingsFor(page, "game.dialogue.box");
+  await box.getByTestId("list-font-choices-add").click();
+  await all.getByTestId("all-setting-fonts.player_choices[].path").locator("select").selectOption("assets/fonts/LiberationSerif-Regular.ttf");
+  await expect.poll(() => themeAt(page, "fonts.player_choices")).toEqual([
+    { id: "choice_1", label: "Choice 1", roles: ["dialogue", "name"], path: "assets/fonts/LiberationSerif-Regular.ttf" },
+  ]);
+  await expect(all.getByTestId("all-setting-fonts.player_choices[].italic.path")).toBeVisible();
 
-  // Insert styles: edit default border/fill, add a new style, and remove it.
-  const defaultStyle = page.locator('[data-insert-style="default"]');
-  await defaultStyle.scrollIntoViewIfNeeded();
-  await defaultStyle.getByLabel("Border width").fill("3");
-  await expect(defaultStyle.getByLabel("Border width")).toHaveValue("3");
-  await defaultStyle.getByLabel("Fill colour").first().fill("#112233");
-  await expect(defaultStyle.getByLabel("Fill colour").first()).toHaveValue("#112233");
-  await page.getByRole("button", { name: "+ Insert style" }).click();
-  await expect(page.locator('[data-insert-style="style_1"]')).toBeVisible();
-  await page.locator('[data-insert-style="style_1"]').getByRole("button", { name: "Remove" }).click();
-  await expect(page.locator('[data-insert-style="style_1"]')).toHaveCount(0);
+  // Insert styles: edit the default border and fill, add a new style, remove it.
+  const insert = await openAllSettingsFor(page, "game.insert.default");
+  const thickness = insert.getByTestId("all-setting-inserts.styles.*.border.color").getByLabel("Border thickness value");
+  await thickness.fill("3");
+  await thickness.press("Enter");
+  await expect.poll(() => themeAt(page, "inserts.styles.default.border.width")).toBe(3);
+  await insert.getByTestId("all-setting-inserts.styles.*.background").locator('input[type="color"]').fill("#112233");
+  await expect.poll(() => themeAt(page, "inserts.styles.default.background")).toBe("#112233");
+  await insert.getByTestId("list-insert-styles-add").click();
+  const inspector = page.getByTestId("v2-inspector");
+  await expect(inspector).toHaveAttribute("data-owner", "game.insert.style_1");
+  await inspector.getByTestId("list-insert-styles").getByRole("button", { name: "Remove: Style 2" }).click();
+  await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "game.insert.default");
+  expect(await themeAt(page, "inserts.styles.style_1")).toBeNull();
 });
 
 test("scene effect and insert validation issues jump to their fields", async ({ page }) => {

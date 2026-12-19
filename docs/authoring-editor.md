@@ -205,6 +205,21 @@ over the button instead.
 The tags beside the answers belong to the editor: players never see them. A
 small **if** (если) on a tag means the answer has a condition.
 
+The stage always shows the choice you selected, even when the scene has an
+earlier choice whose first answer would lead elsewhere. The scene's ending has
+a card of its own when the scene ends with a choice: select it to edit the
+ending's answers on the stage and in the panel. To get there the stage
+stays in the scene: it picks an answer that goes on here and skips jumps before
+the selected moment. The line above the stage says so, for example **Shown as
+if you stay in this scene: jumps before the selected moment are skipped; at
+moment 2, answer 1 is picked** (Показано, если остаться в этой сцене: переходы
+до выбранного момента пропущены; в моменте 2 выбран ответ 1). A new answer
+added with **Enter** keeps everything you type. If its button doesn't come up
+on the stage, the note **This answer isn't on the stage yet. Finish typing it
+in the panel** (Этого ответа пока нет на сцене. Допечатайте его в панели)
+appears, and the answer's field in the panel takes over with the cursor at its
+end.
+
 An answer whose words don't fit on its button (too many lines for its height,
 or wider than it) gets an amber **⚠** at the start of its tag and the line
 **Doesn't fit on the button** (Не помещается на кнопке) under it in the panel.

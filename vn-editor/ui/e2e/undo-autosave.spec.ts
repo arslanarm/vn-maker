@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openAllSettingsFor, searchAllSettings, setInvalidBaseWidth } from "./design";
+import { panel, selectStep, showMoments } from "./v2";
 
 type EditorSlice = {
   canUndo: boolean;
@@ -172,10 +173,10 @@ test("scenes: rename, add/delete scene, start flag, steps duplicate/reorder/dele
   await expect(sceneTitle).toHaveValue("QA Rooftop");
   await page.keyboard.press("Control+z");
 
-  // Duplicate, reorder (Alt+ArrowDown on drag handle), delete a step.
-  const steps = () => page.locator(".steps li");
-  const before = await steps().count();
-  await steps().first().getByTitle("Duplicate").click();
+  // Duplicate, reorder (Alt+ArrowDown on the step card), delete a step.
+  const before = (await state(page)).snapshot.project.scenes.rooftop.steps.length;
+  await selectStep(page, 0);
+  await panel(page).getByTestId("stage-duplicate-step").click();
   await expect.poll(async () => (await state(page)).snapshot.project.scenes.rooftop.steps.length).toBe(before + 1);
   await undo(page).click();
   await expect.poll(async () => (await state(page)).snapshot.project.scenes.rooftop.steps.length).toBe(before);
@@ -185,27 +186,31 @@ test("scenes: rename, add/delete scene, start flag, steps duplicate/reorder/dele
 
   const firstKind = (await state(page)).snapshot.project.scenes.rooftop.steps[0].type;
   const secondKind = (await state(page)).snapshot.project.scenes.rooftop.steps[1].type;
-  const handle = steps().first().locator(".drag-handle");
-  await handle.focus();
+  await page.getByTestId("strip-step-0").focus();
   await page.keyboard.press("Alt+ArrowDown");
   await expect.poll(async () => (await state(page)).snapshot.project.scenes.rooftop.steps[1].type).toBe(firstKind);
   await heading(page).click();
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await state(page)).snapshot.project.scenes.rooftop.steps[1].type).toBe(secondKind);
 
-  await steps().last().locator(".step-buttons button.danger").click();
+  await selectStep(page, before - 1);
+  await panel(page).getByTestId("stage-delete-step").click();
   await expect.poll(async () => (await state(page)).snapshot.project.scenes.rooftop.steps.length).toBe(before - 1);
   await undo(page).click();
   await expect.poll(async () => (await state(page)).snapshot.project.scenes.rooftop.steps.length).toBe(before);
 
   // Exit edit -> goto, then undo.
-  const exitSel = page.locator('select[data-issue-field="exit"]');
-  const originalExit = await exitSel.inputValue();
-  await exitSel.selectOption("goto");
+  await showMoments(page);
+  await page.getByTestId("moment-ending").click();
+  const ending = panel(page);
+  const originalExit = (await state(page)).snapshot.project.scenes.rooftop.exit.type;
+  const kinds = ending.getByRole("radiogroup").first();
+  await kinds.getByRole("radio", { name: "Go to scene" }).click();
   await expect.poll(async () => (await state(page)).snapshot.project.scenes.rooftop.exit.type).toBe("goto");
-  await page.locator(".inspector h3").first().click();
+  await heading(page).click();
   await page.keyboard.press("Control+z");
-  await expect(exitSel).toHaveValue(originalExit);
+  await expect.poll(async () => (await state(page)).snapshot.project.scenes.rooftop.exit.type).toBe(originalExit);
+  await expect(kinds.getByRole("radio", { name: "Choice" })).toHaveAttribute("aria-checked", "true");
 
   // New scene: add, rename, set start, delete with undo.
   const sceneIds = Object.keys((await state(page)).snapshot.project.scenes);

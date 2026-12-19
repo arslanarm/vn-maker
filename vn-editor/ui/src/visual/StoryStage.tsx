@@ -6,15 +6,16 @@ import { useI18n } from "../I18nProvider";
 import { characterName, cleanAssetName } from "../scene/moments";
 import type { VisualStateAt } from "../scene/visual-state";
 import { useEditor } from "../store";
-import { setSceneStepIndex } from "../v2/stage";
+import { getSceneExitSelected, setSceneStepIndex, useSceneExitSelected } from "../v2/stage";
 import { swallowNextClick } from "./clickGuard";
 import { DragHandles } from "./DragHandles";
 import { visualElementLabel } from "./elementLabel";
 import { clientToNormalized, resolveHit } from "./protocol";
 import { loadVisualElements } from "./registry";
 import { parseStageCapabilities, StageClient, stageMode } from "./stageProtocol";
+import { choiceKey } from "./answerFit";
 import { homeOnStage, StageAnswers } from "./StageAnswers";
-import { removeAnswer } from "./stageChoices";
+import { answers, buttonsOf, choiceHome, removeAnswer, setAnswerText } from "./stageChoices";
 import { lineStep, removeStep } from "./stageLines";
 import { currentCharacter, importOntoStage, moveCharacter, moveInsert, undoNote, useStage } from "./stageSession";
 import { panelCaret } from "./stagePages";
@@ -83,6 +84,11 @@ function insertPosition(hit: VisualElementHit): { x: number; y: number } {
 
 /** The stage of a scene: selecting, dragging and resizing what the player
  * shows, and dropping things from the shelf. Screens use VisualEditOverlay. */
+/** How long a new answer may take to appear on the stage before its typing
+ * goes on in the panel. */
+const ANSWER_WAIT_MS = 1500;
+const ANSWER_FIELD = '[data-testid="stage-answer-text"], [data-testid="stage-answer-field"]';
+
 export function StoryStage({
   sceneId,
   stepIndex,
@@ -135,8 +141,38 @@ export function StoryStage({
   const [answerTyping, setAnswerTypingNow] = useState<{ index: number; at: TypingAt } | null>(null);
   const sessionNote = useStage((state) => state.note);
   const typingAt = (answer: number | null): TypingAt => ({ scene: sceneId, moment: stepIndex, answer });
-  const setAnswerTyping = (index: number | null) => setAnswerTypingNow(index === null ? null : { index, at: typingAt(index) });
+  const setAnswerTyping = (index: number | null) => {
+    const before = answerTypingRef.current;
+    setAnswerTypingNow(index === null ? null : { index, at: typingAt(index) });
+    // Typing is held until the answer's own field first has the focus (QA D8);
+    // the same answer again (its field is already there) is not held anew.
+    if (index === null) setAwaitingField(false);
+    else if (before?.index !== index) setAwaitingField(true);
+  };
+  const [awaitingField, setAwaitingField] = useState(false);
+  useEffect(() => {
+    if (!awaitingField) return;
+    const track = () => {
+      // Only the new answer's own field: it can't be there before its button
+      // is (an earlier answer's field may still take the focus meanwhile).
+      const inField = (document.activeElement as Element | null)?.closest(ANSWER_FIELD);
+      if (inField && answerOnStageRef.current) setAwaitingField(false);
+    };
+    document.addEventListener("focusin", track);
+    return () => document.removeEventListener("focusin", track);
+  }, [awaitingField]);
+  const answerTypingRef = useRef(answerTyping);
+  /** The answer being typed has its button on the stage (set below). */
+  const answerOnStageRef = useRef(false);
+  answerTypingRef.current = answerTyping;
   const answerIndex = answerTyping?.index ?? null;
+  /** The holding box takes the focus once, when it comes: for a new answer
+   * only, so it never takes it back from that answer's field. */
+  const focusHolding = useCallback((node: HTMLTextAreaElement | null) => {
+    if (!node || node === document.activeElement) return;
+    node.focus({ preventScroll: true });
+    node.setSelectionRange(node.value.length, node.value.length);
+  }, []);
   const overlay = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const draftRef = useRef<Draft | null>(null);
@@ -536,7 +572,30 @@ export function StoryStage({
     // A click on the words puts the cursor there; on an answer, types it.
     const kind = next && storyTarget(next);
     if (kind?.kind === "text" && !same) editLine({ x: event.clientX, y: event.clientY });
-    else if (kind?.kind === "answer" && !same) setAnswerTyping(kind.index);
+    else if (kind?.kind === "answer" && !same) typeAnswer(kind.index);
+  }
+
+  /** Type an answer on its button; a button of another choice sends the
+   * typing to the panel, where the selected choice is edited. */
+  function typeAnswer(index: number) {
+    if (foreignAnswers && !answerButtons.some((button) => button.index === index)) answerToPanel(index);
+    else setAnswerTyping(index);
+  }
+
+  function answerToPanel(index: number) {
+    setAnswerTyping(null);
+    useStage.setState({ note: { text: t("stage.answerInPanel") } });
+    // The answer's field in the panel takes the focus, the caret at its end,
+    // so the next key goes on with the word.
+    let tries = 0;
+    const focus = () => {
+      const input = document.querySelector<HTMLInputElement>(`[data-testid="stage-answer-input-${index}"]`);
+      if (input) {
+        input.focus({ preventScroll: false });
+        input.setSelectionRange(input.value.length, input.value.length);
+      } else if (++tries < 20) window.requestAnimationFrame(focus);
+    };
+    window.requestAnimationFrame(focus);
   }
 
   /** The step whose line is on the stage. */
@@ -602,7 +661,7 @@ export function StoryStage({
   useEffect(() => closeNudge, []);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if ((event.target as HTMLElement).closest(".stage-note, .stage-text")) return;
+    if ((event.target as HTMLElement).closest(".stage-note, .stage-text, .stage-answer-holding")) return;
     if (event.key === "Escape") {
       if (!selected && !hovered) return;
       event.preventDefault();
@@ -632,7 +691,7 @@ export function StoryStage({
       if (kind?.kind === "text") {
         editLine();
       } else if (kind?.kind === "answer") {
-        setAnswerTyping(kind.index);
+        typeAnswer(kind.index);
       } else document.querySelector<HTMLElement>(":is([data-testid=stage-inspector], .stage-theme) :is(input, button:not([data-testid=stage-back]))")?.focus();
       return;
     }
@@ -671,8 +730,10 @@ export function StoryStage({
       store.mutateProject((current) => removeStep(current, sceneId, stepId));
       undoNote(t("stage.lineRemoved"));
     } else {
-      const home = homeOnStage(project, sceneId, stepIndex, selected ?? undefined);
+      const home = homeOnStage(project, sceneId, stepIndex, selected ?? undefined, getSceneExitSelected());
       if (!home) return;
+      // A button of another choice is not one of these answers (QA D8).
+      if (!answerButtons.some((button) => button.index === kind.index)) return;
       const next = removeAnswer(project, home, kind.index);
       if (next === project) {
         useStage.setState({ note: { text: t("stage.lastAnswer") } });
@@ -778,21 +839,46 @@ export function StoryStage({
 
   // ---- answers -------------------------------------------------------------
 
-  const answerButtons = useMemo(
+  const [exitSelected] = useSceneExitSelected();
+  const drawnAnswers = useMemo(
     () =>
       hits.flatMap((hit) => {
         const target = storyTarget(hit);
-        return target?.kind === "answer" ? [{ index: target.index, rect: hit.rect, hit }] : [];
+        // Read once per set of hits, not per keystroke: the buttons stay the
+        // same object while an answer is typed (as before QA D8).
+        const project = useEditor.getState().snapshot?.project;
+        if (target?.kind !== "answer" || !project) return [];
+        const home = hit.field ? choiceHome(project, hit.scene_id ?? sceneId, hit.step_id, hit.field) : null;
+        return [{ index: target.index, rect: hit.rect, hit, home }];
       }),
-    [hits],
+    [hits, sceneId],
   );
-  const answerHome = snapshot ? homeOnStage(snapshot.project, sceneId, stepIndex, answerButtons[0]?.hit) : null;
+  const answerHome = snapshot ? homeOnStage(snapshot.project, sceneId, stepIndex, drawnAnswers[0]?.hit, exitSelected) : null;
+  const homeKey = answerHome ? choiceKey(answerHome) : null;
+  // Only the buttons of the choice being edited take typing (QA D8).
+  const { mine: answerButtons, foreign: foreignAnswers } = useMemo(
+    () => buttonsOf(answerHome, drawnAnswers),
+    // `homeKey` stands for `answerHome`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [homeKey, drawnAnswers],
+  );
   // A new answer is on the stage once the player has drawn it: ask again.
   useEffect(() => {
     if (answerIndex === null || answerButtons.some((button) => button.index === answerIndex)) return;
     const timer = window.setTimeout(() => refreshRef.current(), 150);
     return () => window.clearTimeout(timer);
   }, [answerIndex, answerButtons]);
+  // Until then the typing is held and written into the answer; if its button
+  // never comes, the answer goes on in the panel. Typed letters are never lost.
+  const answerMissing = answerIndex !== null && !answerButtons.some((button) => button.index === answerIndex);
+  answerOnStageRef.current = answerIndex !== null && !answerMissing;
+  const holding = awaitingField && answerIndex !== null && answerHome !== null && mode === "live";
+  useEffect(() => {
+    if (!holding || !answerMissing || answerIndex === null) return;
+    const timer = window.setTimeout(() => answerToPanel(answerIndex), ANSWER_WAIT_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [holding, answerMissing, answerIndex]);
 
   // ---- drawing -------------------------------------------------------------
 
@@ -925,6 +1011,32 @@ export function StoryStage({
           onClose={stopTyping}
           onFallback={lineFallback}
           onNext={(stepId, index) => setTyping({ stepId, start: { offset: 0 }, serial: Date.now(), at: { scene: sceneId, moment: index, answer: null } })}
+        />
+      )}
+      {holding && answerHome && answerIndex !== null && (
+        <textarea
+          // A new answer gets a new box, which takes the focus once.
+          key={answerIndex}
+          className="stage-answer-holding"
+          data-testid="stage-answer-holding"
+          aria-label={t("stage.answer", { n: answerIndex + 1 })}
+          // Typing goes on at the end of the answer, as on its button.
+          ref={focusHolding}
+          value={snapshot ? answers(snapshot.project, answerHome)[answerIndex]?.text ?? "" : ""}
+          onChange={(event) => {
+            const text = event.target.value.replace(/\n/g, "");
+            useEditor.getState().mutateProject((current) => setAnswerText(current, answerHome, answerIndex, text));
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.preventDefault();
+            if (event.key === "Escape") {
+              // Ends the typing only; the answer stays selected.
+              event.preventDefault();
+              event.stopPropagation();
+              setAnswerTyping(null);
+              overlay.current?.focus({ preventScroll: true });
+            }
+          }}
         />
       )}
       {answerHome && answerButtons.length > 0 && mode === "live" && !scrubbingChip && (

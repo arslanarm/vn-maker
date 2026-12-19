@@ -234,10 +234,12 @@ function pathSegments(path: string): { name: string; indices: number[] }[] {
 function ownerCollection(owner?: string | null): { segment: string; root: string; id: string } | null {
   if (!owner) return null;
   const keyed = owner.match(
-    /^(splash\.text|help\.section|extras\.credits|extras\.achievement|extras\.jukebox\.track)\.(.+)$/,
+    /^(splash\.text|help\.section|extras\.credits|extras\.achievement|extras\.jukebox\.track|options\.group)\.(.+)$/,
   );
   if (!keyed) return null;
   switch (keyed[1]) {
+    case "options.group":
+      return { segment: "groups", root: "options.groups", id: keyed[2] };
     case "splash.text":
       return { segment: "splash", root: "splash", id: keyed[2] };
     case "help.section":
