@@ -44,18 +44,17 @@ export function leadInChain(project: ProjectLike, sceneId: string): string[] {
   return chain;
 }
 
-/** Whether the stage at step `shownIndex` still shows something the scene
- * did not put there itself: the background before its first background step,
- * or a character it has not shown. Once it has replaced both, nothing is
- * carried over any more. */
-export function carriesOver(
+/** What the stage at step `shownIndex` still shows that the scene did not
+ * put there itself: the background before its first background step, and
+ * characters it has not shown. Null once it has replaced both. */
+export function carriedOver(
   steps: Step[],
   shownIndex: number,
   visual: { background?: string | null; sprites?: Record<string, unknown> },
-): boolean {
+): "background" | "characters" | "both" | null {
   const own = steps.slice(0, shownIndex + 1);
-  const ownBackground = own.some((step) => step.type === "background");
-  if (!ownBackground && visual.background) return true;
+  const background = !own.some((step) => step.type === "background") && Boolean(visual.background);
   const shown = new Set(own.flatMap((step) => (step.type === "show" ? [step.character] : [])));
-  return Object.keys(visual.sprites ?? {}).some((id) => !shown.has(id));
+  const characters = Object.keys(visual.sprites ?? {}).some((id) => !shown.has(id));
+  return background && characters ? "both" : background ? "background" : characters ? "characters" : null;
 }

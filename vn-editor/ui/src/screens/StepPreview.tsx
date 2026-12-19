@@ -21,7 +21,7 @@ import { firstPicture } from "../visual/stageProtocol";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 import { momentForStep } from "../scene/moments";
 import { useStage } from "../visual/stageSession";
-import { carriesOver, inboundScenes, leadInChain } from "../scene/leadIn";
+import { carriedOver, inboundScenes, leadInChain } from "../scene/leadIn";
 import { EffectStage } from "../visual/EffectStage";
 import { CameraOnStage } from "../visual/CameraStage";
 import { scrubModeFor, type EffectTarget } from "../visual/effectTarget";
@@ -540,8 +540,9 @@ export function StepPreview({
   // of it (#9xu2ziyg), then the other assumptions: one line.
   const leadScene = leadInRef.current[leadInRef.current.length - 1];
   const project = snapshot?.project;
-  const leadIn = leadScene && project && stateAt && carriesOver(scene.steps, Math.min(shownIndex, scene.steps.length - 1), stateAt.visual)
-    ? { scene: project.scenes[leadScene]?.title || leadScene, count: inboundScenes(project, scene.id).length }
+  const carried = leadScene && project && stateAt ? carriedOver(scene.steps, Math.min(shownIndex, scene.steps.length - 1), stateAt.visual) : null;
+  const leadIn = carried && project
+    ? { what: carried, scene: project.scenes[leadScene]?.title || leadScene, count: inboundScenes(project, scene.id).length }
     : null;
   const assumedLine = stateAt ? stageAssumedLine(leadIn, stateAt.assumed ?? [], scene) : null;
 

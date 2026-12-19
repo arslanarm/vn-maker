@@ -68,9 +68,9 @@ A scene starts with what the scene before it left on the stage, as in the
 game: its background and characters stay until the scene changes them. The
 cards and the stage show this too. If several scenes lead into this one, they
 use the first one in the **Scenes** list. While the stage still shows something
-from it, the line above the stage says so, for example **Shown: background and
-characters as at the end of “Rooftop”** (Показано: фон и персонажи — как в
-конце «Rooftop»). Anything else the stage assumed follows in the same line,
+from it, the line above the stage says what, for example **Shown: background as
+at the end of “Rooftop”** (Показано: фон — как в конце «Rooftop»), or
+**characters**, or **background and characters**. Anything else the stage assumed follows in the same line,
 after «;». The start scene, and a scene nothing leads into, start
 empty. An older player template shows these first moments on an empty stage.
 

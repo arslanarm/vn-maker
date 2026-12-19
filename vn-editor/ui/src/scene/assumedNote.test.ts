@@ -52,14 +52,19 @@ describe("the note above the stage says what the still assumed (#29ztwput)", () 
 });
 
 describe("stageAssumedLine", () => {
-  it("says where the carried-over stage comes from, first, under one prefix with the rest", () => {
-    expect(stageAssumedLine({ scene: "Rooftop", count: 1 }, [], scene)).toBe("Shown: background and characters as at the end of “Rooftop”.");
-    expect(stageAssumedLine({ scene: "Rooftop", count: 3 }, [], scene)).toBe("Shown: background and characters as at the end of “Rooftop” (first of 3 scenes).");
-    expect(stageAssumedLine({ scene: "Rooftop", count: 1 }, ["step 0: took the first visible choice option"], scene)).toBe(
-      "Shown: background and characters as at the end of “Rooftop”; step 0: took the first visible choice option.",
+  it("names what came over from the scene leading in, first, under one prefix with the rest", () => {
+    const rooftop = (what: "background" | "characters" | "both", count = 1) => ({ what, scene: "Rooftop", count });
+    expect(stageAssumedLine(rooftop("both"), [], scene)).toBe("Shown: background and characters as at the end of “Rooftop”.");
+    expect(stageAssumedLine(rooftop("background"), [], scene)).toBe("Shown: background as at the end of “Rooftop”.");
+    expect(stageAssumedLine(rooftop("characters"), [], scene)).toBe("Shown: characters as at the end of “Rooftop”.");
+    expect(stageAssumedLine(rooftop("both", 3), [], scene)).toBe("Shown: background and characters as at the end of “Rooftop” (first of 3 scenes).");
+    expect(stageAssumedLine(rooftop("background"), ["step 0: took the first visible choice option"], scene)).toBe(
+      "Shown: background as at the end of “Rooftop”; step 0: took the first visible choice option.",
     );
     expect(stageAssumedLine(null, [], scene)).toBeNull();
     setCurrentLocale("ru");
-    expect(stageAssumedLine({ scene: "Крыша", count: 2 }, [], scene)).toBe("Показано: фон и персонажи — как в конце «Крыша» (первая из 2 сцен).");
+    expect(stageAssumedLine({ what: "both", scene: "Крыша", count: 2 }, [], scene)).toBe("Показано: фон и персонажи — как в конце «Крыша» (первая из 2 сцен).");
+    expect(stageAssumedLine({ what: "background", scene: "Крыша", count: 1 }, [], scene)).toBe("Показано: фон — как в конце «Крыша».");
+    expect(stageAssumedLine({ what: "characters", scene: "Крыша", count: 1 }, [], scene)).toBe("Показано: персонажи — как в конце «Крыша».");
   });
 });

@@ -10,12 +10,13 @@ type LogEntry = { name: string; scene?: string; step?: string; exit?: boolean; l
 const TEXT = {
   en: {
     open: "Open demo project",
-    note: "Shown: background and characters as at the end of “Rooftop”.",
+    // "talk" shows Mira and Anna itself: only the background came over.
+    note: "Shown: background as at the end of “Rooftop”.",
     many: "Shown: background and characters as at the end of “Rooftop” (first of 2 scenes).",
   },
   ru: {
     open: "Открыть демо-проект",
-    note: "Показано: фон и персонажи — как в конце «Rooftop».",
+    note: "Показано: фон — как в конце «Rooftop».",
     many: "Показано: фон и персонажи — как в конце «Rooftop» (первая из 2 сцен).",
   },
 } as const;

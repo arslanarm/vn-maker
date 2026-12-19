@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Exit } from "../gen/Exit";
-import { carriesOver, inboundScenes, leadInChain, leadInScene } from "./leadIn";
+import { carriedOver, inboundScenes, leadInChain, leadInScene } from "./leadIn";
 import type { Step } from "../gen/Step";
 import { sceneChangeScrub } from "../visual/sceneScrub";
 
@@ -71,7 +71,7 @@ describe("leadInScene / leadInChain", () => {
   });
 });
 
-describe("carriesOver", () => {
+describe("carriedOver", () => {
   const steps = [
     { type: "line", id: "l1", text: "Hi" },
     { type: "background", id: "bg", asset: "assets/b.png" },
@@ -79,13 +79,20 @@ describe("carriesOver", () => {
     { type: "show", id: "sh", character: "anna", expression: "neutral", position: "center" },
     { type: "line", id: "l3", text: "Anna's own" },
   ] as unknown as Step[];
-  it("is true while the stage shows the lead-in's background or a character the scene did not show", () => {
-    expect(carriesOver(steps, 0, { background: "assets/a.png", sprites: { anna: {} } })).toBe(true);
+  it("says what the stage still shows that the scene did not put there", () => {
+    expect(carriedOver(steps, 0, { background: "assets/a.png", sprites: { anna: {} } })).toBe("both");
     // Its own background, but Anna is still the lead-in's.
-    expect(carriesOver(steps, 2, { background: "assets/b.png", sprites: { anna: {} } })).toBe(true);
+    expect(carriedOver(steps, 2, { background: "assets/b.png", sprites: { anna: {} } })).toBe("characters");
     // It has replaced both.
-    expect(carriesOver(steps, 4, { background: "assets/b.png", sprites: { anna: {} } })).toBe(false);
+    expect(carriedOver(steps, 4, { background: "assets/b.png", sprites: { anna: {} } })).toBeNull();
     // Nothing on the stage at all: nothing carried.
-    expect(carriesOver(steps, 0, { background: null, sprites: {} })).toBe(false);
+    expect(carriedOver(steps, 0, { background: null, sprites: {} })).toBeNull();
+    // The scene shows its own characters on the lead-in's background (the demo's "talk").
+    const ownCast = [
+      { type: "show", id: "s1", character: "mira", expression: "neutral", position: "left" },
+      { type: "show", id: "s2", character: "anna", expression: "neutral", position: "right" },
+      { type: "line", id: "s3", text: "You came up here too?" },
+    ] as unknown as Step[];
+    expect(carriedOver(ownCast, 2, { background: "assets/a.png", sprites: { mira: {}, anna: {} } })).toBe("background");
   });
 });

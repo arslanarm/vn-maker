@@ -35,19 +35,18 @@ export function assumedNote(assumed: string[], scene: Pick<Scene, "steps" | "exi
 }
 
 /** The one line above the stage: one «Shown:», then the parts joined by «; ».
- * First where the carried-over stage comes from (`leadIn`: the scene leading
- * in and how many lead in, while the stage still shows something of it), then
- * the other assumptions. */
+ * First what came over from the scene leading in (`leadIn`: what the stage
+ * still shows of it, the scene, and how many scenes lead in), then the other
+ * assumptions. */
 export function stageAssumedLine(
-  leadIn: { scene: string; count: number } | null,
+  leadIn: { what: "background" | "characters" | "both"; scene: string; count: number } | null,
   assumed: string[],
   scene: Pick<Scene, "steps" | "exit">,
 ): string | null {
-  const parts = [
-    ...(leadIn
-      ? [leadIn.count > 1 ? t("preview.leadInMany", { scene: leadIn.scene, count: leadIn.count }) : t("preview.leadIn", { scene: leadIn.scene })]
-      : []),
-    ...assumedParts(assumed, scene),
-  ];
+  const lead = leadIn
+    ? t(`preview.leadIn.${leadIn.what}`, { scene: leadIn.scene }) +
+      (leadIn.count > 1 ? t("preview.leadIn.many", { count: leadIn.count }) : "")
+    : null;
+  const parts = [...(lead ? [lead] : []), ...assumedParts(assumed, scene)];
   return parts.length ? t("preview.shown", { parts: parts.join("; ") }) : null;
 }
