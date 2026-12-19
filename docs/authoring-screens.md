@@ -374,7 +374,8 @@ licence names like headings and the lines like names. It scrolls with the rest,
 also when the credits move by themselves. In **All settings** (search for
 *authors*) you can change the **Page title** (Заголовок страницы, "Asset
 credits") and the **Heading for other licences** (Заголовок других лицензий,
-"Other licences"). A click on the page title in the preview edits it too.
+"Other licences"). A click on the credits in the preview opens the Credits inspector
+with the switch.
 
 While no file has a credit the page would list, the inspector says **Nothing to
 show yet** (Пока пусто) and the game shows no page. A game with this page needs
