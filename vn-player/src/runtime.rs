@@ -4625,14 +4625,19 @@ pub(crate) fn caption_text_geometry(
     lines: usize,
     sw: f32,
     sh: f32,
+    min_lines: usize,
 ) -> CaptionTextGeometry {
     let style = caption_style_for(theme, caption_style);
     let (block_w, _, text_size, letter_spacing) = caption_metrics(theme, layout, caption_style);
     let base_line_h = (text_size as f32 * 1.25).max(1.0);
     let line_space = layout.h(style.line_spacing) as f32;
     let line_height = base_line_h + line_space;
-    let count = lines.max(1) as f32;
-    let total_h = count * base_line_h + (count - 1.0) * line_space;
+    let count = lines.max(min_lines) as f32;
+    let total_h = if count <= 0.0 {
+        0.0
+    } else {
+        count * base_line_h + (count - 1.0) * line_space
+    };
     let anchor_x = sw * style.position.x as f32;
     let anchor_y = sh * style.position.y as f32;
     let rect = Area {
@@ -5148,6 +5153,7 @@ fn text_overlay(
             page_lines,
             layout.window_w.max(1.0),
             layout.window_h.max(1.0),
+            1,
         );
         (geometry.first_baseline, geometry.line_height)
     } else if theme.dialogue.mode == DialogueMode::Adv {
@@ -11496,6 +11502,9 @@ fn draw_caption(
         .get(dialogue.page)
         .map(Vec::as_slice)
         .unwrap_or(&[]);
+    // An empty caption keeps its old in-game frame (padding only), while the
+    // editor's field (player text hidden) and queries always get one line.
+    let editor_typing = crate::visual_query::text_hidden();
     let geometry = caption_text_geometry(
         theme,
         layout,
@@ -11503,6 +11512,7 @@ fn draw_caption(
         lines.len(),
         sw,
         sh,
+        usize::from(editor_typing),
     );
     let letter_spacing = geometry.letter_spacing;
     let line_h = geometry.line_height;

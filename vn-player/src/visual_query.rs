@@ -1176,6 +1176,7 @@ fn game_screen(
             lines,
             layout.window_w.max(1.0),
             layout.window_h.max(1.0),
+            1,
         );
         push(
             out,
@@ -3976,7 +3977,7 @@ mod tests {
             .find(|element| element.id == "game.dialogue.caption")
             .expect("the caption text on the stage");
         let expected =
-            crate::runtime::caption_text_geometry(&theme, &snap.layout, None, 1, 1280.0, 720.0);
+            crate::runtime::caption_text_geometry(&theme, &snap.layout, None, 1, 1280.0, 720.0, 1);
         assert_eq!(caption.rect, expected.rect);
         assert_eq!(caption.step_id.as_deref(), Some("cap"));
         assert_eq!(caption.field.as_deref(), Some("text"));
@@ -3997,8 +3998,15 @@ mod tests {
                     ..CaptionStyle::default()
                 },
             );
-            let geometry =
-                crate::runtime::caption_text_geometry(&theme, &snap.layout, None, 2, 1280.0, 720.0);
+            let geometry = crate::runtime::caption_text_geometry(
+                &theme,
+                &snap.layout,
+                None,
+                2,
+                1280.0,
+                720.0,
+                1,
+            );
             assert!((geometry.rect.x + geometry.rect.w / 2.0 - 1280.0 * x as f32).abs() < 0.01);
             assert!((geometry.rect.y + geometry.rect.h / 2.0 - 720.0 * y as f32).abs() < 0.01);
             assert!((geometry.rect.w - snap.layout.area.w * 0.5).abs() < 0.01);
@@ -4079,6 +4087,73 @@ mod tests {
         assert_eq!(hidden_text["wrap_width"], text["wrap_width"]);
         assert_eq!(hidden_text["lines"], text["lines"]);
         reset_text_hidden();
+    }
+
+    #[test]
+    fn empty_caption_keeps_the_old_game_rect_and_gives_the_editor_one_line() {
+        use vn_core::theme::{CaptionFrame, CaptionStyle, Point};
+        let mut theme = Theme::default();
+        let frame = CaptionFrame::default();
+        theme.captions.styles.insert(
+            "default".into(),
+            CaptionStyle {
+                position: Point { x: 0.25, y: 0.2 },
+                max_width: 0.5,
+                size: 40.0,
+                line_spacing: 8.0,
+                frame: Some(frame.clone()),
+                ..CaptionStyle::default()
+            },
+        );
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        // Exported game (not typing): an empty caption with a frame is the old
+        // thin padding strip, height 0.
+        let game =
+            crate::runtime::caption_text_geometry(&theme, &layout, None, 0, 1280.0, 720.0, 0);
+        assert_eq!(game.rect.h, 0.0);
+        assert_eq!(game.rect.y, 720.0 * 0.2);
+        let pad_y = layout.h(frame.padding.top + frame.padding.bottom) as f32;
+        assert_eq!(game.rect.h + pad_y, pad_y);
+        // The editor's query and the hidden-text drawing while typing get one
+        // line, so the frame and field are never a 0 px strip.
+        let editor =
+            crate::runtime::caption_text_geometry(&theme, &layout, None, 0, 1280.0, 720.0, 1);
+        assert!((editor.rect.h - 50.0).abs() < 0.01);
+        assert!((editor.rect.y - (720.0 * 0.2 - 25.0)).abs() < 0.01);
+        assert!((editor.first_baseline - (editor.rect.y + 40.0)).abs() < 0.01);
+        // A query for an empty caption reports that one-line rect.
+        let mut project = stage_project();
+        let mut value = serde_json::to_value(&project).unwrap();
+        for step in value["scenes"]["s"]["steps"].as_array_mut().unwrap() {
+            if step["id"] == "cap" {
+                step["text"] = serde_json::json!("");
+            }
+        }
+        project = serde_json::from_value(value).unwrap();
+        let view = stage_view_at(&project, 7);
+        let snap = visual_query_with_env(
+            &theme,
+            &project,
+            None,
+            "game",
+            "normal",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            None,
+            QueryEnv {
+                view: Some(&view),
+                asset_dims: Some(&stage_dims),
+                ..Default::default()
+            },
+        );
+        let caption = snap
+            .elements
+            .iter()
+            .find(|element| element.id == "game.dialogue.caption")
+            .expect("empty caption in the query");
+        assert_eq!(caption.rect, editor.rect);
     }
 
     #[test]
