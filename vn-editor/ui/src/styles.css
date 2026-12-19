@@ -2413,9 +2413,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .hotspot-card.selected { background: var(--v2-raise2); border-color: var(--v2-line); }
 .hotspot-card-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; height: 26px; padding: 0 8px; border: 0; background: transparent; color: var(--v2-ink); font: 12px var(--v2-font); text-align: left; cursor: pointer; }
 .hotspot-card.selected .hotspot-card-main { font-weight: 600; }
-/* The name keeps its room; the kind ("Rectangle", "Around Anna") gives way first. */
-.hotspot-card-name { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hotspot-card-kind { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: var(--v2-mute); font-weight: 400; font-size: 11.5px; }
+.hotspot-card-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hotspot-icon { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--v2-radius); background: transparent; color: var(--v2-mute); font-size: 12px; cursor: pointer; }
 .hotspot-icon:hover:not(:disabled) { background: var(--v2-raise2); color: var(--v2-ink); }
 .hotspot-icon:disabled { opacity: 0.35; cursor: default; }

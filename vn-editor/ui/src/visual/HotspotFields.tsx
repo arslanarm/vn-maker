@@ -17,7 +17,6 @@ import { ConditionsEditor } from "../components/ConditionsEditor";
 import { DetailsFold } from "../components/DetailsFold";
 import { hotspotName, useHotspotEdit } from "../scene/hotspot-edit";
 import { createStep } from "../scene/model";
-import { characterName } from "../scene/moments";
 import { themeForEditing } from "../theme/defaults";
 import { NumberField, Segments, Switch } from "../v2/controls";
 // Examine sub-steps still use the step form; it goes when the old form does.
@@ -137,16 +136,10 @@ export function HotspotsFields({
       <div className="hotspot-cards" role="list" data-hotspot-list={path}>
         {list.map((hotspot, index) => {
           const selected = chosenPath === path && chosenIndex === index;
-          const target = hotspot.target as { kind: string; character?: string; insert?: string } | null | undefined;
-          const area = hotspot.area as { kind: string } | null | undefined;
-          const kind = target
-            ? t("hotspots.toolAround", { name: target.kind === "sprite" ? characterName(project as never, target.character) : target.insert ?? "" })
-            : area?.kind === "polygon" ? t("hotspots.kindFree") : t("hotspots.kindRect");
           return (
             <div key={`${path}-${index}`} role="listitem" className={`hotspot-card${selected ? " selected" : ""}`} data-testid={`hotspot-${path}[${index}]`}>
               <button type="button" className="hotspot-card-main" aria-pressed={selected} onClick={() => select(step.id, path, index)}>
                 <span className="hotspot-card-name" title={hotspotName(hotspot, index)}>{hotspotName(hotspot, index)}</span>
-                <span className="hotspot-card-kind">{kind}</span>
               </button>
               {list.length > 1 && (
                 <>

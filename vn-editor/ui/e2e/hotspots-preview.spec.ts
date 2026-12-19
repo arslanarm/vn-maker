@@ -181,8 +181,8 @@ test("view nav arrow switches view, hint/show-all work, once hides, «Around Ann
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
     return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[1].target;
   })).toEqual({ kind: "sprite", character: "anna" });
-  // Its card says what it is around.
-  await expect(panel(page).getByTestId("hotspot-hotspots[1]")).toContainText(/Around (Anna|Анна)/);
+  // The stage names it with the character it is around.
+  await expect(page.getByTestId("hotspot-zone-1")).toHaveAttribute("aria-label", /Zone 2 \((Anna|Анна)\)/);
 
   // Views: two views, right nav link on view 1 switches preview away from view 1.
   await panel(page).locator(".hotspots-form").getByRole("button", { name: "Multiple views…" }).click();
