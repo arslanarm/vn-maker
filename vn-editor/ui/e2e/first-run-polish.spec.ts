@@ -103,3 +103,26 @@ for (const lang of LANGS) {
     await expect(card.locator(".v2-problem-place")).toHaveText(new RegExp(`^${place.replace(/[›]/g, "\\$&")}`));
   });
 }
+
+for (const lang of LANGS) {
+  test(`a new variable: its Name is focused, a quiet note with Undo, no banner (${lang})`, async ({ page }) => {
+    const ru = lang === "ru";
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.addInitScript((locale) => localStorage.setItem("vn-editor-locale", locale), lang);
+    await page.goto("/");
+    await page.getByRole("button", { name: ru ? "Открыть демо-проект" : "Open demo project" }).click();
+    await page.locator(".rail").getByRole("button", { name: ru ? "Проект" : "Project", exact: true }).click();
+    const count = () => page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().snapshot.project.meta.variables.length);
+    const before = await count();
+    await page.getByRole("button", { name: ru ? "+ Новая переменная" : "+ New variable" }).click();
+    await expect.poll(count).toBe(before + 1);
+    const id = await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().snapshot.project.meta.variables.at(-1).id);
+    await expect(page.locator(".variable-row").last().locator("input").first()).toBeFocused();
+    const note = page.getByTestId("variable-added-note");
+    await expect(note).toContainText(ru ? `Добавлена переменная ${id}.` : `Variable ${id} added.`);
+    await expect(page.locator(".project-screen > .notice")).toHaveCount(0);
+    await note.getByRole("button", { name: ru ? "Отменить" : "Undo" }).click();
+    await expect.poll(count).toBe(before);
+    await expect(note).toHaveCount(0);
+  });
+}

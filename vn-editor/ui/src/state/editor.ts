@@ -1238,10 +1238,11 @@ export function createEditorStore(api: EditorApi) {
       if (!snapshot) return;
       const scene = snapshot.project.scenes[sceneId];
       if (!scene) return;
-      const step = type === "caption"
-        ? { ...(createStep("line", snapshot.project, scene) as Extract<Step, { type: "line" }>), presentation: "caption" as const }
-        : createStep(type, snapshot.project, scene);
       const at = Math.max(0, Math.min(index, scene.steps.length));
+      // A caption has no speaker; a line is said by who is on the stage there.
+      const step = type === "caption"
+        ? { ...(createStep("line", snapshot.project, scene, at) as Extract<Step, { type: "line" }>), speaker: null, presentation: "caption" as const }
+        : createStep(type, snapshot.project, scene, at);
       get().mutateProject((project) =>
         updateScene(project, sceneId, (scene) => ({
           ...scene,

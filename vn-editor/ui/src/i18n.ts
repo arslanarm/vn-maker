@@ -309,7 +309,7 @@ export const en = {
   "export.step.target.windows": "Windows",
   "export.step.target.web": "browser",
   "export.step.target.macos": "macOS",
-  "project.addedVariable": "Added {id}.",
+  "project.addedVariable": "Variable {id} added.",
   "project.invalidVariable":
     "Use lowercase letters, digits and underscores for a variable name.",
   "project.duplicateVariable": "\"{name}\" is already used by another variable.",

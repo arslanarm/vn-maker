@@ -162,10 +162,30 @@ export function coerceValue(kind: "bool" | "int" | "text" | undefined, raw: stri
   return raw;
 }
 
+/** Who says a new line inserted at `at` (QA minor, @designer): the one
+ * character on the stage; with several, the speaker of the line before if
+ * still on the stage; otherwise the Narrator (`null`). */
+export function defaultSpeaker(scene: Pick<Scene, "steps">, at: number): string | null {
+  const before = scene.steps.slice(0, Math.max(0, at));
+  const onStage = new Set<string>();
+  for (const step of before) {
+    if (step.type === "show") onStage.add(step.character);
+    else if (step.type === "hide") onStage.delete(step.character);
+  }
+  if (onStage.size === 1) return [...onStage][0];
+  if (onStage.size === 0) return null;
+  for (let index = before.length - 1; index >= 0; index -= 1) {
+    const step = before[index];
+    if (step.type === "line") return step.speaker && onStage.has(step.speaker) ? step.speaker : null;
+  }
+  return null;
+}
+
 export function createStep(
   type: StepType,
   project: Project,
   scene: Scene,
+  at: number = scene.steps.length,
 ): Step {
   const id = freshStepId(scene);
   const firstCharacter = Object.keys(project.characters)[0] ?? "";
@@ -202,7 +222,7 @@ export function createStep(
     case "hide":
       return { type, id, character: firstCharacter };
     case "line":
-      return { type, id, speaker: null, text: "" };
+      return { type, id, speaker: defaultSpeaker(scene, at), text: "" };
     case "music":
       return { type, id, asset: null, loop: false };
     case "sound":

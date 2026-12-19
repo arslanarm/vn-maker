@@ -51,6 +51,8 @@ export function ProjectScreen() {
   } = useEditor();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // A new variable: a quiet note with Undo, and its Name field focused.
+  const [added, setAdded] = useState<string | null>(null);
   const [gameId, setGameId] = useState(snapshot?.project.meta.game_id ?? "");
   const [gameIdError, setGameIdError] = useState<string | null>(null);
   const historyRevision = useEditor((state) => state.historyRevision);
@@ -215,12 +217,28 @@ export function ProjectScreen() {
               onClick={() => {
                 const id = nextVariableId(variables);
                 addVariable({ id, kind: "bool", default: false });
-                setNotice(t("project.addedVariable", { id }));
+                setNotice(null);
+                setAdded(id);
               }}
             >
               {t("project.newVariable")}
             </button>
           </div>
+          {added && variables.some((variable) => variable.id === added) && (
+            <p className="project-added-note" role="status" data-testid="variable-added-note">
+              {t("project.addedVariable", { id: added })}
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  useEditor.getState().undo();
+                  setAdded(null);
+                }}
+              >
+                {t("shell.undo")}
+              </button>
+            </p>
+          )}
           <p className="muted">
             {t("project.variablesHint")}
           </p>
@@ -247,6 +265,7 @@ export function ProjectScreen() {
                         )
                       }
                       onRemove={() => remove(variable)}
+                      focusName={variable.id === added}
                     />
                   ))}
                 </ul>
@@ -322,7 +341,9 @@ function SortableVariable({
   onKind,
   onDefault,
   onRemove,
+  focusName = false,
 }: {
+  focusName?: boolean;
   variable: Variable;
   onName: (next: string | null) => void;
   onRename: (next: string) => boolean;
@@ -331,6 +352,10 @@ function SortableVariable({
   onRemove: () => void;
 }) {
   const [displayName, setDisplayName] = useState(variable.name ?? "");
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focusName) nameRef.current?.focus();
+  }, [focusName]);
   const [id, setId] = useState(variable.id);
   useEffect(() => setDisplayName(variable.name ?? ""), [variable.name, variable.id]);
   useEffect(() => setId(variable.id), [variable.id]);
@@ -359,6 +384,7 @@ function SortableVariable({
       <label>
         {t("project.name")}
         <input
+          ref={nameRef}
           aria-label={t("project.variableDisplayName", { id: variable.id })}
           maxLength={60}
           value={displayName}
