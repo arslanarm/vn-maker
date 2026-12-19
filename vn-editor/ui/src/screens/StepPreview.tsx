@@ -10,7 +10,7 @@ import { visualStateAt, type VisualStateAt } from "../scene/visual-state";
 import { parseRichText, type RichRun } from "../rich/rich-text";
 import { DEFAULT_THEME } from "../theme/defaults";
 import { endsHotspotEdit, hotspotsStepShown, useHotspotEdit, type StageSelection } from "../scene/hotspot-edit";
-import { stillRequestKey, stillSettled } from "../scene/stillSettled";
+import { pointerMayDrag, stillRequestKey, stillSettled } from "../scene/stillSettled";
 import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import { connectStills, disconnectStills, stills } from "../visual/stills";
@@ -92,6 +92,8 @@ export function StepPreview({
   const slotUrlsRef = useRef<Record<SlotId, string>>({ a: "", b: "" });
   const visibleSlotRef = useRef<SlotId>("a");
   const stateAtRef = useRef<VisualStateAt | null>(null);
+  // The scene, step and end choice `stateAtRef` was built for.
+  const stateForRef = useRef("");
   // The scenes whose stage this scene opens on (#9xu2ziyg), sent with the
   // state it was built from; only to a player with `still_lead_in`.
   const leadInRef = useRef<string[]>([]);
@@ -108,6 +110,7 @@ export function StepPreview({
   const [exitSelected] = useSceneExitSelected();
   const exit = showsExitChoice(groupSceneMoments(scene.steps, scene.exit), stepIndex, exitSelected);
   const shownIndex = exit ? scene.steps.length : stepIndex;
+  const shownKey = `${scene.id}\u0000${step?.id ?? ""}\u0000${exit ? 1 : 0}`;
   // The zones moment on the stage (not the end choice that shares its index),
   // and the zone edit session ends when the selection leaves it (F3).
   const shownSelection: StageSelection = { sceneId: scene.id, stepId: step?.id ?? null, stepType: step?.type ?? null, exitShown: exit };
@@ -217,8 +220,11 @@ export function StepPreview({
     if (match) setHotspotViewIndex(Number(match[1]));
   }, [hotspotEdit.stepId, hotspotEdit.path, step?.id]);
 
-  // Send edit-mode changes into the already loaded preview.
+  // Send edit-mode changes into the already loaded preview, only with the
+  // state built for this moment: leaving a scene ends the zone edit before its
+  // new state is built, and the old one must not go out under the new name.
   useEffect(() => {
+    if (stateForRef.current !== shownKey) return;
     if (slotUrlsRef.current[visibleSlotRef.current]) sendStateTo(visibleSlotRef.current);
   }, [hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool, reloadTick]);
 
@@ -264,15 +270,18 @@ export function StepPreview({
   }, [scene.id, stepIndex, step, hotspotViewIndex]);
 
   useEffect(() => {
-    const down = () => { pointerDown.current = true; };
+    const down = (event: PointerEvent) => { pointerDown.current = pointerMayDrag(event.target as Element | null); };
     const up = () => { pointerDown.current = false; };
     window.addEventListener("pointerdown", down, true);
     window.addEventListener("pointerup", up, true);
     window.addEventListener("pointercancel", up, true);
+    // A choice made in a list ends any gesture, even one whose release never came.
+    window.addEventListener("change", up, true);
     return () => {
       window.removeEventListener("pointerdown", down, true);
       window.removeEventListener("pointerup", up, true);
       window.removeEventListener("pointercancel", up, true);
+      window.removeEventListener("change", up, true);
     };
   }, []);
 
@@ -462,6 +471,7 @@ export function StepPreview({
             }
           }
           stateAtRef.current = next;
+          stateForRef.current = shownKey;
           leadInRef.current = leadIn;
           setStateAt(next);
           setFromState(prev);

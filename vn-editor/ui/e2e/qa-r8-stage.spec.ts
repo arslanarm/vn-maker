@@ -79,5 +79,7 @@ for (const locale of ["en", "ru"] as const) {
     const frame = page.locator('iframe[data-testid="preview-frame"]');
     await expect(frame).toHaveAttribute("data-still-settled", "1");
     await expect(page.frameLocator('iframe[data-testid="preview-frame"]').locator("#still-scene")).toHaveAttribute("data-scene", "talk");
+    // The same still as from any other moment: it opens on Rooftop's stage.
+    await expect(page.getByTestId("preview-assumed")).toContainText("Rooftop");
   });
 }
