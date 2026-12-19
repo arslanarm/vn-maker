@@ -29,8 +29,9 @@ import {
   rowNow,
   saveStorageEstimate,
   setCaptionFrame,
-  themeEditor,
 } from "../theme/themeLists";
+import { themeEditor } from "../theme/editNow";
+import { storedTheme } from "./storedNow";
 import { ListBlock } from "./ListBlock";
 
 /** Where the player's font choices are listed in All settings: the dialogue
@@ -48,12 +49,6 @@ const NO_ISSUES: Issue[] = [];
 
 function openAllSettingsAt(owner: string, path: string) {
   window.dispatchEvent(new CustomEvent("vn-open-all-settings", { detail: { owner, path, focus: true } }));
-}
-
-/** The store's theme now (`undefined` without a project). */
-function storedTheme(): Theme | null | undefined {
-  const snapshot = useEditor.getState().snapshot;
-  return snapshot ? snapshot.theme : undefined;
 }
 
 function select(owner: string | null) {

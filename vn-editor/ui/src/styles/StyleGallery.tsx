@@ -59,7 +59,8 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
   const [storedErrors, setStoredErrors] = useState<StoredStyle[]>([]);
   const [selected, setSelected] = useState<StylePreset | null>(null);
   const [hovered, setHovered] = useState<StylePreset | null>(null);
-  const [merged, setMerged] = useState<{ id: string; theme: Theme; issues: Issue[] } | null>(null);
+  /** `base`: the store's theme the merge was built on (#ywu3cd6a). */
+  const [merged, setMerged] = useState<{ id: string; theme: Theme; issues: Issue[]; base: Theme | null } | null>(null);
   const [previewError, setPreviewError] = useState<unknown>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -140,7 +141,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
     void styledTheme(active, theme, assetPaths, snapshotTheme)
       .then((result) => {
         if (cancelled || current !== token.current) return;
-        setMerged({ id: active.id, theme: result.theme, issues: result.issues });
+        setMerged({ id: active.id, theme: result.theme, issues: result.issues, base: snapshotTheme });
         setPreviewError(null);
         onPreview(result.theme);
       })
@@ -241,6 +242,9 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
 
   function applySelected() {
     if (!selected || !merged || merged.id !== selected.id) return;
+    // Undo right before the click: the merge is of the theme before the Undo
+    // and would undo it. The new merge follows on the next render.
+    if (merged.base !== (useEditor.getState().snapshot?.theme ?? null)) return;
     onApply(merged.theme);
     setSelected(null);
     setHovered(null);
