@@ -10,6 +10,7 @@ import { visualStateAt, type VisualStateAt } from "../scene/visual-state";
 import { parseRichText, type RichRun } from "../rich/rich-text";
 import { DEFAULT_THEME } from "../theme/defaults";
 import { useHotspotEdit } from "../scene/hotspot-edit";
+import { stillRequestKey, stillSettled } from "../scene/stillSettled";
 import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import { connectStills, disconnectStills, stills } from "../visual/stills";
@@ -142,6 +143,12 @@ export function StepPreview({
   const projectJson = JSON.stringify(snapshot?.project ?? null);
   const themeJson = JSON.stringify(snapshot?.theme ?? null);
   const screensJson = JSON.stringify(snapshot?.screens ?? null);
+  // What the still below is built from. The frame says `data-still-settled`
+  // once the player has been sent the state for exactly this (tests wait on it
+  // instead of on time).
+  const wantedStill = stillRequestKey([projectJson, themeJson, screensJson, scene.id, step?.id ?? "", shownIndex, hotspotViewIndex, hotspotEdit.stepId ?? "", hotspotEdit.path, hotspotEdit.index ?? -1, hotspotEdit.tool, reloadTick, leadInKey, infoMock ? 1 : 0]);
+  const [sentStill, setSentStill] = useState("");
+  const pendingStill = useRef("");
 
   function frameFor(slot: SlotId) {
     return slot === "a" ? frameA.current : frameB.current;
@@ -183,6 +190,7 @@ export function StepPreview({
       if (gen) void api.previewStillCleanup({ keep: [gen] });
     }
     sendStateTo(slot);
+    if (slot === visibleSlotRef.current && pendingStill.current) setSentStill(pendingStill.current);
     frameFor(slot)?.contentWindow?.postMessage({ type: "preview_capabilities_request" }, "*");
   }
 
@@ -265,6 +273,7 @@ export function StepPreview({
     const project = snapshot.project;
     const seq = generation.current + 1;
     generation.current = seq;
+    const wanted = wantedStill;
     let cancelled = false;
     let timer = 0;
     const run = () => {
@@ -446,7 +455,11 @@ export function StepPreview({
           setStateAt(next);
           setFromState(prev);
           setError(null);
-          if (!preloadSlot) sendStateTo(displayed);
+          pendingStill.current = wanted;
+          if (!preloadSlot) {
+            sendStateTo(displayed);
+            setSentStill(wanted);
+          }
         } catch (cause) {
           if (cancelled || generation.current !== seq) return;
           setError(cause);
@@ -458,7 +471,7 @@ export function StepPreview({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [projectJson, themeJson, screensJson, scene.id, step?.id, stepIndex, shownIndex, api, snapshot?.project, infoMock, hotspotViewIndex, hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool, reloadTick, leadInKey]);
+  }, [projectJson, themeJson, screensJson, scene.id, step?.id, stepIndex, shownIndex, api, snapshot?.project, infoMock, hotspotViewIndex, hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool, reloadTick, leadInKey, wantedStill]);
 
   async function playMotion(which: Step | undefined = step) {
     const step = which;
@@ -601,6 +614,7 @@ export function StepPreview({
                   className={`step-preview-frame${visibleSlot === slot ? "" : " step-preview-hidden"}`}
                   data-slot={slot}
                   data-testid={visibleSlot === slot ? "preview-frame" : `preview-frame-${slot}`}
+                  data-still-settled={visibleSlot === slot && stillSettled(wantedStill, sentStill) ? "1" : "0"}
                   title={t("preview.frameTitle")}
                   src={slotUrls[slot]}
                   onLoad={() => void onSlotLoad(slot)}
