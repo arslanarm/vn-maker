@@ -6,6 +6,7 @@ import { getLocale, t } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { settingFor } from "../theme/settingsCatalog";
 import { stepKindKey } from "../scene/model";
+import { groupSceneMoments, momentForStep } from "../scene/moments";
 import { groupForPath } from "../theme/groups";
 import { visualElementLabel } from "../visual/elementLabel";
 import type { VisualElementInfo } from "../visual/types";
@@ -14,7 +15,15 @@ export interface ExpressionReference {
   scene: string;
   title: string;
   step: number;
+  /** The moment card's number on the strip (1-based), as the artist sees it. */
+  moment: number;
   type: Step["type"];
+}
+
+/** The strip's moment number (1-based) of a step. */
+export function momentNumber(scene: Project["scenes"][string], stepIndex: number): number {
+  const moments = groupSceneMoments(scene.steps, scene.exit);
+  return Math.max(0, momentForStep(moments, stepIndex)) + 1;
 }
 
 /** Scene steps that show this character with this expression. */
@@ -30,7 +39,7 @@ export function expressionReferences(
       const key = `${index}:${type}`;
       if (seen.has(key)) return;
       seen.add(key);
-      refs.push({ scene: sceneId, title: scene.title, step: index + 1, type });
+      refs.push({ scene: sceneId, title: scene.title, step: index + 1, moment: momentNumber(scene, index), type });
     };
     scene.steps.forEach((step, index) => {
       const direct = expressionStepType(step, characterId, expression);
@@ -80,7 +89,7 @@ function collectNestedExpressionSteps(
 export type AssetReference =
   | { kind: "character.expression"; character: string; expression: string }
   | { kind: "character.talk"; character: string; expression: string }
-  | { kind: "scene"; scene: string; title: string; step: number; type: Step["type"] }
+  | { kind: "scene"; scene: string; title: string; step: number; moment: number; type: Step["type"] }
   | { kind: "theme"; path: string }
   | { kind: "screens"; path: string };
 
@@ -124,7 +133,7 @@ export function assetReferences(
       const key = `${stepIndex}:${step.type}`;
       if (seen.has(key)) return;
       seen.add(key);
-      refs.push({ kind: "scene", scene: sceneId, title: scene.title, step: stepIndex + 1, type: step.type });
+      refs.push({ kind: "scene", scene: sceneId, title: scene.title, step: stepIndex + 1, moment: momentNumber(scene, stepIndex), type: step.type });
     };
     const scenePaths: string[] = [];
     walkStrings(scene, "", asset, scenePaths);
@@ -271,14 +280,26 @@ function lowerFirst(text: string): string {
   return text ? text.charAt(0).toLowerCase() + text.slice(1) : text;
 }
 
-export function formatSceneStep(title: string, sceneId: string, step: number, type: Step["type"]): string {
+/** A place in the story named the way the strip does, the same in the
+ * Library's "Used:" and in Problems: «Rooftop › момент 3: фон». `what` is
+ * left out when only the moment is known. */
+export function placeLabel(title: string, sceneId: string, moment: number | null, what?: string | null): string {
   const sceneName = title.trim() || sceneId;
-  const stepName = lowerFirst(t(stepKindKey(type)));
-  return `${sceneName} › ${t("assets.ref.sceneStep", { step })}: ${stepName}`;
+  if (moment === null) return sceneName;
+  return `${sceneName} › ${t("problems.moment", { number: moment })}${what ? `: ${what}` : ""}`;
+}
+
+/** The lower-case name of a step kind, as "what" in a place label. */
+export function stepKindName(type: Step["type"]): string {
+  return lowerFirst(t(stepKindKey(type)));
+}
+
+export function formatSceneStep(title: string, sceneId: string, moment: number, type: Step["type"]): string {
+  return placeLabel(title, sceneId, moment, stepKindName(type));
 }
 
 export function formatExpressionReference(ref: ExpressionReference): string {
-  return formatSceneStep(ref.title, ref.scene, ref.step, ref.type);
+  return formatSceneStep(ref.title, ref.scene, ref.moment, ref.type);
 }
 
 export function formatAssetReference(ref: AssetReference): string {
@@ -288,7 +309,7 @@ export function formatAssetReference(ref: AssetReference): string {
     case "character.talk":
       return t("assets.ref.characterTalk", { character: ref.character, expression: ref.expression });
     case "scene":
-      return formatSceneStep(ref.title, ref.scene, ref.step, ref.type);
+      return formatSceneStep(ref.title, ref.scene, ref.moment, ref.type);
     case "theme":
       return readableSettingLabel(ref.path, "theme") ?? t("assets.ref.theme", { path: ref.path });
     case "screens":

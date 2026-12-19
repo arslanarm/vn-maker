@@ -67,11 +67,39 @@ for (const lang of LANGS) {
     await expect(shelf.locator('[data-shelf-item="picture:assets/images/bg_hallway.png"]')).toBeVisible();
     await expect(shelf.locator('[data-shelf-item^="picture:assets/images/theme_"]')).toHaveCount(0);
     // The Library keeps them, after the artist's own pictures, in their own group.
-    await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().setTab("library"));
+    await page.locator(".rail").getByRole("button", { name: lang === "ru" ? "Библиотека" : "Library", exact: true }).click();
     await page.getByTestId("library-tab-pictures").click();
     const look = page.getByTestId("library-game-look");
     await expect(look.getByRole("heading")).toHaveText(lang === "ru" ? "Оформление игры" : "Game look");
     await expect(look.locator('[data-asset-path="assets/images/theme_button.png"]')).toBeVisible();
     await expect(page.locator('.library-asset-grid:not(.library-game-look *) [data-asset-path="assets/images/theme_button.png"]')).toHaveCount(0);
+  });
+}
+
+for (const lang of LANGS) {
+  test(`nit 3: Problems and the Library's "Used:" name a place the same way, by the strip's moment (${lang})`, async ({ page }) => {
+    const ru = lang === "ru";
+    await page.addInitScript((locale) => localStorage.setItem("vn-editor-locale", locale), lang);
+    await page.goto("/");
+    await page.getByRole("button", { name: ru ? "Открыть демо-проект" : "Open demo project" }).click();
+    const place = ru ? "Rooftop › момент 1: фон" : "Rooftop › moment 1: background";
+    // The Library's card of the rooftop picture.
+    await page.locator(".rail").getByRole("button", { name: ru ? "Библиотека" : "Library", exact: true }).click();
+    await page.getByTestId("library-tab-backgrounds").click();
+    await page.locator('[data-asset-path="assets/images/bg_rooftop.png"] .asset-card-pick').click();
+    await expect(page.locator(".library-usage li").first()).toHaveText(place);
+    // Problems, once that background's file is missing.
+    await page.evaluate(async () => {
+      const store = (window as any).__VN_EDITOR_STORE__.getState();
+      store.mutateProject((project: any) => {
+        const rooftop = project.scenes.rooftop;
+        const steps = rooftop.steps.map((step: any, index: number) => (index === 0 ? { ...step, asset: "assets/images/nope.png" } : step));
+        return { ...project, scenes: { ...project.scenes, rooftop: { ...rooftop, steps } } };
+      });
+      await store.validateNow();
+    });
+    await page.locator(".rail").getByRole("button", { name: /Problems|Проблемы/ }).click();
+    const card = page.getByTestId("problem-card").filter({ hasText: "nope" }).first();
+    await expect(card.locator(".v2-problem-place")).toHaveText(new RegExp(`^${place.replace(/[›]/g, "\\$&")}`));
   });
 }

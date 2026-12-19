@@ -13,6 +13,7 @@ import { ErrorNotice } from "../components/ErrorNotice";
 import { t, tp, getLocale } from "../i18n";
 import { errorMessage, errorPresentation } from "../errors";
 import { presentError } from "../problems/present";
+import { formatFileSize } from "../project/exportSteps";
 import { assetDeleteStep, assetReferences, formatAssetReference } from "../project/references";
 import { CharactersScreen } from "./CharactersScreen";
 import { gameLookImages } from "../project/themeImages";
@@ -118,11 +119,8 @@ function withAssetExtension(path: string, input: string): string {
   return `${stem}${extension}`;
 }
 
-function humanSize(bytes: number): string {
-  if (bytes < 1024) return t("assets.humanSize.bytes", { value: String(bytes) });
-  if (bytes < 1024 * 1024) return t("assets.humanSize.kb", { value: (bytes / 1024).toFixed(1) });
-  return t("assets.humanSize.mb", { value: (bytes / (1024 * 1024)).toFixed(1) });
-}
+/** The same size wording as export: «1,3 КБ» / "1.3 kB". */
+const humanSize = (bytes: number) => formatFileSize(bytes, getLocale());
 
 function assetKindLabel(kind: AssetEntry["kind"], source = false): string {
   if (source) return t("assets.kind.source");

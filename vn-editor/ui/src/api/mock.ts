@@ -361,6 +361,7 @@ async function emptySnapshot(
 ): Promise<ProjectSnapshot> {
   const id = slug(title);
   // The same starter words as the desktop editor, from vn-core (QA D1).
+  await ensureWasm();
   const starter = JSON.parse(wasmStarterProject(lang, baseWidth, baseHeight)) as { scene_title: string; theme: Theme };
   const project: Project = {
     meta: {
@@ -1402,6 +1403,8 @@ export const mockApi: EditorApi = {
       // The browser mock writes no file; this stands for the zip the host reports.
       output_size: MOCK_EXPORT_ZIP_BYTES,
       warnings: [],
+      // As vn-export: the credits file packed next to the game.
+      credits: CREDITS_FILES.find((file) => creditsPaths.includes(file)),
     } satisfies ExportReport;
   },
   async revealExport() {
