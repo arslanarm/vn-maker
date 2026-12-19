@@ -145,7 +145,7 @@ export function HotspotsFields({
           return (
             <div key={`${path}-${index}`} role="listitem" className={`hotspot-card${selected ? " selected" : ""}`} data-testid={`hotspot-${path}[${index}]`}>
               <button type="button" className="hotspot-card-main" aria-pressed={selected} onClick={() => select(step.id, path, index)}>
-                <span className="hotspot-card-name">{hotspotName(hotspot, index)}</span>
+                <span className="hotspot-card-name" title={hotspotName(hotspot, index)}>{hotspotName(hotspot, index)}</span>
                 <span className="hotspot-card-kind">{kind}</span>
               </button>
               {list.length > 1 && (
@@ -376,6 +376,7 @@ function ZoneFields({
     <div className="hotspot-fields" data-testid="hotspot-fields" data-zone={prefix}>
       <label className="hotspot-field">
         <span className="hotspot-label">{t("hotspots.tooltip")}</span>
+        <small className="hotspot-note">{t("hotspots.tooltipNote")}</small>
         <input className="v2-field" data-issue-field={`${prefix}.tooltip`} value={hotspot.tooltip ?? ""} onChange={(event) => update({ tooltip: event.target.value || null })} />
       </label>
       <label className="hotspot-field">

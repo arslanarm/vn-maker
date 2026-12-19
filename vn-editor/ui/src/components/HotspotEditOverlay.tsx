@@ -326,11 +326,7 @@ export function HotspotEditOverlay({
         return (
           <button key={`zone-${index}`} type="button" className={`hotspot-zone hotspot-edit-control${selectedIndex === index ? " selected" : ""}${box ? "" : " listed"}`}
             data-testid={`hotspot-zone-${index}`} aria-pressed={selectedIndex === index}
-            aria-label={(() => {
-              const named = target ? `${name} (${target.kind === "sprite" ? characterName(snapshot?.project ?? {}, target.character) : target.insert})` : name;
-              // «Зона: Дверь» for a hint; a zone named by its order reads «Зона 2».
-              return (hotspot as { tooltip?: string | null }).tooltip?.trim() ? t("hotspots.zone", { name: named }) : named;
-            })()}
+            aria-label={target ? `${name} (${target.kind === "sprite" ? characterName(snapshot?.project ?? {}, target.character) : target.insert})` : name}
             style={box ? { left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` } : undefined}
             onPointerDown={(event) => { if (selectedIndex === index && tool === "select") startMove(index, event); }}
             onClick={(event) => { event.stopPropagation(); select(step.id, listPrefix, index); }}

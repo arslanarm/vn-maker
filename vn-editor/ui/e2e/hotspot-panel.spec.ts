@@ -7,6 +7,7 @@ const TEXT = {
     open: "Open demo project",
     zone: (n: number) => `Zone ${n}`,
     tooltip: "Tooltip",
+    note: "Players see the tooltip; it also labels the zone here.",
     up: "Up",
     down: "Down",
     points: (n: number) => `Points (${n})`,
@@ -37,6 +38,7 @@ const TEXT = {
     open: "Открыть демо-проект",
     zone: (n: number) => `Зона ${n}`,
     tooltip: "Подсказка",
+    note: "Подсказку видит игрок, она же подпись зоны здесь.",
     up: "Выше",
     down: "Ниже",
     points: (n: number) => `Точки (${n})`,
@@ -116,10 +118,18 @@ for (const locale of ["en", "ru"] as const) {
     await expect(details.locator("summary")).toHaveText(text.details);
     await details.locator("summary").click();
     await expect(details.getByTestId("details-text")).toContainText("id: hotspot_2");
-    // A hint names the zone on its card and on the stage.
+    // The hint follows the number on the card and on the stage: «Zone 2 · Door»,
+    // plain (no markup) and on one line; a long one ends in … with the full text in the title.
+    await expect(fields.locator(".hotspot-note")).toHaveText(text.note);
+    await fields.getByLabel(text.tooltip).fill("{b}Door{/b}");
+    await expect(card(1).locator(".hotspot-card-name")).toHaveText(`${text.zone(2)} · Door`);
+    await expect(page.locator(".hotspot-zone-name").nth(1)).toHaveText(`${text.zone(2)} · Door`);
+    const long = "The heavy oak door at the far end of the corridor";
+    await fields.getByLabel(text.tooltip).fill(long);
+    const name = card(1).locator(".hotspot-card-name");
+    await expect(name).toHaveAttribute("title", `${text.zone(2)} · ${long}`);
+    expect(await name.evaluate((n) => n.scrollWidth > n.clientWidth && getComputedStyle(n).textOverflow === "ellipsis" && n.getBoundingClientRect().height < 20)).toBe(true);
     await fields.getByLabel(text.tooltip).fill("Door");
-    await expect(card(1).locator(".hotspot-card-name")).toHaveText("Door");
-    await expect(page.locator(".hotspot-zone-name").nth(1)).toHaveText("Door");
 
     // 3c: no draw / take tools in the panel (the stage toolbar has them).
     for (const id of ["hotspot-draw-rect", "hotspot-draw-polygon", "hotspot-stamp-sprite", "hotspot-stamp-insert"]) await expect(page.getByTestId(id)).toHaveCount(0);
@@ -131,6 +141,9 @@ for (const locale of ["en", "ru"] as const) {
     await up.click();
     await expect.poll(async () => (await hotspotsStep(page)).hotspots.map((h: { tooltip?: string }) => h.tooltip ?? null)).toEqual(["Door", null]);
     await expect(card(0)).toHaveClass(/selected/);
+    // N is the order: the moved zone is «Zone 1 · Door» now.
+    await expect(card(0).locator(".hotspot-card-name")).toHaveText(`${text.zone(1)} · Door`);
+    await expect(card(1).locator(".hotspot-card-name")).toHaveText(text.zone(2));
     await expect(card(0).getByRole("button", { name: text.up })).toBeDisabled();
 
     // 3d: no blue frame around the panel; the chosen zone is a normal selected card.

@@ -2441,7 +2441,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .hotspot-percent { display: inline-flex; align-items: center; gap: 3px; }
 .stage-hotspots .hotspot-percent input.v2-number { width: 56px; height: 24px; }
 .hotspot-percent em { font-style: normal; color: var(--v2-mute); }
-.hotspot-units { color: var(--v2-mute); font-size: 11.5px; }
+.hotspot-units, .stage-hotspots .hotspot-note { color: var(--v2-mute); font-size: var(--v2-hint-size); }
 .hotspot-points-body > button { justify-self: start; }
 .hotspot-complete { display: grid; gap: 4px; }
 /* «Завершение» never cuts: the two choices stack, each full width. */
