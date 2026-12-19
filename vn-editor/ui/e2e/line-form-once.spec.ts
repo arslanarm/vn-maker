@@ -41,4 +41,40 @@ for (const locale of ["en", "ru"] as const) {
     await expect(inspector.getByTestId("stage-caption-style")).toHaveCount(1);
     await expect(showAs.getByRole("radio", { name: t.caption })).toHaveAttribute("aria-checked", "true");
   });
+
+  test(`new Caption moment: typing from the stage line keeps Show as and Caption style once (${locale})`, async ({ page }) => {
+    const t = TEXT[locale];
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.addInitScript((l) => localStorage.setItem("vn-editor-locale", l), locale);
+    await page.goto("/");
+    await page.getByRole("button", { name: t.open }).click();
+    await page.getByTestId("moment-strip").waitFor({ timeout: 30_000 });
+    await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
+    await page.locator(".v2-new-moment").click();
+    await page.getByTestId("moment-add-type-caption").click();
+    const inspector = panel(page);
+    await inspector.waitFor();
+    const showAs = inspector.getByRole("radiogroup", { name: t.showAs });
+    await expect(showAs).toHaveCount(1);
+    await expect(inspector.getByTestId("stage-caption-style")).toHaveCount(1);
+
+    // Open the caption's text from the stage line; a caption is not drawn in
+    // the dialogue box, so the caret goes to the panel's own box and typing
+    // continues there without pressing "Edit as text".
+    const stage = page.getByTestId("story-stage");
+    await expect(stage).toHaveAttribute("data-stage-mode", "live", { timeout: 30_000 });
+    const item = page.locator('[data-stage-item="game.dialogue.text"]');
+    await expect(item).toBeAttached({ timeout: 30_000 });
+    await item.focus();
+    await page.keyboard.press("Enter");
+    const area = inspector.getByTestId("stage-line-text");
+    await expect(area).toBeFocused();
+    await expect(page.getByTestId("stage-note")).toContainText(
+      locale === "ru" ? "не в окне диалога" : "isn't drawn in the dialogue box",
+    );
+    await page.keyboard.type("Ten chars!");
+    await expect(area).toHaveValue("Ten chars!");
+    await expect(showAs).toHaveCount(1);
+    await expect(inspector.getByTestId("stage-caption-style")).toHaveCount(1);
+  });
 }
