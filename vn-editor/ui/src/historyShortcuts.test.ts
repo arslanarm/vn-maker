@@ -14,6 +14,10 @@ describe("historyShortcutAction", () => {
     expect(historyShortcutAction(key("z", { metaKey: true, shiftKey: true }))).toBe("redo");
     expect(historyShortcutAction(key("y", { ctrlKey: true }))).toBe("redo");
     expect(historyShortcutAction(key("y", { metaKey: true }))).toBe("redo");
+    expect(historyShortcutAction(key("я", { code: "KeyZ", ctrlKey: true }))).toBe("undo");
+    expect(historyShortcutAction(key("я", { code: "KeyZ", metaKey: true, shiftKey: true }))).toBe("redo");
+    expect(historyShortcutAction(key("н", { code: "KeyY", ctrlKey: true }))).toBe("redo");
+    expect(historyShortcutAction({ ...key("z", { ctrlKey: true }), isComposing: true })).toBeNull();
   });
 
   it("ignores unmodified, alt-modified and unrelated keys", () => {

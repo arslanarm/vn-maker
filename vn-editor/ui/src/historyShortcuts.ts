@@ -1,11 +1,17 @@
+import { physicalLetter } from "./visual/formatKeys";
+
 export type HistoryShortcutAction = "undo" | "redo";
 
 /** Map a keyboard event to the editor's global undo/redo action. */
 export function historyShortcutAction(
-  event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">,
+  event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey"> & {
+    code?: string;
+    isComposing?: boolean;
+  },
 ): HistoryShortcutAction | null {
+  if (event.isComposing) return null;
   if (event.altKey || !(event.ctrlKey || event.metaKey)) return null;
-  const key = event.key.toLowerCase();
+  const key = physicalLetter(event);
   if (key === "z") return event.shiftKey ? "redo" : "undo";
   if (key === "y" && !event.shiftKey) return "redo";
   return null;

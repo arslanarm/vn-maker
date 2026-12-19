@@ -82,6 +82,24 @@ for (const locale of ["en", "ru"] as const) {
     await expect(input).toHaveValue("Ask about school");
   });
 
+  test(`Russian layout Ctrl+B (key и, code KeyB) bolds the selected answer word (${locale})`, async ({ page }) => {
+    await openStepChoice(page, locale);
+    const input = page.getByTestId("stage-answer-input-0");
+    await input.click();
+    await page.keyboard.press("Home");
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press("Shift+ArrowRight");
+    const pressRu = () => page.evaluate(() => {
+      (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", {
+        key: "и", code: "KeyB", ctrlKey: true, bubbles: true, cancelable: true,
+      }));
+    });
+    await pressRu();
+    await expect.poll(() => optionText(page)).toBe("{b}Ask{/b} about school");
+    await expect(input).toHaveValue("Ask about school");
+    await pressRu();
+    await expect.poll(() => optionText(page)).toBe("Ask about school");
+  });
+
   test(`editing markup in the panel keeps the tags (${locale})`, async ({ page }) => {
     await openStepChoice(page, locale);
     const markup = locale === "ru" ? "Иди {b}домой{/b}" : "Go {b}home{/b}";

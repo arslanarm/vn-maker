@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import { useEditor } from "../store";
 import { FormatControls, type FormatEdit } from "./StageFormat";
-import { formatFlagKey } from "./formatKeys";
+import { formatFlagKey, physicalLetter } from "./formatKeys";
 import { parseLine, retype, styleIn, toggleFlag, writeLine, type RichDoc } from "./stageRich";
 
 /** A panel field whose words are rich text: it shows letters without tags,
@@ -122,7 +122,7 @@ export function RichTextField({
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     event.stopPropagation();
     if (event.nativeEvent.isComposing) return;
-    const flag = formatFlagKey(event);
+    const flag = formatFlagKey(event.nativeEvent);
     if (flag) {
       event.preventDefault();
       const [start, end] = currentSelection();
@@ -130,7 +130,7 @@ export function RichTextField({
       edit((current, from, to) => toggleFlag(current, from, to, flag));
       return;
     }
-    const key = event.key.toLowerCase();
+    const key = physicalLetter(event.nativeEvent);
     if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === "z" || key === "y")) {
       event.preventDefault();
       const store = useEditor.getState();
