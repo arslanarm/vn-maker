@@ -6,7 +6,19 @@ export type Hint = { title: string; text: string; range?: string };
 export type Scope = "here" | "all";
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-const parsed = (raw: string, fallback: number) => { if (raw.trim() === "") return fallback; const n = Number(raw); return Number.isFinite(n) ? n : fallback; };
+/** A typed number: a decimal comma or dot in either language («0,6», "0.6"). */
+export function parseDecimal(raw: string, fallback: number): number {
+  const text = raw.trim().replace(/\s/g, "");
+  if (text === "" || (text.match(/[.,]/g) ?? []).length > 1) return fallback;
+  const n = Number(text.replace(",", "."));
+  return Number.isFinite(n) ? n : fallback;
+}
+/** A number as the language writes it: «0,6» in Russian, "0.6" in English. */
+export function decimalText(value: number, ru: boolean): string {
+  const text = String(value);
+  return ru ? text.replace(".", ",") : text;
+}
+const parsed = parseDecimal;
 export function v2Text() {
   const ru = getLocale() === "ru";
   return {
@@ -88,8 +100,10 @@ export function ScopeNote({ scope, children }: { scope: Scope; children: ReactNo
   return <div className={`v2-scope v2-${scope}`} role="note">{children}</div>;
 }
 
-export function NumberField({ value, min, max, step = 1, onChange, label, className = "v2-field v2-number", disabled }: {
+export function NumberField({ value, min, max, step = 1, onChange, label, className = "v2-field v2-number", disabled, decimal }: {
   value: number; min: number; max: number; step?: number; onChange: (v: number) => void; label: string; className?: string; disabled?: boolean;
+  /** Shown and typed with the language's decimal mark («0,6» / "0.6"). */
+  decimal?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const cancelled = useRef(false);
@@ -97,13 +111,14 @@ export function NumberField({ value, min, max, step = 1, onChange, label, classN
   return (
     <input
       className={className}
-      type="number"
+      type={decimal ? "text" : "number"}
+      inputMode={decimal ? "decimal" : undefined}
       aria-label={label}
-      min={min}
-      max={max}
-      step={step}
+      min={decimal ? undefined : min}
+      max={decimal ? undefined : max}
+      step={decimal ? undefined : step}
       disabled={disabled}
-      value={draft ?? String(value)}
+      value={draft ?? (decimal ? decimalText(value, v2Text().ru) : String(value))}
       onChange={(e) => setDraft(e.target.value)}
       onFocus={() => { cancelled.current = false; }}
       onBlur={() => { if (cancelled.current) { cancelled.current = false; setDraft(null); return; } if (draft !== null) commit(draft); }}
@@ -119,8 +134,8 @@ export function NumberField({ value, min, max, step = 1, onChange, label, classN
   );
 }
 
-export function SliderNumber({ value, min, max, step = 1, onChange, label, unit, mark, disabled }: {
-  value: number; min: number; max: number; step?: number; onChange: (v: number) => void; label: string; unit?: string; mark?: number; disabled?: boolean;
+export function SliderNumber({ value, min, max, step = 1, onChange, label, unit, mark, disabled, decimal }: {
+  value: number; min: number; max: number; step?: number; onChange: (v: number) => void; label: string; unit?: string; mark?: number; disabled?: boolean; decimal?: boolean;
 }) {
   const commit = (raw: string) => { onChange(clamp(parsed(raw, value), min, max)); };
   return (
@@ -129,7 +144,7 @@ export function SliderNumber({ value, min, max, step = 1, onChange, label, unit,
         <input className="v2-slider" type="range" aria-label={label} min={min} max={max} step={step} value={clamp(value, min, max)} disabled={disabled} onChange={(e) => commit(e.target.value)} />
         {mark !== undefined && <i className="v2-slider-mark" style={{ left: `${((clamp(mark, min, max) - min) / (max - min || 1)) * 100}%` }} />}
       </span>
-      <span className="v2-field-unit"><NumberField label={`${label} ${v2Text().value}`} value={value} min={min} max={max} step={step} onChange={onChange} disabled={disabled} />{unit && <em>{unit}</em>}</span>
+      <span className="v2-field-unit"><NumberField label={`${label} ${v2Text().value}`} value={value} min={min} max={max} step={step} onChange={onChange} disabled={disabled} decimal={decimal} />{unit && <em>{unit}</em>}</span>
     </span>
   );
 }
@@ -272,7 +287,7 @@ export function AssetThumb({ label, name, thumbnail, onOpen, onDrop }: { label: 
 }
 
 export function TimeSlider({ value, max, onChange, label }: { value: number; max: number; onChange: (v: number) => void; label: string }) {
-  return <SliderNumber label={label} value={value} min={0} max={max} step={0.05} unit={v2Text().unitS} onChange={onChange} />;
+  return <SliderNumber label={label} value={value} min={0} max={max} step={0.05} unit={v2Text().unitS} onChange={onChange} decimal />;
 }
 
 export type Pace = "even" | "smooth" | "slow-end" | "slow-start";

@@ -175,6 +175,8 @@ export interface EditorInfo {
   templates_dir: string;
   mock: boolean;
   can_build_templates?: boolean;
+  /** The system's language from the environment (`ru_RU.UTF-8`), when known. */
+  os_locale?: string | null;
 }
 
 export interface RecentProject {
@@ -291,6 +293,8 @@ export interface EditorApi {
   assetPreview(path: string): Promise<string | null>;
   /** `credits` is the live credits text: it decides `missing_credits` before a save. */
   validateProject(req: { project: Project; theme: Theme | null; screens: Screens | null; credits?: CreditsText | null }): Promise<ValidationReport>;
+  /** Where a new project goes unless the author picks another folder (QA M6). */
+  defaultProjectsDir(): Promise<string>;
   pickFolder(title: string): Promise<string | null>;
   pickImportFiles(kind: string): Promise<string[]>;
   pickSaveFolder(title: string): Promise<string | null>;

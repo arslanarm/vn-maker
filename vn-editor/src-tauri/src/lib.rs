@@ -78,6 +78,7 @@ pub fn run() {
             commands::recent_projects,
             commands::recent_remove,
             commands::project_create,
+            commands::default_projects_dir,
             commands::project_open,
             commands::project_save,
             commands::project_reveal,

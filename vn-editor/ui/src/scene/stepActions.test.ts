@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveTarget, panelKind, selectionAfterDelete, selectionAfterMove, stepKeyIntent } from "./stepActions";
+import { afterInsert, moveTarget, panelKind, selectionAfterDelete, selectionAfterMove, stepKeyIntent } from "./stepActions";
 
 describe("step actions in the strip", () => {
   it("reads Alt+↑/↓ as a move and Delete as a delete; nothing else", () => {
@@ -39,5 +39,15 @@ describe("step actions in the strip", () => {
     expect(panelKind("step", { type: "choice" })).toBe("choice");
     expect(panelKind("step", { type: "jump" })).toBe("form");
     expect(panelKind("exit", { type: "line" })).toBe("exit");
+  });
+});
+
+describe("after a step is added from the strip (QA M5)", () => {
+  it("types a new line on the stage and opens every other new step's panel", () => {
+    expect(afterInsert({ type: "line" })).toBe("type");
+    expect(afterInsert({ type: "choice" })).toBe("panel");
+    expect(afterInsert({ type: "set" })).toBe("panel");
+    expect(afterInsert(undefined)).toBeNull();
+    expect(panelKind("step", { type: "choice" })).toBe("choice");
   });
 });

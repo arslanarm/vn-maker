@@ -11,10 +11,15 @@ import {
   focusTargetForElement,
   matchesVisualExpectation,
   parseVisualResult,
+  movableParent,
+  parentLabelSide,
+  QUICK_BACK_IN_BOX,
   resolveHit,
+  takesQuickBarOutOfBox,
 } from "./protocol";
 import { loadVisualElements } from "./registry";
 import { DragHandles } from "./DragHandles";
+import { commitThemePatches } from "./gesture";
 import { visualElementLabel } from "./elementLabel";
 import { VisualPopover } from "./VisualPopover";
 import type {
@@ -76,6 +81,37 @@ function FaceOutline({
   );
 }
 
+/** The whole bar around a selected part that moves with it (QA M3): a dashed
+ * frame and its name. A click on the name selects the bar, which then drags. */
+function ParentFrame({ hit, child, label, onSelect }: { hit: VisualElementHit; child: VisualElementHit; label: string; onSelect: () => void }) {
+  const left = parentLabelSide(hit.rect, child.rect) === "left";
+  const lift = hit.rect.y < 0.08 ? "2px" : "calc(-100% - 2px)";
+  return (
+    <>
+      <div className="visual-box parent" style={percentBox(hit)} data-testid="visual-parent-frame" data-visual-element-id={hit.id} />
+      <button
+        type="button"
+        className="visual-tag parent"
+        style={{
+          left: `${(left ? hit.rect.x : hit.rect.x + hit.rect.w) * 100}%`,
+          top: `${hit.rect.y * 100}%`,
+          transform: `translate(${left ? "0" : "-100%"}, ${lift})`,
+        }}
+        data-testid="visual-parent-label"
+        title={t("visual.selectParent", { name: label })}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          onSelect();
+        }}
+      >
+        <span aria-hidden="true">⠿ </span>
+        {label}
+      </button>
+    </>
+  );
+}
+
 export function VisualEditOverlay({
   active,
   iframeRef,
@@ -105,6 +141,14 @@ export function VisualEditOverlay({
   const [reverse, setReverse] = useState<VisualElementInfo | null>(null);
   const [supported, setSupported] = useState<boolean | null>(null);
   const [popoverOpen, setPopoverOpen] = useState(false);
+  // The quick menu just left the dialogue box: a note with the way back (QA M3).
+  const [outOfBox, setOutOfBox] = useState(false);
+  // The note holds only while the bar still has a free place: "In the
+  // dialogue box" in the panel puts it back as well.
+  const barDragged = useEditor((state) => {
+    const quick = state.snapshot?.theme?.quick_bar as { positioning?: unknown } | undefined;
+    return quick?.positioning !== undefined && quick?.positioning !== null;
+  });
   const registryRef = useRef<VisualElementInfo[]>([]);
   const rectsRef = useRef<VisualElementHit[]>([]);
   const sendRef = useRef<
@@ -442,6 +486,8 @@ export function VisualEditOverlay({
   }
 
   if (!active) return null;
+  const showOutOfBox = outOfBox && barDragged && selected?.element.id === "game.quick.inline";
+  const parent = movableParent(selected, registryRef.current, rects);
   const reverseHit = reverse
     ? rects.find((hit) => hit.id === reverse.id) ?? null
     : null;
@@ -482,6 +528,9 @@ export function VisualEditOverlay({
           testId="visual-outline-selected"
         />
       )}
+      {parent && (
+        <ParentFrame hit={parent.hit} child={selected!.hit} label={visualElementLabel(parent.element)} onSelect={() => selectResolved(parent)} />
+      )}
       {selected && (
         <DragHandles
           active={active}
@@ -490,7 +539,30 @@ export function VisualEditOverlay({
           layout={layout}
           others={rects.filter((hit) => hit.id !== selected.hit.id && hit.source !== "scene").map((hit) => hit.rect)}
           iframeRef={iframeRef}
+          showReset={!showOutOfBox}
+          onCommit={(patches) => {
+            const theme = useEditor.getState().snapshot?.theme;
+            if (takesQuickBarOutOfBox(selected.element.id, theme as never, patches)) setOutOfBox(true);
+          }}
         />
+      )}
+      {showOutOfBox && (
+        <div className="visual-note visual-undo-note" role="status" data-testid="visual-quick-note">
+          <span>{t("visual.quickOutOfBox")}</span>
+          <button
+            type="button"
+            className="small"
+            data-testid="visual-quick-note-undo"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              setOutOfBox(false);
+              commitThemePatches(useEditor.getState(), [...QUICK_BACK_IN_BOX]);
+            }}
+          >
+            {t("visual.quickBackInBox")}
+          </button>
+        </div>
       )}
       {hovered && hovered.hit.id !== selected?.hit.id && (
         <FaceOutline

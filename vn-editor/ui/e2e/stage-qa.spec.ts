@@ -378,6 +378,21 @@ for (const locale of ["en", "ru"] as const) {
     await expect.poll(async () => (await scene(page)).steps.filter((step) => step.type === "line").map((step) => step.text)).toEqual(["One two three", "Hello", "After."]);
     await expect(page.getByTestId("moment-1")).toHaveClass(/active/);
   });
+
+  for (const type of ["choice", "set"] as const) {
+    test(`M5: Add → ${type} opens the new step's panel, not the shelf (${locale})`, async ({ page }) => {
+      await openScene(page, locale);
+      const before = new Set((await scene(page)).steps.map((step) => step.id));
+      await page.getByTestId("moment-add-1").click();
+      await page.getByTestId(`moment-add-type-${type}`).click();
+      await expect.poll(async () => (await scene(page)).steps.filter((step) => !before.has(step.id)).map((step) => step.type)).toEqual([type]);
+      const added = (await scene(page)).steps.find((step) => !before.has(step.id))!;
+      const inspector = page.getByTestId("stage-inspector");
+      if (type === "choice") await expect(inspector).toHaveAttribute("data-choice", "step");
+      else await expect(inspector).toHaveAttribute("data-step", added.id);
+      await expect(page.getByTestId("stage-shelf")).toHaveCount(0);
+    });
+  }
 }
 
 for (const locale of ["en", "ru"] as const) {

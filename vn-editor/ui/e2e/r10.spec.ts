@@ -40,8 +40,12 @@ test("Tutorial at 1280 ru fits the panel; every task folds and hints are current
       const hint = (await open.locator("p").textContent()) ?? "";
       expect(hint).not.toMatch(/welcome|workshop|\bWeb\b|Настроить/);
     }
-    if (id === "press_play") await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().closePreview());
-    if (id === "export_web") await page.getByTestId("export-close").click();
+    // The title only opens the task (QA M1): nothing to close afterwards.
+    const after = await page.evaluate(() => {
+      const state = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+      return { preview: state.preview !== null, export: state.tab === "export" };
+    });
+    expect(after, id).toEqual({ preview: false, export: false });
     await page.getByTestId("tutorial-collapse").click();
     await expect(page.getByTestId("tutorial-expand")).toBeVisible();
     await page.getByTestId("tutorial-expand").click();
@@ -49,30 +53,33 @@ test("Tutorial at 1280 ru fits the panel; every task folds and hints are current
   }
 });
 
-test("Tutorial Show me scrolls and focuses the step field above the fold at 1280 ru", async ({ page }) => {
+test("Tutorial Show me lands on a visible stage or shelf target, not under the tutorial, at 1280 ru (QA M1)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/");
   await page.getByTestId("language-switch").selectOption("ru");
   await page.getByTestId("welcome-start-tutorial").click();
-  const cases: [string, string, string][] = [["change_line", "text", '[data-issue-field="text"]'], ["swap_background", "asset", '[data-issue-field="asset"] button'], ["add_choice", "options[0].label", '[data-issue-field="options[0].label"]']];
-  for (const [step, field, selector] of cases) {
+  // What each Show me lands on: typing the line, typing the last answer, the shelf's pictures.
+  const cases: [string, string][] = [
+    ["change_line", '[data-testid="stage-text"] .stage-text-field'],
+    ["add_choice", '[data-testid="stage-answer-text"] .stage-text-field'],
+    ["swap_background", '[data-testid="stage-shelf"] [role="radio"][aria-checked="true"]'],
+  ];
+  for (const [step, selector] of cases) {
     await page.getByTestId(`tutorial-step-${step}`).locator("button.tutorial-step").click();
     await page.getByTestId(`tutorial-show-${step}`).click();
-    const input = page.locator(selector).first();
-    await expect(input).toBeFocused();
-    const rect = await page.evaluate((sel) => {
-      const el = document.querySelector(sel) as HTMLElement | null;
-      if (!el) return false;
-      const content = (el.closest(".content") ?? el.closest(".v2-panel")?.querySelector(".content")) as HTMLElement | null;
-      const panel = document.querySelector('[data-testid="tutorial-panel"]') as HTMLElement | null;
-      if (!content) return false;
-      const e = el.getBoundingClientRect();
-      const c = content.getBoundingClientRect();
-      const foldTop = panel?.getBoundingClientRect().top ?? c.bottom;
-      const ok = e.top >= c.top - 1 && e.bottom <= Math.min(c.bottom, foldTop) + 1;
-      return { ok, e: [e.top, e.bottom], c: [c.top, c.bottom], foldTop };
-    }, selector);
-    expect(rect, JSON.stringify(rect)).toMatchObject({ ok: true });
+    const target = page.locator(selector).first();
+    await expect(target).toBeVisible({ timeout: 15_000 });
+    if (step === "swap_background") await expect(target).toHaveText("Картинки");
+    else await expect(target).toBeFocused();
+    // In view, and the open tutorial doesn't cover it.
+    const placed = await target.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const tutorial = document.querySelector('[data-testid="tutorial-panel"]')!.getBoundingClientRect();
+      const overlaps = !(r.right <= tutorial.left || r.left >= tutorial.right || r.bottom <= tutorial.top || r.top >= tutorial.bottom);
+      return { inView: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, overlaps };
+    });
+    expect(placed, `${step} ${JSON.stringify(placed)}`).toEqual({ inView: true, overlaps: false });
+    await page.keyboard.press("Escape");
   }
 });
 

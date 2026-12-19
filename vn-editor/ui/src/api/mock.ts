@@ -589,7 +589,9 @@ function rememberRecent(path: string, title: string): void {
 
 export const mockApi: EditorApi = {
   async info() {
-    return info;
+    // Tests stand in for the system's language here (QA D5).
+    const osLocale = typeof localStorage !== "undefined" ? localStorage.getItem("vn-mock-os-locale") : null;
+    return osLocale ? { ...info, os_locale: osLocale } : info;
   },
   async audioPreviewSupport() {
     return { available: true, reason: null };
@@ -1343,6 +1345,9 @@ export const mockApi: EditorApi = {
   async bundledStylePresets() {
     await ensureWasm();
     return parseStyleJson<StylePreset[]>(wasmBundledStylePresets());
+  },
+  async defaultProjectsDir() {
+    return "/mock/Documents/VN-Maker";
   },
   async pickFolder() {
     return null;

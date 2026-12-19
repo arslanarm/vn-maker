@@ -314,10 +314,13 @@ whole picture with a blue frame: what the player sees when the camera stops.
 **Show moments** (Показать моменты) turns it back. This changes only the view;
 your scene stays the same.
 
-The panel always has the full list under **Steps** (Шаги). Drag a step by its
-handle to move it, or use **⧉** to duplicate it and **×** to delete it. Below the
-list are the settings of the selected step, and under **After the last step**
-(После последнего шага) you choose how the scene ends.
+All the steps of the scene are on the strip below the stage, in **Show every
+step**. Drag a card to move its step, or press **Alt+↑** / **Alt+↓** on it. A
+right click opens **Duplicate step** (Дублировать шаг) and **Delete step**
+(Удалить шаг); **Delete** on a card deletes it too. The panel shows the settings
+of the selected step. To choose how the scene ends, click **Then the story goes
+to** (Дальше история идёт сюда) or **End of the story** (Конец истории) at the
+end of the strip: the panel shows **How it ends** (Как заканчивается сцена).
 
 ### The step preview
 
@@ -364,8 +367,8 @@ Two connections are refused, and nothing in your story changes:
 - **Already connected** (Уже соединено): the first scene already leads there.
 - **“…” branches by conditions — change its exit in the scene editor.** The way
   out of that scene depends on what the player did earlier, so the editor can't
-  guess the condition for a new way. Open the scene and change it under **After
-  the last step** (После последнего шага).
+  guess the condition for a new way. Open the scene and change it in **How it
+  ends** (Как заканчивается сцена) at the end of its strip.
 
 **Undo** takes back a connection or a move in one step.
 

@@ -2,7 +2,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AssetThumb, ControlRow, DraggableNumber, FreePlacePad, HintLine, InsetSides, NinePointPad, PaceCurves, Segments, SliderNumber, Stepper, Swatch, Switch, TimeSlider } from "./controls";
+import { AssetThumb, ControlRow, decimalText, DraggableNumber, FreePlacePad, HintLine, InsetSides, NinePointPad, PaceCurves, parseDecimal, Segments, SliderNumber, Stepper, Swatch, Switch, TimeSlider } from "./controls";
+import { getLocale, setCurrentLocale } from "../i18n";
 import { ControlsSheet } from "./ControlsSheet";
 import { assetKind } from "./SettingsPanels";
 import { useState } from "react";
@@ -79,6 +80,37 @@ describe("v2 shared controls", () => {
     const r = mount(<><TimeSlider label="Duration" value={0.4} max={2} onChange={onTime} /><PaceCurves label="Motion" value="smooth" onChange={onPace} /></>);
     const d = byLabel(r, "Duration value"); input(d, "1.5"); act(() => d.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))); expect(onTime).toHaveBeenLastCalledWith(1.5);
     click(byLabel(r, "Motion Slow end")); expect(onPace).toHaveBeenCalledWith("slow-end");
+  });
+  it("a decimal is read with a comma or a dot in either language, and written the language's way", () => {
+    expect(parseDecimal("0,6", 1)).toBe(0.6);
+    expect(parseDecimal("0.6", 1)).toBe(0.6);
+    expect(parseDecimal(" 1,25 ", 0)).toBe(1.25);
+    expect(parseDecimal("", 0.4)).toBe(0.4);
+    expect(parseDecimal("1,2.3", 0.4)).toBe(0.4);
+    expect(parseDecimal("abc", 0.4)).toBe(0.4);
+    expect(decimalText(0.6, true)).toBe("0,6");
+    expect(decimalText(0.6, false)).toBe("0.6");
+    expect(decimalText(2, true)).toBe("2");
+  });
+  it("«Время» shows and takes a decimal comma in Russian and a dot in English (both parse in both)", () => {
+    const before = getLocale();
+    try {
+      for (const [lang, shown] of [["ru", "0,4"], ["en", "0.4"]] as const) {
+        setCurrentLocale(lang);
+        const onTime = vi.fn();
+        const r = mount(<TimeSlider label="Time" value={0.4} max={2} onChange={onTime} />);
+        const field = byLabel(r, `Time ${lang === "ru" ? "значение" : "value"}`) as HTMLInputElement;
+        expect(field.value).toBe(shown);
+        expect(field.inputMode).toBe("decimal");
+        for (const typed of ["0,6", "0.6"]) {
+          input(field, typed); act(() => field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+          expect(onTime).toHaveBeenLastCalledWith(0.6);
+        }
+        act(() => root?.unmount()); root = null; host?.remove(); host = null;
+      }
+    } finally {
+      setCurrentLocale(before);
+    }
   });
   it("swatch palette and row reset work", () => {
     const onReset = vi.fn();

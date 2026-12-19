@@ -5,7 +5,7 @@ import type { AssetEntry } from "../api/types";
 import { previewFor } from "../assets/preview";
 import { t, type MessageKey } from "../i18n";
 import { EffectPanel, PacePicker } from "./EffectPanel";
-import { HotspotsFields } from "../screens/SceneEditor";
+import { HotspotsFields } from "./HotspotFields";
 import { hotspotList, useHotspotEdit } from "../scene/hotspot-edit";
 import { CAMERA_ZOOM_MAX, CAMERA_ZOOM_MIN, cameraOfStep, clampCamera, USUAL_CAMERA, type CameraValues } from "./cameraFrame";
 import { useCameraBefore, writeCamera } from "./CameraStage";

@@ -24,8 +24,9 @@ import { ThemeScreen } from "./ThemeScreen";
 import { ScreenPreview } from "./ScreenPreview";
 import { ScreenCards } from "./ScreenCards";
 import { stills } from "../visual/stills";
-import { takePendingOpen, useStage } from "../visual/stageSession";
+import { openEnding, takePendingOpen, useStage } from "../visual/stageSession";
 import { deleteStepCard, duplicateStepCard, moveStepCard } from "../visual/stepCommands";
+import { afterInsert } from "../scene/stepActions";
 import { escapeIn, nextRegion, panelShiftTabBack } from "../visual/keyboardRegions";
 import { focusRegion, focusStage, isFirstInPanel, presentRegions, regionOf } from "../visual/regionFocus";
 import type { PreviewGameState, PreviewScreenId } from "./preview-intent";
@@ -185,11 +186,7 @@ export function Shell() {
         setScenePanel("step");
         return;
       }
-      if (scene.exit.type === "choice" && stepIndex == null) {
-        useEditor.getState().setVisualSelectedId(null);
-        setScenePanel("exit");
-        setExitSelected(true);
-      }
+      if (scene.exit.type === "choice" && stepIndex == null) openEnding(sceneId);
       return;
     }
     // Any other step field lands in the selected step's panel; a line's words
@@ -477,6 +474,7 @@ export function Shell() {
             disabled={saving}
             title={playLabel}
             aria-label={playLabel}
+            data-testid="play-from-here"
             onClick={() => void startPreview()}
           >
             {t("shell.playFromHere")}
@@ -598,7 +596,7 @@ export function Shell() {
                       mode={stripMode}
                       onSelectStep={selectStepCard}
                       onSelectMoment={selectMoment}
-                      onSelectEnding={tab === "scenes" ? () => { useEditor.getState().setVisualSelectedId(null); setScenePanel("exit"); } : undefined}
+                      onSelectEnding={tab === "scenes" ? () => openEnding(activeScene.id) : undefined}
                       onMoveStep={tab === "scenes" ? (from, to) => moveStepCard(activeScene.id, from, to) : undefined}
                       onDuplicateStep={tab === "scenes" ? (index) => duplicateStepCard(activeScene.id, index, true) : undefined}
                       onDeleteStep={tab === "scenes" ? (index) => deleteStepCard(activeScene.id, index, true) : undefined}
@@ -607,9 +605,15 @@ export function Shell() {
                         useEditor.getState().insertStep(activeScene.id, index, type);
                         setSceneStepIndex(index);
                         setExitSelected(false);
-                        // A new line is typed on the stage straight away (QA F11).
+                        // A new line is typed on the stage straight away (QA F11);
+                        // any other new step opens its settings (QA M5).
                         const added = useEditor.getState().snapshot?.project.scenes[activeScene.id]?.steps[index];
-                        if (added?.type === "line") useStage.setState({ typeNew: added.id });
+                        const next = afterInsert(added);
+                        if (next === "type") useStage.setState({ typeNew: added!.id });
+                        if (next === "panel") {
+                          useEditor.getState().setVisualSelectedId(null);
+                          setScenePanel("step");
+                        }
                       }}
                       onMode={(next) => { setStripMode(next); if (next === "moments") setScenePanel(null); }}
                     />
