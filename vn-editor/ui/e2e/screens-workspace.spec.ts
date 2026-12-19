@@ -7,9 +7,15 @@ test("Screens workspace switches preview screens, state and reloads on theme edi
   await page.getByRole("button", { name: "Screens", exact: true }).click();
   await expect(page.getByRole("button", { name: "Design", exact: true })).toBeVisible();
   await expect(page.getByTestId("v2-empty-design")).toBeVisible();
-  const storageBefore = await page.evaluate(() =>
-    Object.fromEntries(Object.keys(localStorage).sort().map((key) => [key, localStorage.getItem(key)])),
+  // Switching preview screens, states and sizes stores nothing. The colour
+  // edit below is an unsaved edit, so its crash-recovery copy is the only key
+  // that may appear (spec/editor-undo-autosave); it is checked on its own.
+  const storage = () => page.evaluate(() =>
+    Object.fromEntries(Object.keys(localStorage).sort()
+      .filter((key) => !key.startsWith("vn-editor-recovery:"))
+      .map((key) => [key, localStorage.getItem(key)])),
   );
+  const storageBefore = await storage();
   const frame = page.locator('iframe[title="player-preview"]');
   await expect(page.getByText("Mock preview — the real player runs in the desktop app")).toBeVisible();
   await expect(frame).toHaveAttribute("src", /screen=title/);
@@ -43,10 +49,10 @@ test("Screens workspace switches preview screens, state and reloads on theme edi
   await expect(frame).not.toHaveAttribute("src", before ?? "");
   await expect(frame).toHaveAttribute("src", /screen=game&state=no_quicksave/);
 
-  const storageAfter = await page.evaluate(() =>
-    Object.fromEntries(Object.keys(localStorage).sort().map((key) => [key, localStorage.getItem(key)])),
-  );
-  expect(storageAfter).toEqual(storageBefore);
+  // The recovery copy lands a moment after the edit; wait for it so the
+  // check is the same whether the run is quick or slow.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("vn-editor-recovery:demo")), { timeout: 10000 }).not.toBeNull();
+  expect(await storage()).toEqual(storageBefore);
   await page.getByRole("button", { name: "Content", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
 });
