@@ -31,6 +31,22 @@ for (const lang of LANGS) {
         ? "Тексты меню игры будут на русском. Их можно поменять в «Все настройки»."
         : "The game's menu texts will be in English. You can change them in “All settings”.",
     );
+    // A quiet hint right under the Title field: small, muted, no blank line above.
+    const note = page.getByTestId("welcome-lang-note");
+    await expect(note).toHaveCSS("font-size", "11.5px");
+    const field = (await page.getByTestId("welcome-title").boundingBox())!;
+    const hint = (await note.boundingBox())!;
+    expect(hint.y - (field.y + field.height)).toBeGreaterThanOrEqual(0);
+    expect(hint.y - (field.y + field.height)).toBeLessThan(8);
+    const mute = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--v2-mute)";
+      document.querySelector(".v2-welcome")!.appendChild(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    await expect(note).toHaveCSS("color", mute);
     await page.getByRole("button", { name: lang === "ru" ? "Создать" : "Create" }).click();
     await expect(page.getByTestId("welcome-start-tutorial")).toHaveCount(0);
     const { theme, scenes } = await state(page);
@@ -78,9 +94,11 @@ for (const lang of LANGS) {
     await expect(look.getByRole("heading")).toHaveText(lang === "ru" ? "Оформление игры" : "Game look");
     await expect(look.locator('[data-asset-path="assets/images/theme_button.png"]')).toBeVisible();
     await expect(page.locator('.library-asset-grid:not(.library-game-look *) [data-asset-path="assets/images/theme_button.png"]')).toHaveCount(0);
-    // Swapped out by the style: its card says it is not used, like any unused file.
+    // Swapped out by the style: "not used anywhere", with no "Used by:" heading above it.
     await look.locator('[data-asset-path="assets/images/theme_button.png"] .asset-card-pick').click();
-    await expect(page.locator(".library-usage")).toContainText(lang === "ru" ? "В истории пока не используется." : "Not used in the story yet.");
+    const usage = page.locator(".library-usage");
+    await expect(usage).toHaveText(lang === "ru" ? "Нигде не используется." : "Not used anywhere.");
+    await expect(usage.locator("strong")).toHaveCount(0);
   });
 }
 
@@ -152,13 +170,22 @@ for (const lang of LANGS) {
     await page.getByRole("button", { name: ru ? "+ Новая переменная" : "+ New variable" }).click();
     await expect.poll(count).toBe(before + 1);
     const id = await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().snapshot.project.meta.variables.at(-1).id);
-    await expect(page.locator(".variable-row").last().locator("input").first()).toBeFocused();
+    const name = page.locator(".variable-row").last().locator("input").first();
+    await expect(name).toBeFocused();
+    // The new row is scrolled into view.
+    await expect(name).toBeInViewport({ ratio: 1 });
     const note = page.getByTestId("variable-added-note");
     await expect(note).toContainText(ru ? `Добавлена переменная ${id}.` : `Variable ${id} added.`);
     await expect(page.locator(".project-screen > .notice")).toHaveCount(0);
     // At 1280 the Project panel is narrow: «Отменить» stays one word on one line.
     const undo = note.getByRole("button", { name: ru ? "Отменить" : "Undo" });
     expect(await undo.evaluate((button) => { const range = document.createRange(); range.selectNodeContents(button); return range.getClientRects().length; })).toBe(1);
+    // It reads as a button: the same small-button form as "+ New variable".
+    const look = (button: Locator) => button.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [style.borderTopWidth, style.borderTopStyle, style.borderRadius, style.backgroundColor, style.paddingLeft].join(" ");
+    });
+    expect(await look(undo)).toBe(await look(page.getByRole("button", { name: ru ? "+ Новая переменная" : "+ New variable" })));
     await undo.click();
     await expect.poll(count).toBe(before);
     await expect(note).toHaveCount(0);
@@ -256,6 +283,11 @@ for (const lang of LANGS) {
       expect(Math.abs(own.width - whole.width)).toBeLessThan(2);
       expect(Math.abs(own.height - whole.height)).toBeLessThan(2);
       await expect(page.getByTestId(button).locator("small")).toBeVisible();
+      // Title and hint start at the card's left padding, the same on all three cards.
+      const title = (await page.getByTestId(button).locator("strong").boundingBox())!;
+      const hint = (await page.getByTestId(button).locator("small").boundingBox())!;
+      expect(Math.abs(title.x - own.x - 13)).toBeLessThan(2);
+      expect(Math.abs(hint.x - own.x - 13)).toBeLessThan(2);
     }
     // Its name is the title; the hint describes it.
     await expect(page.getByRole("button", { name: ru ? "Новый пустой проект" : "New empty project", exact: true })).toBeVisible();

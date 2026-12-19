@@ -231,6 +231,7 @@ function AssetDetail({
   onRenameCancel,
   onRename,
   onDelete,
+  gameLook,
 }: {
   asset: AssetEntry;
   project: Project;
@@ -246,6 +247,8 @@ function AssetDetail({
   onRenameCancel: () => void;
   onRename: () => void;
   onDelete: () => void;
+  /** The picture sits under "Game look". */
+  gameLook: boolean;
 }) {
   const refs = assetReferences(project, theme, screens, asset.path);
   return (
@@ -278,9 +281,14 @@ function AssetDetail({
         </div>
       )}
       <div className="library-usage">
-        <strong>{t("assets.usedBy")}</strong>
+        {refs.length === 0 && gameLook ? (
+          // Game look swapped out by a style: no "Used by:" heading above "not used".
+          <p className="muted">{t("assets.notUsedAnywhere")}</p>
+        ) : (
+          <strong>{t("assets.usedBy")}</strong>
+        )}
         {refs.length === 0 ? (
-          <p className="muted">{t("assets.notUsed")}</p>
+          !gameLook && <p className="muted">{t("assets.notUsed")}</p>
         ) : (
           <ul>
             {refs.map((ref, index) => (
@@ -833,6 +841,7 @@ export function LibraryScreen() {
               onRenameCancel={() => setRenaming(null)}
               onRename={() => void rename(selectedAssetEntry)}
               onDelete={() => void remove(selectedAssetEntry, false)}
+              gameLook={gameLook.has(selectedAssetEntry.path)}
             />
             {pendingDelete?.asset.path === selectedAssetEntry.path && (
               <div className="reference-warning">

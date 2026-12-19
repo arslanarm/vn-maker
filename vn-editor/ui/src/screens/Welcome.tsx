@@ -86,9 +86,9 @@ export function Welcome() {
         )}
         {creating && (
           <form onSubmit={submit} className="form v2-welcome-form">
-            <label>{t("welcome.title")}<input data-testid="welcome-title" value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
+            <label>{t("welcome.title")}<input data-testid="welcome-title" aria-describedby="welcome-lang-note" value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
+            <p className="v2-welcome-lang-note" id="welcome-lang-note" data-testid="welcome-lang-note">{t("welcome.gameLanguage")}</p>
             <label>{t("welcome.parent")}<span className="row"><input data-testid="welcome-parent" value={parent} onChange={(event) => setParent(event.target.value)} required /><button type="button" onClick={() => void pickParent()}>{t("common.choose")}</button></span></label>
-            <p className="muted v2-welcome-lang-note" data-testid="welcome-lang-note">{t("welcome.gameLanguage")}</p>
             <label>{t("welcome.resolution")}<select value={resolution} onChange={(event) => setResolution(Number(event.target.value))}>{RESOLUTIONS.map((option, index) => <option key={option.label} value={index}>{option.label}</option>)}</select></label>
             <div className="row"><button className="primary" type="submit" disabled={saving || !title.trim()}>{t("welcome.create")}</button><button type="button" onClick={() => setCreating(false)}>{t("common.cancel")}</button></div>
           </form>

@@ -43,7 +43,7 @@ h1, h2 { margin: 0 0 0.75rem; font-weight: 600; }
 .error { background: #4a1f28; border: 1px solid #a5495b; }
 .notice { background: #1f3a2c; border: 1px solid #4c8c68; }
 .error > button, .notice > button { flex: 0 0 auto; white-space: nowrap; margin-left: auto; }
-.project-added-note { margin: 4px 0; color: var(--v2-mute); font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.project-added-note { margin: 4px 0; color: var(--v2-mute); font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
 .project-added-note > button { flex: 0 0 auto; white-space: nowrap; }
 .welcome { max-width: 760px; margin: 0 auto; padding: 4rem 1.5rem; display: grid; gap: 1.25rem; }
 .welcome header { text-align: center; }
@@ -1975,7 +1975,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 /* Each Welcome card is one button: title and hint inside, hover and focus on
    the whole card (#ns9fqdp9). */
 .v2-welcome-row { margin: 0; }
-.v2-welcome-row > button { width: 100%; display: grid; gap: 2px; padding: 8px 12px; text-align: left; background: var(--v2-raise); border: 1px solid var(--v2-line); border-radius: 7px; color: var(--v2-ink); cursor: pointer; }
+.v2-welcome-row > button { width: 100%; min-height: 52px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 8px 12px; text-align: left; background: var(--v2-raise); border: 1px solid var(--v2-line); border-radius: 7px; color: var(--v2-ink); cursor: pointer; }
 .v2-welcome-row > button:hover:not(:disabled) { border-color: var(--v2-mute); background: #2a2a2d; }
 .v2-welcome-row > button:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 2px; }
 .v2-welcome-row.primary-row > button { background: var(--v2-ink); border-color: var(--v2-ink); color: #171717; }
@@ -1983,6 +1983,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-welcome-row > button strong { font-size: 13px; font-weight: 600; }
 .v2-welcome-row > button small { font-size: 11.5px; color: var(--v2-mute); font-weight: 400; }
 .v2-welcome-row.primary-row > button small { color: #4b4b4d; }
+/* A quiet hint right under the Title field, like other field hints. */
+.v2-welcome-form .v2-welcome-lang-note { margin: -4px 0 0; font-size: 11.5px; line-height: 1.35; color: var(--v2-mute); }
 /* R10 round 4 */
 .v2-shell .tutorial-head { position: sticky; top: 0; z-index: 3; display: flex !important; align-items: center; gap: 6px; background: var(--v2-chrome); padding: 3px 0 4px; flex-wrap: nowrap; }
 .v2-shell .tutorial-head strong { flex: none; }
@@ -1998,10 +2000,6 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-welcome .v2-welcome-tools button, .v2-welcome .v2-welcome-tools select { background: var(--v2-raise) !important; color: var(--v2-ink) !important; border: 1px solid var(--v2-line) !important; }
 .v2-welcome .v2-welcome-tools button:hover { background: var(--v2-raise2) !important; }
 .v2-welcome .help-menu, .v2-welcome .help-menu * { background: var(--v2-chrome) !important; color: var(--v2-ink) !important; border-color: var(--v2-line) !important; }
-.v2-welcome-row:hover { background: var(--v2-raise2); }
-.v2-welcome-row.primary-row:hover { background: #ffffff; }
-.v2-welcome-row button:hover, .v2-welcome-row.primary-row button:hover { background: transparent !important; }
-.v2-welcome-row button:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 2px; }
 .v2-welcome-recents .recent .muted { color: var(--v2-mute) !important; }
 .v2-welcome-foot { margin-top: 0 !important; padding-top: 0; }
 

@@ -232,7 +232,7 @@ export function ProjectScreen() {
               {t("project.addedVariable", { id: added })}
               <button
                 type="button"
-                className="link"
+                className="small"
                 onClick={() => {
                   useEditor.getState().undo();
                   setAdded(null);
@@ -361,7 +361,9 @@ function SortableVariable({
   const nameRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!focusName) return;
-    nameRef.current?.focus();
+    // The new row in view (the panel may be scrolled anywhere), Name focused.
+    nameRef.current?.focus({ preventScroll: true });
+    nameRef.current?.closest(".variable-row")?.scrollIntoView({ block: "nearest" });
     onFocused?.();
   }, [focusName, onFocused]);
   const [id, setId] = useState(variable.id);
