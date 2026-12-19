@@ -2392,6 +2392,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-hotspots label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--v2-mute); }
 .stage-hotspots label.checkbox { flex-direction: row; align-items: center; gap: 6px; color: var(--v2-ink); }
 .stage-hotspots input:not([type=checkbox]), .stage-hotspots select { width: 100%; box-sizing: border-box; min-height: 24px; }
+.stage-hotspots .stage-line-form select { height: 26px; min-height: 26px; padding: 0 8px; border-radius: 5px; font: 12px var(--v2-font); }
 .stage-hotspots .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
 .stage-hotspots .hotspot-points .row { flex-wrap: nowrap; align-items: center; }
 .stage-hotspots .hotspot-points input { width: 64px; }

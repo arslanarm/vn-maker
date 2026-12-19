@@ -21,6 +21,7 @@ import { useTransitionInherited } from "../scene/useTransitionInherited";
 import { useHotspotEdit } from "../scene/hotspot-edit";
 import { StepPreview } from "./StepPreview";
 import { StagePanel } from "../visual/StagePanel";
+import { LineForm, type LineStepData } from "../visual/LineForm";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import { StagePortal, useSceneStepIndex } from "../v2/stage";
 import { firstMomentStep } from "../scene/moments";
@@ -344,7 +345,7 @@ function SceneTransitions({
 type HotspotData = NonNullable<Extract<Step, { type: "hotspots" }>["hotspots"]>[number];
 type HotspotViewData = NonNullable<Extract<Step, { type: "hotspots" }>["views"]>[number];
 
-const HOTSPOT_SUBSTEP_TYPES = ["line", "insert_show", "insert_hide", "scene_effect", "camera", "set", "music", "sound"] as const;
+export const HOTSPOT_SUBSTEP_TYPES = ["line", "insert_show", "insert_hide", "scene_effect", "camera", "set", "music", "sound"] as const;
 const HOTSPOT_CURSORS = ["pointer", "default", "crosshair", "help"] as const;
 
 function nextHotspotId(list: HotspotData[]): string {
@@ -860,6 +861,7 @@ export function HotspotEditor({
                 step={substep}
                 assets={assets}
                 theme={theme}
+                fieldPrefix={`${prefix}.then.examine.steps[${si}].`}
                 onChange={(next) => update({ then: { examine: { steps: substeps.map((item, i) => i === si ? next : item) } } })}
               />
             </div>
@@ -974,16 +976,17 @@ function ShowPlacementFields({
   );
 }
 
-interface StepFormProps {
+export interface StepFormProps {
   project: Project;
   scene: Scene;
   step: Step;
   assets: AssetEntry[];
   theme: Theme | null;
   onChange: (step: Step) => void;
+  fieldPrefix?: string;
 }
 
-function StepForm({ project, scene, step, assets, theme, onChange }: StepFormProps) {
+export function StepForm({ project, scene, step, assets, theme, onChange, fieldPrefix = "" }: StepFormProps) {
   const inheritedBackground = useTransitionInherited(theme, "background");
   const inheritedShow = useTransitionInherited(theme, "show");
   const inheritedHide = useTransitionInherited(theme, "hide");
@@ -995,6 +998,17 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
   const update = (patch: Partial<Step>) => onChange({ ...step, ...patch } as Step);
 
   switch (step.type) {
+    case "line":
+      return (
+        <LineForm
+          project={project}
+          sceneId={scene.id}
+          step={step as LineStepData}
+          onChange={onChange}
+          variant="substep"
+          fieldPrefix={fieldPrefix}
+        />
+      );
     case "hotspots":
       // R8: the zones are drawn on the stage and set in the panel above.
       return <p className="muted" data-testid="hotspots-on-stage">{t("hotspots.onStage")}</p>;

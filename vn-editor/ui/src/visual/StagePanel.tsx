@@ -40,6 +40,7 @@ import type { Exit } from "../gen/Exit";
 import { inspectorRows } from "../theme/inspector";
 import { themeForEditing } from "../theme/defaults";
 import { ControlRow, FreePlacePad, HintLine, NumberField, ScopeNote, Segments, SliderNumber, Switch, TimeSlider } from "../v2/controls";
+import { LineForm, type LineStepData } from "./LineForm";
 import { swallowNextClick } from "./clickGuard";
 import { openInScene, openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage, type ShelfTab } from "./stageSession";
 import { guessPictureUse } from "./pictureUse";
@@ -47,9 +48,8 @@ import { shapeOfPicture } from "./pictureShape";
 import { homeOnStage } from "./StageAnswers";
 import { choiceKey } from "./answerFit";
 import { addAnswer, answerCondition, answers, answerToNewScene, moveAnswer, removeAnswer, setAnswerCondition, setAnswerText, setDestination } from "./stageChoices";
-import { FormatControls, type FormatEdit } from "./StageFormat";
-import { lineAt, lineTextRows, removeStep, setLineText, setSpeaker } from "./stageLines";
-import { parseLine, retype, styleIn, writeLine } from "./stageRich";
+import { lineAt, removeStep } from "./stageLines";
+import { parseLine, retype, writeLine } from "./stageRich";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import { sceneChangeLines } from "./sceneScrub";
 import type { Project } from "../gen/Project";
@@ -547,9 +547,7 @@ interface Tile {
  * does with the line also works from here (WCAG 2.5.7). */
 function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
   const project = useEditor((state) => state.snapshot?.project);
-  const field = useStage((state) => state.textField);
   const step = project ? lineAt(project, sceneId, stepIndex) : null;
-  const asText = useStage((state) => step !== null && state.lineText === step.id);
   // Another line, or none: its words close as text.
   useEffect(() => {
     const id = step?.id;
@@ -558,44 +556,31 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
     };
   }, [step?.id]);
   if (!project || !step) return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
-  const doc = parseLine(step.text);
-  const write = (text: string) => useEditor.getState().mutateProject((current) => setLineText(current, sceneId, step.id, text));
-  const edit: FormatEdit = field
-    ? (change, options) => field.api.edit(change, options)
-    : (change) => {
-        if (doc) write(writeLine(change(doc, 0, doc.text.length)));
+  const change = (next: Step) =>
+    useEditor.getState().mutateProject((current) => {
+      const scene = current.scenes[sceneId];
+      if (!scene) return current;
+      return {
+        ...current,
+        scenes: {
+          ...current.scenes,
+          [sceneId]: { ...scene, steps: scene.steps.map((item) => (item.id === step.id ? next : item)) },
+        },
       };
-  const askText = () => useStage.setState({ lineText: step.id, lineTextReason: null, lineTextCaret: null });
+    });
   return (
     <section className="stage-panel" data-testid="stage-inspector" data-line={step.id}>
       <Head title={t("stage.line")} />
-      {(step as LineStepData).presentation !== "caption" && <ControlRow label={t("stage.speaker")} scope="here">
-        <select
-          className="v2-field"
-          aria-label={t("stage.speaker")}
-          value={step.speaker ?? ""}
-          data-testid="stage-panel-speaker"
-          onChange={(event) => useEditor.getState().mutateProject((current) => setSpeaker(current, sceneId, step.id, event.target.value || null))}
-        >
-          {Object.keys(project.characters ?? {}).map((id) => <option key={id} value={id}>{characterName(project, id)}</option>)}
-          <option value="">{t("stage.noName")}</option>
-        </select>
-      </ControlRow>}
-      <LineShowAs key={step.id} sceneId={sceneId} step={step} />
-      {asText && <LineAsText key={step.id} text={step.text} onText={write} />}
-      {doc && asText ? (
-        // Formatting works on the stage; the box takes the words as text.
-        <fieldset className="stage-format-off" disabled>
-          <FormatControls state={styleIn(doc, 0, doc.text.length)} edit={edit} wait={0} words={false} variant="panel" />
-          <p className="stage-format-hint" data-testid="stage-format-as-text">{t("stage.format.asText")}</p>
-        </fieldset>
-      ) : doc ? (
-        <FormatControls state={field?.state ?? styleIn(doc, 0, doc.text.length)} edit={edit} wait={field ? field.wait : null} words={field ? field.words : true} variant="panel" />
-      ) : (
-        <p className="stage-format-hint">{t("stage.fallback.tags")}</p>
-      )}
+      <LineForm key={step.id} project={project} sceneId={sceneId} step={step as LineStepData} onChange={change} />
       <div className="stage-panel-actions">
-        <button type="button" className="small" onClick={askText} data-testid="stage-edit-as-text">{t("stage.editAsText")}</button>
+        <button
+          type="button"
+          className="small"
+          onClick={() => useStage.setState({ lineText: step.id, lineTextReason: null, lineTextCaret: null })}
+          data-testid="stage-edit-as-text"
+        >
+          {t("stage.editAsText")}
+        </button>
         <button
           type="button"
           className="small"
@@ -622,129 +607,6 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
       <HintLine />
       <p className="stage-format-hint">{t("stage.lineKeys")}</p>
     </section>
-  );
-}
-
-type LineStepData = Extract<Step, { type: "line" }> & { presentation?: string; caption_style?: string };
-
-/** Dialogue box or caption: how the player sees this line. A caption picks one
- * of the theme's caption styles. */
-function LineShowAs({ sceneId, step }: { sceneId: string; step: Extract<Step, { type: "line" }> }) {
-  const theme = useEditor((state) => state.snapshot?.theme);
-  const line = step as LineStepData;
-  const presentation = line.presentation === "caption" ? "caption" : "box";
-  const styles = Object.keys(((theme as { captions?: { styles?: Record<string, unknown> } } | null | undefined)?.captions?.styles ?? {}));
-  if (!styles.includes("default")) styles.unshift("default");
-  const style = line.caption_style && styles.includes(line.caption_style) ? line.caption_style : "default";
-  // A caption has no speaker; switching back brings this line's last one back.
-  // Keyed by the step (see LinePanel), so one line's speaker never reaches another.
-  const remembered = useRef<string | null>(step.speaker ?? null);
-  const change = (edit: (current: LineStepData) => LineStepData) =>
-    useEditor.getState().mutateProject((project) => {
-      const scene = project.scenes[sceneId];
-      if (!scene) return project;
-      return {
-        ...project,
-        scenes: { ...project.scenes, [sceneId]: { ...scene, steps: scene.steps.map((item) => (item.id === step.id ? (edit(item as LineStepData) as Step) : item)) } },
-      };
-    });
-  return (
-    <>
-      <ControlRow label={t("stage.showAs")} scope="here">
-        <Segments
-          label={t("stage.showAs")}
-          value={presentation}
-          options={[
-            { value: "box", label: t("stage.showAs.box") },
-            { value: "caption", label: t("scene.caption") },
-          ]}
-          onChange={(next) =>
-            change((current) => {
-              const updated = { ...current };
-              if (next === "caption") {
-                if (current.speaker) remembered.current = current.speaker;
-                updated.presentation = "caption";
-                updated.caption_style = style;
-                delete (updated as { speaker?: string | null }).speaker;
-              } else {
-                delete updated.presentation;
-                delete updated.caption_style;
-                if (remembered.current) updated.speaker = remembered.current;
-              }
-              return updated;
-            })
-          }
-        />
-      </ControlRow>
-      {presentation === "caption" && (
-        <ControlRow label={t("scene.captionStyle")} scope="here">
-          <select
-            className="v2-field"
-            aria-label={t("scene.captionStyle")}
-            data-testid="stage-caption-style"
-            data-issue-field="caption_style"
-            value={style}
-            onChange={(event) => change((current) => ({ ...current, caption_style: event.target.value }))}
-          >
-            {styles.map((name) => <option key={name} value={name}>{name}</option>)}
-          </select>
-        </ControlRow>
-      )}
-    </>
-  );
-}
-
-/** The words of the line as written, tags and all: where a line the stage
- * can't type is edited. It opens in full view with its first words showing
- * (QA F5). */
-function LineAsText({ text, onText }: { text: string; onText: (text: string) => void }) {
-  const area = useRef<HTMLTextAreaElement>(null);
-  const reason = useStage((state) => state.lineTextReason);
-  useEffect(() => {
-    const node = area.current;
-    if (!node) return;
-    node.focus({ preventScroll: true });
-    // Moved here while typed on the stage: typing goes on at the same place.
-    const caret = useStage.getState().lineTextCaret;
-    if (caret !== null) {
-      const at = Math.min(caret, node.value.length);
-      node.setSelectionRange(at, at);
-      useStage.setState({ lineTextCaret: null });
-    } else {
-      node.setSelectionRange(0, 0);
-      node.scrollTop = 0;
-    }
-    node.scrollIntoView({ block: "nearest" });
-  }, []);
-  return (
-    <label className="stage-line-text">
-      <span data-testid="stage-line-text-why">{reason ? t(`stage.asText.${reason}`) : t("stage.lineAsText")}</span>
-      <textarea
-        ref={area}
-        className="v2-field"
-        aria-label={t("stage.lineAsText")}
-        value={text}
-        rows={lineTextRows(text)}
-        spellCheck={false}
-        data-issue-field="text"
-        data-testid="stage-line-text"
-        onChange={(event) => onText(event.target.value)}
-        onKeyDown={(event) => {
-          const key = event.key.toLowerCase();
-          if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === "z" || key === "y")) {
-            // One history with the stage and the panel, not the box's own.
-            event.preventDefault();
-            const store = useEditor.getState();
-            if (key === "y" || event.shiftKey) store.redo();
-            else store.undo();
-            return;
-          }
-          if (event.key !== "Escape") return;
-          event.preventDefault();
-          useStage.setState({ lineText: null });
-        }}
-      />
-    </label>
   );
 }
 
