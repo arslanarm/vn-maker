@@ -262,7 +262,7 @@ fn the_bundle_reader_appends_the_page_after_the_artists_credits() {
 }
 
 #[test]
-fn a_click_on_the_authors_page_edits_its_title_in_the_theme() {
+fn the_authors_page_element_edits_its_words_in_the_theme() {
     let page = asset_credits_screen(&project_with(MIXED), Some(&theme_on())).unwrap();
     let screen = parse_asset_credits_screen(&page).unwrap();
     let screens = vn_core::credits::screens_with_asset_credits(None, &screen, &Theme::default());
