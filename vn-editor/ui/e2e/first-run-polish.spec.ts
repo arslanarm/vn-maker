@@ -78,6 +78,9 @@ for (const lang of LANGS) {
     await expect(look.getByRole("heading")).toHaveText(lang === "ru" ? "Оформление игры" : "Game look");
     await expect(look.locator('[data-asset-path="assets/images/theme_button.png"]')).toBeVisible();
     await expect(page.locator('.library-asset-grid:not(.library-game-look *) [data-asset-path="assets/images/theme_button.png"]')).toHaveCount(0);
+    // Swapped out by the style: its card says it is not used, like any unused file.
+    await look.locator('[data-asset-path="assets/images/theme_button.png"] .asset-card-pick').click();
+    await expect(page.locator(".library-usage")).toContainText(lang === "ru" ? "В истории пока не используется." : "Not used in the story yet.");
   });
 }
 
