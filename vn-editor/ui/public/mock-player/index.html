@@ -21,7 +21,8 @@
       #still-stage .still-insert-img { display: block; width: 100%; height: 100%; object-fit: contain; }
       #still-stage .still-sprite { position: absolute; transform: translate(-50%, -100%); }
       #still-stage .still-line { box-sizing: border-box; position: absolute; left: 4%; top: 68%; width: 92%; height: 24%; overflow: hidden; padding: 12px 16px; background: rgba(8, 10, 18, .88); border: 2px solid #7896d2; color: #fff; white-space: pre-wrap; }
-      #still-stage .still-line.caption { left: 10%; width: 80%; top: 12%; height: auto; background: none; border: 0; text-align: center; font: 600 clamp(18px, 4vw, 48px) Georgia, serif; letter-spacing: 0.06em; }
+      #still-stage .still-line.caption { left: 10%; width: 80%; top: 12%; height: auto; background: none; border: 0; text-align: center; font: 600 clamp(18px, 4vw, 48px) Georgia, serif; line-height: 1.25; letter-spacing: 0.06em; }
+      #still-stage .still-line.caption .still-text::before { content: "\200b"; }
       #still-stage .rich-tag { color: #8fb7ff; }
       #still-stage .rich-shake, #still-stage .rich-wave { display: inline; }
       @font-face { font-family: "Mock Golos"; src: url("../fonts/golos/golos-text-cyrillic-wght-normal.woff2") format("woff2"); font-weight: 400 900; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
@@ -480,7 +481,7 @@
             line.dataset.quoted = "1";
           } else delete line.dataset.quoted;
           // The editor types over the line: the player hides its own letters.
-          if (window.__mockTextHidden && !caption) text.style.visibility = "hidden";
+          if (window.__mockTextHidden) text.style.visibility = "hidden";
           line.dataset.source = state.line.text;
           line.appendChild(text);
           if (caption) applyCaptionStyle(line, state.captionStyle);
@@ -576,7 +577,7 @@
       function postCapabilities() {
         try {
           if (window.parent && window.parent !== window) {
-            window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" ? {} : { effect_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" || localStorage.getItem("vn-mock-no-scene-scrub") === "1" ? {} : { scene_transition_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-lead-in") === "1" ? {} : { still_lead_in: 1 }) } : {}) }, "*");
+            window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }), ...(localStorage.getItem("vn-mock-old-captions") === "1" ? {} : { caption_text: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" ? {} : { effect_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" || localStorage.getItem("vn-mock-no-scene-scrub") === "1" ? {} : { scene_transition_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-lead-in") === "1" ? {} : { still_lead_in: 1 }) } : {}) }, "*");
           }
         } catch (e) {}
       }
@@ -1119,15 +1120,21 @@
           const quickPos = lastGoodTheme && lastGoodTheme.quick_bar ? lastGoodTheme.quick_bar.positioning : null;
           const box = positioned(r(0.04, 0.68, 0.92, 0.24), dialoguePos, "dlg_off");
           const drawn = document.getElementById("still-line");
-          if (drawn && drawn.dataset.presentation !== "caption") {
+          const captionLine = Boolean(drawn && !drawn.hidden && drawn.dataset.presentation === "caption");
+          const captionDrawn = captionLine && localStorage.getItem("vn-mock-old-captions") !== "1";
+          if (drawn && !captionLine) {
             drawn.style.left = `${box.x * 100}%`;
             drawn.style.top = `${box.y * 100}%`;
           }
           const items = [
             ...storyList(),
-            el("game.dialogue.box", box),
-            el("game.dialogue.name", r(0.07, 0.66, 0.25, 0.09)),
-            el("game.dialogue.text", r(0.08, 0.75, 0.84, 0.12)),
+            ...(captionLine
+              ? (captionDrawn ? [el("game.dialogue.caption", screenRect(drawn))] : [])
+              : [
+                  el("game.dialogue.box", box),
+                  el("game.dialogue.name", r(0.07, 0.66, 0.25, 0.09)),
+                  el("game.dialogue.text", r(0.08, 0.75, 0.84, 0.12)),
+                ]),
           ];
           const drawnChoices = Array.from(document.querySelectorAll("#still-choices > div"));
           if (state === "choice" && drawnChoices.length && shownState) {
@@ -1170,20 +1177,73 @@
         // Like the player's `set_text_hidden`: `hide` true or false changes
         // the flag, left out it keeps it; a swap or another moment clears it.
         function textMetrics(asked) {
-          const node = document.querySelector("#still-line:not([hidden]):not(.caption) .still-text");
-          const nameNode = document.querySelector("#still-line:not([hidden]):not(.caption) .still-speaker");
+          const line = document.querySelector("#still-line:not([hidden])");
+          const caption = Boolean(line && line.dataset.presentation === "caption");
+          const node = line ? line.querySelector(".still-text") : null;
+          const nameNode = !caption && line ? line.querySelector(".still-speaker") : null;
           if (typeof asked === "boolean") window.__mockTextHidden = asked;
           const hide = Boolean(window.__mockTextHidden);
           if (node) node.style.visibility = hide ? "hidden" : "";
-          if (!node) return { rect: null, name_rect: null, wrap_width: null, hidden: hide };
+          if (!line || !node) return { rect: null, name_rect: null, wrap_width: null, hidden: hide };
           const stage = document.getElementById("still-stage").getBoundingClientRect();
-          const box = node.getBoundingClientRect();
           const probe = document.createElement("span");
           probe.style.cssText = "display:inline-block;width:0;height:0";
           node.prepend(probe);
+          const lineBox = line.getBoundingClientRect();
+          if (caption) {
+            if (localStorage.getItem("vn-mock-old-captions") === "1") {
+              probe.remove();
+              return { rect: null, name_rect: null, wrap_width: null, hidden: hide };
+            }
+            const style = getComputedStyle(line);
+            const box = node.getBoundingClientRect();
+            const fontSize = parseFloat(style.fontSize) || 16;
+            const lineHeight = parseFloat(style.lineHeight) || fontSize * 1.25;
+            const baseline = probe.getBoundingClientRect().bottom - lineBox.top;
+            probe.remove();
+            const plain = node.textContent || "";
+            const align = style.textAlign === "right" || style.textAlign === "end"
+              ? "right"
+              : style.textAlign === "left" || style.textAlign === "start" ? "left" : "center";
+            const faces = { regular: FONT_FILE, bold: null, italic: null, bold_italic: null };
+            const lead = /^[ \n]*/.exec(plain)[0].length;
+            const rows = Math.max(1, Math.round(box.height / lineHeight));
+            return {
+              rect: screenRect(line),
+              name_rect: null,
+              wrap_width: lineBox.width,
+              align,
+              hidden: hide,
+              source: line.dataset.source || "",
+              quote_open: "",
+              quote_close: "",
+              font: {
+                family: "dialogue",
+                color: style.color || "#ffffff",
+                size: Math.round(fontSize),
+                line_height: lineHeight,
+                ascent: Math.round(fontSize * 0.8 * 10) / 10,
+                descent: Math.round(fontSize * 0.25 * 10) / 10,
+                baseline,
+                letter_spacing: parseFloat(style.letterSpacing) || 0,
+                name_size: 16,
+                name_line_height: 22,
+              },
+              font_file: FONT_FILE,
+              font_faces: { dialogue: faces, name: faces, ui: faces },
+              lines: Array.from({ length: rows }, () => ({
+                start: lead,
+                end: Math.max(lead, plain.length - /[ \n]*$/.exec(plain)[0].length),
+                width: lineBox.width,
+              })),
+              spans: [],
+              _stage: { w: stage.width, h: stage.height },
+            };
+          }
+          const box = node.getBoundingClientRect();
           const baseline = probe.getBoundingClientRect().bottom - box.top;
           probe.remove();
-          const quoted = document.getElementById("still-line").dataset.quoted === "1";
+          const quoted = line.dataset.quoted === "1";
           const plain = quoted ? node.textContent.slice(1, -1) : node.textContent;
           const faces = { regular: FONT_FILE, bold: null, italic: null, bold_italic: null };
           const lead = /^[ \n]*/.exec(plain)[0].length;
@@ -1192,7 +1252,7 @@
             name_rect: nameNode ? screenRect(nameNode) : null,
             wrap_width: box.width,
             hidden: hide,
-            source: document.getElementById("still-line").dataset.source || "",
+            source: line.dataset.source || "",
             quote_open: quoted ? "«" : "",
             quote_close: quoted ? "»" : "",
             font: { family: null, color: "#ffffff", size: 16, line_height: 22, ascent: 15, descent: 4, baseline, name_size: 16, name_line_height: 22 },

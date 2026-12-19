@@ -313,7 +313,9 @@ look the same. Set them again if you want them.
 
 - Click the hotspots moment in the strip. The zones are drawn on the big stage
   and their settings are in the panel beside it. In the editor a hotspot is
-  called a **Zone** (Зона).
+  called a **Zone** (Зона), named by its number and tooltip, for example
+  **Zone 2 · Old key** (Зона 2 · Старый ключ). Step-by-step drawing is in
+  [the editor guide](authoring-editor.md#hotspots-on-the-stage).
 - The toolbar under the picture (**Draw zones**, Рисование зон) has
   **Rectangle** (Прямоугольник), **Free shape** (Свободная форма) and **Around
   …** (Вокруг: …) for each character or insert on the stage. With no zone
@@ -324,10 +326,15 @@ look the same. Set them again if you want them.
   point, double-click the selected free shape to add a point and Alt-click a
   point to remove it. Each zone is a named button: Tab reaches it, the arrows
   move it and **Delete** removes it.
-- In the panel you can reorder zones (later = on top) and edit id, tooltip,
-  cursor, condition/effects, `once`, `required`, the `then` mode
-  (`goto`/`continue`/`examine`) and the area/target in numbers. The stage and the
-  numbers stay in step; zooming the preview does not change the coordinates.
+- In the panel you can reorder zones (**Up**/**Down**, Выше/Ниже; later = on
+  top) and set **Tooltip** (Подсказка), **Cursor** (Курсор), **On activation**
+  (При активации: **Continue**, **Go to scene** or **Inline examine** — the
+  `continue`/`goto`/`examine` above), **Condition** (Условие), **Required**
+  (Обязательная), **Once** (Один раз), **Hover image / outline** and the zone
+  in per cent (**Position and size**, Место и размер, or **Points**, Точки).
+  **Transitions** (Переходы) holds the step's appear, hover and view
+  transitions. The stage and the numbers stay in step; zooming the preview does
+  not change the coordinates.
 - **Show as player sees** (Как видит игрок) hides the editing handles and lets
   you play the moment: hover, clicks, Tab/arrow focus, Enter, show-all, hint, H,
   views/nav, transitions, visited/once/required and examine with camera

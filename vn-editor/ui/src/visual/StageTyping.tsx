@@ -55,6 +55,7 @@ export function StageTyping({
   onNext: (stepId: string, index: number) => void;
 }) {
   const client = useStage((state) => state.client);
+  const captionText = useStage((state) => state.captionText);
   const project = useEditor((state) => state.snapshot?.project);
   const step = project ? lineStep(project, sceneId, stepId) : null;
   const source = step?.text ?? "";
@@ -69,6 +70,11 @@ export function StageTyping({
     let cancelled = false;
     if (parseLine(source) === null) {
       onFallback("tags");
+      return;
+    }
+    // An older player has no caption text rect: type the caption in the panel.
+    if (step?.type === "line" && step.presentation === "caption" && !captionText) {
+      onFallback("place");
       return;
     }
     void measureShown(source, false, () => cancelled).then((answer) => {
@@ -121,7 +127,7 @@ export function StageTyping({
       window.clearTimeout(remeasure.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, step?.speaker]);
+  }, [source, step?.speaker, step?.presentation, step?.caption_style]);
 
   /** Stop typing once the player shows what was typed: no jump at the end. */
   const close = () => {
@@ -142,12 +148,19 @@ export function StageTyping({
     const stage = node?.parentElement;
     if (!node || !stage) return;
     const place = () => {
+      const tag = stage.querySelector<HTMLElement>(".stage-outline.selected .stage-tag");
+      const stageBox = stage.getBoundingClientRect();
+      const tagBox = tag?.getBoundingClientRect();
+      const avoid = tagBox && tagBox.width > 0 && tagBox.height > 0
+        ? { left: tagBox.left - stageBox.left, top: tagBox.top - stageBox.top, width: tagBox.width, height: tagBox.height }
+        : undefined;
       const spot = barPlace({
         stage: { width: stage.clientWidth, height: stage.clientHeight },
         bar: { width: node.offsetWidth, height: node.offsetHeight },
         x: anchor,
         top: lineTop,
         bottom: lineBottom,
+        avoid,
       });
       node.style.left = `${spot.left}px`;
       node.style.top = `${spot.top}px`;

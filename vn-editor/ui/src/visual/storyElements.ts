@@ -26,7 +26,15 @@ export type StoryTarget =
 
 const SPRITE = "game.sprite.";
 const INSERT = "game.scene_insert.";
-const TEXTS = new Set(["game.dialogue.text", "game.dialogue.adv.text"]);
+const TEXTS = new Set(["game.dialogue.text", "game.dialogue.adv.text", "game.dialogue.caption"]);
+
+/** Keep the line selected when its presentation changes (box ↔ caption ↔ ADV):
+ * the player reports the same story text under a different element id. */
+export function remapLineSelection(selectedId: string | null, hits: Pick<VisualElementHit, "id" | "source">[]): string | null {
+  if (!selectedId || !TEXTS.has(selectedId)) return selectedId;
+  if (hits.some((hit) => hit.id === selectedId)) return selectedId;
+  return hits.find((hit) => TEXTS.has(hit.id) && storyTarget(hit)?.kind === "text")?.id ?? selectedId;
+}
 
 /** Null for elements of the theme: those belong to every scene. */
 export function storyTarget(hit: Pick<VisualElementHit, "id" | "source">): StoryTarget | null {

@@ -37,9 +37,9 @@ export interface StageTextMetrics {
    * Missing from players before R6. */
   quote_open?: string;
   quote_close?: string;
-  /** An answer on its button: every row is centred in `rect`, and the rows
-   * as a whole are centred top to bottom (`choice_text`). */
-  align?: "center";
+  /** A choice answer or caption: the rows are centred top to bottom in
+   * `rect`; `center` also centres every row in its width. */
+  align?: "left" | "center" | "right";
   choice?: number;
   font: {
     family: string | null;
@@ -50,6 +50,8 @@ export interface StageTextMetrics {
     descent: number;
     /** First baseline, from the top of `rect`. */
     baseline: number;
+    /** Extra space between letters, in window pixels (captions). */
+    letter_spacing?: number;
     name_size: number;
     name_line_height: number;
   };
@@ -127,12 +129,13 @@ export function stageTextStyle(
   const { font } = metrics;
   const cssBaseline =
     measuredBaseline ?? (font.line_height - font.ascent - font.descent) / 2 + font.ascent;
-  const centred = metrics.align === "center";
+  const aligned = metrics.align;
+  const centred = aligned === "center";
   const left = centred
     ? (metrics.rect.x + metrics.rect.w / 2) * frame.width - metrics.wrap_width / 2
     : metrics.rect.x * frame.width;
   const shown = Math.max(1, metrics.lines.length);
-  const moved = centred && rows !== undefined ? ((shown - rows) * font.line_height) / 2 : 0;
+  const moved = aligned !== undefined && rows !== undefined ? ((shown - rows) * font.line_height) / 2 : 0;
   const top = metrics.rect.y * frame.height + font.baseline - cssBaseline + moved;
   // The box sits on whole pixels and the rest of the way is padding inside it:
   // WebKitGTK draws a scaled box from a whole pixel, which put every letter
@@ -157,7 +160,8 @@ export function stageTextStyle(
     // Spaces where a row wraps (or ends) hang outside it: the player leaves them
     // out of the row's width when it centres an answer.
     whiteSpace: "pre-wrap" as const,
-    ...(centred ? { textAlign: "center" as const } : {}),
+    ...(aligned ? { textAlign: aligned } : {}),
+    ...(font.letter_spacing ? { letterSpacing: `${font.letter_spacing}px` } : {}),
   };
 }
 

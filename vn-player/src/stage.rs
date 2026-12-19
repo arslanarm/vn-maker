@@ -27,6 +27,8 @@ pub enum StageFrame {
     Line {
         speaker_name: Option<String>,
         caption: bool,
+        /// Caption style id when the line is a caption.
+        caption_style: Option<String>,
         /// Lines on the current page (ADV block height).
         lines: usize,
     },
