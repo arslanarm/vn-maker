@@ -28,6 +28,42 @@ export function choiceHome(project: Project, sceneId: string, stepId: string | u
   return step?.type === "choice" ? { kind: "step", sceneId, stepId: step.id } : null;
 }
 
+/** Which choice the stage's answers belong to (QA D8). The scene's ending
+ * when its own card is selected (`exitShown`: the step index then still
+ * points at the last step, which may be a choice). Otherwise a selected choice
+ * step always wins: the stage and the panel edit the same answers. Otherwise
+ * the choice the player reports for its buttons, else the scene's end choice. */
+export function choiceOnStage(
+  project: Project,
+  sceneId: string,
+  stepIndex: number,
+  reported: ChoiceHome | null,
+  exitShown = false,
+): ChoiceHome | null {
+  const scene = project.scenes[sceneId];
+  if (exitShown && scene?.exit.type === "choice") return { kind: "exit", sceneId };
+  const step = scene?.steps[stepIndex];
+  if (step?.type === "choice") return { kind: "step", sceneId, stepId: step.id };
+  if (reported) return reported;
+  return scene?.exit.type === "choice" ? { kind: "exit", sceneId } : null;
+}
+
+export function sameChoice(a: ChoiceHome | null, b: ChoiceHome | null): boolean {
+  if (!a || !b) return false;
+  if (a.kind !== b.kind || a.sceneId !== b.sceneId) return false;
+  return a.kind === "exit" || (b.kind === "step" && a.stepId === b.stepId);
+}
+
+/** The answer buttons the stage may type on: only those the player drew for
+ * `home`. A button from another choice (an older player that shows another
+ * one) gets no field: its answers are not the ones being edited. A button
+ * that does not say whose it is counts as `home`'s. */
+export function buttonsOf<T extends { home: ChoiceHome | null }>(home: ChoiceHome | null, buttons: T[]): { mine: T[]; foreign: boolean } {
+  if (!home) return { mine: [], foreign: buttons.length > 0 };
+  const mine = buttons.filter((button) => button.home === null || sameChoice(button.home, home));
+  return { mine, foreign: mine.length < buttons.length };
+}
+
 /** Which answer a button is, from the same field. */
 export function answerIndex(field: string | undefined): number | null {
   const match = field ? /options\[(\d+)\]/.exec(field) : null;
