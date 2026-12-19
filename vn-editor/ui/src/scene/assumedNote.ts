@@ -1,7 +1,7 @@
 /** The line above the stage that says what the still assumed to get to the
- * selected moment. When the stage stayed in the scene to show the selected
- * step (#29ztwput), its parts name the strip's moment numbers. Other
- * assumptions keep the player's words. One «Shown:» leads them all. Pure. */
+ * selected moment, in plain words (QA D3, @designer): each part names the
+ * strip's card number (1-based, as on the card), never vn-core's step index,
+ * and a scene by its title. One «Shown:» leads them all. Pure. */
 import type { Scene } from "../gen/Scene";
 import { t } from "../i18n";
 import { groupSceneMoments, momentForStep } from "./moments";
@@ -11,10 +11,18 @@ const STAYED = "stayed in this scene: no jump before the selected step was taken
 const ANSWER = /^step (\d+): took answer (\d+) to stay in this scene$/;
 const CHOICE = /^step (\d+): passed over the choice to stay in this scene$/;
 const ZONES = /^step (\d+): passed over the active zones to stay in this scene$/;
+const FIRST_ANSWER = /^step (\d+): took the first visible choice option$/;
+const FIRST_ZONE = /^step (\d+): took the first visible hotspot$/;
+const JUMPED = /^step (\d+) jumped to scene "(.*)"$/;
+const TOO_MANY = "stopped after too many transitions";
 
-/** The assumptions as parts of the line, in the player's order: a still that
- * stayed in the scene names its moments, other words stay vn-core's. */
-export function assumedParts(assumed: string[], scene: Pick<Scene, "steps" | "exit">): string[] {
+/** The assumptions as parts of the line, in the player's order. `titles`
+ * gives scene titles by id; words vn-core adds later stay as they are. */
+export function assumedParts(
+  assumed: string[],
+  scene: Pick<Scene, "steps" | "exit">,
+  titles: Record<string, string> = {},
+): string[] {
   const moments = groupSceneMoments(scene.steps, scene.exit);
   const moment = (step: string) => String(momentForStep(moments, Number(step)) + 1);
   return assumed.map((entry) => {
@@ -25,13 +33,28 @@ export function assumedParts(assumed: string[], scene: Pick<Scene, "steps" | "ex
     if (choice) return t("preview.stay.choice", { moment: moment(choice[1]) });
     const zones = ZONES.exec(entry);
     if (zones) return t("preview.stay.zones", { moment: moment(zones[1]) });
+    const firstAnswer = FIRST_ANSWER.exec(entry);
+    if (firstAnswer) return t("preview.part.firstAnswer", { moment: moment(firstAnswer[1]) });
+    const firstZone = FIRST_ZONE.exec(entry);
+    if (firstZone) return t("preview.part.firstZone", { moment: moment(firstZone[1]) });
+    const jumped = JUMPED.exec(entry);
+    if (jumped) return t("preview.part.jumped", { moment: moment(jumped[1]), scene: titles[jumped[2]]?.trim() || jumped[2] });
+    if (entry === TOO_MANY) return t("preview.part.tooMany");
     return entry;
   });
 }
 
+/** Adds `afterChoice` (the still went past a choice before this moment)
+ * unless vn-core already said which answer it took: never the same fact
+ * twice in one line. Pure. */
+export function withAfterChoice(assumed: string[], afterChoice: string): string[] {
+  const named = assumed.some((entry) => FIRST_ANSWER.test(entry) || ANSWER.test(entry) || CHOICE.test(entry));
+  return named ? assumed : [...assumed, afterChoice];
+}
+
 /** The line for the assumptions alone. */
-export function assumedNote(assumed: string[], scene: Pick<Scene, "steps" | "exit">): string {
-  return t("preview.shown", { parts: assumedParts(assumed, scene).join("; ") });
+export function assumedNote(assumed: string[], scene: Pick<Scene, "steps" | "exit">, titles: Record<string, string> = {}): string {
+  return t("preview.shown", { parts: assumedParts(assumed, scene, titles).join("; ") });
 }
 
 /** The one line above the stage: one «Shown:», then the parts joined by «; ».
@@ -42,11 +65,12 @@ export function stageAssumedLine(
   leadIn: { what: "background" | "characters" | "both"; scene: string; count: number } | null,
   assumed: string[],
   scene: Pick<Scene, "steps" | "exit">,
+  titles: Record<string, string> = {},
 ): string | null {
   const lead = leadIn
     ? t(`preview.leadIn.${leadIn.what}`, { scene: leadIn.scene }) +
       (leadIn.count > 1 ? t("preview.leadIn.many", { count: leadIn.count }) : "")
     : null;
-  const parts = [...(lead ? [lead] : []), ...assumedParts(assumed, scene)];
+  const parts = [...(lead ? [lead] : []), ...assumedParts(assumed, scene, titles)];
   return parts.length ? t("preview.shown", { parts: parts.join("; ") }) : null;
 }

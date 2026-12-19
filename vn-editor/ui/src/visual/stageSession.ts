@@ -51,6 +51,7 @@ interface StageSession {
   /** The player measures answers on their buttons; without it an answer is
    * typed in the editor's own box and no answer is checked for fit. */
   choiceText: boolean;
+  captionText: boolean;
   characters: Record<string, StageCharacter>;
   /** A drag in progress: the panel shows its numbers before they are written. */
   dragged: { character: string; place: Placement } | null;
@@ -106,6 +107,7 @@ export const useStage = create<StageSession>(() => ({
   client: null,
   mode: "pending",
   choiceText: false,
+  captionText: false,
   characters: {},
   dragged: null,
   shelfDrag: null,
@@ -344,6 +346,14 @@ export async function importCharacters(files: Array<File | string>): Promise<voi
   if (next === data) return;
   useEditor.getState().mutateProject(() => next);
   undoNote(tp("stage.note.characters", pictures.length));
+}
+
+/** "Import" on the shelf: the files go to the shelf (and the Library), and a
+ * note says how many (QA minor: no detour through the Library). */
+export async function importToShelf(files: Array<File | string>): Promise<string[]> {
+  const imported = await importFiles(files, ["image", "audio"]);
+  if (imported.length > 0) useStage.setState({ note: { text: tp("stage.note.imported", imported.length) } });
+  return imported;
 }
 
 /** Copy files into the project. One file then goes on this moment like a

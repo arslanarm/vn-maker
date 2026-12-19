@@ -24,7 +24,8 @@ import { ThemeScreen } from "./ThemeScreen";
 import { ScreenPreview } from "./ScreenPreview";
 import { ScreenCards } from "./ScreenCards";
 import { stills } from "../visual/stills";
-import { openEnding, takePendingOpen, useStage } from "../visual/stageSession";
+import { importToShelf, openEnding, takePendingOpen, useStage } from "../visual/stageSession";
+import { errorMessage } from "../errors";
 import { deleteStepCard, duplicateStepCard, moveStepCard } from "../visual/stepCommands";
 import { afterInsert } from "../scene/stepActions";
 import { escapeIn, nextRegion, panelShiftTabBack } from "../visual/keyboardRegions";
@@ -48,6 +49,23 @@ const TABS: { id: Tab; labelKey: Parameters<typeof t>[0] }[] = [
   { id: "project", labelKey: "shell.tab.project" },
 ];
 
+
+/** Whether a file dropped on this element is "beside the stage": not on the
+ * stage, and not on the Characters shelf (both import on their own). */
+export function dropLandsBesideStage(element: Element | null, shelfTab: string): boolean {
+  if (!element) return true;
+  if (element.closest('[data-testid="story-stage"]')) return false;
+  if (shelfTab === "characters" && element.closest('[data-testid="shelf-scroll"]')) return false;
+  return true;
+}
+
+async function dropBesideStage(files: Array<File | string>) {
+  try {
+    await importToShelf(files);
+  } catch (cause) {
+    useStage.setState({ note: { text: errorMessage(cause) } });
+  }
+}
 
 export function Shell() {
   useI18n();
@@ -267,14 +285,27 @@ export function Shell() {
       event.preventDefault();
       const files = Array.from(event.dataTransfer?.files ?? []);
       if (files.length === 0) return;
+      // Beside the stage, files go to the shelf as with its Import (QA minor).
+      if (useEditor.getState().tab === "scenes") {
+        void dropBesideStage(files);
+        return;
+      }
       setPendingDrop(files);
       setTab("library");
     };
     window.addEventListener("dragover", over);
     window.addEventListener("drop", drop);
+    // The desktop app hands over dropped files itself: the stage and the
+    // Characters shelf take their own; anywhere else on Scenes, the shelf.
+    const stopNative = useEditor.getState().api.onFileDrag?.((event) => {
+      if (event.type !== "drop" || useEditor.getState().tab !== "scenes" || !event.paths?.length) return;
+      if (!dropLandsBesideStage(document.elementFromPoint(event.x, event.y), useStage.getState().shelfTab)) return;
+      void dropBesideStage(event.paths);
+    });
     return () => {
       window.removeEventListener("dragover", over);
       window.removeEventListener("drop", drop);
+      stopNative?.();
     };
   }, [setTab]);
 

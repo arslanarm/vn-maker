@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { t } from "../i18n";
+import { getLocale, t } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { LanguageSwitch } from "../components/LanguageSwitch";
 import { HelpMenu } from "../components/TutorialUI";
@@ -35,7 +35,7 @@ export function Welcome() {
   }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    await create({ parent_dir: parent, title, base_width: picked.width, base_height: picked.height });
+    await create({ parent_dir: parent, title, base_width: picked.width, base_height: picked.height, lang: getLocale() });
   }
   async function openFolder() {
     const folder = await useEditor.getState().api.pickFolder(t("welcome.pickProjectFolder"));
@@ -65,25 +65,29 @@ export function Welcome() {
         {recent.length === 0 && (
           <div className="v2-welcome-rows">
             <article className="v2-welcome-row primary-row" data-testid="welcome-tutorial-card">
-              <button type="button" className="primary" data-testid="welcome-start-tutorial" disabled={saving} onClick={() => void startTutorial()}>
+              <button type="button" className="primary" data-testid="welcome-start-tutorial" aria-label={t("welcome.startTutorial")} aria-describedby="welcome-hint-tutorial" disabled={saving} onClick={() => void startTutorial()}>
                 <strong>{t("welcome.startTutorial")}</strong>
-              </button><small>{t("welcome.startTutorialHint")}</small>
+                <small id="welcome-hint-tutorial">{t("welcome.startTutorialHint")}</small>
+              </button>
             </article>
             <article className="v2-welcome-row" data-testid="welcome-example-card">
-              <button type="button" data-testid="welcome-open-example" disabled={saving} onClick={() => void openExample()}>
+              <button type="button" data-testid="welcome-open-example" aria-label={exampleLabel} aria-describedby="welcome-hint-example" disabled={saving} onClick={() => void openExample()}>
                 <strong>{exampleLabel}</strong>
-              </button><small>{t("welcome.openExampleHint")}</small>
+                <small id="welcome-hint-example">{t("welcome.openExampleHint")}</small>
+              </button>
             </article>
             <article className="v2-welcome-row" data-testid="welcome-new-card">
-              <button type="button" data-testid="welcome-new-empty" onClick={() => setCreating(true)}>
+              <button type="button" data-testid="welcome-new-empty" aria-label={t("welcome.newEmpty")} aria-describedby="welcome-hint-new" onClick={() => setCreating(true)}>
                 <strong>{t("welcome.newEmpty")}</strong>
-              </button><small>{t("welcome.newEmptyHint")}</small>
+                <small id="welcome-hint-new">{t("welcome.newEmptyHint")}</small>
+              </button>
             </article>
           </div>
         )}
         {creating && (
           <form onSubmit={submit} className="form v2-welcome-form">
-            <label>{t("welcome.title")}<input data-testid="welcome-title" value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
+            <label>{t("welcome.title")}<input data-testid="welcome-title" aria-describedby="welcome-lang-note" value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
+            <p className="v2-welcome-lang-note" id="welcome-lang-note" data-testid="welcome-lang-note">{t("welcome.gameLanguage")}</p>
             <label>{t("welcome.parent")}<span className="row"><input data-testid="welcome-parent" value={parent} onChange={(event) => setParent(event.target.value)} required /><button type="button" onClick={() => void pickParent()}>{t("common.choose")}</button></span></label>
             <label>{t("welcome.resolution")}<select value={resolution} onChange={(event) => setResolution(Number(event.target.value))}>{RESOLUTIONS.map((option, index) => <option key={option.label} value={index}>{option.label}</option>)}</select></label>
             <div className="row"><button className="primary" type="submit" disabled={saving || !title.trim()}>{t("welcome.create")}</button><button type="button" onClick={() => setCreating(false)}>{t("common.cancel")}</button></div>

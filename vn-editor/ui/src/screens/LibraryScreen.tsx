@@ -13,10 +13,13 @@ import { ErrorNotice } from "../components/ErrorNotice";
 import { t, tp, getLocale } from "../i18n";
 import { errorMessage, errorPresentation } from "../errors";
 import { presentError } from "../problems/present";
+import { formatFileSize } from "../project/exportSteps";
 import { assetDeleteStep, assetReferences, formatAssetReference, removeAssetCredit } from "../project/references";
 import { CharactersScreen } from "./CharactersScreen";
 import { AssetCreditBlock } from "./AssetCreditBlock";
 import { assetsWithoutLicence, creditBadge, markOwnWork, type CreditBadge } from "../project/assetCredits";
+import { gameLookImages } from "../project/themeImages";
+import { useThemeImageSlices } from "../project/useThemeImages";
 import { loadAudioSupport, startAudioPreview } from "../assets/audio";
 
 type Section = "characters" | "backgrounds" | "pictures" | "music" | "fonts";
@@ -118,11 +121,8 @@ function withAssetExtension(path: string, input: string): string {
   return `${stem}${extension}`;
 }
 
-function humanSize(bytes: number): string {
-  if (bytes < 1024) return t("assets.humanSize.bytes", { value: String(bytes) });
-  if (bytes < 1024 * 1024) return t("assets.humanSize.kb", { value: (bytes / 1024).toFixed(1) });
-  return t("assets.humanSize.mb", { value: (bytes / (1024 * 1024)).toFixed(1) });
-}
+/** The same size wording as export: «1,3 КБ» / "1.3 kB". */
+const humanSize = (bytes: number) => formatFileSize(bytes, getLocale());
 
 function assetKindLabel(kind: AssetEntry["kind"], source = false): string {
   if (source) return t("assets.kind.source");
@@ -233,6 +233,7 @@ function AssetDetail({
   onRenameCancel,
   onRename,
   onDelete,
+  gameLook,
   focusCredit,
 }: {
   asset: AssetEntry;
@@ -249,6 +250,8 @@ function AssetDetail({
   onRenameCancel: () => void;
   onRename: () => void;
   onDelete: () => void;
+  /** The picture sits under "Game look". */
+  gameLook: boolean;
   focusCredit?: boolean;
 }) {
   const refs = assetReferences(project, theme, screens, asset.path);
@@ -282,9 +285,14 @@ function AssetDetail({
         </div>
       )}
       <div className="library-usage">
-        <strong>{t("assets.usedBy")}</strong>
+        {refs.length === 0 && gameLook ? (
+          // Game look swapped out by a style: no "Used by:" heading above "not used".
+          <p className="muted">{t("assets.notUsedAnywhere")}</p>
+        ) : (
+          <strong>{t("assets.usedBy")}</strong>
+        )}
         {refs.length === 0 ? (
-          <p className="muted">{t("assets.notUsed")}</p>
+          !gameLook && <p className="muted">{t("assets.notUsed")}</p>
         ) : (
           <ul>
             {refs.map((ref, index) => (
@@ -312,6 +320,7 @@ function CreditBadgeView({ badge }: { badge: CreditBadge | null }) {
 
 export function LibraryScreen() {
   const { snapshot, api, infoMock, applyAssetRename, mutateProject } = useEditor();
+  const themeSlices = useThemeImageSlices();
   const [section, setSection] = useState<Section>("characters");
   const [query, setQuery] = useState("");
   const [importMenuOpen, setImportMenuOpen] = useState(false);
@@ -446,6 +455,7 @@ export function LibraryScreen() {
   }, [section, sectionAssets, selectedAsset, noLicencePaths]);
 
   if (!snapshot || !project) return null;
+  const gameLook = themeSlices.slices ? gameLookImages(themeSlices.slices, themeSlices.earlier) : new Set<string>();
   const needle = query.trim().toLowerCase();
   const filteredCharacters = characters.filter(
     (character) =>
@@ -692,6 +702,45 @@ export function LibraryScreen() {
     ? selectedCharacter
     : null;
 
+  // The artist's own pictures first, then the game's look in its own group (QA N2).
+  const ownAssets = filteredAssets.filter((asset) => !gameLook.has(asset.path));
+  const lookAssets = filteredAssets.filter((asset) => gameLook.has(asset.path));
+  const assetCard = (asset: AssetEntry) => (
+              <li key={asset.path} className={`asset-card${selectedAsset === asset.path ? " active" : ""}`} data-asset-path={asset.path}>
+                <button
+                  type="button"
+                  className="asset-card-pick"
+                  onClick={() => {
+                    setSelectedAsset(asset.path);
+                    setFocusCredit(null);
+                    setSelectedCharacter(null);
+                  }}
+                >
+                  {asset.kind === "animation" ? (
+                    <AnimatedImage asset={asset.path} className="thumb" />
+                  ) : asset.kind === "image" ? (
+                    <Thumb path={asset.path} />
+                  ) : (
+                    <div className="thumb kind" title={assetKindLabel(asset.kind, asset.animation_source)} aria-label={assetKindLabel(asset.kind, asset.animation_source)}>{kindIcon(asset.kind)}</div>
+                  )}
+                  <strong>{assetDisplayName(asset.path)}</strong>
+                  <CreditBadgeView badge={creditBadge(project, asset, snapshot.theme)} />
+                  <span className="muted asset-size">{asset.kind === "animation" ? assetKindLabel(asset.kind) : humanSize(asset.bytes)}</span>
+                </button>
+                {asset.kind === "audio" && (
+                  <button
+                    type="button"
+                    className="small asset-card-play"
+                    aria-label={`${t("assets.play")}: ${assetDisplayName(asset.path)}`}
+                    onClick={() => void playAsset(asset)}
+                  >
+                    ▶
+                  </button>
+                )}
+                {asset.kind === "animation" && <AnimationSummary asset={asset.path} />}
+              </li>
+  );
+
   return (
     <div className="library-layout" data-testid="library-screen">
       <main className="library-main">
@@ -850,43 +899,19 @@ export function LibraryScreen() {
         ) : filteredAssets.length === 0 ? (
           emptyResult()
         ) : (
-          <ul className="asset-grid library-asset-grid">
-            {filteredAssets.map((asset) => (
-              <li key={asset.path} className={`asset-card${selectedAsset === asset.path ? " active" : ""}`} data-asset-path={asset.path}>
-                <button
-                  type="button"
-                  className="asset-card-pick"
-                  onClick={() => {
-                    setSelectedAsset(asset.path);
-                    setFocusCredit(null);
-                    setSelectedCharacter(null);
-                  }}
-                >
-                  {asset.kind === "animation" ? (
-                    <AnimatedImage asset={asset.path} className="thumb" />
-                  ) : asset.kind === "image" ? (
-                    <Thumb path={asset.path} />
-                  ) : (
-                    <div className="thumb kind" title={assetKindLabel(asset.kind, asset.animation_source)} aria-label={assetKindLabel(asset.kind, asset.animation_source)}>{kindIcon(asset.kind)}</div>
-                  )}
-                  <strong>{assetDisplayName(asset.path)}</strong>
-                  <CreditBadgeView badge={creditBadge(project, asset, snapshot.theme)} />
-                  <span className="muted asset-size">{asset.kind === "animation" ? assetKindLabel(asset.kind) : humanSize(asset.bytes)}</span>
-                </button>
-                {asset.kind === "audio" && (
-                  <button
-                    type="button"
-                    className="small asset-card-play"
-                    aria-label={`${t("assets.play")}: ${assetDisplayName(asset.path)}`}
-                    onClick={() => void playAsset(asset)}
-                  >
-                    ▶
-                  </button>
-                )}
-                {asset.kind === "animation" && <AnimationSummary asset={asset.path} />}
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="asset-grid library-asset-grid">
+              {ownAssets.map(assetCard)}
+            </ul>
+            {lookAssets.length > 0 && (
+              <section className="library-game-look" data-testid="library-game-look">
+                <h3>{t("assets.gameLook")}</h3>
+                <ul className="asset-grid library-asset-grid">
+                  {lookAssets.map(assetCard)}
+                </ul>
+              </section>
+            )}
+          </>
         )}
         <ErrorNotice error={error} />
         {audioError && !open && <DetailsFold details={{ code: "audio.preview.unavailable", raw: t("audio.unavailable") }} />}
@@ -911,6 +936,7 @@ export function LibraryScreen() {
               onRenameCancel={() => setRenaming(null)}
               onRename={() => void rename(selectedAssetEntry)}
               onDelete={() => void remove(selectedAssetEntry, false)}
+              gameLook={gameLook.has(selectedAssetEntry.path)}
               focusCredit={focusCredit === selectedAssetEntry.path}
             />
             {pendingDelete?.asset.path === selectedAssetEntry.path && (
@@ -1011,7 +1037,7 @@ export function LibraryScreen() {
             {audioError && <DetailsFold details={{ code: "audio.preview.unavailable", raw: t("audio.unavailable") }} />}
             {report && (
               <div className="notice" role="status">
-                {t("assets.imported", { imported: report.imported.length, errors: report.errors.length, skipped: report.skipped.length })}
+                <span data-testid="import-summary">{tp("assets.addedFiles", report.imported.length)}</span>
                 {report.licences ? `; ${t("assets.licences", { count: report.licences })}` : ""}
                 {report.errors.length > 0 && (
                   <ul>
@@ -1027,7 +1053,7 @@ export function LibraryScreen() {
                   </ul>
                 )}
                 {report.errors.length > 0 && <DetailsFold details={{ code: "asset.import", raw: report.errors.map((item) => { const p = presentError(item, getLocale()); return `${p.details.code}${p.details.path ? ` path: ${p.details.path}` : ""}${p.details.raw ? ` raw: ${p.details.raw}` : ""}`; }).join("\n") }} />}
-                {report.skipped.length > 0 && <ul>{report.skipped.map((item) => <li key={item}>{item}</li>)}</ul>}
+                {report.skipped.length > 0 && <ul>{report.skipped.map((item) => <li key={item}>{item.split("/").pop()}</li>)}</ul>}
               </div>
             )}
             <div className="row">

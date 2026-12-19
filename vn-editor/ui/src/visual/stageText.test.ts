@@ -86,6 +86,30 @@ describe("stage text field", () => {
     });
   });
 
+  it("places a caption block by its alignment and keeps its letter spacing", () => {
+    const caption: StageTextMetrics = {
+      ...metrics,
+      rect: { x: 0.2, y: 0.1, w: 0.6, h: 0.12 },
+      wrap_width: 576,
+      align: "left",
+      font: { ...metrics.font, family: "name", size: 40, line_height: 50, letter_spacing: 3, baseline: 40 },
+      lines: [{ start: 0, end: 5, width: 120 }, { start: 6, end: 10, width: 80 }],
+    };
+    const frame = { width: 1280, height: 720 };
+    const left = stageTextStyle(caption, frame, 40);
+    expect(left.textAlign).toBe("left");
+    expect(left.letterSpacing).toBe("3px");
+    expect(letterOrigin(left).left).toBeCloseTo(0.2 * 1280, 6);
+    expect(letterOrigin(left).top + 40).toBeCloseTo(0.1 * 720 + 40, 6);
+    const right = stageTextStyle({ ...caption, align: "right" }, frame, 40);
+    expect(right.textAlign).toBe("right");
+    expect(letterOrigin(right).left).toBeCloseTo(0.2 * 1280, 6);
+    // The block is centred vertically on the player's two rows: one row while
+    // typing moves it down by half a line.
+    const centred = stageTextStyle(caption, frame, 40, 1, 1);
+    expect(letterOrigin(centred).top - letterOrigin(left).top).toBeCloseTo(caption.font.line_height / 2, 6);
+  });
+
   it("uses the player's pixel metrics as they are (no second scaling)", () => {
     const style = stageTextStyle(metrics, { width: 480, height: 270 });
     expect(style).toMatchObject({ fontSize: 22, lineHeight: "30px", width: 864, fontKerning: "none" });

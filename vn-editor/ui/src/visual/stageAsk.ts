@@ -20,7 +20,7 @@ export function askAction(
   if (!ask || !now.live || ask.scene !== now.scene || ask.stepId !== now.stepId) return null;
   if (ask.answer === null) {
     // The stage shows this line, not the one of the moment before.
-    const text = now.hits.find((hit) => (hit.id === "game.dialogue.text" || hit.id === "game.dialogue.adv.text") && (!hit.step_id || hit.step_id === ask.stepId));
+    const text = now.hits.find((hit) => (hit.id === "game.dialogue.text" || hit.id === "game.dialogue.adv.text" || hit.id === "game.dialogue.caption") && (!hit.step_id || hit.step_id === ask.stepId));
     return text ? { select: text.id, line: ask.stepId } : null;
   }
   const id = `game.choice.${ask.answer}`;

@@ -4,6 +4,7 @@ import { SPRITE_DEFAULT_Y, SPRITE_SCALE_MAX, SPRITE_SCALE_MIN, SPRITE_X_MAX, SPR
 import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
 import {
+  defaultSpeaker,
   coerceValue,
   compareOpsForKind,
   connectScenes,
@@ -344,9 +345,9 @@ describe("scene model", () => {
         },
       ],
     };
-    expect(stepSummary(step.steps[0])).toBe("? 2 options");
+    expect(stepSummary(step.steps[0])).toBe("? 2 answers");
     const withChoice: Project = { ...project, scenes: { ...project.scenes, start: step } };
-    expect(sceneReferences(withChoice, "next")).toContain("Start → step 1, option 2");
+    expect(sceneReferences(withChoice, "next")).toContain("Start → step 1, answer 2");
   });
 });
 
@@ -448,5 +449,49 @@ describe("compareOpsForKind", () => {
     expect(compareOpsForKind("bool").map((item) => item.op)).toEqual(["eq", "ne"]);
     expect(compareOpsForKind("int").map((item) => item.op)).toEqual(["eq", "ne", "lt", "le", "gt", "ge"]);
     expect(compareOpsForKind("text").map((item) => item.op)).toEqual(["eq", "ne", "lt", "le", "gt", "ge"]);
+  });
+});
+
+describe("defaultSpeaker (#ns9fqdp9)", () => {
+  const show = (character: string) => ({ type: "show", id: `s_${character}`, character, expression: "neutral", position: "center" }) as Scene["steps"][number];
+  const hide = (character: string) => ({ type: "hide", id: `h_${character}`, character }) as Scene["steps"][number];
+  const line = (speaker: string | null) => ({ type: "line", id: `l_${speaker}`, speaker, text: "…" }) as Scene["steps"][number];
+
+  it("is the one character on the stage", () => {
+    expect(defaultSpeaker({ steps: [show("anna"), line(null)] }, 2)).toBe("anna");
+    // Not one shown after the insertion point.
+    expect(defaultSpeaker({ steps: [line(null), show("anna")] }, 1)).toBeNull();
+    expect(defaultSpeaker({ steps: [show("anna"), hide("anna")] }, 2)).toBeNull();
+  });
+
+  it("with several, is the previous line's speaker if still there, else the Narrator", () => {
+    const steps = [show("anna"), show("mira"), line("mira")];
+    expect(defaultSpeaker({ steps }, 3)).toBe("mira");
+    expect(defaultSpeaker({ steps: [...steps, hide("mira"), show("kai")] }, 5)).toBeNull();
+    expect(defaultSpeaker({ steps: [show("anna"), show("mira")] }, 2)).toBeNull();
+    expect(defaultSpeaker({ steps: [show("anna"), show("mira"), line(null)] }, 3)).toBeNull();
+  });
+
+  it("is used by a new line step at its place", () => {
+    const scene = { id: "s", title: "S", graph_pos: { x: 0, y: 0 }, steps: [show("anna")], exit: { type: "end" } } as Scene;
+    const project = { meta: { variables: [] }, characters: {}, scenes: { s: scene } } as unknown as Project;
+    expect(createStep("line", project, scene)).toMatchObject({ type: "line", speaker: "anna" });
+    expect(createStep("line", project, scene, 0)).toMatchObject({ type: "line", speaker: null });
+  });
+});
+
+describe("stepSummary names things as the artist does (#ns9fqdp9)", () => {
+  const names = {
+    characters: { anna_neutral: { id: "anna_neutral", display_name: "Анна", expressions: { спокойная: "assets/images/anna_neutral.png" } } },
+    scenes: { hall: { id: "hall", title: "Коридор" } },
+  } as unknown as Pick<Project, "characters" | "scenes">;
+  it("shows the character's name and the expression the artist typed, never ids or paths", () => {
+    expect(stepSummary({ type: "show", id: "a", character: "anna_neutral", expression: "спокойная", position: "center" } as Scene["steps"][number], [], names)).toBe("Анна · спокойная");
+    expect(stepSummary({ type: "hide", id: "b", character: "anna_neutral" } as Scene["steps"][number], [], names)).toBe("Анна");
+    expect(stepSummary({ type: "background", id: "c", asset: "assets/images/bg_rooftop.png" } as Scene["steps"][number])).toBe("bg_rooftop");
+    expect(stepSummary({ type: "sound", id: "d", asset: "assets/audio/door.ogg" } as Scene["steps"][number])).toBe("door");
+    expect(stepSummary({ type: "jump", id: "e", to: "hall" } as Scene["steps"][number], [], names)).toBe("→ Коридор");
+    // Without names (a character since deleted) the id is still something to go on.
+    expect(stepSummary({ type: "hide", id: "f", character: "ghost" } as Scene["steps"][number], [], names)).toBe("ghost");
   });
 });

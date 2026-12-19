@@ -72,7 +72,8 @@ for (const locale of ["en", "ru"] as const) {
     await page.getByTestId("history-undo").click();
     await expect.poll(() => substep(page)).toEqual({ speaker: "mira", text: "" });
     await page.getByTestId("history-undo").click();
-    await expect.poll(() => substep(page)).toEqual({ speaker: null, text: "" });
+    // Back to the new line's own speaker: Anna, the one character on the stage.
+    await expect.poll(() => substep(page)).toEqual({ speaker: "anna", text: "" });
     await page.getByTestId("history-redo").click();
     await page.getByTestId("history-redo").click();
     await expect.poll(() => substep(page)).toEqual({ speaker: "mira", text: "Examine the lock" });
@@ -97,20 +98,20 @@ for (const locale of ["en", "ru"] as const) {
     await expect(format.locator(".stage-format-title")).toHaveText(text.selected);
     await expect(format.locator(".stage-format-hint")).toHaveText(text.hint);
     await format.getByRole("button", { name: text.bold }).click();
-    await expect.poll(() => substep(page)).toEqual({ speaker: null, text: "{b}Examine{/b} the lock" });
+    await expect.poll(() => substep(page)).toEqual({ speaker: "anna", text: "{b}Examine{/b} the lock" });
     await expect(words).toHaveValue("Examine the lock");
     // Ctrl+B works on the selection too and a second press removes bold.
     await words.click();
     await words.press("End");
     for (let i = 0; i < 4; i += 1) await words.press("Shift+ArrowLeft");
     await words.press("Control+b");
-    await expect.poll(() => substep(page)).toEqual({ speaker: null, text: "{b}Examine{/b} the {b}lock{/b}" });
+    await expect.poll(() => substep(page)).toEqual({ speaker: "anna", text: "{b}Examine{/b} the {b}lock{/b}" });
     await words.press("Control+b");
-    await expect.poll(() => substep(page)).toEqual({ speaker: null, text: "{b}Examine{/b} the lock" });
+    await expect.poll(() => substep(page)).toEqual({ speaker: "anna", text: "{b}Examine{/b} the lock" });
     // Without a selection the hotkey does nothing.
     await words.press("End");
     await words.press("Control+b");
-    await expect.poll(() => substep(page)).toEqual({ speaker: null, text: "{b}Examine{/b} the lock" });
+    await expect.poll(() => substep(page)).toEqual({ speaker: "anna", text: "{b}Examine{/b} the lock" });
   });
 
   test(`line sub-step in examine: Problems -> Fix focuses its speaker field (${locale})`, async ({ page }) => {

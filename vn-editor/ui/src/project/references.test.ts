@@ -3,7 +3,7 @@ import { setCurrentLocale } from "../i18n";
 import type { Project } from "../gen/Project";
 import type { Theme } from "../api/types";
 import type { Screens } from "../gen/Screens";
-import { assetDeleteStep, assetReferences, expressionReferences, formatAssetReference, formatExpressionReference } from "./references";
+import { assetDeleteStep, assetReferences, expressionReferences, formatAssetReference, formatExpressionReference, momentNumber, placeLabel, stepKindName } from "./references";
 
 const project = {
   meta: { format_version: 7, title: "Test", game_id: "test", start_scene: "rooftop", variables: [] },
@@ -88,47 +88,73 @@ afterEach(() => setCurrentLocale("en"));
 describe("references", () => {
   it("finds scene steps that use an expression", () => {
     expect(expressionReferences(project, "anna", "smile")).toEqual([
-      { scene: "talk", title: "Talk", step: 2, type: "show" },
-      { scene: "search", title: "Search", step: 1, type: "show" },
+      { scene: "talk", title: "Talk", step: 2, moment: 1, type: "show" },
+      { scene: "search", title: "Search", step: 1, moment: 1, type: "show" },
     ]);
     expect(expressionReferences(project, "anna", "neutral")).toHaveLength(1);
-    expect(formatExpressionReference(expressionReferences(project, "anna", "smile")[0])).toBe("Talk › step 2: show character");
+    expect(formatExpressionReference(expressionReferences(project, "anna", "smile")[0])).toBe("Talk › moment 1: show character");
     setCurrentLocale("ru");
-    expect(formatExpressionReference(expressionReferences(project, "anna", "smile")[0])).toBe("Talk › шаг 2: показать персонажа");
+    expect(formatExpressionReference(expressionReferences(project, "anna", "smile")[0])).toBe("Talk › момент 1: показать персонажа");
     setCurrentLocale("en");
     expect(expressionReferences(project, "anna", "missing")).toEqual([]);
   });
 
   it("collects character, scene, theme and screen asset references", () => {
     expect(assetReferences(project, theme, screens, "assets/images/bg_rooftop.png")).toEqual([
-      { kind: "scene", scene: "rooftop", title: "Rooftop", step: 1, type: "background" },
+      { kind: "scene", scene: "rooftop", title: "Rooftop", step: 1, moment: 1, type: "background" },
       { kind: "theme", path: "title.background" },
     ]);
     const smile = assetReferences(project, theme, screens, "assets/images/anna_smile.png");
     expect(smile).toContainEqual({ kind: "character.expression", character: "anna", expression: "smile" });
-    expect(smile).toContainEqual({ kind: "scene", scene: "talk", title: "Talk", step: 2, type: "show" });
+    expect(smile).toContainEqual({ kind: "scene", scene: "talk", title: "Talk", step: 2, moment: 1, type: "show" });
     const neutral = assetReferences(project, theme, screens, "assets/images/anna_neutral.png");
     expect(neutral).toContainEqual({ kind: "screens", path: "achievements[0].icon" });
     const talk = assetReferences(project, theme, screens, "assets/images/anna_talk.anim.json");
     expect(talk).toContainEqual({ kind: "character.talk", character: "anna", expression: "neutral" });
     expect(assetReferences(project, theme, screens, "assets/images/hover_cat.png")).toEqual([
-      { kind: "scene", scene: "search", title: "Search", step: 1, type: "hotspots" },
+      { kind: "scene", scene: "search", title: "Search", step: 1, moment: 1, type: "hotspots" },
     ]);
     expect(assetReferences(project, theme, screens, "assets/images/nested_bg.png")).toEqual([
-      { kind: "scene", scene: "search", title: "Search", step: 1, type: "hotspots" },
+      { kind: "scene", scene: "search", title: "Search", step: 1, moment: 1, type: "hotspots" },
     ]);
     expect(assetReferences(project, theme, screens, "assets/images/unused.png")).toEqual([]);
   });
 
+  it("names a place by the strip's moment number, the same in Used and in Problems (#ns9fqdp9)", () => {
+    const scene = {
+      id: "rooftop",
+      title: "Rooftop",
+      graph_pos: { x: 0, y: 0 },
+      steps: [
+        { type: "line", id: "l1", speaker: null, text: "One" },
+        { type: "line", id: "l2", speaker: null, text: "Two" },
+        { type: "background", id: "b", asset: "assets/images/bg_rooftop.png" },
+        { type: "line", id: "l3", speaker: null, text: "Three" },
+      ],
+      exit: { type: "end" },
+    } as unknown as Project["scenes"][string];
+    expect(momentNumber(scene, 2)).toBe(3);
+    const many = { ...project, scenes: { rooftop: scene } } as Project;
+    const [ref] = assetReferences(many, null, null, "assets/images/bg_rooftop.png");
+    expect(ref).toEqual({ kind: "scene", scene: "rooftop", title: "Rooftop", step: 3, moment: 3, type: "background" });
+    expect(formatAssetReference(ref)).toBe("Rooftop › moment 3: background");
+    expect(placeLabel("Rooftop", "rooftop", 3)).toBe("Rooftop › moment 3");
+    expect(placeLabel(" ", "rooftop", null)).toBe("rooftop");
+    setCurrentLocale("ru");
+    expect(formatAssetReference(ref)).toBe("Rooftop › момент 3: фон");
+    expect(placeLabel("Rooftop", "rooftop", 3, stepKindName("background"))).toBe("Rooftop › момент 3: фон");
+    setCurrentLocale("en");
+  });
+
   it("formats references for the warning list with screen, catalog labels and a raw fallback", () => {
-    const sceneLabel = formatAssetReference({ kind: "scene", scene: "rooftop", title: "Rooftop", step: 1, type: "background" });
-    expect(sceneLabel).toBe("Rooftop › step 1: background");
-    expect(formatAssetReference({ kind: "scene", scene: "search", title: "Search", step: 1, type: "hotspots" })).toBe(
-      "Search › step 1: hotspots",
+    const sceneLabel = formatAssetReference({ kind: "scene", scene: "rooftop", title: "Rooftop", step: 1, moment: 1, type: "background" });
+    expect(sceneLabel).toBe("Rooftop › moment 1: background");
+    expect(formatAssetReference({ kind: "scene", scene: "search", title: "Search", step: 1, moment: 1, type: "hotspots" })).toBe(
+      "Search › moment 1: hotspots",
     );
     setCurrentLocale("ru");
-    expect(formatAssetReference({ kind: "scene", scene: "rooftop", title: "Крыша", step: 1, type: "background" })).toBe(
-      "Крыша › шаг 1: фон",
+    expect(formatAssetReference({ kind: "scene", scene: "rooftop", title: "Крыша", step: 1, moment: 1, type: "background" })).toBe(
+      "Крыша › момент 1: фон",
     );
     setCurrentLocale("en");
     const titleLabel = formatAssetReference({ kind: "theme", path: "title.background" });
