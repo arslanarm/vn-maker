@@ -51,6 +51,15 @@ export function ProjectScreen() {
   } = useEditor();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // A new variable: a quiet note with Undo, and its Name field focused.
+  const [added, setAdded] = useState<string | null>(null);
+  // Focused once, right after the add (never again when Undo brings the id back).
+  const [focusNew, setFocusNew] = useState<string | null>(null);
+  const addedNote = useRef<HTMLParagraphElement>(null);
+  // After the row scrolled itself into view: the note under it too.
+  useEffect(() => {
+    if (added) addedNote.current?.scrollIntoView({ block: "nearest" });
+  }, [added]);
   const [gameId, setGameId] = useState(snapshot?.project.meta.game_id ?? "");
   const [gameIdError, setGameIdError] = useState<string | null>(null);
   const historyRevision = useEditor((state) => state.historyRevision);
@@ -215,7 +224,9 @@ export function ProjectScreen() {
               onClick={() => {
                 const id = nextVariableId(variables);
                 addVariable({ id, kind: "bool", default: false });
-                setNotice(t("project.addedVariable", { id }));
+                setNotice(null);
+                setAdded(id);
+                setFocusNew(id);
               }}
             >
               {t("project.newVariable")}
@@ -247,11 +258,29 @@ export function ProjectScreen() {
                         )
                       }
                       onRemove={() => remove(variable)}
+                      focusName={variable.id === focusNew}
+                      onFocused={() => setFocusNew(null)}
                     />
                   ))}
                 </ul>
               </SortableContext>
             </DndContext>
+          )}
+          {/* Right under the new (last) row, so both are in view together. */}
+          {added && variables.some((variable) => variable.id === added) && (
+            <p className="project-added-note" role="status" data-testid="variable-added-note" ref={addedNote}>
+              {t("project.addedVariable", { id: added })}
+              <button
+                type="button"
+                className="small"
+                onClick={() => {
+                  useEditor.getState().undo();
+                  setAdded(null);
+                }}
+              >
+                {t("shell.undo")}
+              </button>
+            </p>
           )}
         </section>
       </div>
@@ -324,7 +353,11 @@ function SortableVariable({
   onKind,
   onDefault,
   onRemove,
+  focusName = false,
+  onFocused,
 }: {
+  focusName?: boolean;
+  onFocused?: () => void;
   variable: Variable;
   onName: (next: string | null) => void;
   onRename: (next: string) => boolean;
@@ -333,6 +366,14 @@ function SortableVariable({
   onRemove: () => void;
 }) {
   const [displayName, setDisplayName] = useState(variable.name ?? "");
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!focusName) return;
+    // The new row in view (the panel may be scrolled anywhere), Name focused.
+    nameRef.current?.focus({ preventScroll: true });
+    nameRef.current?.closest(".variable-row")?.scrollIntoView({ block: "nearest" });
+    onFocused?.();
+  }, [focusName, onFocused]);
   const [id, setId] = useState(variable.id);
   useEffect(() => setDisplayName(variable.name ?? ""), [variable.name, variable.id]);
   useEffect(() => setId(variable.id), [variable.id]);
@@ -361,6 +402,7 @@ function SortableVariable({
       <label>
         {t("project.name")}
         <input
+          ref={nameRef}
           aria-label={t("project.variableDisplayName", { id: variable.id })}
           maxLength={60}
           value={displayName}

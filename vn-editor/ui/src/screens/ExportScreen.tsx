@@ -160,7 +160,7 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
           <div className="export-result" role="status" ref={resultRef}>
             <strong>{t("export.finished")}</strong>
             <p>{report.output}</p>
-            <p className="muted">{t(("export.targetLabel." + report.target) as Parameters<typeof t>[0])} · <span data-testid="export-size">{formatFileSize(report.output_size ?? report.bundle_size, locale)}</span>{report.warnings.length > 0 && ` · ${tp("export.warningCount", report.warnings.length)}`}{report.credits && report.credits.toLowerCase() !== "none" ? ` · ${t("export.credits", { credits: report.credits })}` : ""}</p>
+            <p className="muted">{t(("export.targetLabel." + report.target) as Parameters<typeof t>[0])} · <span data-testid="export-size">{formatFileSize(report.output_size ?? report.bundle_size, locale)}</span>{report.warnings.length > 0 && ` · ${tp("export.warningCount", report.warnings.length)}`}{report.credits && report.credits.toLowerCase() !== "none" ? <> · <span data-testid="export-credits">{t("export.credits", { credits: report.credits })}</span></> : null}</p>
             <div className="row">
               <button type="button" className="primary" onClick={() => void api.revealExport()}>{t("export.openFolder")}</button>
               <button type="button" data-testid="export-again" onClick={() => { setReport(null); setLog([]); setError(null); }}>{t("export.again")}</button>

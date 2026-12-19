@@ -115,7 +115,17 @@ When nothing is selected, the panel shows **Put on the stage** (Добавить
 сцену): your pictures, characters and sounds. The shelf has three tabs,
 **Pictures** (Картинки), **Characters** (Персонажи) and **Sound** (Звук), and a
 search box to filter them. Drag one onto the stage, or click it to add it to
-this moment.
+this moment. While a moment has no background yet, the stage says **Drag a
+picture here from the shelf** (Перетащите сюда картинку с полки). **Import**
+(Импорт) at the top of the shelf opens the file dialog right there: the files go
+onto the shelf (and into the Library), and a note says how many, for example
+"Added 3 files" («Добавлено 3 файла»). The shelf never shows the game's own
+look (button frames, box and panel pictures, icons); those are in the
+Library under **Game look** (Оформление игры). A screen's background (the
+title or a menu background) stays on the shelf, and so does any picture you
+used in a moment, even after you swap it out. After a style replaces the old
+look, its frames stay under Game look until you reopen the project; then
+they show as ordinary unused pictures.
 
 A picture goes on the stage as what it looks like. A picture with see-through
 edges, or one much narrower than the stage, comes in as a character where you
@@ -135,7 +145,8 @@ picture from a folder onto that tab.
 You can also drop files from a folder onto the stage. They are copied into the
 project first. One picture or sound goes on this moment, like one from the
 panel, and **Shift** works the same. Two or more files only go to the shelf (in
-the panel) and the Library, and nothing changes on the stage. After a sound is
+the panel) and the Library, and nothing changes on the stage. Files dropped
+anywhere else in **Scenes** (beside the stage) go to the shelf the same way. After a sound is
 added, a note says which moment it is in, and the moment's card shows ♪ (♪2 when
 there are two sounds).
 
@@ -207,7 +218,7 @@ over the button instead.
 | --- | --- |
 | Add the next answer | **Enter** while typing an answer. |
 | Move an answer up or down | **Alt+↑** or **Alt+↓** while typing it, or drag its **⠿** handle in the panel, or **↑** and **↓** there. |
-| Remove an answer | Delete all its words and press **Backspace** once more (or **Esc**), or focus it with **Tab** and press **Delete**. An answer left without words goes when you stop typing; **Undo** (Отменить) brings it back. A choice keeps at least one answer. |
+| Remove an answer | Delete all its words and press **Backspace** once more (or **Esc**), or focus it with **Tab** and press **Delete**. An answer left without words goes when you stop typing; **Undo** (Отменить) brings it back. A choice keeps at least one answer; with only one, the player just clicks it to go on. |
 | Choose where it leads | Click the tag beside the answer, then a scene, or **Continue here** (Продолжить здесь). A dashed **Where? Choose** (Куда? Выбрать) tag means the answer leads nowhere yet. |
 | Make a new scene for it | Click the tag, then **New scene** (Новая сцена). The scene gets the answer's words as its title (with **(2)** if that title is taken) and appears on the Map next to this one; **Open it** (Открыть) goes there. |
 | Show it only sometimes | **Condition** (Условие) in the panel opens the answer's condition. |
@@ -428,6 +439,11 @@ moment in another window shape: **Project ratio** (Формат проекта),
 **4:3** or **21:9**. If the step has a transition or an animation, a ▶ button
 plays it.
 
+When the stage had to guess how the story got to this moment, a line above it
+says so in plain words, with the moment's number as on its card, for example
+"Shown: at moment 2, the first answer the player can pick was chosen"
+(«Показано: в моменте 2 выбран первый доступный ответ»).
+
 
 ## Map: how scenes connect
 
@@ -558,7 +574,15 @@ everything else the player sees around the story. It has its own guide:
 ## Project
 
 **Project** (Проект) holds the story's title, the scene it starts with, the save
-ID and the variables: the things your story remembers.
+ID and the variables: the things your story remembers. **+ New variable**
+(+ Новая переменная) adds it at the end of the list and puts the cursor in its
+name; the note right under it offers **Undo** (Отменить).
+
+A new project starts with the game's own words (menus, headings, hints, the
+first scene «Начало») in the editor's language, so a project made in Russian
+gives a game in Russian. They are ordinary settings of the game: change them
+under **Screens** → **All settings** (Все настройки). The line under the title
+on the title screen starts empty.
 
 Don't change **Save ID** (ID сохранения) after you have given the game to
 players. The game would no longer find their saves.

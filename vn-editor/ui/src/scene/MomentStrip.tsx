@@ -44,11 +44,12 @@ function MomentStill({ scene, step, exit, leadIn, fallback }: { scene: string; s
 
 /** One step in "Show every step": drag it, or Alt+↑/↓, Delete and the context
  * menu on the focused card. */
-function StepCard({ step, index, active, variables, onSelect, onKey, onMenu }: {
+function StepCard({ step, index, active, variables, names, onSelect, onKey, onMenu }: {
   step: Step;
   index: number;
   active: boolean;
   variables: Project["meta"]["variables"];
+  names: Pick<Project, "characters" | "scenes">;
   onSelect: () => void;
   onKey: (event: React.KeyboardEvent<HTMLButtonElement>) => void;
   onMenu: (event: MouseEvent<HTMLButtonElement>) => void;
@@ -81,7 +82,7 @@ function StepCard({ step, index, active, variables, onSelect, onKey, onMenu }: {
     >
       <span>{index + 1}</span>
       <b>{t(stepKindKey(step.type))}</b>
-      <em>{stepSummary(step, variables)}</em>
+      <em>{stepSummary(step, variables, names)}</em>
     </button>
   );
 }
@@ -267,6 +268,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                   index={index}
                   active={index === selectedStep}
                   variables={project.meta.variables}
+                  names={project}
                   onSelect={() => onSelectStep(index)}
                   onKey={(event) => stepKey(event, index)}
                   onMenu={(event) => openStepMenu(event, index)}
@@ -296,7 +298,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                     : wait?.type === "background"
                       // The picture's name, not its path (QA F18).
                       ? cleanAssetName(wait.asset) || t("summary.noImage")
-                      : wait ? stepSummary(wait, project.meta.variables) : t("strip.add.choice");
+                      : wait ? stepSummary(wait, project.meta.variables, project) : t("strip.add.choice");
                 const speaker = wait?.type === "line" ? characterName(project as any, wait.speaker) : "";
                 const lineText = wait?.type === "line" ? (plainWords(wait.text) || t("summary.emptyLine")) : summary;
                 const picUrl = thumb.background ? previews[thumb.background] : null;

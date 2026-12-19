@@ -997,6 +997,10 @@ export function StoryStage({
           iframeRef={iframeRef}
         />
       )}
+      {!dropLabel && !dropBox && stateAt && !stateAt.visual.background && mode === "live" && (
+        // An empty stage says what to do first (QA minor); gone once there is a background.
+        <p className="stage-empty-hint" data-testid="stage-empty-hint">{t("stage.emptyHint")}</p>
+      )}
       {dropLabel && (
         <div className={`stage-drop${dropFill ? " fill" : ""}`} data-testid="stage-drop" data-files={filePlan?.kind}>
           <span>{dropLabel}</span>

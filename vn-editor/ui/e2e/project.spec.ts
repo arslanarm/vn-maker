@@ -27,7 +27,7 @@ test("declare a variable, use it in a choice condition and rename it", async ({ 
 
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await selectStepByText(page, /1 option/);
+  await selectStepByText(page, /1 answer/);
   await answerConditionEditor(page, 0);
   await expect(answerConditionField(page, 0)).toHaveValue("courage");
 });
@@ -86,7 +86,7 @@ test("variable display name shows in the condition picker and survives save and 
   );
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
-  await selectStepByText(page, /1 option/);
+  await selectStepByText(page, /1 answer/);
   await answerConditionEditor(page, 0);
   await expect(answerConditionField(page, 0).locator('option[value="met_anna"]')).toHaveText(/Познакомились с Анной/);
 });

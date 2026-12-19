@@ -570,7 +570,7 @@ mod tests {
         let parent = root.join("parent");
         std::fs::create_dir_all(&parent).unwrap();
         let (project_root, snapshot) =
-            crate::project::create_project(&parent, "Recovery Test", 1280, 720).unwrap();
+            crate::project::create_project(&parent, "Recovery Test", 1280, 720, "en").unwrap();
         let root = std::fs::canonicalize(project_root).unwrap();
         let (project, theme, screens, _assets) = crate::project::read_project_dir(&root).unwrap();
         assert_eq!(snapshot.project, project);

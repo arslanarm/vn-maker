@@ -350,7 +350,9 @@ test("the last answer stays; answers are reordered by dragging in the panel", as
   await expect.poll(options).toEqual(["Climb down"]);
   const remove = page.getByTestId("stage-panel-answer-0").getByRole("button", { name: "Remove answer" });
   await expect(remove).toBeDisabled();
-  await expect(page.getByTestId("stage-inspector")).toContainText("A choice needs at least one answer.");
+  // One answer is a legit "click to go on": a quiet hint, not an error (#ns9fqdp9).
+  await expect(page.getByTestId("stage-one-answer")).toHaveText("Only one answer: the player just clicks it. Add a second one to give a choice.");
+  await expect(page.getByTestId("stage-inspector")).not.toContainText("A choice needs at least one answer.");
   // On the stage too: Backspace on the empty last answer keeps it.
   const button = (await page.locator('[data-stage-item="game.choice.0"]').boundingBox())!;
   await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);

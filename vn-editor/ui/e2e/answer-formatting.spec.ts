@@ -11,7 +11,7 @@ async function openStepChoice(page: Page, locale: "en" | "ru") {
   await page.goto("/");
   await page.getByRole("button", { name: TEXT[locale].open }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Talking with Anna/ }).click();
-  await selectStepByText(page, locale === "ru" ? /вариант/i : /option/i);
+  await selectStepByText(page, locale === "ru" ? /ответ/i : /answer/i);
   await expect(page.getByTestId("story-stage")).toHaveAttribute("data-stage-mode", "live", { timeout: 30_000 });
   await expect(page.locator('[data-stage-item="game.choice.0"]')).toBeAttached({ timeout: 15_000 });
   await expect(panel(page)).toHaveAttribute("data-choice", "step");
