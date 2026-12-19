@@ -55,6 +55,11 @@ export function ProjectScreen() {
   const [added, setAdded] = useState<string | null>(null);
   // Focused once, right after the add (never again when Undo brings the id back).
   const [focusNew, setFocusNew] = useState<string | null>(null);
+  const addedNote = useRef<HTMLParagraphElement>(null);
+  // After the row scrolled itself into view: the note under it too.
+  useEffect(() => {
+    if (added) addedNote.current?.scrollIntoView({ block: "nearest" });
+  }, [added]);
   const [gameId, setGameId] = useState(snapshot?.project.meta.game_id ?? "");
   const [gameIdError, setGameIdError] = useState<string | null>(null);
   const historyRevision = useEditor((state) => state.historyRevision);
@@ -227,21 +232,6 @@ export function ProjectScreen() {
               {t("project.newVariable")}
             </button>
           </div>
-          {added && variables.some((variable) => variable.id === added) && (
-            <p className="project-added-note" role="status" data-testid="variable-added-note">
-              {t("project.addedVariable", { id: added })}
-              <button
-                type="button"
-                className="small"
-                onClick={() => {
-                  useEditor.getState().undo();
-                  setAdded(null);
-                }}
-              >
-                {t("shell.undo")}
-              </button>
-            </p>
-          )}
           <p className="muted">
             {t("project.variablesHint")}
           </p>
@@ -275,6 +265,22 @@ export function ProjectScreen() {
                 </ul>
               </SortableContext>
             </DndContext>
+          )}
+          {/* Right under the new (last) row, so both are in view together. */}
+          {added && variables.some((variable) => variable.id === added) && (
+            <p className="project-added-note" role="status" data-testid="variable-added-note" ref={addedNote}>
+              {t("project.addedVariable", { id: added })}
+              <button
+                type="button"
+                className="small"
+                onClick={() => {
+                  useEditor.getState().undo();
+                  setAdded(null);
+                }}
+              >
+                {t("shell.undo")}
+              </button>
+            </p>
           )}
         </section>
       </div>

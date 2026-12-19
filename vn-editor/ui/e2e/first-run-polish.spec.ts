@@ -176,6 +176,9 @@ for (const lang of LANGS) {
     await expect(name).toBeInViewport({ ratio: 1 });
     const note = page.getByTestId("variable-added-note");
     await expect(note).toContainText(ru ? `Добавлена переменная ${id}.` : `Variable ${id} added.`);
+    // The note stands right under the new row: both in view together.
+    await expect(note).toBeInViewport({ ratio: 1 });
+    await expect(name).toBeInViewport({ ratio: 1 });
     await expect(page.locator(".project-screen > .notice")).toHaveCount(0);
     // At 1280 the Project panel is narrow: «Отменить» stays one word on one line.
     const undo = note.getByRole("button", { name: ru ? "Отменить" : "Undo" });
