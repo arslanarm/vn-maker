@@ -214,6 +214,40 @@ pub fn visual_state_at(
     .to_string()
 }
 
+/// The stage "Play from here" starts on at `step_id` of `scene` (the one the
+/// earlier steps built, `story_state_before`), for the browser mock's player:
+/// `{"step": n, "background": .., "sprites": [ids in draw order], "music": ..}`.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn play_start_stage(project_json: &str, scene: &str, step_id: &str) -> String {
+    let project: Project = match serde_json::from_str(project_json) {
+        Ok(project) => project,
+        Err(error) => return error_json(error),
+    };
+    let Some(index) = project
+        .scene(scene)
+        .and_then(|found| found.steps.iter().position(|step| step.id() == step_id))
+    else {
+        return error_json(format!("unknown step `{step_id}` in scene `{scene}`"));
+    };
+    let state = match vn_core::story::story_state_before(&project, scene, index, None) {
+        Ok(state) => state,
+        Err(error) => return error_json(error),
+    };
+    let sprites: Vec<&str> = state
+        .visual
+        .sprites_in_draw_order()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    json!({
+        "step": state.step,
+        "background": state.visual.background,
+        "sprites": sprites,
+        "music": state.visual.music.as_ref().map(|music| music.asset.clone()),
+    })
+    .to_string()
+}
+
 /// Validate an animation sidecar; `dims_json` is `[[w,h], ...]` or empty.
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn validate_animation_sidecar(path: &str, json: &str, dims_json: &str) -> String {

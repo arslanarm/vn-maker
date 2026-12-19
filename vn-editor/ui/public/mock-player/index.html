@@ -56,6 +56,7 @@
     <main id="controls">
       <h1>Mock player</h1>
       <p>Scene: <code id="scene"></code></p>
+      <p id="start-stage" data-testid="mock-start-stage" hidden>Starts on: background <code id="start-bg" data-testid="mock-start-bg"></code>, sprites <code id="start-sprites" data-testid="mock-start-sprites"></code>, music <code id="start-music" data-testid="mock-start-music"></code></p>
       <p class="row">
         <button id="end" type="button">Play to end</button>
         <button id="stuck" type="button">Force stuck</button>
@@ -80,6 +81,14 @@
       const params = new URLSearchParams(location.search);
       const scene = params.get("scene") || "";
       document.getElementById("scene").textContent = scene;
+      // "Play from here": the stage the earlier steps built (the editor's mock
+      // passes vn-core's `play_start_stage`; the real player draws it).
+      if (params.has("bg")) {
+        document.getElementById("start-stage").hidden = false;
+        document.getElementById("start-bg").textContent = params.get("bg") || "none";
+        document.getElementById("start-sprites").textContent = params.get("sprites") || "none";
+        document.getElementById("start-music").textContent = params.get("music") || "none";
+      }
       const status = document.getElementById("status");
       if (params.get("still") === "1" || params.get("still") === "true") document.body.classList.add("still");
       function post(type, extra) {
