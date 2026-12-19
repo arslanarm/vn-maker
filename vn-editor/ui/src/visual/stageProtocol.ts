@@ -14,6 +14,8 @@ export interface StageCapabilities {
   momentStills: number;
   /** Answers measured on their buttons (`op: "choice_text"`). */
   choiceText: number;
+  /** Caption lines measured on the scene (`op: "text"` + `game.dialogue.caption`). */
+  captionText: number;
   /** A step's effect part-way (`vn-preview-scrub`, `effect_scrub_version`). */
   effectScrub: number;
   /** A scene change part-way (`vn-preview-scrub` with `to_scene`,
@@ -36,6 +38,7 @@ export function parseStageCapabilities(data: unknown): StageCapabilities | null 
     storyElements: version("story_elements"),
     momentStills: version("moment_stills"),
     choiceText: version("choice_text"),
+    captionText: version("caption_text"),
     effectScrub: version("effect_scrub"),
     sceneScrub: version("scene_transition_scrub"),
   };

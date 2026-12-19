@@ -4596,6 +4596,58 @@ fn caption_metrics(
     (max_width, max_lines, size, letter_spacing)
 }
 
+/// Geometry of the caption text block on the stage. Shared by drawing and the
+/// editor's preview query (`visual_query` and `text_overlay`), so the selection
+/// frame, hit-test and text field sit exactly where the player draws the words.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct CaptionTextGeometry {
+    pub rect: Area,
+    pub anchor_x: f32,
+    pub anchor_y: f32,
+    pub block_w: f32,
+    pub total_h: f32,
+    pub line_height: f32,
+    pub letter_spacing: f32,
+    pub first_baseline: f32,
+    pub align: vn_core::theme::Align,
+}
+
+pub(crate) fn caption_text_geometry(
+    theme: &Theme,
+    layout: &UiLayout,
+    caption_style: Option<&str>,
+    lines: usize,
+    sw: f32,
+    sh: f32,
+) -> CaptionTextGeometry {
+    let style = caption_style_for(theme, caption_style);
+    let (block_w, _, text_size, letter_spacing) = caption_metrics(theme, layout, caption_style);
+    let base_line_h = (text_size as f32 * 1.25).max(1.0);
+    let line_space = layout.h(style.line_spacing) as f32;
+    let line_height = base_line_h + line_space;
+    let count = lines.max(1) as f32;
+    let total_h = count * base_line_h + (count - 1.0) * line_space;
+    let anchor_x = sw * style.position.x as f32;
+    let anchor_y = sh * style.position.y as f32;
+    let rect = Area {
+        x: anchor_x - block_w / 2.0,
+        y: anchor_y - total_h / 2.0,
+        w: block_w,
+        h: total_h,
+    };
+    CaptionTextGeometry {
+        rect,
+        anchor_x,
+        anchor_y,
+        block_w,
+        total_h,
+        line_height,
+        letter_spacing,
+        first_baseline: rect.y + text_size as f32,
+        align: style.align,
+    }
+}
+
 /// Normal lines use the active dialogue mode; captions use their own style.
 fn line_metrics(
     theme: &Theme,
@@ -4980,6 +5032,7 @@ fn stage_view(story: &Story, ui: &Ui) -> crate::stage::StageView {
         StoryScreen::Line(dialogue) => StageFrame::Line {
             speaker_name: dialogue.speaker.clone(),
             caption: dialogue.caption,
+            caption_style: dialogue.caption_style.clone(),
             lines: dialogue.pages.get(dialogue.page).map_or(0, Vec::len),
         },
         StoryScreen::Choice { options, .. } => {
@@ -5037,7 +5090,8 @@ fn font_faces(bundle: &Bundle) -> [[Option<String>; 4]; 3] {
     })
 }
 
-/// Metrics of the dialogue box line on screen; `None` for anything else.
+/// Metrics of the line on screen (dialogue box or caption); `None` for
+/// anything else.
 #[cfg(target_arch = "wasm32")]
 fn text_overlay(
     screen: &StoryScreen,
@@ -5051,13 +5105,29 @@ fn text_overlay(
     let StoryScreen::Line(dialogue) = screen else {
         return None;
     };
-    if dialogue.caption {
-        return None;
-    }
+    let caption = dialogue.caption;
+    let caption_style =
+        caption.then(|| caption_style_for(theme, dialogue.caption_style.as_deref()));
     let speaker = dialogue.has_speaker();
     let size = dialogue.text_size;
+    let role = caption_style
+        .as_ref()
+        .and_then(|style| style.font)
+        .unwrap_or(FontRole::Dialogue);
     // ADV centres its block on the lines of the page: measure it the same way.
-    let (first_baseline, line_height) = if theme.dialogue.mode == DialogueMode::Adv {
+    // Captions use their own block geometry, shared with drawing.
+    let (first_baseline, line_height) = if let Some(_style) = &caption_style {
+        let page_lines = dialogue.pages.get(dialogue.page).map_or(0, Vec::len);
+        let geometry = caption_text_geometry(
+            theme,
+            layout,
+            dialogue.caption_style.as_deref(),
+            page_lines,
+            layout.window_w.max(1.0),
+            layout.window_h.max(1.0),
+        );
+        (geometry.first_baseline, geometry.line_height)
+    } else if theme.dialogue.mode == DialogueMode::Adv {
         let geometry = AdvGeometry::new(theme, layout, speaker, text_scale);
         let lines = dialogue.pages.get(dialogue.page).map_or(1, Vec::len);
         let block = geometry.block_for_lines(lines);
@@ -5070,7 +5140,7 @@ fn text_overlay(
             geometry.line_height,
         )
     };
-    let (ascent, descent) = fonts.dialogue.line_metrics(size as f32)?;
+    let (ascent, descent) = fonts.for_role(role).line_metrics(size as f32)?;
     let mut end = dialogue.starts.get(dialogue.page).copied().unwrap_or(0);
     let lines = dialogue
         .pages
@@ -5092,23 +5162,45 @@ fn text_overlay(
         let role = match font {
             Some("name") => FontRole::Name,
             Some("ui") => FontRole::Ui,
-            _ => FontRole::Dialogue,
+            _ => role,
         };
         let (_, faux_bold, faux_italic) = fonts.resolve_rich(role, bold, italic);
         (faux_bold, faux_italic)
     });
     // ADV quotes are the player's, not the line's: report them apart (see
     // `ingame::adv_display_text`, which adds them to spoken lines only).
-    let (quote_open, quote_close, text) = ingame::split_adv_quotes(
-        &dialogue.raw,
-        speaker,
-        theme.dialogue.mode,
-        &theme.dialogue.adv,
-    );
+    let (quote_open, quote_close, text) = if caption {
+        (String::new(), String::new(), dialogue.raw.clone())
+    } else {
+        ingame::split_adv_quotes(
+            &dialogue.raw,
+            speaker,
+            theme.dialogue.mode,
+            &theme.dialogue.adv,
+        )
+    };
+    let color = caption_style
+        .as_ref()
+        .map(|style| style.color.clone())
+        .unwrap_or_else(|| theme.dialogue.text.color.clone());
+    let align = caption_style.as_ref().map(|style| match style.align {
+        vn_core::theme::Align::Left => "left",
+        vn_core::theme::Align::Center => "center",
+        vn_core::theme::Align::Right => "right",
+    });
+    let letter_spacing = caption_style
+        .as_ref()
+        .map(|style| layout.w(style.letter_spacing) as f32)
+        .unwrap_or(0.0);
     Some(crate::visual_query::TextOverlay {
         text,
         quote_open,
         quote_close,
+        caption,
+        font_role: role,
+        color,
+        align,
+        letter_spacing,
         first_baseline,
         size,
         line_height,
@@ -10684,6 +10776,11 @@ fn choice_overlay(
         text: option.text.clone(),
         quote_open: String::new(),
         quote_close: String::new(),
+        caption: false,
+        font_role: label.role,
+        color: theme.choices.button.text.color.clone(),
+        align: None,
+        letter_spacing: 0.0,
         first_baseline: label.first_baseline,
         size: label.size.round() as u16,
         line_height: label.line_height,
@@ -11359,23 +11456,25 @@ fn draw_caption(
     let style = caption_style_for(theme, dialogue.caption_style.as_deref());
     let role = style.font.unwrap_or(vn_core::theme::FontRole::Dialogue);
     let base_color = theme_color(&style.color);
-    let letter_spacing = layout.w(style.letter_spacing) as f32;
-    let line_space = layout.h(style.line_spacing) as f32;
-    let base_line_h = (dialogue.text_size as f32 * 1.25).max(1.0);
-    let line_h = base_line_h + line_space;
     let lines = dialogue
         .pages
         .get(dialogue.page)
         .map(Vec::as_slice)
         .unwrap_or(&[]);
-    let total_h = if lines.is_empty() {
-        0.0
-    } else {
-        lines.len() as f32 * base_line_h + (lines.len() - 1) as f32 * line_space
-    };
-    let anchor_x = sw * style.position.x as f32;
-    let anchor_y = sh * style.position.y as f32;
-    let block_w = layout.area.w * style.max_width as f32;
+    let geometry = caption_text_geometry(
+        theme,
+        layout,
+        dialogue.caption_style.as_deref(),
+        lines.len(),
+        sw,
+        sh,
+    );
+    let letter_spacing = geometry.letter_spacing;
+    let line_h = geometry.line_height;
+    let total_h = geometry.total_h;
+    let anchor_x = geometry.anchor_x;
+    let anchor_y = geometry.anchor_y;
+    let block_w = geometry.block_w;
     if let Some(frame) = &style.frame {
         let pad_x = layout.w(frame.padding.left + frame.padding.right);
         let pad_y = layout.h(frame.padding.top + frame.padding.bottom);
@@ -11422,6 +11521,10 @@ fn draw_caption(
             );
         }
     }
+    // While the editor's text field is open the frame stays and the letters go.
+    if crate::visual_query::text_hidden() {
+        return;
+    }
     let outline_width = style
         .outline
         .as_ref()
@@ -11440,11 +11543,11 @@ fn draw_caption(
             base_color,
             letter_spacing,
             line_h,
-            total_h,
-            anchor_x,
-            anchor_y,
-            block_w,
-            style.align,
+            geometry.total_h,
+            geometry.anchor_x,
+            geometry.anchor_y,
+            geometry.block_w,
+            geometry.align,
         );
         // Prepare faux-italic glyph textures before switching to a caption
         // render target so no nested camera switch happens inside it.
@@ -11472,13 +11575,13 @@ fn draw_caption(
         draw_caption_fill_glyphs(&glyphs, &style, layout);
         return;
     }
-    let mut y = anchor_y - total_h / 2.0 + dialogue.text_size as f32;
+    let mut y = geometry.first_baseline;
     for line in lines {
         let revealed = dialogue.typing.revealed.floor() as usize;
-        let mut x = match style.align {
-            vn_core::theme::Align::Left => anchor_x - block_w * 0.5,
-            vn_core::theme::Align::Right => anchor_x + block_w * 0.5 - line.width,
-            vn_core::theme::Align::Center => anchor_x - line.width / 2.0,
+        let mut x = match geometry.align {
+            vn_core::theme::Align::Left => geometry.anchor_x - geometry.block_w * 0.5,
+            vn_core::theme::Align::Right => geometry.anchor_x + geometry.block_w * 0.5 - line.width,
+            vn_core::theme::Align::Center => geometry.anchor_x - line.width / 2.0,
         };
         let mut gi = 0usize;
         while gi < line.glyphs.len() {

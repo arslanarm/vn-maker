@@ -51,6 +51,7 @@ interface StageSession {
   /** The player measures answers on their buttons; without it an answer is
    * typed in the editor's own box and no answer is checked for fit. */
   choiceText: boolean;
+  captionText: boolean;
   characters: Record<string, StageCharacter>;
   /** A drag in progress: the panel shows its numbers before they are written. */
   dragged: { character: string; place: Placement } | null;
@@ -104,6 +105,7 @@ export const useStage = create<StageSession>(() => ({
   client: null,
   mode: "pending",
   choiceText: false,
+  captionText: false,
   characters: {},
   dragged: null,
   shelfDrag: null,

@@ -23,7 +23,7 @@ import { scrubModeFor } from "./effectTarget";
 import { StageTyping, type LineFallback } from "./StageTyping";
 import { keepsTyping, STAGE_LEAVE_EVENT, type TypingAt } from "./stageLeave";
 import { askAction } from "./stageAsk";
-import { cycleHit, hitsAt, outlineRect, reachOf, storyTarget, type Reach } from "./storyElements";
+import { cycleHit, hitsAt, outlineRect, reachOf, remapLineSelection, storyTarget, type Reach } from "./storyElements";
 import { stageTab } from "./keyboardRegions";
 import { StageNote } from "./StageNote";
 import { planFileDrop, type DraggedFile } from "./fileDrop";
@@ -225,7 +225,7 @@ export function StoryStage({
       const caps = parseStageCapabilities(event.data);
       if (caps) {
         window.clearInterval(retry);
-        useStage.setState({ mode: stageMode(caps), choiceText: caps.choiceText >= 1, effectScrub: caps.effectScrub >= 1, sceneScrub: caps.sceneScrub >= 1 });
+        useStage.setState({ mode: stageMode(caps), choiceText: caps.choiceText >= 1, captionText: caps.captionText >= 1, effectScrub: caps.effectScrub >= 1, sceneScrub: caps.sceneScrub >= 1 });
         if (caps.visualQuery >= 1) refresh();
         return;
       }
@@ -233,7 +233,7 @@ export function StoryStage({
       client.handle(event.data);
     };
     window.addEventListener("message", onMessage);
-    useStage.setState({ client, mode: "pending", choiceText: false, effectScrub: false, sceneScrub: false });
+    useStage.setState({ client, mode: "pending", choiceText: false, captionText: false, effectScrub: false, sceneScrub: false });
     ask();
     return () => {
       closed = true;
@@ -266,6 +266,13 @@ export function StoryStage({
     // Only a new moment or state can take the selection away.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stateAt]);
+
+  // Box ↔ caption ↔ ADV: follow the selected line to the element the player
+  // reports now, so its frame stays on the words and moves with them.
+  useEffect(() => {
+    const next = remapLineSelection(selectedId, hits);
+    if (next !== selectedId) select(next);
+  }, [hits, selectedId, select]);
 
   // Typing belongs to its line (or answer) on its moment: leaving either
   // closes the field, the bar and its "More" (QA F1).

@@ -948,6 +948,7 @@ fn simulated_view(project: &Project, state: PreviewGameState) -> Option<StageVie
         PreviewFrame::Line(line) => StageFrame::Line {
             speaker_name: line.speaker_name.clone(),
             caption: line.presentation == vn_core::model::LinePresentation::Caption,
+            caption_style: line.caption_style.clone(),
             lines: 1,
         },
         PreviewFrame::Choice(options) => StageFrame::Choice(
@@ -984,20 +985,29 @@ fn game_screen(
     let view = env.view.or(simulated.as_ref());
     let mut speaker_name: Option<String> = None;
     let mut line_len = 0usize;
+    let mut caption_line: Option<(usize, Option<String>)> = None;
     let mut choice_options: &[usize] = &[];
     let mut is_line = false;
     if let Some(view) = view {
         story_elements(out, project, layout, state_name, view, env);
         match &view.frame {
-            // Captions have their own style and no dialogue box.
             StageFrame::Line {
                 speaker_name: name,
                 caption: false,
                 lines,
+                ..
             } => {
                 is_line = true;
                 speaker_name = name.clone();
                 line_len = *lines;
+            }
+            StageFrame::Line {
+                caption: true,
+                caption_style,
+                lines,
+                ..
+            } => {
+                caption_line = Some((*lines, caption_style.clone()));
             }
             StageFrame::Choice(options) => choice_options = options,
             _ => {}
@@ -1157,6 +1167,28 @@ fn game_screen(
                 state_name,
                 None,
             );
+        }
+    } else if let Some((lines, caption_style)) = caption_line {
+        let geometry = crate::runtime::caption_text_geometry(
+            theme,
+            layout,
+            caption_style.as_deref(),
+            lines,
+            layout.window_w.max(1.0),
+            layout.window_h.max(1.0),
+        );
+        push(
+            out,
+            "game.dialogue.caption",
+            geometry.rect,
+            theme,
+            screens,
+            screen,
+            state_name,
+            None,
+        );
+        if let Some(view) = view {
+            mark_story_field(out, view, line_step.clone(), "text".into());
         }
     }
     // Quick bar: inline or the preview-opened drawer.
@@ -2087,6 +2119,16 @@ pub struct TextOverlay {
     /// The editor draws them around its field, outside the typed letters.
     pub quote_open: String,
     pub quote_close: String,
+    /// A caption line drawn on the scene, not in the dialogue box.
+    pub caption: bool,
+    /// Font role the line is drawn in (`FontRole` as JSON).
+    pub font_role: vn_core::theme::FontRole,
+    /// Colour of the line's own letters.
+    pub color: String,
+    /// Caption alignment (`left`/`center`/`right`), if it is a caption.
+    pub align: Option<&'static str>,
+    /// Extra space between caption letters, in window pixels.
+    pub letter_spacing: f32,
     /// First baseline in window pixels.
     pub first_baseline: f32,
     pub size: u16,
@@ -2112,14 +2154,17 @@ pub fn text_response(
 ) -> serde_json::Value {
     let find = |id: &str| snapshot.elements.iter().find(|element| element.id == id);
     let adv = theme.dialogue.mode == vn_core::theme::DialogueMode::Adv;
-    let text = find(if adv {
+    let caption = overlay.is_some_and(|overlay| overlay.caption);
+    let text = find(if caption {
+        "game.dialogue.caption"
+    } else if adv {
         "game.dialogue.adv.text"
     } else {
         "game.dialogue.text"
     })
     .filter(|_| overlay.is_some());
     // ADV writes the name inside the text block: there is no plate to click.
-    let name = find("game.dialogue.name").filter(|_| overlay.is_some() && !adv);
+    let name = find("game.dialogue.name").filter(|_| overlay.is_some() && !adv && !caption);
     let layout = &snapshot.layout;
     let name_style = if adv {
         &theme.dialogue.adv.name_style
@@ -2149,21 +2194,45 @@ pub fn text_response(
             "bold_italic": bold_italic,
         })
     };
+    let role_index = match overlay.font_role {
+        vn_core::theme::FontRole::Dialogue => 0,
+        vn_core::theme::FontRole::Name => 1,
+        vn_core::theme::FontRole::Ui => 2,
+    };
+    let role_name = |role: vn_core::theme::FontRole| match role {
+        vn_core::theme::FontRole::Dialogue => "dialogue",
+        vn_core::theme::FontRole::Name => "name",
+        vn_core::theme::FontRole::Ui => "ui",
+    };
+    let family = if overlay.caption {
+        Some(role_name(overlay.font_role))
+    } else {
+        text_style.font.map(role_name)
+    };
+    let color = if overlay.caption {
+        overlay.color.as_str()
+    } else {
+        text_style.color.as_str()
+    };
     value["source"] = serde_json::json!(overlay.text);
     value["quote_open"] = serde_json::json!(overlay.quote_open);
     value["quote_close"] = serde_json::json!(overlay.quote_close);
     value["font"] = serde_json::json!({
-        "family": text_style.font,
-        "color": text_style.color,
+        "family": family,
+        "color": color,
         "size": overlay.size,
         "line_height": overlay.line_height,
         "ascent": overlay.ascent,
         "descent": overlay.descent,
         "baseline": overlay.first_baseline - text.rect.y,
+        "letter_spacing": overlay.letter_spacing,
         "name_size": layout.font_size(name_style.size),
         "name_line_height": layout.line_height(name_style.size, name_style.line_spacing),
     });
-    value["font_file"] = serde_json::json!(overlay.faces[0][0]);
+    if let Some(align) = overlay.align {
+        value["align"] = serde_json::json!(align);
+    }
+    value["font_file"] = serde_json::json!(overlay.faces[role_index][0]);
     value["font_faces"] = serde_json::json!({
         "dialogue": faces(0),
         "name": faces(1),
@@ -3632,6 +3701,7 @@ mod tests {
             (Some(line), _) => StageFrame::Line {
                 speaker_name: line.speaker_name.clone(),
                 caption: line.presentation == vn_core::model::LinePresentation::Caption,
+                caption_style: line.caption_style.clone(),
                 lines: 1,
             },
             _ => StageFrame::Blank,
@@ -3814,12 +3884,16 @@ mod tests {
             .elements
             .iter()
             .any(|e| e.id.starts_with("game.dialogue.")));
-        // A caption has no dialogue box to select.
+        // A caption has no dialogue box to select: its own text rect instead.
         let caption = stage_snapshot(7, None);
+        assert!(caption
+            .elements
+            .iter()
+            .any(|e| e.id == "game.dialogue.caption"));
         assert!(!caption
             .elements
             .iter()
-            .any(|e| e.id.starts_with("game.dialogue.")));
+            .any(|e| e.id.starts_with("game.dialogue.") && e.id != "game.dialogue.caption"));
     }
 
     #[test]
@@ -3881,6 +3955,117 @@ mod tests {
     }
 
     #[test]
+    fn caption_line_uses_the_caption_rect_from_the_player() {
+        use vn_core::theme::{Align, CaptionStyle, Point};
+        let mut theme = Theme::default();
+        theme.captions.styles.insert(
+            "default".into(),
+            CaptionStyle {
+                position: Point { x: 0.25, y: 0.2 },
+                max_width: 0.5,
+                size: 40.0,
+                line_spacing: 8.0,
+                align: Align::Left,
+                ..CaptionStyle::default()
+            },
+        );
+        let snap = stage_snapshot_with(&theme, 7, None);
+        let caption = snap
+            .elements
+            .iter()
+            .find(|element| element.id == "game.dialogue.caption")
+            .expect("the caption text on the stage");
+        let expected =
+            crate::runtime::caption_text_geometry(&theme, &snap.layout, None, 1, 1280.0, 720.0);
+        assert_eq!(caption.rect, expected.rect);
+        assert_eq!(caption.step_id.as_deref(), Some("cap"));
+        assert_eq!(caption.field.as_deref(), Some("text"));
+        // Every style position keeps the block centred on the style's anchor.
+        for (x, y, align) in [
+            (0.1, 0.1, Align::Left),
+            (0.5, 0.5, Align::Center),
+            (0.9, 0.9, Align::Right),
+        ] {
+            theme.captions.styles.insert(
+                "default".into(),
+                CaptionStyle {
+                    position: Point { x, y },
+                    max_width: 0.5,
+                    size: 40.0,
+                    line_spacing: 8.0,
+                    align,
+                    ..CaptionStyle::default()
+                },
+            );
+            let geometry =
+                crate::runtime::caption_text_geometry(&theme, &snap.layout, None, 2, 1280.0, 720.0);
+            assert!((geometry.rect.x + geometry.rect.w / 2.0 - 1280.0 * x as f32).abs() < 0.01);
+            assert!((geometry.rect.y + geometry.rect.h / 2.0 - 720.0 * y as f32).abs() < 0.01);
+            assert!((geometry.rect.w - snap.layout.area.w * 0.5).abs() < 0.01);
+            assert_eq!(geometry.align, align);
+        }
+        theme.captions.styles.insert(
+            "default".into(),
+            CaptionStyle {
+                position: Point { x: 0.25, y: 0.2 },
+                max_width: 0.5,
+                size: 40.0,
+                line_spacing: 8.0,
+                align: Align::Left,
+                ..CaptionStyle::default()
+            },
+        );
+        assert!(!snap
+            .elements
+            .iter()
+            .any(|element| element.id == "game.dialogue.box"
+                || element.id == "game.dialogue.text"
+                || element.id == "game.dialogue.name"));
+        // A dialogue line in the same project still uses the dialogue box.
+        let dialogue = stage_snapshot_with(&theme, 6, None);
+        assert!(dialogue
+            .elements
+            .iter()
+            .any(|element| element.id == "game.dialogue.box"));
+        assert!(!dialogue
+            .elements
+            .iter()
+            .any(|element| element.id == "game.dialogue.caption"));
+        let overlay = TextOverlay {
+            text: "Ten".into(),
+            quote_open: String::new(),
+            quote_close: String::new(),
+            caption: true,
+            font_role: vn_core::theme::FontRole::Name,
+            color: "#abcdef".into(),
+            align: Some("left"),
+            letter_spacing: 3.0,
+            first_baseline: caption.rect.y + 40.0,
+            size: 40,
+            line_height: expected.line_height,
+            ascent: 32.0,
+            descent: 8.0,
+            lines: vec![(0, 3, 60.0)],
+            faces: [
+                [Some("assets/f.ttf".into()), None, None, None],
+                [Some("assets/n.ttf".into()), None, None, None],
+                [None, None, None, None],
+            ],
+            spans: vec![],
+        };
+        let text = text_response(&theme, &snap, Some(&overlay));
+        assert_eq!(text["source"], "Ten");
+        assert_eq!(text["font"]["color"], "#abcdef");
+        assert_eq!(text["font"]["family"], "name");
+        assert_eq!(text["font"]["letter_spacing"], 3.0);
+        assert_eq!(text["align"], "left");
+        assert!(text["name_rect"].is_null());
+        assert_eq!(text["font_file"], "assets/n.ttf");
+        assert!((text["wrap_width"].as_f64().unwrap() - caption.rect.w as f64).abs() < 0.01);
+        assert!((text["font"]["baseline"].as_f64().unwrap() - 40.0).abs() < 0.01);
+    }
+
+    #[test]
     fn text_response_measures_the_drawn_line_or_stays_empty() {
         let snap = stage_snapshot(6, None);
         let theme = Theme::default();
@@ -3891,6 +4076,11 @@ mod tests {
             text: "Hi".into(),
             quote_open: String::new(),
             quote_close: String::new(),
+            caption: false,
+            font_role: vn_core::theme::FontRole::Dialogue,
+            color: "#ffffff".into(),
+            align: None,
+            letter_spacing: 0.0,
             first_baseline: geometry.first_text_baseline(true, 28.0, 30.0),
             size: 30,
             line_height: geometry.line_height,
@@ -3929,6 +4119,11 @@ mod tests {
             text: "Hi".into(),
             quote_open: "«".into(),
             quote_close: "»".into(),
+            caption: false,
+            font_role: vn_core::theme::FontRole::Dialogue,
+            color: "#abcdef".into(),
+            align: None,
+            letter_spacing: 0.0,
             first_baseline: block.y + 40.0,
             size: 30,
             line_height: 36.0,
@@ -3971,6 +4166,11 @@ mod tests {
             text: "Run {b}away{/b}".into(),
             quote_open: String::new(),
             quote_close: String::new(),
+            caption: false,
+            font_role: vn_core::theme::FontRole::Dialogue,
+            color: "#ffe3b0".into(),
+            align: None,
+            letter_spacing: 0.0,
             first_baseline: button.y + 30.0,
             size: 24,
             line_height: 30.0,
