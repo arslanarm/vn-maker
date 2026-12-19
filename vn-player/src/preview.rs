@@ -17,6 +17,11 @@ pub struct SwapRequest {
     /// loaded bundle has screens.
     #[serde(default)]
     pub screens_json: Option<String>,
+    /// The editor's `asset_credits.json` text (`vn_core::credits::asset_credits_screen`),
+    /// or omitted/`"null"` when the asset authors page is off or empty. The
+    /// page is appended to the credits as `Bundle::open` does for an export.
+    #[serde(default)]
+    pub asset_credits_json: Option<String>,
 }
 
 pub const SWAP_LIMIT_BYTES: usize = 8 * 1024 * 1024;
@@ -30,7 +35,8 @@ pub fn parse_swap_request(text: &str) -> Result<SwapRequest, String> {
         .map_err(|error| format!("Preview swap payload is invalid: {error}"))?;
     let total = request.project_json.len()
         + request.theme_json.as_deref().unwrap_or("").len()
-        + request.screens_json.as_deref().unwrap_or("").len();
+        + request.screens_json.as_deref().unwrap_or("").len()
+        + request.asset_credits_json.as_deref().unwrap_or("").len();
     if total > SWAP_LIMIT_BYTES {
         return Err("Preview swap rejected: payload is larger than 8 MB; reloading.".into());
     }
@@ -280,6 +286,28 @@ pub fn swap_screens(
     Ok(Some(screens))
 }
 
+/// Append the request's asset authors page to the swapped screens, the same
+/// way `Bundle::open` does for an exported `asset_credits.json`.
+pub fn swap_asset_credits(
+    screens: Option<vn_core::screens::Screens>,
+    theme: &vn_core::theme::Theme,
+    request: &SwapRequest,
+) -> Result<Option<vn_core::screens::Screens>, String> {
+    let text = request
+        .asset_credits_json
+        .as_deref()
+        .unwrap_or("null")
+        .trim();
+    if text.is_empty() || text == "null" {
+        return Ok(screens);
+    }
+    let page = vn_core::credits::parse_asset_credits_screen(text)
+        .map_err(|error| format!("Preview swap failed: invalid asset credits: {error}"))?;
+    Ok(Some(vn_core::credits::screens_with_asset_credits(
+        screens, &page, theme,
+    )))
+}
+
 /// True when applying this swap would change the loaded bundle's screens data.
 /// The player cannot swap screens in place safely (menus read `bundle.screens()`
 /// and cache labels/durations), so a changed screens snapshot asks the editor
@@ -340,6 +368,7 @@ pub fn validate_swap(
         return Err(format!("Preview swap failed: {}", issue.message));
     }
     let screens = swap_screens(bundle, &project, request)?;
+    let screens = swap_asset_credits(screens, &theme, request)?;
     Ok((project, theme, screens))
 }
 
@@ -1136,6 +1165,7 @@ mod tests {
             project_json: "{broken".into(),
             theme_json: None,
             screens_json: None,
+            ..Default::default()
         };
         assert!(validate_swap(&bundle, &bad).is_err());
         let bad_theme = parse_swap_request(&serde_json::json!({"project_json": request.project_json, "theme_json": "{\"bogus\":1}"}).to_string()).unwrap();
@@ -1189,6 +1219,7 @@ mod tests {
             .to_string(),
             theme_json: None,
             screens_json: Some(screens("mp3")),
+            ..Default::default()
         }
         };
         let (project, _, swapped) =
@@ -1242,6 +1273,7 @@ mod tests {
                 project_json: request.project_json.clone(),
                 theme_json: None,
                 screens_json: Some(none_text.into()),
+                ..Default::default()
             };
             let (_, _, none_screens) = validate_swap(&bundle, &none_request).unwrap();
             assert!(none_screens.is_none(), "{none_text}");
@@ -1251,12 +1283,14 @@ mod tests {
             project_json: request.project_json.clone(),
             theme_json: None,
             screens_json: Some("{broken".into()),
+            ..Default::default()
         };
         assert!(validate_swap(&bundle, &bad_screens).is_err());
         let missing_asset = SwapRequest {
             project_json: request.project_json.clone(),
             theme_json: None,
             screens_json: Some(r#"{"screens_version":1,"jukebox":{"tracks":[{"id":"t","title":"T","asset":"assets/audio/missing.ogg"}]}}"#.into()),
+            ..Default::default()
         };
         assert!(validate_swap(&bundle, &missing_asset).is_err());
 
@@ -1267,6 +1301,7 @@ mod tests {
             project_json: request.project_json.clone(),
             theme_json: None,
             screens_json: Some(r#"{"screens_version":1,"help":[{"id":"keys","title":"Keys","rows":[{"keys":"H","action":"Edited"}]}]}"#.into()),
+            ..Default::default()
         };
         let (_, _, edited) = validate_swap(&with_screens, &changed).unwrap();
         assert!(swap_changes_screens(&with_screens, edited.as_ref()));
@@ -1285,6 +1320,51 @@ mod tests {
         files.insert("screens.json".into(), screens.as_bytes().to_vec());
         let bytes = vn_core::bundle::pack(&files).unwrap();
         vn_core::bundle::Bundle::open(&bytes).unwrap()
+    }
+
+    #[test]
+    fn swap_appends_the_asset_authors_page_as_the_bundle_does() {
+        let screens = r#"{"screens_version":1,"credits":[{"id":"c","title":"Credits","sections":[{"heading":"Story","body":"By us"}]}]}"#;
+        let bundle = tiny_bundle_with_screens("Line", screens);
+        let page = r#"{"asset_credits_version":1,"groups":[{"licence":"other","entries":[{"name":"logo","author":"Kim","terms":"Ask first"}]}]}"#;
+        let request = SwapRequest {
+            project_json: serde_json::json!({
+                "meta": {"format_version": 6, "title": "T", "start_scene": "s", "variables": []},
+                "characters": {},
+                "scenes": {"s": {"id": "s", "title": "S", "graph_pos": {"x": 0.0, "y": 0.0}, "steps": [{"type": "line", "id": "l1", "text": "Line"}], "exit": {"type": "end"}}}
+            })
+            .to_string(),
+            theme_json: Some(
+                r#"{"theme_version":4,"strings":{"credits":{"other_licence":"Другие лицензии"}}}"#
+                    .into(),
+            ),
+            screens_json: Some(screens.into()),
+            asset_credits_json: Some(page.into()),
+        };
+        let (_, _, swapped) = validate_swap(&bundle, &request).unwrap();
+        let swapped = swapped.unwrap();
+        assert_eq!(swapped.credits.len(), 2);
+        assert_eq!(swapped.credits[1].sections[0].heading, "Другие лицензии");
+        assert_eq!(
+            swapped.credits[1].sections[0].body,
+            "Kim — logo — Ask first"
+        );
+        // A page the loaded bundle does not have asks for a reload.
+        assert!(swap_changes_screens(&bundle, Some(&swapped)));
+
+        // Without the field the swap keeps the artist's credits only.
+        let plain = SwapRequest {
+            asset_credits_json: Some("null".into()),
+            ..request.clone()
+        };
+        let (_, _, same) = validate_swap(&bundle, &plain).unwrap();
+        assert!(!swap_changes_screens(&bundle, same.as_ref()));
+
+        let bad = SwapRequest {
+            asset_credits_json: Some(r#"{"asset_credits_version":2,"groups":[]}"#.into()),
+            ..request
+        };
+        assert!(validate_swap(&bundle, &bad).is_err());
     }
 
     #[test]
