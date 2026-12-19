@@ -58,9 +58,9 @@ for (const locale of ["en", "ru"] as const) {
     await expect(showAs).toHaveCount(1);
     await expect(inspector.getByTestId("stage-caption-style")).toHaveCount(1);
 
-    // Open the caption's text from the stage line; a caption is not drawn in
-    // the dialogue box, so the caret goes to the panel's own box and typing
-    // continues there without pressing "Edit as text".
+    // Open the caption's text from its line on the stage; a caption is not
+    // drawn in the dialogue box, so the caret goes to the panel's own box and
+    // typing continues there without pressing "Edit as text".
     const stage = page.getByTestId("story-stage");
     await expect(stage).toHaveAttribute("data-stage-mode", "live", { timeout: 30_000 });
     const item = page.locator('[data-stage-item="game.dialogue.text"]');
