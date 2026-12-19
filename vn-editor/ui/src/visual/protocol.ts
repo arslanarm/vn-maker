@@ -257,6 +257,16 @@ export function movableParent(
   return { element, hit };
 }
 
+/** Which top corner of the parent's frame its label takes: the end away
+ * from the selected child, whose own tag sits at its top-left, so the two
+ * labels never cover each other. */
+export function parentLabelSide(
+  parent: { x: number; w: number },
+  child: { x: number; w: number },
+): "left" | "right" {
+  return child.x + child.w / 2 > parent.x + parent.w / 2 ? "left" : "right";
+}
+
 /** The first drag of the quick menu takes it out of the dialogue box: the
  * bar gets a place of its own (QA M3 note). */
 export function takesQuickBarOutOfBox(

@@ -61,6 +61,12 @@ for (const locale of ["en", "ru"] as const) {
     await expect(frame).toHaveAttribute("data-visual-element-id", "game.quick.inline");
     const label = page.getByTestId("visual-parent-label");
     await expect(label).toContainText(locale === "ru" ? "Быстрое меню" : "Quick menu");
+    // The bar's label never covers the selected button's own tag.
+    const own = (await page.getByTestId("visual-outline-selected-label").boundingBox())!;
+    const bar = (await label.boundingBox())!;
+    const apart = own.x + own.width <= bar.x || bar.x + bar.width <= own.x
+      || own.y + own.height <= bar.y || bar.y + bar.height <= own.y;
+    expect(apart).toBe(true);
     // A button has nothing to drag by itself: what moves is what is selected.
     await expect(page.getByTestId("visual-drag-move")).toHaveCount(0);
 

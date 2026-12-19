@@ -12,6 +12,7 @@ import {
   matchesVisualExpectation,
   parseVisualResult,
   movableParent,
+  parentLabelSide,
   resolveHit,
   takesQuickBarOutOfBox,
 } from "./protocol";
@@ -95,7 +96,9 @@ function FaceOutline({
 
 /** The whole bar around a selected part that moves with it (QA M3): a dashed
  * frame and its name. A click on the name selects the bar, which then drags. */
-function ParentFrame({ hit, label, onSelect }: { hit: VisualElementHit; label: string; onSelect: () => void }) {
+function ParentFrame({ hit, child, label, onSelect }: { hit: VisualElementHit; child: VisualElementHit; label: string; onSelect: () => void }) {
+  const left = parentLabelSide(hit.rect, child.rect) === "left";
+  const lift = hit.rect.y < 0.08 ? "2px" : "calc(-100% - 2px)";
   return (
     <>
       <div className="visual-box parent" style={percentBox(hit)} data-testid="visual-parent-frame" data-visual-element-id={hit.id} />
@@ -103,9 +106,9 @@ function ParentFrame({ hit, label, onSelect }: { hit: VisualElementHit; label: s
         type="button"
         className="visual-tag parent"
         style={{
-          left: `${(hit.rect.x + hit.rect.w) * 100}%`,
+          left: `${(left ? hit.rect.x : hit.rect.x + hit.rect.w) * 100}%`,
           top: `${hit.rect.y * 100}%`,
-          transform: hit.rect.y < 0.08 ? "translate(-100%, 2px)" : "translate(-100%, calc(-100% - 2px))",
+          transform: `translate(${left ? "0" : "-100%"}, ${lift})`,
         }}
         data-testid="visual-parent-label"
         title={t("visual.selectParent", { name: label })}
@@ -533,7 +536,7 @@ export function VisualEditOverlay({
         />
       )}
       {parent && (
-        <ParentFrame hit={parent.hit} label={visualElementLabel(parent.element)} onSelect={() => selectResolved(parent)} />
+        <ParentFrame hit={parent.hit} child={selected!.hit} label={visualElementLabel(parent.element)} onSelect={() => selectResolved(parent)} />
       )}
       {selected && (
         <DragHandles

@@ -10,6 +10,7 @@ import {
   hitElementAt,
   matchesVisualExpectation,
   movableParent,
+  parentLabelSide,
   normalizedRectToCss,
   ownsPath,
   parseVisualResult,
@@ -361,5 +362,14 @@ describe("the quick menu moves as one bar (QA M3)", () => {
     expect(takesQuickBarOutOfBox("game.quick.inline", { quick_bar: { positioning: { anchor: "top_left" } } }, placed)).toBe(false);
     expect(takesQuickBarOutOfBox("game.quick.inline", { quick_bar: { position: "screen_bottom" } }, placed)).toBe(false);
     expect(takesQuickBarOutOfBox("game.dialogue.box", {}, placed)).toBe(false);
+  });
+});
+
+describe("parentLabelSide", () => {
+  it("puts the parent's label at the end away from the selected child (QA M3)", () => {
+    const bar = { x: 0.1, w: 0.8 };
+    expect(parentLabelSide(bar, { x: 0.8, w: 0.08 })).toBe("left");
+    expect(parentLabelSide(bar, { x: 0.12, w: 0.08 })).toBe("right");
+    expect(parentLabelSide(bar, { x: 0.45, w: 0.08 })).toBe("right");
   });
 });
