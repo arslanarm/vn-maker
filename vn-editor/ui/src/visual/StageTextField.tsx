@@ -4,7 +4,8 @@ import { useEditor } from "../store";
 import { caretAt, compositionLines, offsetIn, rangeIn, type Box } from "./stageCaret";
 import { STAGE_FALLBACK_FONT, type StageFonts } from "./stageFonts";
 import type { StageClient } from "./stageProtocol";
-import { parseLine, replaceText, retype, runsOf, splitLine, styleIn, writeLine, type LetterStyle, type RichDoc } from "./stageRich";
+import { parseLine, replaceText, retype, runsOf, splitLine, styleIn, toggleFlag, writeLine, type LetterStyle, type RichDoc } from "./stageRich";
+import { formatFlagKey } from "./formatKeys";
 import {
   measureFirstBaseline,
   stageSpanStyle,
@@ -242,6 +243,19 @@ export function StageTextField({
     });
   };
 
+  /** Ctrl/Cmd+B, I or U over selected letters (nothing without a selection). */
+  const formatSelection = (flag: "b" | "i" | "u") => {
+    const [from, to] = selected();
+    if (from === to) return;
+    const next = toggleFlag(doc.current, from, to, flag);
+    if (next === doc.current) return;
+    doc.current = next;
+    written.current = writeLine(next);
+    draw([from, to]);
+    callbacks.current.onChange(written.current);
+    update();
+  };
+
   /** The letters typed in the field, into the line and the project. */
   const typed = () => {
     const node = field.current;
@@ -415,6 +429,12 @@ export function StageTextField({
         onKeyDown={(event) => {
           event.stopPropagation();
           if (event.nativeEvent.isComposing) return;
+          const flag = formatFlagKey(event);
+          if (flag) {
+            event.preventDefault();
+            formatSelection(flag);
+            return;
+          }
           const key = event.key.toLowerCase();
           if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === "z" || key === "y")) {
             // One history for the stage and the panel (A-37).

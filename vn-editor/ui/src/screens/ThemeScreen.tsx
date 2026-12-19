@@ -447,7 +447,7 @@ export function ThemeScreen() {
   if (workspaceMode === "styles") {
     return (
       <div className="theme-layout">
-        <section className="panel theme-forms style-panel">
+        <section className="panel style-panel">
           <div className="row spread" style={{ flexWrap: "wrap", gap: 8 }}>
             <div className="view-toggle" style={{ marginBottom: 0 }}>
               <button onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>

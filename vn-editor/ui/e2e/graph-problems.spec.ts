@@ -125,7 +125,8 @@ test("problems: jump to a step field and to the Theme tab, plus runtime issues",
   await page.locator(".v2-problem-card", { hasText: "colour “red” isn’t valid" }).locator(".v2-repair").click();
   await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "game.dialogue.box");
   await expect(page.locator('.v2-inspector [data-setting-path="dialogue.box.color"].issue-focus')).toHaveCount(1);
-  await expect(page.locator(".theme-forms")).toHaveCount(0);
+  await expect(page.getByTestId("open-legacy-fields")).toHaveCount(0);
+  await expect(page.locator("details.theme-section")).toHaveCount(0);
 
   // Runtime issue is listed in the same panel and jumps to its scene.
   await page.getByRole("button", { name: /Problems/ }).click();
@@ -309,8 +310,8 @@ test("choice step supports continue and goto and draws a Goto edge", async ({ pa
   await addStep(page, "choice");
   await panel(page).getByTestId("stage-add-answer").click();
   const second = panel(page).getByTestId("stage-panel-answer-1");
-  await second.locator("input").fill("Leave");
-  await second.locator("select").first().selectOption("talk");
+  await second.getByTestId("stage-answer-input-1").fill("Leave");
+  await second.locator('select[data-issue-field="options[1].then.goto"]').selectOption("talk");
   const condition = await addAnswerCondition(page, 1);
   await expect(condition.locator(".condition-row")).toHaveCount(1);
   await answerConditionField(page, 1).selectOption("met_anna");

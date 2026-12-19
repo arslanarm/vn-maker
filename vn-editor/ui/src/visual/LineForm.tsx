@@ -6,6 +6,7 @@ import { useEditor } from "../store";
 import { characterName } from "../scene/moments";
 import { ControlRow, Segments } from "../v2/controls";
 import { FormatControls, type FormatEdit } from "./StageFormat";
+import { RichTextField } from "./RichTextField";
 import { lineTextRows } from "./stageLines";
 import { parseLine, styleIn, writeLine } from "./stageRich";
 import { useStage } from "./stageSession";
@@ -118,26 +119,17 @@ export function LineForm({
         </ControlRow>
       )}
       {variant === "substep" ? (
-        <>
-          <LineAsText
-            text={step.text}
-            onText={write}
-            issueField={`${fieldPrefix}text`}
-            testId="substep-line-text"
-            autoFocus={false}
-          />
-          {doc ? (
-            <FormatControls
-              state={styleIn(doc, 0, doc.text.length)}
-              edit={edit}
-              wait={null}
-              words
-              variant="panel"
-            />
-          ) : (
-            <p className="stage-format-hint">{t("stage.fallback.tags")}</p>
-          )}
-        </>
+        <RichTextField
+          source={step.text}
+          onChange={write}
+          ariaLabel={t("stage.lineText")}
+          dataIssueField={`${fieldPrefix}text`}
+          testId="substep-line-text"
+          multiline
+          context="line"
+          label={t("stage.lineText")}
+          formatHint={t("stage.format.hintField")}
+        />
       ) : (
         <>
           {asText && (

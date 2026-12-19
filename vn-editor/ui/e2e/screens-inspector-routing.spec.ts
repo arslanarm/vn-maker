@@ -24,7 +24,8 @@ test("Add element -> Decoration opens its inspector, not the old theme forms", a
   await page.getByTestId("palette-add-title_decoration").click();
   const inspector = page.getByTestId("v2-inspector");
   await expect(inspector).toHaveAttribute("data-owner", "title.decoration.0");
-  await expect(page.locator(".theme-forms")).toHaveCount(0);
+  await expect(page.getByTestId("open-legacy-fields")).toHaveCount(0);
+  await expect(page.locator("details.theme-section")).toHaveCount(0);
   await expect(page.locator(".v2-all-settings")).toHaveCount(0);
   await expect(inspector.locator(".issue-focus")).toHaveCount(1);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "title.decoration.0");
@@ -53,7 +54,8 @@ test("A requested theme field with an element opens its inspector and highlights
   });
   const inspector = page.getByTestId("v2-inspector");
   await expect(inspector).toHaveAttribute("data-owner", "title.title");
-  await expect(page.locator(".theme-forms")).toHaveCount(0);
+  await expect(page.getByTestId("open-legacy-fields")).toHaveCount(0);
+  await expect(page.locator("details.theme-section")).toHaveCount(0);
   await expect(inspector.locator('[data-setting-path="title.title_text.font"].issue-focus')).toHaveCount(1);
 });
 
@@ -64,7 +66,8 @@ test("A requested theme field with no stage element opens All settings at that f
     store.getState().focusIssue({ kind: "theme_invalid", field: "transitions.scene.duration_ms", severity: "warning", message: "probe" });
   });
   await expect(page.getByTestId("v2-all-settings")).toBeVisible();
-  await expect(page.locator(".theme-forms")).toHaveCount(0);
+  await expect(page.getByTestId("open-legacy-fields")).toHaveCount(0);
+  await expect(page.locator("details.theme-section")).toHaveCount(0);
   await expect(page.getByTestId("all-settings-search")).toHaveValue("");
   const row = page.locator('.v2-all-settings [data-setting-path="transitions.scene.duration_ms"]');
   await expect(row).toBeVisible();
@@ -79,7 +82,8 @@ test("A requested theme field that is not a main inspector row opens All setting
     store.getState().focusIssue({ kind: "theme_invalid", field: "title.button.hover.image", severity: "warning", message: "probe" });
   });
   await expect(page.getByTestId("v2-all-settings")).toBeVisible();
-  await expect(page.locator(".theme-forms")).toHaveCount(0);
+  await expect(page.getByTestId("open-legacy-fields")).toHaveCount(0);
+  await expect(page.locator("details.theme-section")).toHaveCount(0);
   await expect(page.getByTestId("all-settings-search")).toHaveValue("");
   const row = page.locator('.v2-all-settings [data-setting-path="title.button.hover.image"]');
   await expect(row).toBeVisible();
@@ -107,7 +111,8 @@ test("A requested screens field with an element opens its inspector and highligh
   await expect(inspector).toHaveAttribute("data-owner", "splash.text.studio");
   await expect(inspector.locator('[data-setting-path="splash[].text"].issue-focus')).toHaveCount(1);
   await expect(page.locator(".screens-content")).toHaveCount(0);
-  await expect(page.locator(".theme-forms")).toHaveCount(0);
+  await expect(page.getByTestId("open-legacy-fields")).toHaveCount(0);
+  await expect(page.locator("details.theme-section")).toHaveCount(0);
   await expect(page.getByTestId("strip-card-splash")).toHaveClass(/active/);
 });
 

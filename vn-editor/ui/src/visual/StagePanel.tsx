@@ -41,6 +41,7 @@ import { inspectorRows } from "../theme/inspector";
 import { themeForEditing } from "../theme/defaults";
 import { ControlRow, FreePlacePad, HintLine, NumberField, ScopeNote, Segments, SliderNumber, Switch, TimeSlider } from "../v2/controls";
 import { LineForm, type LineStepData } from "./LineForm";
+import { RichTextField } from "./RichTextField";
 import { swallowNextClick } from "./clickGuard";
 import { openInScene, openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage, type ShelfTab } from "./stageSession";
 import { guessPictureUse } from "./pictureUse";
@@ -633,6 +634,8 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
   const dragged = useRef<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [openConditions, setOpenConditions] = useState<Record<number, boolean>>({});
+  const [formatting, setFormatting] = useState<number | null>(null);
+  useEffect(() => setFormatting(null), [sceneId, stepIndex, ending]);
   const [exitSelected] = useSceneExitSelected();
   const home = project ? (ending ? { kind: "exit" as const, sceneId } : homeOnStage(project, sceneId, stepIndex, undefined, exitSelected)) : null;
   // The scene's ending, however it was opened (its panel, or its own card's
@@ -736,14 +739,16 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
               >
                 ⠿
               </span>
-              <input
-                className="v2-field"
-                data-testid={`stage-answer-input-${index}`}
-                aria-label={t("stage.answer", { n: index + 1 })}
-                data-issue-field={home.kind === "exit" ? `options[${index}].text` : `options[${index}].label`}
-                value={doc ? doc.text : answer.text}
-                readOnly={!doc}
-                onChange={(event) => doc && change((current) => setAnswerText(current, home, index, writeLine(retype(doc, event.target.value, event.target.selectionStart ?? undefined))))}
+              <RichTextField
+                source={answer.text}
+                onChange={(next) => change((current) => setAnswerText(current, home, index, next))}
+                ariaLabel={t("stage.answer", { n: index + 1 })}
+                dataIssueField={home.kind === "exit" ? `options[${index}].text` : `options[${index}].label`}
+                testId={`stage-answer-input-${index}`}
+                showFormat={formatting === index}
+                context="answer"
+                formatHint={null}
+                onActive={() => setFormatting(index)}
               />
               {unfit?.includes(index) && (
                 <p className="stage-fit-note" role="status" data-testid={`stage-answer-fit-${index}`}>
