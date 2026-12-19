@@ -2567,5 +2567,24 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-caption-frame { margin-top: 4px; }
 .v2-shell .v2-caption-frame .v2-caption-frame-remove { height: 26px; width: auto; padding: 0 10px; font-size: 11.5px; line-height: 1; white-space: nowrap; }
 
+/* #39km3csz: long labels wrap inside the row; switches and Reset keep their size. */
+.v2-shell .v2-inspector .v2-row > .v2-row-label,
+.v2-shell .v2-all-row .v2-row > .v2-row-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: none;
+}
+.v2-shell .v2-inspector .v2-row > .v2-row-label > span,
+.v2-shell .v2-all-row .v2-row > .v2-row-label > span {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.v2-shell .v2-inspector .v2-row > .v2-reset,
+.v2-shell .v2-all-row .v2-row > .v2-reset {
+  flex: 0 0 22px;
+  width: 22px;
+  min-width: 22px;
+}
+
 /* An empty stage: what to do first. Clicks go through to the stage. */
 .stage-empty-hint { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); margin: 0; padding: 8px 14px; border: 1px dashed var(--v2-line); border-radius: 6px; color: var(--v2-mute); background: rgba(20, 20, 22, 0.6); font-size: 13px; pointer-events: none; white-space: nowrap; }
