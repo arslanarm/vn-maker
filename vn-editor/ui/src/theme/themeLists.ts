@@ -2,7 +2,7 @@
 // inspector): settings-screen group items, player font choices, caption
 // styles and frames, insert styles, and the save storage estimate line.
 import type { Theme } from "./defaults";
-import { clone, getPath, setPath } from "./defaults";
+import { clone, getPath, setPath, themeForEditing } from "./defaults";
 import {
   BUILTIN_OPTION_SETTINGS,
   MAX_PLAYER_FONT_CHOICES,
@@ -261,3 +261,63 @@ export function saveStorageEstimate(theme: Theme): {
     overStorage: estimate.estimateBytes > SAVE_STORAGE_WARN_BYTES,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Edits built from the theme as it is when the key or click comes (#dgpepc7a)
+// ---------------------------------------------------------------------------
+
+/** The theme a list key or click changes. Undo writes the store at once, but
+ * the panel draws the undone theme only on its next render: a key in between
+ * built on the drawn theme would undo the Undo. `stored` is the store's theme
+ * now (`undefined` without a project); panels draw `themeForEditing` of it. */
+export function themeNow(stored: Theme | null | undefined, drawn: Theme): Theme {
+  return stored === undefined ? drawn : themeForEditing(stored);
+}
+
+/** One edit helper for every list handler: `change` gets the theme as it is
+ * now and returns the next one (or null for nothing to do). */
+export function themeEditor(
+  stored: () => Theme | null | undefined,
+  drawn: Theme,
+  onTheme: (next: Theme) => void,
+): (change: (now: Theme) => Theme | null) => Theme | null {
+  return (change) => {
+    const next = change(themeNow(stored(), drawn));
+    if (next) onTheme(next);
+    return next;
+  };
+}
+
+/** Where the row drawn at `index` is now (by its key); null once it is gone. */
+export function rowNow(drawnKeys: readonly string[], nowKeys: readonly string[], index: number): number | null {
+  const key = drawnKeys[index];
+  if (key === undefined) return null;
+  const at = nowKeys.indexOf(key);
+  return at >= 0 ? at : null;
+}
+
+/** The settings-group item list edits, from the drawn rows to the theme now. */
+export const optionItemsNow = {
+  move(now: Theme, drawn: Theme, owner: string, from: number, to: number): Theme | null {
+    const drawnGroup = optionGroupIndex(drawn, owner);
+    const group = optionGroupIndex(now, owner);
+    if (drawnGroup === null || group === null) return null;
+    const items = optionGroupItems(now, group);
+    const at = rowNow(optionGroupItems(drawn, drawnGroup), items, from);
+    if (at === null) return null;
+    const target = Math.max(0, Math.min(items.length - 1, at + (to - from)));
+    return target === at ? null : moveOptionGroupItem(now, group, at, target);
+  },
+  remove(now: Theme, drawn: Theme, owner: string, index: number): Theme | null {
+    const drawnGroup = optionGroupIndex(drawn, owner);
+    const group = optionGroupIndex(now, owner);
+    if (drawnGroup === null || group === null) return null;
+    const at = rowNow(optionGroupItems(drawn, drawnGroup), optionGroupItems(now, group), index);
+    return at === null ? null : removeOptionGroupItem(now, group, at);
+  },
+  add(now: Theme, owner: string, setting: string): Theme | null {
+    const group = optionGroupIndex(now, owner);
+    if (group === null || !optionGroupAddable(now, group).includes(setting)) return null;
+    return addOptionGroupItem(now, group, setting);
+  },
+};

@@ -118,6 +118,22 @@ for (const locale of ["en", "ru"] as const) {
     await expect(block.locator(".theme-issue").filter({ hasText: text.omitted })).toHaveCount(0);
   });
 
+  test(`a key right after Undo moves the undone list, never the one drawn before Undo (${locale})`, async ({ page }) => {
+    await openScreens(page, locale);
+    const all = await openAllSettingsFor(page, "options.group.display");
+    const block = all.getByTestId("list-options-items");
+    await block.getByRole("button", { name: text.remove(text.skipUnread) }).click();
+    await expect.poll(() => groupItems(page)).toEqual(["display.fullscreen", "skip.after_choices"]);
+    // Undo and Alt+↓ in one task, before the panel draws the undone theme:
+    // what CI hit now and then under load.
+    await page.evaluate(() => {
+      (window as any).__VN_EDITOR_STORE__.getState().undo();
+      const row = document.querySelector<HTMLElement>('[data-testid="list-options-items"] [data-list-row="display.fullscreen"]')!;
+      row.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true, cancelable: true }));
+    });
+    await expect.poll(() => groupItems(page)).toEqual(["skip.unread", "display.fullscreen", "skip.after_choices"]);
+  });
+
   test(`a setting picked on the settings screen shows its group's items, itself marked (${locale})`, async ({ page }) => {
     await openScreens(page, locale);
     await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().setVisualSelectedId("options.widget.skip.unread"));
