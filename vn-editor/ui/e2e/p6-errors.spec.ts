@@ -55,9 +55,13 @@ for (const locale of LOCALES) {
     await card.locator(".v2-problem-main").click();
     await expect(card.getByTestId("problem-action")).toHaveText(ru ? "Открыть этот момент" : "Open this moment");
     await card.getByTestId("problem-action").click();
-    const field = page.getByTestId("stage-inspector").locator('[data-issue-field="options[0].condition.all[0].variable"]');
+    const inspector = page.getByTestId("stage-inspector");
+    const field = inspector.locator('[data-issue-field="options[0].condition.all[0].variable"]');
     await expect(field).toHaveCount(1);
     await expect(field).toBeFocused();
+    // The ending choice's condition fold is open in the stage panel, under its focus root.
+    await expect(inspector).toHaveAttribute("data-choice", "exit");
+    await expect(inspector.getByTestId("stage-answer-condition-editor-0")).toBeVisible();
   });
 
   test(`F1 (${locale}): "Open this moment" on a choice with no options focuses Add option`, async ({ page }) => {
@@ -77,7 +81,7 @@ for (const locale of LOCALES) {
     const add = page.getByTestId("stage-inspector").locator('button[data-issue-field="options"]');
     await expect(add).toHaveCount(1);
     await expect(add).toBeFocused();
-    await expect(add).toHaveText(ru ? "+ Вариант" : "+ Option");
+    await expect(add).toHaveText(ru ? "+ Добавить ответ" : "+ Add answer");
   });
 
   test(`F3 (${locale}): theme value out of range shows its message and fold at the field in Design → All settings`, async ({ page }) => {
