@@ -211,7 +211,11 @@ pub struct RowGeometry {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct GroupGeometry {
+    /// `options.groups[].id` (built-in layout: `<tab>-<column>`).
+    pub id: String,
     pub title_key: String,
+    /// The strip the group's title is drawn in (above its first row).
+    pub title: Area,
     pub title_baseline: f32,
     pub title_size: u16,
     pub column: u32,
@@ -346,6 +350,12 @@ pub fn options_geometry(theme: &Theme, layout: &UiLayout, active_tab: usize) -> 
             for g in gs {
                 let x = col_x + column as f32 * (col_w + col_gap);
                 let title_baseline = y + title_size as f32 * 0.9;
+                let title = Area {
+                    x,
+                    y,
+                    w: col_w,
+                    h: title_h,
+                };
                 let mut rows = Vec::new();
                 y += title_h;
                 for id in &g.items {
@@ -381,7 +391,9 @@ pub fn options_geometry(theme: &Theme, layout: &UiLayout, active_tab: usize) -> 
                     y += row_h + row_gap;
                 }
                 groups_out.push(GroupGeometry {
+                    id: g.id.clone(),
                     title_key: g.title_key.clone(),
+                    title,
                     title_baseline,
                     title_size,
                     column,

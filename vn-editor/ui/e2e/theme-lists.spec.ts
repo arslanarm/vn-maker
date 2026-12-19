@@ -134,6 +134,37 @@ for (const locale of ["en", "ru"] as const) {
     await expect(page.getByTestId("v2-inspector").getByTestId("list-options-items-note")).toBeVisible();
   });
 
+  // #v4uehf4w: the preview names a group `options.group.<group.id>` like vn-core,
+  // so a click on its title picks the group and opens its list.
+  test(`a click on a group's title on the settings preview picks the group and opens its items (${locale})`, async ({ page }) => {
+    await openScreens(page, locale);
+    const overlay = page.getByTestId("visual-overlay");
+    await page.getByTestId("strip-card-settings").click();
+    await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
+    const box = (await overlay.boundingBox())!;
+    const at = (fx: number, fy: number) => ({ x: box.x + box.width * fx, y: box.y + box.height * fy });
+    const inspector = page.getByTestId("v2-inspector");
+
+    const title = at(0.74, 0.29);
+    await page.mouse.click(title.x, title.y);
+    await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "options.group.display-access");
+    await expect(inspector).toHaveAttribute("data-owner", "options.group.display-access");
+    await expect(inspector.getByTestId("list-options-items").locator("[data-list-row]")).toHaveCount(1);
+
+    const first = at(0.26, 0.29);
+    await page.mouse.click(first.x, first.y);
+    await expect(inspector).toHaveAttribute("data-owner", "options.group.display");
+    const items = inspector.getByTestId("list-options-items");
+    await expect(items.locator("[data-list-row]")).toHaveCount(3);
+    await expect(items.locator('[data-list-row][aria-current="true"]')).toHaveCount(0);
+
+    // A row is still its setting, marked in its group's list.
+    const row = at(0.26, 0.4);
+    await page.mouse.click(row.x, row.y);
+    await expect(inspector).toHaveAttribute("data-owner", "options.widget.skip.unread");
+    await expect(items.locator('[data-list-row][aria-current="true"]')).toHaveAttribute("data-list-row", "skip.unread");
+  });
+
   test(`saves: the storage estimate follows the slots and warns above 4 MB (${locale})`, async ({ page }) => {
     await openScreens(page, locale);
     const all = await openAllSettingsFor(page, "save.pages");
