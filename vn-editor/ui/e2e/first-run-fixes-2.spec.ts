@@ -35,7 +35,7 @@ for (const locale of ["en", "ru"] as const) {
     await page.goto("/");
     await page.getByTestId("welcome-new-empty").click();
     const parent = page.getByTestId("welcome-parent");
-    await expect(parent).toHaveValue("/home/artist/Documents/VN-Maker");
+    await expect(parent).toHaveValue("/mock/Documents/VN-Maker");
     await page.getByTestId("welcome-title").fill(locale === "ru" ? "Моя новелла" : "My novel");
     await page.getByRole("button", { name: locale === "ru" ? "Создать" : "Create" }).click();
     await expect(page.getByTestId("welcome-start-tutorial")).toHaveCount(0);

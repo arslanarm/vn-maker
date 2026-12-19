@@ -1347,7 +1347,7 @@ export const mockApi: EditorApi = {
     return parseStyleJson<StylePreset[]>(wasmBundledStylePresets());
   },
   async defaultProjectsDir() {
-    return "/home/artist/Documents/VN-Maker";
+    return "/mock/Documents/VN-Maker";
   },
   async pickFolder() {
     return null;
