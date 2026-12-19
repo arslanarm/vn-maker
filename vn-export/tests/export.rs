@@ -2674,6 +2674,7 @@ fn player_facing_project_strips_editor_only_fields_and_keeps_player_format() {
                 default: vn_core::model::Value::Bool(false),
             }],
             ui: None,
+            assets: Default::default(),
         },
         characters: BTreeMap::new(),
         scenes: BTreeMap::from([(

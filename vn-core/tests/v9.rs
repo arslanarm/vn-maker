@@ -44,12 +44,15 @@ fn project_with_variables(variables: &str) -> BTreeMap<String, String> {
 fn v8_demo_load_to_v9_only_changes_format_version() {
     let v8 = v8_demo();
     let project = Project::from_files(v8.clone()).unwrap();
-    assert_eq!(project.meta.format_version, 9);
+    assert_eq!(project.meta.format_version, vn_core::FORMAT_VERSION);
     let saved = project.to_files().unwrap();
     for (path, text) in &v8 {
         if path == "project.json" {
             assert_eq!(
-                text.replace("\"format_version\": 8", "\"format_version\": 9"),
+                text.replace(
+                    "\"format_version\": 8",
+                    &format!("\"format_version\": {}", vn_core::FORMAT_VERSION),
+                ),
                 saved[path]
             );
             assert!(!saved[path].contains("\"name\""));
@@ -87,7 +90,7 @@ fn v9_variable_names_are_optional_trimmed_and_round_trip() {
            {"id":"trust","kind":"int","default":0}"#,
     ))
     .unwrap();
-    assert_eq!(project.meta.format_version, 9);
+    assert_eq!(project.meta.format_version, vn_core::FORMAT_VERSION);
     let variable = &project.meta.variables[0];
     assert_eq!(variable.name.as_deref(), Some("  Познакомились с Анной  "));
     assert_eq!(variable.kind, VariableKind::Bool);

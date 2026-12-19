@@ -649,6 +649,31 @@ fn fixture_issues() -> Vec<Issue> {
             target: FixTarget::asset(path),
         });
     }
+    // Per-asset credits (format v10, #itrtuxc5): CC BY without an author, an
+    // Other licence without terms, an entry for a missing file, a bad key.
+    let mut credits_files: BTreeMap<String, String> = BTreeMap::new();
+    credits_files.insert(
+        "project.json".into(),
+        r#"{"format_version":10,"title":"Credits","start_scene":"s","assets":{
+        "assets/images/bg_roof.png":{"licence":"cc_by"},
+        "assets/images/logo.png":{"licence":"other"},
+        "assets/audio/gone.ogg":{"licence":"cc0"},
+        "assets\\images\\win.png":{"licence":"own"}}}"#
+            .to_string(),
+    );
+    credits_files.insert(
+        "scenes/s.json".into(),
+        r#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}"#
+            .to_string(),
+    );
+    let credits_project = Project::from_files(credits_files).unwrap();
+    let credits_assets =
+        AssetIndex::from_paths(["assets/images/bg_roof.png", "assets/images/logo.png"]);
+    issues.extend(
+        validate(&credits_project, &credits_assets)
+            .into_iter()
+            .filter(|i| i.field.starts_with("assets.")),
+    );
     issues
 }
 

@@ -1202,6 +1202,7 @@ mod tests {
                 start_scene: "start".into(),
                 variables: vec![],
                 ui: None,
+                assets: Default::default(),
             },
             characters: Default::default(),
             scenes: Default::default(),

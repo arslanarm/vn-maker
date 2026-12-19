@@ -10,6 +10,7 @@
 
 pub mod animation;
 pub mod bundle;
+pub mod credits;
 pub mod error;
 pub mod files;
 pub mod issues;

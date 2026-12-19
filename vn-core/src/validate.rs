@@ -216,6 +216,12 @@ impl Issue {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AssetIndex {
     paths: BTreeSet<String>,
+    /// Files credited elsewhere (a theme font with its licence file):
+    /// they need no `assets` entry.
+    credited: BTreeSet<String>,
+    /// Animation frame → the `.anim.json` that owns it: the frame shares the
+    /// animation's credit entry.
+    owners: BTreeMap<String, String>,
 }
 
 impl AssetIndex {
@@ -240,7 +246,39 @@ impl AssetIndex {
     {
         AssetIndex {
             paths: paths.into_iter().map(Into::into).collect(),
+            ..AssetIndex::default()
         }
+    }
+
+    /// Marks files that are credited without an `assets` entry, such as
+    /// [`crate::credits::theme_credited_paths`].
+    pub fn credit<I, S>(&mut self, paths: I)
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.credited.extend(paths.into_iter().map(Into::into));
+    }
+
+    /// Records that `frame` belongs to the animation `owner` (`.anim.json`).
+    pub fn set_owner(&mut self, frame: impl Into<String>, owner: impl Into<String>) {
+        self.owners.insert(frame.into(), owner.into());
+    }
+
+    /// Files under `assets/` that need a credit (not licence texts, not
+    /// credited elsewhere), in path order.
+    pub fn creditable(&self) -> impl Iterator<Item = &str> {
+        self.paths
+            .iter()
+            .map(String::as_str)
+            .filter(|path| path.starts_with("assets/"))
+            .filter(|path| !crate::credits::is_licence_text(path))
+            .filter(|path| !self.credited.contains(*path))
+    }
+
+    /// The animation that owns `frame`, if any.
+    pub fn owner(&self, frame: &str) -> Option<&str> {
+        self.owners.get(frame).map(String::as_str)
     }
 
     pub fn insert(&mut self, path: impl Into<String>) {
@@ -559,7 +597,20 @@ impl<'a> Validator<'a> {
         }
         self.check_reachability();
         self.check_cycles();
-        if self.assets.has_assets() && !self.assets.has_credits() {
+        self.check_credits();
+    }
+
+    /// `missing_credits` (format v10 adds per-asset reasons, `spec/asset-credits` §5).
+    fn check_credits(&mut self) {
+        let entries = &self.project.meta.assets;
+        let has_licence = |path: &str| {
+            entries
+                .get(path)
+                .or_else(|| self.assets.owner(path).and_then(|owner| entries.get(owner)))
+                .is_some_and(|credit| credit.licence.is_some())
+        };
+        let uncredited = self.assets.creditable().any(|path| !has_licence(path));
+        if uncredited && !self.assets.has_credits() {
             self.push(
                 Severity::Warning,
                 IssueKind::MissingCredits,
@@ -568,6 +619,77 @@ impl<'a> Validator<'a> {
                 "credits",
                 "Add CREDITS.md with the source and licence of your images and sounds; CC-BY requires credit in the game.".into(),
             &[]);
+        }
+        let entries: Vec<(String, crate::model::AssetCredit)> = entries
+            .iter()
+            .filter(|(_, credit)| !credit.is_empty())
+            .map(|(path, credit)| (path.clone(), credit.clone()))
+            .collect();
+        for (path, credit) in entries {
+            let name = crate::credits::asset_display_name(&path).to_string();
+            let field = format!("assets.{path}");
+            if !is_valid_asset_path(&path) {
+                self.push(
+                    Severity::Error,
+                    IssueKind::InvalidAssetPath,
+                    None,
+                    None,
+                    field,
+                    format!("The credit entry \"{path}\" is not a valid path inside assets/. Use a path like \"assets/images/bg.png\"."),
+                    &[("asset", path.as_str()), ("name", name.as_str())],
+                );
+                continue;
+            }
+            if !self.assets.contains(&path) {
+                self.push(
+                    Severity::Warning,
+                    IssueKind::MissingCredits,
+                    None,
+                    None,
+                    field,
+                    format!("There is a credit entry for \"{name}\", but the project has no such file. Remove the entry."),
+                    &[("reason", "unknown_asset"), ("asset", path.as_str()), ("name", name.as_str())],
+                );
+                continue;
+            }
+            let blank =
+                |value: &Option<String>| value.as_deref().is_none_or(|text| text.trim().is_empty());
+            if let Some(licence) = credit.licence {
+                if licence.needs_author() && blank(&credit.author) {
+                    self.push(
+                        Severity::Warning,
+                        IssueKind::MissingCredits,
+                        None,
+                        None,
+                        format!("{field}.author"),
+                        format!(
+                            "\"{name}\" is {} but has no author. Add the author.",
+                            licence.label()
+                        ),
+                        &[
+                            ("reason", "author"),
+                            ("asset", path.as_str()),
+                            ("name", name.as_str()),
+                            ("licence", licence.label()),
+                        ],
+                    );
+                }
+                if licence == crate::model::Licence::Other && blank(&credit.licence_text) {
+                    self.push(
+                        Severity::Warning,
+                        IssueKind::MissingCredits,
+                        None,
+                        None,
+                        format!("{field}.licence_text"),
+                        format!("\"{name}\" has an Other licence with no terms. Describe them."),
+                        &[
+                            ("reason", "licence_text"),
+                            ("asset", path.as_str()),
+                            ("name", name.as_str()),
+                        ],
+                    );
+                }
+            }
         }
     }
 
@@ -3013,6 +3135,7 @@ mod params_tests {
                 start_scene: "start".into(),
                 variables: vec![],
                 ui: None,
+                assets: Default::default(),
             },
             characters: Default::default(),
             scenes: Default::default(),

@@ -250,7 +250,13 @@ pub fn default_target(
             T::asset(path)
         }
         K::ScreensInvalid => T::screens_field(field, None),
-        K::MissingCredits => T::ProjectFolder,
+        K::MissingCredits => match params.get("reason").map(String::as_str) {
+            Some("author") | Some("licence_text") => {
+                T::asset(params.get("asset").map(String::as_str).unwrap_or(field))
+            }
+            Some("unknown_asset") => T::project_field(field),
+            _ => T::ProjectFolder,
+        },
         K::MissingStartScene => T::project_field("start_scene"),
         K::InvalidGameId => T::project_field("game_id"),
         K::UnreachableScene | K::Cycle => match scene {
@@ -375,6 +381,24 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
         IssueKind::MissingCredits,
         "missing_credits",
         FixTargetKind::ProjectFolder,
+    ),
+    IssueCodeSpec::reason(
+        IssueKind::MissingCredits,
+        "missing_credits.author",
+        "author",
+        FixTargetKind::Asset,
+    ),
+    IssueCodeSpec::reason(
+        IssueKind::MissingCredits,
+        "missing_credits.licence_text",
+        "licence_text",
+        FixTargetKind::Asset,
+    ),
+    IssueCodeSpec::reason(
+        IssueKind::MissingCredits,
+        "missing_credits.unknown_asset",
+        "unknown_asset",
+        FixTargetKind::ProjectField,
     ),
     IssueCodeSpec::kind(
         IssueKind::AnimationInvalid,

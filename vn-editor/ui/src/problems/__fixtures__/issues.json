@@ -4440,5 +4440,72 @@
       "kind": "asset",
       "assetPath": "assets/audio/theme.ogg"
     }
+  },
+  {
+    "severity": "warning",
+    "kind": "missing_credits",
+    "reason": "unknown_asset",
+    "field": "assets.assets/audio/gone.ogg",
+    "message": "There is a credit entry for \"gone\", but the project has no such file. Remove the entry.",
+    "params": {
+      "asset": "assets/audio/gone.ogg",
+      "field": "assets.assets/audio/gone.ogg",
+      "name": "gone",
+      "reason": "unknown_asset"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "assets.assets/audio/gone.ogg"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "missing_credits",
+    "reason": "author",
+    "field": "assets.assets/images/bg_roof.png.author",
+    "message": "\"bg_roof\" is CC BY 4.0 but has no author. Add the author.",
+    "params": {
+      "asset": "assets/images/bg_roof.png",
+      "field": "assets.assets/images/bg_roof.png.author",
+      "licence": "CC BY 4.0",
+      "name": "bg_roof",
+      "reason": "author"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/bg_roof.png"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "missing_credits",
+    "reason": "licence_text",
+    "field": "assets.assets/images/logo.png.licence_text",
+    "message": "\"logo\" has an Other licence with no terms. Describe them.",
+    "params": {
+      "asset": "assets/images/logo.png",
+      "field": "assets.assets/images/logo.png.licence_text",
+      "name": "logo",
+      "reason": "licence_text"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/logo.png"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "invalid_asset_path",
+    "field": "assets.assets\\images\\win.png",
+    "message": "The credit entry \"assets\\images\\win.png\" is not a valid path inside assets/. Use a path like \"assets/images/bg.png\".",
+    "params": {
+      "asset": "assets\\images\\win.png",
+      "field": "assets.assets\\images\\win.png",
+      "name": "assets\\images\\win"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "assets.assets\\images\\win.png"
+    }
   }
 ]

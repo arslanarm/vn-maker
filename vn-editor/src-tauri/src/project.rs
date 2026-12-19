@@ -523,6 +523,7 @@ pub fn create_project(
             start_scene: "start".into(),
             variables: Vec::new(),
             ui: None,
+            assets: Default::default(),
         },
         characters: BTreeMap::<String, Character>::new(),
         scenes: BTreeMap::from([(
