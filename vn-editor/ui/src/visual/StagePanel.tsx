@@ -208,7 +208,7 @@ function StepFormPanel({ sceneId, stepIndex, step, form }: { sceneId: string; st
   return (
     <section className="stage-panel stage-step-panel" data-testid="stage-inspector" data-step={step.id} data-step-type={step.type}>
       <Head title={kindTitle(step.type)} />
-      <div className="stage-step-form inspector">
+      <div className="stage-step-form">
         {form(step, (next) => useEditor.getState().updateStep(sceneId, stepIndex, next))}
       </div>
       <StepActions sceneId={sceneId} stepIndex={stepIndex} />
@@ -314,7 +314,7 @@ function EndingPanel({ sceneId, form }: { sceneId: string; form: SceneForms["end
     <section className="stage-panel stage-step-panel stage-ending-panel" data-testid="stage-inspector" data-ending={exit.type}>
       <Head title={t("stage.ending")} />
       <EndingKinds sceneId={sceneId} />
-      <div className="stage-step-form inspector" data-testid="stage-ending-form">
+      <div className="stage-step-form" data-testid="stage-ending-form">
         {form(exit, setExit)}
       </div>
     </section>
@@ -726,6 +726,7 @@ function LineAsText({ text, onText }: { text: string; onText: (text: string) => 
         value={text}
         rows={lineTextRows(text)}
         spellCheck={false}
+        data-issue-field="text"
         data-testid="stage-line-text"
         onChange={(event) => onText(event.target.value)}
         onKeyDown={(event) => {
@@ -891,6 +892,7 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
               <select
                 className="v2-field"
                 aria-label={t("stage.leadsTo")}
+                data-issue-field={home.kind === "exit" ? `options[${index}].target` : `options[${index}].then.goto`}
                 value={to}
                 onChange={(event) => {
                   const value = event.target.value;
