@@ -1,6 +1,7 @@
 import { t } from "../i18n";
 import { selectionAfterDelete, selectionAfterMove } from "../scene/stepActions";
 import { useEditor } from "../store";
+import { focusLater } from "../scene/focusLater";
 import { getSceneStepIndex, setScenePanel, setSceneStepIndex } from "../v2/stage";
 import { undoNote } from "./stageSession";
 
@@ -8,7 +9,7 @@ import { undoNote } from "./stageSession";
  * panel. Each is one change, so one Undo. */
 
 function focusStepCard(index: number) {
-  requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="strip-step-${index}"]`)?.focus());
+  focusLater(`[data-testid="strip-step-${index}"]`);
 }
 
 export function moveStepCard(sceneId: string, from: number, to: number) {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { focusLater } from "./focusLater";
 import { createPortal } from "react-dom";
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
@@ -199,7 +200,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
     if (to === null) return;
     onMoveStep?.(index, to);
     // The card keeps the focus where it went.
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="strip-step-${to}"]`)?.focus());
+    focusLater(`[data-testid="strip-step-${to}"]`);
   }
   function openStepMenu(event: MouseEvent<HTMLButtonElement>, index: number) {
     event.preventDefault();
@@ -213,8 +214,9 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
   function stepMenuDo(run: () => void) {
     const trigger = stepMenu?.trigger;
     setStepMenu(null);
-    run();
+    // Back on the card first: the action's late focus then starts from it.
     trigger?.focus();
+    run();
   }
   function switchMode() {
     setMenu(null);

@@ -118,6 +118,24 @@ for (const locale of ["en", "ru"] as const) {
     await expect.poll(async () => (await steps(page)).map((s) => s.id)).toEqual(before);
   });
 
+  test(`a newer focus wins over the moved card's late focus (${locale})`, async ({ page }) => {
+    await openDemo(page, locale);
+    await everyStep(page);
+    const before = (await steps(page)).map((s) => s.id);
+    await page.getByTestId("strip-step-1").click();
+    // Alt+↓ and a focus elsewhere in one task, before the next frame: what CI
+    // hit now and then under load.
+    await page.evaluate(() => {
+      document.querySelector<HTMLElement>('[data-testid="strip-step-1"]')!
+        .dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true, cancelable: true }));
+      document.querySelector<HTMLElement>('[data-testid="strip-step-0"]')!.focus();
+    });
+    await expect.poll(async () => (await steps(page)).map((s) => s.id)).toEqual([before[0], before[2], before[1], ...before.slice(3)]);
+    // Two frames later the focus is still where it was put last.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await expect(page.getByTestId("strip-step-0")).toBeFocused();
+  });
+
   test(`the card menu and Delete duplicate and delete any step, with Undo in the note (${locale})`, async ({ page }) => {
     await openDemo(page, locale);
     await everyStep(page);
