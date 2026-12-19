@@ -23,7 +23,7 @@ import { scrubModeFor } from "./effectTarget";
 import { StageTyping, type LineFallback } from "./StageTyping";
 import { keepsTyping, STAGE_LEAVE_EVENT, type TypingAt } from "./stageLeave";
 import { askAction } from "./stageAsk";
-import { cycleHit, hitsAt, outlineRect, reachOf, storyTarget, type Reach } from "./storyElements";
+import { cycleHit, hitsAt, outlineRect, reachOf, remapLineSelection, storyTarget, type Reach } from "./storyElements";
 import { stageTab } from "./keyboardRegions";
 import { StageNote } from "./StageNote";
 import { planFileDrop, type DraggedFile } from "./fileDrop";
@@ -225,7 +225,7 @@ export function StoryStage({
       const caps = parseStageCapabilities(event.data);
       if (caps) {
         window.clearInterval(retry);
-        useStage.setState({ mode: stageMode(caps), choiceText: caps.choiceText >= 1, effectScrub: caps.effectScrub >= 1, sceneScrub: caps.sceneScrub >= 1, stillLeadIn: caps.stillLeadIn >= 1 });
+        useStage.setState({ mode: stageMode(caps), choiceText: caps.choiceText >= 1, captionText: caps.captionText >= 1, effectScrub: caps.effectScrub >= 1, sceneScrub: caps.sceneScrub >= 1, stillLeadIn: caps.stillLeadIn >= 1 });
         if (caps.visualQuery >= 1) refresh();
         return;
       }
@@ -233,7 +233,7 @@ export function StoryStage({
       client.handle(event.data);
     };
     window.addEventListener("message", onMessage);
-    useStage.setState({ client, mode: "pending", choiceText: false, effectScrub: false, sceneScrub: false, stillLeadIn: false });
+    useStage.setState({ client, mode: "pending", choiceText: false, captionText: false, effectScrub: false, sceneScrub: false, stillLeadIn: false });
     ask();
     return () => {
       closed = true;
@@ -266,6 +266,13 @@ export function StoryStage({
     // Only a new moment or state can take the selection away.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stateAt]);
+
+  // Box ↔ caption ↔ ADV: follow the selected line to the element the player
+  // reports now, so its frame stays on the words and moves with them.
+  useEffect(() => {
+    const next = remapLineSelection(selectedId, hits);
+    if (next !== selectedId) select(next);
+  }, [hits, selectedId, select]);
 
   // Typing belongs to its line (or answer) on its moment: leaving either
   // closes the field, the bar and its "More" (QA F1).
@@ -989,6 +996,10 @@ export function StoryStage({
           others={selectable.filter((hit) => hit.id !== selected.id && hit.source !== "scene").map((hit) => hit.rect)}
           iframeRef={iframeRef}
         />
+      )}
+      {!dropLabel && !dropBox && stateAt && !stateAt.visual.background && mode === "live" && (
+        // An empty stage says what to do first (QA minor); gone once there is a background.
+        <p className="stage-empty-hint" data-testid="stage-empty-hint">{t("stage.emptyHint")}</p>
       )}
       {dropLabel && (
         <div className={`stage-drop${dropFill ? " fill" : ""}`} data-testid="stage-drop" data-files={filePlan?.kind}>

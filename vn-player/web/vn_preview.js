@@ -186,6 +186,9 @@
           payload.moment_stills = 2;
           // An answer measured on its button (`op: "choice_text"`).
           payload.choice_text = 1;
+          // A caption measured on the scene (`game.dialogue.caption`,
+          // caption_text_version 1).
+          payload.caption_text = 1;
           // A step's effect part-way (`vn-preview-scrub`, effect_scrub_version 1).
           payload.effect_scrub = 1;
           // A scene change part-way (`vn-preview-scrub` with `to_scene`,

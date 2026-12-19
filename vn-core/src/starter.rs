@@ -1,0 +1,236 @@
+//! What a brand-new project starts with, in the editor's language.
+//!
+//! The game's own words (menus, headings, hints, the first scene's title)
+//! belong to the artist, so the editor never translates them later. A project
+//! created while the editor speaks Russian instead *starts* with Russian words,
+//! written as ordinary explicit theme values. English keeps the built-in
+//! defaults. Existing projects are never touched.
+
+use crate::theme::{
+    Headings, HintStrings, MenuStrings, QuickStrings, SettingsStrings, Strings, Theme,
+    TitleStrings, ToastStrings,
+};
+
+/// The language of a new project's starter words: `"ru"` or English.
+fn is_russian(lang: &str) -> bool {
+    lang.trim().to_ascii_lowercase().starts_with("ru")
+}
+
+/// The first scene's title.
+pub fn starter_scene_title(lang: &str) -> &'static str {
+    if is_russian(lang) {
+        "Начало"
+    } else {
+        "Start"
+    }
+}
+
+/// The game's words for a new project. The title subtitle starts empty: the
+/// project title already stands above it.
+pub fn starter_strings(lang: &str) -> Strings {
+    let mut strings = if is_russian(lang) {
+        russian_strings()
+    } else {
+        Strings::default()
+    };
+    strings.title = TitleStrings {
+        subtitle: String::new(),
+    };
+    strings
+}
+
+/// The theme a new project is written with.
+pub fn starter_theme(lang: &str, base_width: u32, base_height: u32) -> Theme {
+    let mut theme = Theme::default();
+    theme.screen.base_width = base_width;
+    theme.screen.base_height = base_height;
+    theme.strings = starter_strings(lang);
+    theme
+}
+
+fn s(text: &str) -> String {
+    text.to_string()
+}
+
+fn russian_strings() -> Strings {
+    Strings {
+        menu: MenuStrings {
+            new_game: s("Новая игра"),
+            r#continue: s("Продолжить"),
+            load: s("Загрузить"),
+            settings: s("Настройки"),
+            quit: s("Выход"),
+            resume: s("Вернуться в игру"),
+            save: s("Сохранить"),
+            backlog: s("История"),
+            title: s("В меню"),
+            back: s("Назад"),
+            empty_slot: s("— пусто —"),
+            extras: s("Дополнительно"),
+            help: s("Справка"),
+            credits: s("Титры"),
+            achievements: s("Достижения"),
+            jukebox: s("Музыка"),
+            jukebox_now_playing: s("Сейчас играет"),
+            jukebox_play: s("Играть"),
+            jukebox_stop: s("Стоп"),
+            jukebox_prev: s("Назад"),
+            jukebox_next: s("Вперёд"),
+            jukebox_loop: s("Повтор"),
+        },
+        quick: QuickStrings {
+            back: s("Назад"),
+            backlog: s("История"),
+            skip: s("Пропуск"),
+            auto: s("Авто"),
+            save: s("Сохранить"),
+            load: s("Загрузить"),
+            quicksave: s("Б.сохр."),
+            quickload: s("Б.загр."),
+            settings: s("Настройки"),
+            show_hotspots: s("Показать зоны"),
+            hint: s("Подсказка"),
+            menu: s("МЕНЮ"),
+        },
+        headings: Headings {
+            pause: s("Пауза"),
+            save_game: s("Сохранить игру"),
+            load_game: s("Загрузить игру"),
+            settings: s("Настройки"),
+            backlog: s("История"),
+            the_end: s("Конец"),
+        },
+        settings: SettingsStrings {
+            text_speed: s("Скорость текста"),
+            instant: s("Мгновенно"),
+            auto_advance: s("Автопрокрутка"),
+            auto_delay: s("Задержка"),
+            skip_unread: s("Пропускать непрочитанное"),
+            music_volume: s("Музыка"),
+            sound_volume: s("Звуки"),
+            text_speed_unit: s("симв./с"),
+            auto_delay_unit: s("с"),
+            decimal_separator: s(","),
+            fullscreen: s("Полный экран"),
+            fullscreen_web_hint: s("Используйте F11 / полноэкранный режим браузера"),
+            skip_after_choices: s("Пропускать после выборов"),
+            reduce_motion: s("Уменьшить движение"),
+            text_scale: s("Масштаб текста"),
+            typeface: s("Шрифт"),
+            master_volume: s("Общая громкость"),
+            voice_volume: s("Голос"),
+            mute_all: s("Выключить звук"),
+            options_toggle: s("Переключатели"),
+            options_text: s("Текст"),
+            options_volume: s("Звук"),
+            group_display: s("Экран"),
+            group_text: s("Текст"),
+            group_accessibility: s("Удобство"),
+            group_volume: s("Громкость"),
+            group_effects_voice: s("Звуки и голос"),
+        },
+        toasts: ToastStrings {
+            quick_saved: s("Быстро сохранено"),
+            nothing_to_load: s("Нечего загружать"),
+            loaded_quick_save: s("Быстрое сохранение загружено"),
+            no_saved_game: s("Сохранений пока нет"),
+            saved_slot: s("Сохранено в слот {slot}"),
+            empty_slot: s("Слот {slot} пуст"),
+            achievement: s("Достижение получено: {title}"),
+            screenshot_saved: s("Снимок экрана сохранён"),
+            screenshot_downloaded: s("Снимок экрана скачан"),
+            screenshot_failed: s("Снимок не получился: {error}"),
+            fullscreen: s("Полный экран"),
+            windowed: s("Оконный режим"),
+        },
+        title: TitleStrings::default(),
+        hints: HintStrings {
+            backlog: s("Колесо или вверх/вниз — прокрутка; Esc или правый клик — назад"),
+            save: s("Клик по слоту; колесо — прокрутка; Esc или правый клик — назад"),
+            load: s("Клик по сохранению; колесо — прокрутка; Esc или правый клик — назад"),
+            settings: s(
+                "Клик или перетаскивание ползунка, колесо или влево/вправо; Esc или правый клик — назад",
+            ),
+            end: s("Клик или Enter — вернуться в меню"),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every string field of a `Strings`, as (path, value), via JSON.
+    fn leaves(strings: &Strings) -> Vec<(String, String)> {
+        let value = serde_json::to_value(strings).unwrap();
+        let mut out = Vec::new();
+        for (group, fields) in value.as_object().unwrap() {
+            for (key, text) in fields.as_object().unwrap() {
+                out.push((format!("{group}.{key}"), text.as_str().unwrap().to_string()));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn russian_words_cover_every_english_one_and_keep_placeholders() {
+        let en = leaves(&Strings::default());
+        let ru = leaves(&starter_strings("ru"));
+        assert_eq!(en.len(), ru.len());
+        for ((path, en_text), (ru_path, ru_text)) in en.iter().zip(&ru) {
+            assert_eq!(path, ru_path);
+            if path == "title.subtitle" {
+                assert_eq!(ru_text, "");
+                continue;
+            }
+            assert_ne!(en_text, ru_text, "{path} is still English");
+            for placeholder in ["{slot}", "{title}", "{error}"] {
+                assert_eq!(
+                    en_text.contains(placeholder),
+                    ru_text.contains(placeholder),
+                    "{path} lost or gained {placeholder}"
+                );
+            }
+            if path != "settings.decimal_separator" && path != "settings.auto_delay_unit" {
+                assert!(
+                    ru_text
+                        .chars()
+                        .any(|c| ('а'..='я').contains(&c.to_lowercase().next().unwrap())),
+                    "{path} = {ru_text:?} has no Russian letter"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn english_keeps_the_defaults_but_an_empty_subtitle() {
+        let en = starter_strings("en");
+        assert_eq!(en.menu, MenuStrings::default());
+        assert_eq!(en.settings, SettingsStrings::default());
+        assert_eq!(en.title.subtitle, "");
+        assert_eq!(starter_strings("fr").menu, MenuStrings::default());
+    }
+
+    #[test]
+    fn russian_is_recognised_by_its_language_tag() {
+        for lang in ["ru", "RU", "ru-RU", " ru "] {
+            assert_eq!(starter_scene_title(lang), "Начало", "{lang}");
+            assert_eq!(starter_strings(lang).menu.new_game, "Новая игра", "{lang}");
+        }
+        assert_eq!(starter_scene_title("en"), "Start");
+        assert_eq!(starter_scene_title(""), "Start");
+    }
+
+    #[test]
+    fn the_starter_theme_is_valid_and_round_trips() {
+        for lang in ["en", "ru"] {
+            let theme = starter_theme(lang, 1920, 1080);
+            let text = theme.to_json().unwrap();
+            let back = Theme::from_json(&text).unwrap();
+            assert_eq!(back, theme, "{lang}");
+            assert_eq!(back.screen.base_width, 1920);
+            let issues = crate::theme::validate(&theme, &crate::AssetIndex::new());
+            assert!(issues.is_empty(), "{lang}: {issues:?}");
+        }
+    }
+}

@@ -4,7 +4,7 @@ import { BannerSlotContext } from "../components/BannerSlot";
 import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import { t } from "../i18n";
-import { stageAssumedLine } from "../scene/assumedNote";
+import { stageAssumedLine, withAfterChoice } from "../scene/assumedNote";
 import { useEditor } from "../store";
 import { assetCreditsJson } from "../project/assetCreditsScreen";
 import { visualStateAt, type VisualStateAt } from "../scene/visual-state";
@@ -394,7 +394,7 @@ export function StepPreview({
           };
           if (cancelled || generation.current !== seq) return;
           if (prev?.choice?.length) {
-            next.assumed = [...(next.assumed ?? []), t("preview.afterChoice")];
+            next.assumed = withAfterChoice(next.assumed ?? [], t("preview.afterChoice"));
           }
           const key = `${projectJson}\n${themeJson}\n${screensJson}`;
           const displayed = visibleSlotRef.current;
@@ -559,7 +559,11 @@ export function StepPreview({
   const leadIn = carried && project
     ? { what: carried, scene: project.scenes[leadScene]?.title || leadScene, count: inboundScenes(project, scene.id).length }
     : null;
-  const assumedLine = stateAt ? stageAssumedLine(leadIn, stateAt.assumed ?? [], scene) : null;
+  const titles = useMemo(
+    () => Object.fromEntries(Object.values(project?.scenes ?? {}).map((item) => [item.id, item.title])),
+    [project?.scenes],
+  );
+  const assumedLine = stateAt ? stageAssumedLine(leadIn, stateAt.assumed ?? [], scene, titles) : null;
 
   return (
     <section className={`panel step-preview-panel${visible ? "" : " collapsed"}`} data-testid="step-preview">

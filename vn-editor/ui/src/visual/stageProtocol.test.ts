@@ -28,6 +28,8 @@ describe("stage capabilities", () => {
     // Answers measured on their buttons: only a player that says so.
     expect(parseStageCapabilities(r2)?.choiceText).toBe(0);
     expect(parseStageCapabilities({ ...r2, choice_text: 1 })?.choiceText).toBe(1);
+    expect(parseStageCapabilities(r2)?.captionText).toBe(0);
+    expect(parseStageCapabilities({ ...r2, caption_text: 1 })?.captionText).toBe(1);
     // The scrub bar: only a player with effect_scrub_version 1.
     expect(parseStageCapabilities(r2)?.effectScrub).toBe(0);
     expect(parseStageCapabilities({ ...r2, effect_scrub: 1 })?.effectScrub).toBe(1);

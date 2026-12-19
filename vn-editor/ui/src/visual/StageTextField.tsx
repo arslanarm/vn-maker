@@ -117,6 +117,7 @@ export function StageTextField({
   const [rows, setRows] = useState<number | undefined>(undefined);
 
   const faces = metrics.font_faces as Record<string, StageFontFaces | undefined>;
+  const primaryRole = roleOf(metrics.font.family ?? undefined);
   const loadRole = async (role: Role) => {
     if (families.current[role]) return;
     const face = faces[role];
@@ -125,11 +126,11 @@ export function StageTextField({
 
   useEffect(() => {
     let cancelled = false;
-    const roles = new Set<Role>(["dialogue", ...doc.current.styles.map((style) => roleOf(style.font))]);
+    const roles = new Set<Role>([primaryRole, ...doc.current.styles.map((style) => roleOf(style.font))]);
     void Promise.all([...roles].map(loadRole)).then(() => {
       if (cancelled) return;
       // Typing in another font than the game's would jump when the field closes.
-      if (families.current.dialogue === STAGE_FALLBACK_FONT) callbacks.current.onFallback("font");
+      if (families.current[primaryRole] === STAGE_FALLBACK_FONT) callbacks.current.onFallback("font");
       else setLoaded(true);
     });
     return () => { cancelled = true; };
@@ -193,7 +194,7 @@ export function StageTextField({
   useLayoutEffect(() => {
     const node = field.current;
     if (!node || !loaded || layout) return;
-    const zoom = stageTextZoom(node.parentElement!, families.current.dialogue!, metrics.font.size);
+    const zoom = stageTextZoom(node.parentElement!, families.current[primaryRole]!, metrics.font.size);
     setLayout({ zoom });
   }, [loaded, layout, metrics]);
   useLayoutEffect(() => {
@@ -210,7 +211,7 @@ export function StageTextField({
   const update = () => {
     const node = field.current;
     if (!node) return;
-    if (metrics.align === "center" && layout) {
+    if (metrics.align && layout) {
       // Rows of the field now, from its unscaled height (the transform does
       // not change it).
       const padding = parseFloat(node.style.paddingTop) || 0;
@@ -396,7 +397,7 @@ export function StageTextField({
 
   const style: CSSProperties = {
     ...stageTextStyle(metrics, frame, layout?.baseline, layout?.zoom, rows),
-    fontFamily: families.current.dialogue,
+    fontFamily: families.current[primaryRole],
     minHeight: metrics.font.line_height * (layout?.zoom ?? 1),
     // The player's ADV quotes: drawn around the letters, never typed over.
     ["--stage-quote-open" as string]: JSON.stringify(metrics.quote_open ?? ""),

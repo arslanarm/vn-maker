@@ -115,7 +115,17 @@ When nothing is selected, the panel shows **Put on the stage** (Добавить
 сцену): your pictures, characters and sounds. The shelf has three tabs,
 **Pictures** (Картинки), **Characters** (Персонажи) and **Sound** (Звук), and a
 search box to filter them. Drag one onto the stage, or click it to add it to
-this moment.
+this moment. While a moment has no background yet, the stage says **Drag a
+picture here from the shelf** (Перетащите сюда картинку с полки). **Import**
+(Импорт) at the top of the shelf opens the file dialog right there: the files go
+onto the shelf (and into the Library), and a note says how many, for example
+"Added 3 files" («Добавлено 3 файла»). The shelf never shows the game's own
+look (button frames, box and panel pictures, icons); those are in the
+Library under **Game look** (Оформление игры). A screen's background (the
+title or a menu background) stays on the shelf, and so does any picture you
+used in a moment, even after you swap it out. After a style replaces the old
+look, its frames stay under Game look until you reopen the project; then
+they show as ordinary unused pictures.
 
 A picture goes on the stage as what it looks like. A picture with see-through
 edges, or one much narrower than the stage, comes in as a character where you
@@ -135,7 +145,8 @@ picture from a folder onto that tab.
 You can also drop files from a folder onto the stage. They are copied into the
 project first. One picture or sound goes on this moment, like one from the
 panel, and **Shift** works the same. Two or more files only go to the shelf (in
-the panel) and the Library, and nothing changes on the stage. After a sound is
+the panel) and the Library, and nothing changes on the stage. Files dropped
+anywhere else in **Scenes** (beside the stage) go to the shelf the same way. After a sound is
 added, a note says which moment it is in, and the moment's card shows ♪ (♪2 when
 there are two sounds).
 
@@ -187,7 +198,7 @@ the stage says why:
 - the line is longer than one page of the dialogue box;
 - the game's font could not be loaded here;
 - the line has tags the stage cannot show as formatting;
-- the line is a caption rather than a line in the dialogue box.
+- the line is a caption and the player template is from before captions could be typed on the stage.
 
 A line above the box says why too. The box shares the stage's **Undo**, and
 **Selected words** is greyed out there, since formatting works on the stage.
@@ -207,7 +218,7 @@ over the button instead.
 | --- | --- |
 | Add the next answer | **Enter** while typing an answer. |
 | Move an answer up or down | **Alt+↑** or **Alt+↓** while typing it, or drag its **⠿** handle in the panel, or **↑** and **↓** there. |
-| Remove an answer | Delete all its words and press **Backspace** once more (or **Esc**), or focus it with **Tab** and press **Delete**. An answer left without words goes when you stop typing; **Undo** (Отменить) brings it back. A choice keeps at least one answer. |
+| Remove an answer | Delete all its words and press **Backspace** once more (or **Esc**), or focus it with **Tab** and press **Delete**. An answer left without words goes when you stop typing; **Undo** (Отменить) brings it back. A choice keeps at least one answer; with only one, the player just clicks it to go on. |
 | Choose where it leads | Click the tag beside the answer, then a scene, or **Continue here** (Продолжить здесь). A dashed **Where? Choose** (Куда? Выбрать) tag means the answer leads nowhere yet. |
 | Make a new scene for it | Click the tag, then **New scene** (Новая сцена). The scene gets the answer's words as its title (with **(2)** if that title is taken) and appears on the Map next to this one; **Open it** (Открыть) goes there. |
 | Show it only sometimes | **Condition** (Условие) in the panel opens the answer's condition. |
@@ -247,15 +258,23 @@ groups:
 | Group | What you can add |
 | --- | --- |
 | **The player clicks through** (Игрок читает и нажимает) | **Line** (Реплика), **Choice** (Выбор), **Hotspots** (Активные зоны), **Caption** (Субтитр) |
-| **On the picture** (На картинке) | **Background** (Фон), **Character enters** (Персонаж входит), **Character leaves** (Персонаж уходит), **Picture on top** (Картинка поверх) |
+| **On the picture** (На картинке) | **Background** (Фон), **Character enters** (Персонаж входит), **Character leaves** (Персонаж уходит), **Picture on top** (Картинка поверх), **Hide picture on top** (Скрыть картинку поверх) |
 | **Feeling and logic** (Чувства и логика) | **Music** (Музыка), **Sound effect** (Звуковой эффект), **Camera** (Камера), **Blur, dim, tint** (Размытие, затемнение, оттенок), **Shake** (Тряска), **Remember something** (Запомнить значение), **Jump to scene** (Переход к сцене) |
 
 The new step goes right after the moment you chose and is selected at once, so
 you can fill it in in the panel. A new **Line** is typed right on the stage: the
 cursor waits in the empty dialogue box with **Type the line here** (Напишите
-реплику здесь).
+реплику здесь). A **Caption** opens its text field over the caption itself, and
+the selection frame follows the caption wherever its style places it.
 
 ### Effects on the stage
+
+To see how a character comes in:
+
+1. Click the card of the moment where the character enters.
+2. Click its **Entrance** (Появление) mark: the mark turns blue.
+3. Drag along the bar under the stage, or press ▶.
+4. Pick another **Effect** or **Time** in the panel and look again.
 
 The marks on the selected card are buttons too. Click **Entrance** (Появление),
 **Exit** (Исчезновение), **Move** (Перемещение), **Expression change** (Смена
@@ -276,7 +295,13 @@ computer asks for reduced motion, the effect does not play by itself when you
 open it; dragging and ▶ still work. **Shake** (Тряска) and **Scene effect**
 (Эффект сцены, blur, dim or tint) have ▶ only and a grey bar that says why.
 
-**Scene starts** (Начало сцены) and **Scene ends** (Конец сцены) scrub the scene
+To see a scene change:
+
+1. Open the scene and click its first card (or its last card for the way out).
+2. Click **Scene starts** (Начало сцены) or **Scene ends** (Конец сцены).
+3. Drag along the bar: the stage blends one scene into the other.
+
+**Scene starts** and **Scene ends** scrub the scene
 change: the stage blends the last moment of the scene the story leaves into the
 first moment of the scene it enters. "Scene ends" shows the way into the first
 scene this one leads to (through the first answer, if it ends with a choice).
@@ -303,8 +328,20 @@ insert.
 
 ### The camera on the stage
 
-Click the **Camera** (Камера) mark, or select a camera step. The stage shows the
-whole picture with a blue frame: what the player sees when the camera stops.
+To move the camera:
+
+1. Add **Camera** (Камера) from **New moment**, then click the **Camera** mark
+   on its card to show the frame. A card that already has a camera move has
+   the same mark.
+2. Drag a corner of the blue frame inward to zoom in.
+3. Drag the frame to aim at what matters.
+4. Press ▶ to watch the move; **Aim the camera** (Навести камеру) brings the
+   frame back.
+
+The stage shows the whole picture with a blue frame: what the player sees when
+the camera stops. **Player will see** (Игрок увидит) in the panel shows that
+picture, drawn by the game. The camera stays where it is **from this moment
+until the next camera move** (С этого момента до следующего движения камеры).
 
 - Drag the frame to aim; drag a corner to zoom. One drag is one undo step.
 - With the frame focused, the arrows aim it by 1% (10% with Shift), and **+** and
@@ -317,6 +354,69 @@ whole picture with a blue frame: what the player sees when the camera stops.
   inside what the zoom allows.
 - ▶ plays the move as the player sees it; **Aim the camera** (Навести камеру)
   brings the frame back.
+
+### Hotspots on the stage
+
+A **Hotspots** (Активные зоны) moment waits until the player clicks a place on
+the picture. Each place is a **zone** (зона).
+
+To make an investigation with two zones:
+
+1. Press **New moment** and choose **Hotspots**. The toolbar under the picture,
+   **Draw zones** (Рисование зон), appears.
+2. Press **Rectangle** (Прямоугольник) and drag over the picture. The new zone
+   is selected and opens in the panel.
+3. Press **Free shape** (Свободная форма) and draw round an object by holding
+   the mouse button down. Or press **Around …** (Вокруг: …) to make a zone that
+   follows a character or a picture on top.
+4. In the panel, type a **Tooltip** (Подсказка). The player sees it, and the
+   editor names the zone with it: **Zone 2 · Old key** (Зона 2 · Старый ключ).
+5. Choose what the click does in **On activation** (При активации).
+6. Press **Show as player sees** (Как видит игрок) and click the zones the way
+   the player will. Press it again to go back to drawing.
+
+On the stage:
+
+- With no zone selected, a tool draws a new zone. With a zone selected, it
+  redraws that zone.
+- Drag a zone to move it, and drag its handles to change its size or to move a
+  point. Double-click a free shape to add a point; Alt-click a point to remove
+  it. A free shape keeps up to 64 points.
+- Each zone is a button: Tab reaches it, the arrows move it and **Delete**
+  removes it.
+
+The panel lists the zones of the moment. A later zone lies on top of an earlier
+one; **Up** and **Down** (Выше, Ниже) change the order, and **✕** deletes a zone
+(the violet note offers **Undo**). **+ Hotspot** (+ Активная зона) adds one.
+For the selected zone:
+
+| Setting | What it does |
+| --- | --- |
+| **Tooltip** (Подсказка) | What the player reads when pointing at the zone. |
+| **Cursor** (Курсор) | The pointer over the zone. |
+| **On activation** (При активации) | **Continue** (Продолжить) goes on with the scene, **Go to scene** (Перейти к сцене) opens another scene, **Inline examine** (Встроенное исследование) plays a few **Examine substeps** (Шаги исследования) and comes back to the zones. |
+| **Condition** (Условие) | **Only clickable if** (Можно щёлкнуть, только если) a value is set, for example a key was found. |
+| **Required** (Обязательная), **Once** (Один раз) | The player must click it before the moment can end; it disappears after one click. |
+| **Hover image / outline** (Картинка при наведении / обводка) | A picture drawn over the zone while the pointer is on it. |
+| **Position and size** (Место и размер) or **Points** (Точки) | The zone in per cent of the picture. The arrows change a number by 1 %, with Shift by 10 %. |
+| **Transitions** (Переходы) | How the zones appear and how the hover image comes in; closed, it says **same as the whole game** (как во всей игре) or names what this moment changes. |
+
+Until the first zone is drawn, the moment has a problem and the stage shows a
+red note; drawing a zone clears it. **Completion** (Завершение) says when the
+moment ends: **Manual (continue/exit when clicked)** (Вручную (переход по
+действию)) ends it when a zone's click goes on, **All required hotspots** (Все
+обязательные зоны) when every **Required** zone has been clicked. **Problems**
+warns when a zone may fall outside the picture at 4:3 or 21:9; the **Aspect**
+buttons under the stage show those shapes.
+
+**Multiple views…** (Несколько ракурсов…) turns the moment into a room the
+player can look round, with its own zones in each view and arrows between them.
+The [hotspots guide](authoring-hotspots.md) explains views, required zones and
+the hint.
+
+Open **Transitions** to set **Zones appear** (Появление зон), **Hover image**
+(Картинка при наведении) and, with views, **View change** (Смена ракурса). Each
+has the same settings and **Use for every …** button as the effects above.
 
 ### Seeing every step
 
@@ -338,6 +438,11 @@ The row above the cards belongs to the stage. **Aspect** (Соотношение
 moment in another window shape: **Project ratio** (Формат проекта), **16:9**,
 **4:3** or **21:9**. If the step has a transition or an animation, a ▶ button
 plays it.
+
+When the stage had to guess how the story got to this moment, a line above it
+says so in plain words, with the moment's number as on its card, for example
+"Shown: at moment 2, the first answer the player can pick was chosen"
+(«Показано: в моменте 2 выбран первый доступный ответ»).
 
 
 ## Map: how scenes connect
@@ -472,7 +577,15 @@ everything else the player sees around the story. It has its own guide:
 ## Project
 
 **Project** (Проект) holds the story's title, the scene it starts with, the save
-ID and the variables: the things your story remembers.
+ID and the variables: the things your story remembers. **+ New variable**
+(+ Новая переменная) adds it at the end of the list and puts the cursor in its
+name; the note right under it offers **Undo** (Отменить).
+
+A new project starts with the game's own words (menus, headings, hints, the
+first scene «Начало») in the editor's language, so a project made in Russian
+gives a game in Russian. They are ordinary settings of the game: change them
+under **Screens** → **All settings** (Все настройки). The line under the title
+on the title screen starts empty.
 
 Don't change **Save ID** (ID сохранения) after you have given the game to
 players. The game would no longer find their saves.

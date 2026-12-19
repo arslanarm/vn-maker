@@ -264,7 +264,7 @@ test("R9 library: search/filter joins characters and assets without licence clut
   await expect(page.locator(".library-card.character-card")).toHaveCount(0);
   const sizes = await page.locator(".asset-card .asset-size").allTextContents();
   expect(sizes.length).toBeGreaterThan(0);
-  expect(sizes.every((text) => /\d/.test(text) && /\b(KB|MB|B)\b/.test(text))).toBe(true);
+  expect(sizes.every((text) => /\d/.test(text) && /\b(kB|MB|B)\b/.test(text))).toBe(true);
   await expect(page.locator(".asset-card").first()).not.toContainText("assets/");
   await expect(page.locator(".asset-card").first()).not.toContainText(".png");
 });
