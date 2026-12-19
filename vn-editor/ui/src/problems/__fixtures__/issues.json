@@ -4454,8 +4454,8 @@
       "reason": "unknown_asset"
     },
     "target": {
-      "kind": "project_field",
-      "field": "assets.assets/audio/gone.ogg"
+      "kind": "none",
+      "reason": "credit_entry"
     }
   },
   {

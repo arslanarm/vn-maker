@@ -254,7 +254,8 @@ pub fn default_target(
             Some("author") | Some("licence_text") => {
                 T::asset(params.get("asset").map(String::as_str).unwrap_or(field))
             }
-            Some("unknown_asset") => T::project_field(field),
+            // The file is gone: the editor offers "Remove entry" instead of a jump.
+            Some("unknown_asset") => T::none("credit_entry"),
             _ => T::ProjectFolder,
         },
         K::MissingStartScene => T::project_field("start_scene"),
@@ -286,6 +287,10 @@ pub const NONE_TARGET_EXCEPTIONS: &[(&str, &str)] = &[
     (
         "missing_asset.runtime_audio_missing",
         "audio decoder warnings may have no single failed asset",
+    ),
+    (
+        "missing_credits.unknown_asset",
+        "the file is gone; the editor offers \"Remove entry\" instead of a jump",
     ),
 ];
 
@@ -398,7 +403,7 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
         IssueKind::MissingCredits,
         "missing_credits.unknown_asset",
         "unknown_asset",
-        FixTargetKind::ProjectField,
+        FixTargetKind::None,
     ),
     IssueCodeSpec::kind(
         IssueKind::AnimationInvalid,

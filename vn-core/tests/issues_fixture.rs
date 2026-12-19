@@ -702,8 +702,12 @@ fn fixture_issues_have_targets_and_manifest_codes() {
     let issues = fixture_issues();
     assert!(!issues.is_empty());
     for issue in &issues {
-        let documented_none = issue.code() == "missing_asset.runtime_warning"
-            && matches!(issue.target, FixTarget::None { .. });
+        // The editor offers its own action for these: a runtime warning, and
+        // "Remove entry" for a credit entry whose file is gone.
+        let documented_none = matches!(
+            issue.code().as_str(),
+            "missing_asset.runtime_warning" | "missing_credits.unknown_asset"
+        ) && matches!(issue.target, FixTarget::None { .. });
         assert!(
             !issue.target.is_none() || documented_none,
             "fixture issue `{}` has no target",

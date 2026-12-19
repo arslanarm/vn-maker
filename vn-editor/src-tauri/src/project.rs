@@ -343,7 +343,7 @@ pub fn validate_project_with_credits(
     screens: Option<&Screens>,
     credits: Option<&CreditsText>,
 ) -> Result<ValidationReport, String> {
-    let assets = asset_paths_with_credits(root, credits)?;
+    let mut assets = asset_paths_with_credits(root, credits)?;
     let mut anim_texts = BTreeMap::new();
     for asset in list_assets(root)? {
         if asset.path.ends_with(".anim.json") {
@@ -352,6 +352,8 @@ pub fn validate_project_with_credits(
             }
         }
     }
+    // Theme fonts with a licence file and animation parts need no credit entry.
+    vn_core::credits::add_credit_context(&mut assets, theme.as_ref(), &anim_texts);
     let anim_sources = vn_core::animation::AnimationSources {
         texts: anim_texts,
         dims: Default::default(),
