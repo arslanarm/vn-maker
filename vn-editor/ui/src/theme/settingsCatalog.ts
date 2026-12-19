@@ -1112,7 +1112,7 @@ strings("toasts", "game.toast", tx("Words", "Слова"), [
   ["fullscreen", "Fullscreen on", "Полный экран включён", "Appears when the game fills the screen", "Появляется, когда игра занимает весь экран"],
   ["windowed", "Fullscreen off", "Полный экран выключен", "Appears when the game goes back to a window", "Появляется, когда игра возвращается в окно"],
 ]);
-strings("title", "title.subtitle", tx("Words", "Слова"), [["subtitle", "Line under the title", "Строка под названием", "A short line such as your name or a motto", "Короткая строка, например ваше имя или девиз"]]);
+strings("title", "title.subtitle", tx("Words", "Слова"), [["subtitle", "Line under the title", "Строка под названием", "A short line (subtitle) such as your name or a motto", "Короткая подпись под названием, например ваше имя или девиз"]]);
 strings("hints", "menus.hint", tx("Words", "Слова"), [
   ["backlog", "Help line in History", "Подсказка в истории", "Tells how to scroll and go back", "Объясняет, как листать и вернуться"],
   ["save", "Help line in Save", "Подсказка в сохранении", "Tells how to pick a place for the save", "Объясняет, как выбрать место для сохранения"],

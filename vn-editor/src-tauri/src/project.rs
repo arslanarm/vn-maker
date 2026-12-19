@@ -724,6 +724,13 @@ mod tests {
         assert_eq!(theme.strings.headings.the_end, "Конец");
         assert_eq!(theme.strings.title.subtitle, "");
         assert_eq!(theme.screen.base_width, 1280);
+        // The empty subtitle is written explicitly (the vn-core default is
+        // "VN-Maker"), and stays empty after a save and a reopen.
+        let text = std::fs::read_to_string(root.join("theme.json")).unwrap();
+        assert!(text.contains(r#""subtitle": """#), "{text}");
+        write_project(&root, &snapshot.project, &Some(theme.clone()), &None).unwrap();
+        let (_, reopened, _, _) = read_project_dir(&root).unwrap();
+        assert_eq!(reopened.unwrap().strings.title.subtitle, "");
 
         let (root_en, snapshot_en) = create_project(&parent, "My Novel", 1280, 720, "en").unwrap();
         assert_eq!(snapshot_en.project.scenes["start"].title, "Start");

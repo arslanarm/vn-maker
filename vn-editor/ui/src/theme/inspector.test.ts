@@ -44,6 +44,12 @@ describe("credits that scroll by themselves", () => {
     expect(settingShown(speed, {})).toBe(false);
   });
 
+  it("the title's subtitle, empty in a new project, is found by subtitle and подпись (#ns9fqdp9)", () => {
+    for (const [query, ru] of [["subtitle", false], ["подпись", true]] as const) {
+      expect(searchSettings(query, ru).map((item) => item.path), query).toContain("strings.title.subtitle");
+    }
+  });
+
   it("is found by scroll and прокрут, and stands among the main settings", () => {
     for (const [query, ru] of [["scroll", false], ["прокрут", true]] as const) {
       const paths = searchSettings(query, ru).map((item) => item.path);
