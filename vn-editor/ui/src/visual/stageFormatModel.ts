@@ -53,17 +53,26 @@ export function barPlace({ stage, bar, x, top, bottom, avoid }: {
   /** A label (the selected line's tag) the bar must not cover, in stage pixels. */
   avoid?: { left: number; top: number; width: number; height: number };
 }): { left: number; top: number; below: boolean } {
-  const left = Math.min(Math.max(BAR_GAP, x * stage.width - bar.width / 2), Math.max(BAR_GAP, stage.width - bar.width - BAR_GAP));
-  const covers = (atTop: number) =>
+  const centred = Math.min(Math.max(BAR_GAP, x * stage.width - bar.width / 2), Math.max(BAR_GAP, stage.width - bar.width - BAR_GAP));
+  const fits = (atLeft: number) => atLeft >= BAR_GAP && atLeft + bar.width <= stage.width - BAR_GAP;
+  const covers = (atLeft: number, atTop: number) =>
     avoid !== undefined &&
-    left < avoid.left + avoid.width &&
-    left + bar.width > avoid.left &&
+    atLeft < avoid.left + avoid.width &&
+    atLeft + bar.width > avoid.left &&
     atTop < avoid.top + avoid.height &&
     atTop + bar.height > avoid.top;
   const above = top * stage.height - BAR_GAP - bar.height;
-  if (above >= 0 && !covers(above)) return { left, top: above, below: false };
+  if (above >= 0) {
+    const shifted = avoid
+      ? [centred, avoid.left - BAR_GAP - bar.width, avoid.left + avoid.width + BAR_GAP]
+      : [centred];
+    for (const atLeft of shifted) {
+      if (fits(atLeft) && !covers(atLeft, above)) return { left: atLeft, top: above, below: false };
+    }
+  }
   const under = Math.min(bottom * stage.height + BAR_GAP, Math.max(0, stage.height - bar.height));
-  if (!covers(under)) return { left, top: under, below: true };
-  if (above >= 0) return { left, top: above, below: false };
-  return { left, top: under, below: true };
+  for (const atLeft of avoid ? [centred, avoid.left - BAR_GAP - bar.width, avoid.left + avoid.width + BAR_GAP] : [centred]) {
+    if (fits(atLeft) && !covers(atLeft, under)) return { left: atLeft, top: under, below: true };
+  }
+  return { left: centred, top: above >= 0 ? above : under, below: above < 0 };
 }

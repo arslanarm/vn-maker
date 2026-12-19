@@ -35,17 +35,24 @@ describe("the formatting bar's place", () => {
     expect(barPlace({ stage, bar, x: 0.98, top: 0.7, bottom: 0.95 }).left).toBe(1000 - 300 - 6);
   });
 
-  it("moves under the line when the selected line's label is above it", () => {
+  it("shifts above the line when the selected line's label is at its end", () => {
     const spot = barPlace({
       stage, bar, x: 0.5, top: 0.1, bottom: 0.2,
       avoid: { left: 620, top: 10, width: 56, height: 20 },
     });
-    expect(spot).toEqual({ left: 350, top: 0.2 * 560 + 6, below: true });
+    expect(spot).toEqual({ left: 620 - 6 - 300, top: 0.1 * 560 - 6 - 32, below: false });
     const clear = barPlace({
       stage, bar, x: 0.2, top: 0.1, bottom: 0.2,
       avoid: { left: 620, top: 10, width: 56, height: 20 },
     });
-    expect(clear.below).toBe(false);
+    expect(clear).toEqual({ left: 50, top: 0.1 * 560 - 6 - 32, below: false });
+    // No room either side of the label: still never over the line, go under.
+    const narrow = barPlace({
+      stage: { width: 320, height: 560 }, bar: { width: 300, height: 32 }, x: 0.5, top: 0.1, bottom: 0.2,
+      avoid: { left: 80, top: 10, width: 160, height: 20 },
+    });
+    expect(narrow.below).toBe(true);
+    expect(narrow.top).toBe(0.2 * 560 + 6);
   });
 
   it("goes under the box when there is no room above", () => {

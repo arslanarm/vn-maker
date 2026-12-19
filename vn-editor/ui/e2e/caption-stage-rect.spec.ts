@@ -47,8 +47,10 @@ for (const locale of ["en", "ru"] as const) {
     const tag = selected.locator(".stage-tag");
     await expect(bar).toBeVisible();
     await expect(tag).toBeVisible();
-    // The formatting bar never covers the selected line's label.
+    // The formatting bar never covers the selected line's label or the text.
     await expect.poll(async () => overlaps(await boxOf(bar), await boxOf(tag))).toBe(false);
+    const captionEditing = page.frameLocator('iframe[data-testid="preview-frame"]').locator("#still-line.caption .still-text");
+    await expect.poll(async () => overlaps(await boxOf(bar), await boxOf(captionEditing))).toBe(false);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("stage-text")).toHaveCount(0);
 
