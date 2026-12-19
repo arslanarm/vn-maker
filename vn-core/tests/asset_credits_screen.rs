@@ -249,3 +249,19 @@ fn the_bundle_reader_appends_the_page_after_the_artists_credits() {
     let newer = r#"{"asset_credits_version":2,"groups":[]}"#;
     assert!(Bundle::open(&pack(&bundle_files(&[(ASSET_CREDITS_FILE, newer)])).unwrap()).is_err());
 }
+
+#[test]
+fn a_click_on_the_authors_page_edits_its_title_in_the_theme() {
+    let page = asset_credits_screen(&project_with(MIXED), Some(&theme_on())).unwrap();
+    let screen = parse_asset_credits_screen(&page).unwrap();
+    let screens = vn_core::credits::screens_with_asset_credits(None, &screen, &Theme::default());
+    let element = vn_core::visual_elements::visual_element(
+        &format!("extras.credits.{ASSET_CREDITS_PAGE_ID}"),
+        &Theme::default(),
+        Some(&screens),
+    )
+    .unwrap();
+    assert!(element.screens_paths.is_empty());
+    assert_eq!(element.theme_paths, ["strings.credits"]);
+    assert_eq!(element.popover, ["strings.credits.asset_credits_title"]);
+}

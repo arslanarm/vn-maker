@@ -1005,7 +1005,7 @@ pub fn base_elements() -> Vec<VisualElement> {
         "extras.credits",
         "extras",
         "credits",
-        &["extras.credits"],
+        &["extras.credits", "strings.credits"],
         &["credits[]"],
         &[
             "extras.credits.heading_style.font",
@@ -1014,6 +1014,7 @@ pub fn base_elements() -> Vec<VisualElement> {
             "extras.credits.body_style.color",
             "extras.credits.auto_scroll",
             "extras.credits.scroll_speed",
+            "extras.credits.asset_credits",
         ],
         vec![],
         vec![],
@@ -1487,6 +1488,22 @@ pub fn screen_id_elements(screens: &Screens) -> Vec<VisualElement> {
     }
     for (index, page) in screens.credits.iter().enumerate() {
         let id = page.id.as_str();
+        if id == crate::credits::ASSET_CREDITS_PAGE_ID {
+            // The asset authors page comes from the theme and the Library, not
+            // from screens.json: a click edits its title, a theme string.
+            out.push(VisualElement {
+                id: format!("extras.credits.{id}"),
+                screen: "extras".into(),
+                kind: "credits".into(),
+                theme_paths: vec!["strings.credits".into()],
+                screens_paths: vec![],
+                popover: vec!["strings.credits.asset_credits_title".into()],
+                move_fields: vec![],
+                resize_fields: vec![],
+                geometry: "credits_geometry.page".into(),
+            });
+            continue;
+        }
         let root = format!("credits[{index}]");
         out.push(VisualElement {
             id: format!("extras.credits.{id}"),

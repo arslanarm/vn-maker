@@ -1054,6 +1054,10 @@
       "load": "Click a saved slot; wheel to scroll; Esc/right-click to go back",
       "settings": "Click or drag a slider, wheel or Left/Right to adjust; Esc/right-click to go back",
       "end": "Click or press Enter to return to the title"
+    },
+    "credits": {
+      "asset_credits_title": "Asset credits",
+      "other_licence": "Other licences"
     }
   },
   "extras": {
@@ -1312,7 +1316,8 @@
         "line_spacing": 0.0
       },
       "auto_scroll": false,
-      "scroll_speed": 40.0
+      "scroll_speed": 40.0,
+      "asset_credits": false
     }
   },
   "help": {

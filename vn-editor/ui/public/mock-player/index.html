@@ -625,10 +625,56 @@
         );
         return true;
       }
+      // The Extras still shows the asset authors page the swap carries
+      // (asset_credits_json), with the words the real player uses.
+      function drawAssetCredits(data, themeText) {
+        const stillParams = new URLSearchParams(location.search);
+        if (stillParams.get("screen") !== "extras") return;
+        const stage = document.getElementById("still-stage");
+        if (!stage) return;
+        let node = document.getElementById("mock-asset-credits");
+        const text = typeof data.asset_credits_json === "string" ? data.asset_credits_json : "null";
+        let page = null;
+        try {
+          const build = window.parent && window.parent !== window ? window.parent.__vnMockAssetCreditsPage : null;
+          if (text !== "null" && typeof build === "function") page = build(text, themeText);
+        } catch (e) {
+          page = null;
+        }
+        if (!page) {
+          if (node) node.remove();
+          return;
+        }
+        if (!node) {
+          node = document.createElement("div");
+          node.id = "mock-asset-credits";
+          node.setAttribute("data-testid", "mock-asset-credits");
+          node.style.cssText = "position:absolute;left:8%;right:8%;bottom:4%;max-height:46%;overflow:auto;background:rgba(10,16,30,.92);border:1px solid #36507d;border-radius:12px;padding:12px 18px;color:#e7eefc;font:14px system-ui,sans-serif;text-align:left";
+          stage.appendChild(node);
+        }
+        node.textContent = "";
+        const title = document.createElement("h3");
+        title.style.margin = "0 0 6px";
+        title.textContent = page.title;
+        node.appendChild(title);
+        for (const block of page.sections || []) {
+          const heading = document.createElement("div");
+          heading.style.cssText = "font-weight:700;margin-top:6px";
+          heading.textContent = block.heading;
+          node.appendChild(heading);
+          for (const line of block.body.split("\n")) {
+            const row = document.createElement("div");
+            row.className = "mock-asset-credit-line";
+            row.textContent = line;
+            node.appendChild(row);
+          }
+        }
+      }
       function acceptSwap(data, project, theme) {
         lastGoodProject = project;
         lastGoodTheme = theme;
         window.__mockTextHidden = false;
+        drawAssetCredits(data, typeof data.theme_json === "string" ? data.theme_json : "null");
         if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
         try {
           const stillParams = new URLSearchParams(location.search);
