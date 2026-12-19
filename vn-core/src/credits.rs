@@ -91,6 +91,52 @@ pub fn theme_credited_paths(theme: &Theme) -> Vec<String> {
     out
 }
 
+/// The files an animation sidecar (`.anim.json` text) is made of: its
+/// `source.path` or `source.frames`. Read loosely, like the editor's Library,
+/// so a broken sidecar simply owns nothing.
+pub fn animation_parts(sidecar: &str) -> Vec<String> {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(sidecar) else {
+        return Vec::new();
+    };
+    let Some(source) = value.get("source") else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = source
+        .get("path")
+        .and_then(|path| path.as_str())
+        .map(str::to_string)
+        .into_iter()
+        .collect();
+    if let Some(frames) = source.get("frames").and_then(|frames| frames.as_array()) {
+        out.extend(
+            frames
+                .iter()
+                .filter_map(|frame| frame.as_str())
+                .map(str::to_string),
+        );
+    }
+    out
+}
+
+/// Tells `index` what is credited without an `assets` entry of its own: the
+/// theme's fonts with licence files, and the parts of each animation (they
+/// share the animation's entry). `animations` maps `.anim.json` paths to
+/// their text.
+pub fn add_credit_context<'a>(
+    index: &mut crate::AssetIndex,
+    theme: Option<&Theme>,
+    animations: impl IntoIterator<Item = (&'a String, &'a String)>,
+) {
+    if let Some(theme) = theme {
+        index.credit(theme_credited_paths(theme));
+    }
+    for (owner, text) in animations {
+        for part in animation_parts(text) {
+            index.set_owner(part, owner.clone());
+        }
+    }
+}
+
 /// The name Library shows for an asset: the file name without folder and
 /// extension (`assets/images/bg_roof.png` → `bg_roof`).
 pub fn asset_display_name(path: &str) -> &str {
