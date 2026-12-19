@@ -95,6 +95,9 @@ export function StepPreview({
   // state it was built from; only to a player with `still_lead_in`.
   const leadInRef = useRef<string[]>([]);
   const stillLeadIn = useStage((state) => state.stillLeadIn);
+  // Joined, so the state is built again only when the chain itself changes
+  // (not when a scene nothing leads into learns the player's capabilities).
+  const leadInKey = stillLeadIn && snapshot?.project ? leadInChain(snapshot.project, scene.id).join("\u0000") : "";
   const generation = useRef(0);
   const contentKey = useRef("");
   const loadedScreens = useRef("");
@@ -273,7 +276,7 @@ export function StepPreview({
       }
       void (async () => {
         try {
-          const leadIn = stillLeadIn ? leadInChain(project, scene.id) : [];
+          const leadIn = leadInKey ? leadInKey.split("\u0000") : [];
           const next = await visualStateAt(project, scene.id, shownIndex, leadIn);
           const prev = shownIndex > 0 ? await visualStateAt(project, scene.id, shownIndex - 1, leadIn) : null;
           if (cancelled || generation.current !== seq) return;
@@ -455,7 +458,7 @@ export function StepPreview({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [projectJson, themeJson, screensJson, scene.id, step?.id, stepIndex, shownIndex, api, snapshot?.project, infoMock, hotspotViewIndex, hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool, reloadTick, stillLeadIn]);
+  }, [projectJson, themeJson, screensJson, scene.id, step?.id, stepIndex, shownIndex, api, snapshot?.project, infoMock, hotspotViewIndex, hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool, reloadTick, leadInKey]);
 
   async function playMotion(which: Step | undefined = step) {
     const step = which;
