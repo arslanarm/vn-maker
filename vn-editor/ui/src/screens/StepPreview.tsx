@@ -4,6 +4,7 @@ import { BannerSlotContext } from "../components/BannerSlot";
 import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import { t } from "../i18n";
+import { assumedNote } from "../scene/assumedNote";
 import { useEditor } from "../store";
 import { visualStateAt, type VisualStateAt } from "../scene/visual-state";
 import { parseRichText, type RichRun } from "../rich/rich-text";
@@ -566,7 +567,7 @@ export function StepPreview({
           </div>
           {stateAt?.assumed?.length ? (
             <p className="muted preview-assumed" data-testid="preview-assumed">
-              {t("preview.assumed", { assumed: stateAt.assumed.join("; ") })}
+              {assumedNote(stateAt.assumed, scene)}
             </p>
           ) : null}
           {error !== null && (bannerSlot

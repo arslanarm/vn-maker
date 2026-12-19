@@ -27,7 +27,7 @@ import {
 } from "../scene/spriteLimits";
 import { useEditor } from "../store";
 import { InspectorPanel } from "../v2/SettingsPanels";
-import { setScenePanel, setThemeGameState, setThemeScreen, useScenePanel } from "../v2/stage";
+import { setScenePanel, setThemeGameState, setThemeScreen, useSceneExitSelected, useScenePanel } from "../v2/stage";
 import { panelKind } from "../scene/stepActions";
 import { createExit, stepKindKey } from "../scene/model";
 import { ConditionsEditor } from "../components/ConditionsEditor";
@@ -770,7 +770,11 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
   const dragged = useRef<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [openConditions, setOpenConditions] = useState<Record<number, boolean>>({});
-  const home = project ? (ending ? { kind: "exit" as const, sceneId } : homeOnStage(project, sceneId, stepIndex, undefined)) : null;
+  const [exitSelected] = useSceneExitSelected();
+  const home = project ? (ending ? { kind: "exit" as const, sceneId } : homeOnStage(project, sceneId, stepIndex, undefined, exitSelected)) : null;
+  // The scene's ending, however it was opened (its panel, or its own card's
+  // answers on the stage): one heading and the ending's kinds above it.
+  const isEnding = ending || home?.kind === "exit";
   const unfit = useStage((state) => (home && state.unfit?.choice === choiceKey(home) ? state.unfit.answers : null));
   // Problems -> Fix on an answer condition opens that answer's fold before
   // the editor's focus frame runs.
@@ -820,9 +824,9 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
       (home.kind === "exit" ? issue.step == null : issue.step === stepIndex),
     );
   return (
-    <section className={`stage-panel${ending ? " stage-step-panel stage-ending-panel" : ""}`} data-testid="stage-inspector" data-choice={home.kind} data-ending={ending ? "choice" : undefined} data-fit-checked={unfit ? "" : undefined}>
-      {ending ? <Head title={t("stage.ending")} /> : <Head title={t("stage.choice")} />}
-      {ending && <EndingKinds sceneId={sceneId} />}
+    <section className={`stage-panel${isEnding ? " stage-step-panel stage-ending-panel" : ""}`} data-testid="stage-inspector" data-choice={home.kind} data-ending={isEnding ? "choice" : undefined} data-fit-checked={unfit ? "" : undefined}>
+      {isEnding ? <Head title={t("stage.ending")} /> : <Head title={t("stage.choice")} />}
+      {isEnding && <EndingKinds sceneId={sceneId} />}
       <ol className="stage-answers">
         {list.map((answer, index) => {
           const doc = parseLine(answer.text);
@@ -871,6 +875,7 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
               </span>
               <input
                 className="v2-field"
+                data-testid={`stage-answer-input-${index}`}
                 aria-label={t("stage.answer", { n: index + 1 })}
                 value={doc ? doc.text : answer.text}
                 readOnly={!doc}
