@@ -1145,7 +1145,13 @@
           }
           if (state === "toast") items.push(el("game.toast", r(0.44, 0.12, 0.12, 0.045)));
           if (drawer) items.push(el("game.quick.drawer", r(0.64, 0.1, 0.34, 0.8)));
-          else items.push(el("game.quick.inline", positioned(r(0.1, 0.92, 0.8, 0.07), quickPos, "qb_off")));
+          else {
+            const bar = positioned(r(0.1, 0.92, 0.8, 0.07), quickPos, "qb_off");
+            items.push(el("game.quick.inline", bar));
+            // One of its buttons, as the player reports it: a part of the bar
+            // (at its right end, clear of the mock's own banner).
+            items.push(el("game.quick.button.backlog", r(bar.x + bar.w - 0.09, bar.y + 0.01, 0.08, Math.max(0.01, bar.h - 0.02)), { child_of: "game.quick.inline", kind: "button", source: "theme", move: "none", resize: "none" }));
+          }
           return items;
         }
         // The line on screen as the player measures it (see `text_response`).

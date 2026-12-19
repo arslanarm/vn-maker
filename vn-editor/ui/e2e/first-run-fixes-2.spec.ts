@@ -41,3 +41,46 @@ for (const locale of ["en", "ru"] as const) {
     await expect(page.getByTestId("welcome-start-tutorial")).toHaveCount(0);
   });
 }
+
+for (const locale of ["en", "ru"] as const) {
+  test(`M3: a quick menu button shows its bar, which is selected and dragged out of the box with a note (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript((lang) => localStorage.setItem("vn-editor-locale", lang), locale);
+    await page.goto("/");
+    await page.getByTestId("welcome-start-tutorial").click();
+    await page.getByTestId("tutorial-step-move_quick_bar").locator("button.tutorial-step").click();
+    await page.getByTestId("tutorial-show-move_quick_bar").click();
+    const overlay = page.getByTestId("visual-overlay");
+    await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+    const box = (await overlay.boundingBox())!;
+    // A button of the bar, at its right end.
+    await page.mouse.click(box.x + box.width * 0.85, box.y + box.height * 0.955);
+    const selected = page.getByTestId("visual-outline-selected");
+    await expect(selected).toHaveAttribute("data-visual-element-id", "game.quick.button.backlog");
+    const frame = page.getByTestId("visual-parent-frame");
+    await expect(frame).toHaveAttribute("data-visual-element-id", "game.quick.inline");
+    const label = page.getByTestId("visual-parent-label");
+    await expect(label).toContainText(locale === "ru" ? "Быстрое меню" : "Quick menu");
+    // A button has nothing to drag by itself: what moves is what is selected.
+    await expect(page.getByTestId("visual-drag-move")).toHaveCount(0);
+
+    await label.click();
+    await expect(selected).toHaveAttribute("data-visual-element-id", "game.quick.inline");
+    await expect(frame).toHaveCount(0);
+    const drag = (await page.getByTestId("visual-drag-move").boundingBox())!;
+    await page.keyboard.down("Alt");
+    await page.mouse.move(drag.x + drag.width / 2, drag.y + drag.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(drag.x + drag.width / 2 + 24, drag.y + drag.height / 2 - 60, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up("Alt");
+    const note = page.getByTestId("visual-quick-note");
+    await expect(note).toContainText(locale === "ru" ? "Быстрое меню теперь стоит отдельно от окна диалога." : "The quick menu now stands apart from the dialogue box.");
+    await expect(page.getByTestId("tutorial-step-move_quick_bar")).toHaveAttribute("data-done", "1");
+    const positioning = () => page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState(): any } }).__VN_EDITOR_STORE__.getState().snapshot.theme?.quick_bar?.positioning ?? null);
+    expect(await positioning()).not.toBeNull();
+    await note.getByRole("button", { name: locale === "ru" ? "Вернуть в окно" : "Put back in the box" }).click();
+    await expect.poll(positioning).toBeNull();
+    await expect(note).toHaveCount(0);
+  });
+}

@@ -16,6 +16,7 @@ export function DragHandles({
   iframeRef,
   clickThrough = false,
   onDraft,
+  onCommit,
 }: {
   active: boolean;
   element: DragElementInfo | null;
@@ -26,8 +27,10 @@ export function DragHandles({
   /** A press without movement stays a click for what is around. */
   clickThrough?: boolean;
   onDraft?: (patches: import("./gesture").ThemePatch[] | null) => void;
+  /** Just before a finished drag is written to the theme. */
+  onCommit?: (patches: import("./gesture").ThemePatch[]) => void;
 }) {
-  const drag = useDragGesture({ active, element, hit, layout, others, iframeRef, onDraft, clickThrough });
+  const drag = useDragGesture({ active, element, hit, layout, others, iframeRef, onDraft, onCommit, clickThrough });
   const [frameSize, setFrameSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
     const measure = () => {
