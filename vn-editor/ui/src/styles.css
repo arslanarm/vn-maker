@@ -958,7 +958,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-window h2, .v2-shell .v2-window h3, .v2-shell .v2-window strong { color: var(--v2-ink); }
 .v2-shell .v2-window .muted, .v2-shell .v2-window p { color: var(--v2-mute); }
 /* selection in panel lists */
-.v2-shell .v2-panel .scene.active, .v2-shell .v2-panel .hotspot-item.selected, .v2-shell .v2-panel .style-card.selected { background: var(--v2-raise2); color: var(--v2-ink); box-shadow: inset 0 0 0 1px var(--v2-here); }
+.v2-shell .v2-panel .scene.active, .v2-shell .v2-panel .style-card.selected { background: var(--v2-raise2); color: var(--v2-ink); box-shadow: inset 0 0 0 1px var(--v2-here); }
 /* neutral all shell */
 .v2-shell .tutorial-panel, .v2-shell .tutorial-expand, .v2-shell .tutorial-step, .v2-shell .add-element-palette, .v2-shell .graph-shell, .v2-shell .react-flow, .v2-shell .scene-panel, .v2-shell .scene-list, .v2-shell .character-detail, .v2-shell .character-list { background: var(--v2-chrome); color: var(--v2-ink); border-color: var(--v2-line); }
 .v2-shell .tutorial-panel button, .v2-shell .graph-shell button, .v2-shell .add-element-palette button, .v2-shell .v2-panel .content button { background: var(--v2-raise); color: var(--v2-ink); border-color: var(--v2-line); }
@@ -2069,8 +2069,15 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-drop { position: absolute; inset: 10px; display: grid; place-items: start center; padding-top: 16px; pointer-events: none; }
 .stage-drop.fill { border: 2px dashed var(--v2-here); border-radius: 6px; background: #5bb6ff1f; }
 .stage-drop span { padding: 5px 12px; border-radius: 6px; background: var(--v2-here); color: #111; font-size: 13px; font-weight: 600; }
-.stage-note, .stage-old { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); margin: 0; max-width: 90%; box-sizing: border-box; padding: 5px 10px; border-radius: 6px; font-size: 12.5px; background: var(--v2-all-bg); color: #f0d9ff; border: 1px solid var(--v2-all); }
-.stage-note button { margin-left: 6px; border: 0; border-radius: 4px; padding: 3px 9px; background: var(--v2-all); color: #111; font-weight: 600; cursor: pointer; }
+/* A stage note is neutral (Undo, "not on the stage yet", …): nothing is wrong
+   and it changes this moment only. Violet (`.stage-note-all`) only for a
+   change to every scene (#uda4n6az). */
+.stage-note, .stage-old { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); margin: 0; max-width: 90%; box-sizing: border-box; padding: 5px 10px; border-radius: 6px; font-size: 12.5px; background: var(--v2-chrome); color: var(--v2-ink); border: 1px solid var(--v2-line); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
+.stage-note button { margin-left: 6px; height: var(--v2-button); border: 0; border-radius: var(--v2-radius); padding: 0 9px; background: var(--v2-raise); color: var(--v2-ink); font-weight: 500; cursor: pointer; }
+.stage-note button:hover { background: var(--v2-raise2); }
+.stage-note.stage-note-all { background: var(--v2-all-bg); color: #f0d9ff; border-color: var(--v2-all); }
+.stage-old.stage-old-bad { background: var(--v2-bad-bg); color: var(--v2-ink); border-color: var(--v2-bad); }
+.stage-note.stage-note-all button { background: var(--v2-all); color: #111; font-weight: 600; }
 .stage-old { bottom: auto; top: 10px; width: max-content; background: var(--v2-warn-bg); color: #ffe3ab; border-color: var(--v2-warn); }
 .stage-panel { display: grid; gap: 6px; padding: 8px var(--v2-panel-edge) 0; border-bottom: 1px solid var(--v2-line); color: var(--v2-ink); font-size: 12px; }
 .stage-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -2321,9 +2328,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-zone-row { text-align: left; height: 26px; padding: 0 8px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--v2-ink); font: 12px var(--v2-font); cursor: pointer; }
 .stage-zone-row:hover { background: var(--v2-raise); }
 .stage-zone-row.active { background: var(--v2-here-bg); border-color: var(--v2-here); color: #bfe1ff; }
-/* The hotspot forms inside the stage panel. */
-.stage-hotspots .hotspot-item, .stage-hotspots .hotspots-form { display: flex; flex-direction: column; gap: 6px; padding: 6px 10px; border: 0; background: transparent; font: 12px var(--v2-font); color: var(--v2-ink); }
-.stage-hotspots .hotspot-item > .row.spread:first-child strong { display: none; }
+/* The hotspot panel (§13.2, #uda4n6az): labels 12 px, rows 24 px, buttons 26 px. */
+.stage-hotspots .hotspots-form { display: flex; flex-direction: column; gap: 8px; padding: 0 0 6px; border: 0; background: transparent; font: 12px var(--v2-font); color: var(--v2-ink); }
 .stage-hotspots label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--v2-mute); }
 .stage-hotspots label.checkbox { flex-direction: row; align-items: center; gap: 6px; color: var(--v2-ink); }
 .stage-hotspots input:not([type=checkbox]), .stage-hotspots select { width: 100%; box-sizing: border-box; min-height: 24px; }
@@ -2337,8 +2343,53 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .rich-field-format .stage-format.panel { margin: 4px 0 2px; min-width: 0; max-width: 100%; }
 .stage-line-text .stage-format.panel { min-width: 0; max-width: 100%; }
 .stage-hotspots .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
-.stage-hotspots .hotspot-points .row { flex-wrap: nowrap; align-items: center; }
-.stage-hotspots .hotspot-points input { width: 64px; }
+.stage-hotspots .hotspot-label { font-size: var(--v2-label); color: var(--v2-mute); }
+.hotspot-cards { display: grid; gap: 2px; }
+.hotspot-card { display: flex; align-items: center; gap: 2px; min-height: 26px; padding: 0 2px 0 0; border: 1px solid transparent; border-radius: var(--v2-radius); background: transparent; }
+.hotspot-card:hover { background: var(--v2-raise); }
+.hotspot-card.selected { background: var(--v2-raise2); border-color: var(--v2-line); }
+.hotspot-card-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; height: 26px; padding: 0 8px; border: 0; background: transparent; color: var(--v2-ink); font: 12px var(--v2-font); text-align: left; cursor: pointer; }
+.hotspot-card.selected .hotspot-card-main { font-weight: 600; }
+.hotspot-card-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hotspot-icon { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--v2-radius); background: transparent; color: var(--v2-mute); font-size: 12px; cursor: pointer; }
+.hotspot-icon:hover:not(:disabled) { background: var(--v2-raise2); color: var(--v2-ink); }
+.hotspot-icon:disabled { opacity: 0.35; cursor: default; }
+.hotspot-fields { display: grid; gap: 6px; padding: 2px 0 4px; }
+.hotspot-switches { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.hotspot-switch { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; }
+.hotspot-condition { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.hotspot-condition-summary { border: 0; background: transparent; color: var(--v2-mute); font: 12px var(--v2-font); cursor: pointer; padding: 0; }
+.hotspot-condition-editor { flex-basis: 100%; display: grid; gap: 4px; }
+.hotspot-points, .hotspot-transitions { font-size: 12px; }
+.hotspot-points > summary, .hotspot-transitions > summary { display: flex; align-items: center; gap: 8px; column-gap: 8px; min-height: 24px; cursor: pointer; color: var(--v2-ink); }
+.hotspot-transitions-title { flex: none; font-weight: 600; }
+.hotspot-transitions > summary { flex-wrap: wrap; row-gap: 0; }
+.hotspot-transitions-line { flex-basis: 100%; padding-left: 14px; color: var(--v2-mute); overflow-wrap: anywhere; }
+.hotspot-points > summary::-webkit-details-marker, .hotspot-transitions > summary::-webkit-details-marker { display: none; }
+.hotspot-points > summary::before, .hotspot-transitions > summary::before { content: "▸"; width: 6px; color: var(--v2-mute); }
+.hotspot-points[open] > summary::before, .hotspot-transitions[open] > summary::before { content: "▾"; }
+.hotspot-points > summary, .hotspot-transitions > summary { list-style: none; }
+.hotspot-points-body { display: grid; gap: 4px; padding: 4px 0 2px 14px; }
+.hotspot-rect { display: grid; gap: 4px; }
+.stage-hotspots label.hotspot-point-row, .hotspot-point-row { display: flex; flex-direction: row; align-items: center; gap: 6px; min-height: 24px; }
+.hotspot-point-row > .hotspot-label { width: 56px; flex: none; }
+.hotspot-percent { display: inline-flex; align-items: center; gap: 3px; }
+.stage-hotspots .hotspot-percent input.v2-number { width: 56px; height: 24px; }
+.hotspot-percent em { font-style: normal; color: var(--v2-mute); }
+.hotspot-units, .stage-hotspots .hotspot-note { color: var(--v2-mute); font-size: var(--v2-hint-size); }
+.hotspot-points-body > button { justify-self: start; }
+.hotspot-complete { display: grid; gap: 4px; }
+/* «Завершение» never cuts: the two choices stack, each full width. */
+.stage-hotspots .hotspot-complete .v2-segments { display: grid; grid-template-columns: 1fr; width: 100%; }
+.stage-hotspots .hotspot-complete .v2-segment { width: 100%; min-height: 26px; text-align: left; padding: 4px 8px; white-space: normal; }
+.hotspot-transition { display: grid; gap: 4px; margin-top: 10px; }
+.hotspot-transition h3 { margin: 0; font-size: 12px; font-weight: 600; color: var(--v2-ink); }
+.hotspot-add-row { align-items: center; }
+.v2-shell .v2-panel .content .hotspot-card button, .v2-shell .v2-panel .content .hotspot-points-body .hotspot-icon, .v2-shell .v2-panel .content .hotspot-condition-summary { background: transparent; border: 0; }
+.v2-shell .v2-panel .content .hotspot-card button.hotspot-icon:hover:not(:disabled), .v2-shell .v2-panel .content .hotspot-points-body .hotspot-icon:hover:not(:disabled) { background: var(--v2-raise2); }
+.stage-hotspots .hotspot-field .v2-field { height: 24px; min-height: 24px; padding: 0 6px; font-size: 12px; line-height: 22px; }
+.stage-hotspots .asset-picker-field > span { font-size: var(--v2-label); color: var(--v2-mute); }
+.stage-hotspots .asset-picker-value { min-height: 26px; }
 /* F25 (frame 22): the checklist sits at the bottom of the panel, capped so the shelf and the Scenes list above keep ≥ 240 px; 34 px header, 24 px rows, only the current task open. */
 .v2-shell .v2-panel .tutorial-panel { flex: none; max-height: min(40%, calc(100% - 240px)); min-height: min(106px, 100%); overflow: auto; padding: 0 8px 8px; gap: 0; display: block; }
 @media (min-height: 860px) { .v2-shell .v2-panel .tutorial-panel { max-height: min(45%, calc(100% - 240px)); } }

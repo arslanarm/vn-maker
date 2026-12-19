@@ -46,7 +46,8 @@ async function openLineSubstep(page: Page, locale: "en" | "ru") {
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await addStep(page, "hotspots");
   await panel(page).getByTestId("add-hotspot-hotspots").click();
-  const item = panel(page).locator(".hotspot-item").first();
+  // The selected zone's fields (a new zone is selected) hold its activation.
+  const item = panel(page).getByTestId("hotspot-fields");
   await item.getByLabel(text.activation).selectOption("examine");
   await item.getByLabel(text.substepType).selectOption("line");
   await item.getByRole("button", { name: text.addSubstep }).click();

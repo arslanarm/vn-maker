@@ -7,7 +7,8 @@ import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
 import { createStep } from "../scene/model";
 import { useEditor } from "../store";
-import { HOTSPOT_SUBSTEP_TYPES, StepForm } from "./SceneEditor";
+import { HOTSPOT_SUBSTEP_TYPES } from "../visual/HotspotFields";
+import { StepForm } from "./SceneEditor";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

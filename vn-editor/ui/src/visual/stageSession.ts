@@ -139,11 +139,27 @@ export type SceneOpen = "sceneOut" | "ending";
 
 let pendingOpen: { sceneId: string; open: SceneOpen } | null = null;
 
+/** The scene's ending in the panel, with its card selected on the strip, so
+ * the stage, the panel and Enter all act on the ending however it was
+ * opened (its link, Problems → Fix, «Открыть»). */
+export function openEnding(sceneId: string) {
+  useEditor.getState().setVisualSelectedId(null);
+  const scene = project()?.scenes[sceneId];
+  if (scene) {
+    const moments = groupSceneMoments(scene.steps, scene.exit);
+    const last = moments.length - 1;
+    if (last >= 0) {
+      setSceneStepIndex(stepForMoment(moments, last));
+      setSceneExitSelected(Boolean(moments[last].exitOnly));
+    }
+  }
+  setScenePanel("exit");
+}
+
 function applyOpen(sceneId: string, open: SceneOpen) {
   if (open === "ending") {
     openEffect(null);
-    useEditor.getState().setVisualSelectedId(null);
-    setScenePanel("exit");
+    openEnding(sceneId);
     return;
   }
   const scene = project()?.scenes[sceneId];
