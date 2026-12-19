@@ -14,22 +14,22 @@ import {
   addDefaultCaptionStyle,
   addFontChoice,
   addInsertStyle,
-  addOptionGroupItem,
   captionHasFrame,
   hasDefaultCaptionStyle,
   insertStyleIds,
   insertStyleLabel,
-  moveOptionGroupItem,
   optionGroupAddable,
   optionGroupIndex,
   optionGroupItems,
+  optionItemsNow,
   playerFontChoices,
   removeFontChoice,
   removeInsertStyle,
-  removeOptionGroupItem,
   resetFontChoices,
+  rowNow,
   saveStorageEstimate,
   setCaptionFrame,
+  themeEditor,
 } from "../theme/themeLists";
 import { ListBlock } from "./ListBlock";
 
@@ -48,6 +48,12 @@ const NO_ISSUES: Issue[] = [];
 
 function openAllSettingsAt(owner: string, path: string) {
   window.dispatchEvent(new CustomEvent("vn-open-all-settings", { detail: { owner, path, focus: true } }));
+}
+
+/** The store's theme now (`undefined` without a project). */
+function storedTheme(): Theme | null | undefined {
+  const snapshot = useEditor.getState().snapshot;
+  return snapshot ? snapshot.theme : undefined;
 }
 
 function select(owner: string | null) {
@@ -80,6 +86,8 @@ export function captionFrameOwner(owner: string, theme: Theme): { id: string; fr
 export function CaptionFrameControl({ theme, id, onTheme }: { theme: Theme; id: string; onTheme: (next: Theme) => void }) {
   const ru = getLocale() === "ru";
   const framed = captionHasFrame(theme, id);
+  // Built from the theme at the click, not this render's (#dgpepc7a).
+  const edit = themeEditor(storedTheme, theme, onTheme);
   return (
     <div className="v2-list-row v2-caption-frame" data-testid="list-caption-frame">
       {framed ? (
@@ -87,7 +95,7 @@ export function CaptionFrameControl({ theme, id, onTheme }: { theme: Theme; id: 
           type="button"
           className="danger v2-caption-frame-remove"
           data-testid="list-caption-frame-remove"
-          onClick={() => onTheme(setCaptionFrame(theme, id, false))}
+          onClick={() => edit((now) => setCaptionFrame(now, id, false))}
         >
           {ru ? "✕ Убрать рамку" : "✕ Remove the frame"}
         </button>
@@ -95,7 +103,7 @@ export function CaptionFrameControl({ theme, id, onTheme }: { theme: Theme; id: 
         <>
           <span className="v2-list-label">{ru ? "Без рамки" : "No frame"}</span>
           <span className="v2-list-tools">
-            <button type="button" className="v2-list-add" data-testid="list-caption-frame-add" onClick={() => onTheme(setCaptionFrame(theme, id, true))}>
+            <button type="button" className="v2-list-add" data-testid="list-caption-frame-add" onClick={() => edit((now) => setCaptionFrame(now, id, true))}>
               {ru ? "Добавить рамку" : "Add frame"}
             </button>
           </span>
@@ -131,6 +139,9 @@ export function ThemeListBlocks({
   const themeIssues = (test: (field: string) => boolean) =>
     issues.filter((issue) => issue.kind.startsWith("theme_") && test(issue.field));
   const blocks: ReactNode[] = [];
+  // Every list edit is built from the theme at the key or click, not this
+  // render's: right after Undo they differ until the next render (#dgpepc7a).
+  const edit = themeEditor(storedTheme, theme, onTheme);
 
   // Settings screen: the items of the selected group.
   const lists = part !== "top";
@@ -146,9 +157,9 @@ export function ThemeListBlocks({
         testId="list-options-items"
         ordered
         items={items.map((id) => ({ key: id, label: optionLabel(id, ru) }))}
-        onMove={(from, to) => onTheme(moveOptionGroupItem(theme, groupIndex, from, to))}
+        onMove={(from, to) => edit((now) => optionItemsNow.move(now, theme, owner, from, to))}
         onRemove={(index) => {
-          onTheme(removeOptionGroupItem(theme, groupIndex, index));
+          if (!edit((now) => optionItemsNow.remove(now, theme, owner, index))) return;
           // Removing the setting picked on the preview keeps the group open
           // on its neighbour.
           if (owner === `options.widget.${items[index]}`) {
@@ -161,7 +172,7 @@ export function ThemeListBlocks({
           label: ru ? "+ Добавить пункт" : "+ Add item",
           testId: "list-options-add",
           choices: addable.map((id) => ({ value: id, label: optionLabel(id, ru) })),
-          onPick: (id) => onTheme(addOptionGroupItem(theme, groupIndex, id)),
+          onPick: (id) => edit((now) => optionItemsNow.add(now, owner, id)),
           disabledReason: addable.length === 0 ? (ru ? "Все встроенные настройки уже в меню" : "All built-in settings are already in the menu") : undefined,
         }}
       >
@@ -210,22 +221,30 @@ export function ThemeListBlocks({
           label: choice.label || (ru ? `Вариант ${index + 1}` : `Choice ${index + 1}`),
           onOpen: () => openAllSettingsAt(owner, `fonts.player_choices[${index}].label`),
         }))}
-        onRemove={(index) => onTheme(removeFontChoice(theme, index))}
+        onRemove={(index) =>
+          edit((now) => {
+            const at = rowNow(choices.map((choice) => choice.id), playerFontChoices(now).map((choice) => choice.id), index);
+            return at === null ? null : removeFontChoice(now, at);
+          })
+        }
         removedText={(label) => (ru ? `Вариант «${label}» удалён.` : `Choice “${label}” removed.`)}
         add={{
           label: ru ? "+ Вариант шрифта" : "+ Font choice",
           testId: "list-font-choices-add",
           onAdd: () => {
-            const added = addFontChoice(theme);
-            if (added.index === null) return;
-            onTheme(added.theme);
-            openAllSettingsAt(owner, `fonts.player_choices[${added.index}].label`);
+            let index: number | null = null;
+            edit((now) => {
+              const added = addFontChoice(now);
+              index = added.index;
+              return added.index === null ? null : added.theme;
+            });
+            if (index !== null) openAllSettingsAt(owner, `fonts.player_choices[${index}].label`);
           },
           disabledReason: full ? (ru ? "Не больше 3 вариантов" : "No more than 3 choices") : undefined,
         }}
         extra={
           choices.length > 0 ? (
-            <button type="button" className="danger v2-list-remove" data-testid="list-font-choices-reset" onClick={() => onTheme(resetFontChoices(theme))}>
+            <button type="button" className="danger v2-list-remove" data-testid="list-font-choices-reset" onClick={() => edit((now) => resetFontChoices(now))}>
               {ru ? "Сбросить варианты" : "Reset choices"}
             </button>
           ) : null
@@ -251,7 +270,7 @@ export function ThemeListBlocks({
             : {
                 label: ru ? "+ Стиль субтитра по умолчанию" : "+ Default caption style",
                 testId: "list-caption-style-add",
-                onAdd: () => onTheme(addDefaultCaptionStyle(theme)),
+                onAdd: () => edit((now) => (hasDefaultCaptionStyle(now) ? null : addDefaultCaptionStyle(now))),
               }
         }
       />,
@@ -276,7 +295,7 @@ export function ThemeListBlocks({
         }))}
         onRemove={(index) => {
           const id = ids[index];
-          onTheme(removeInsertStyle(theme, id));
+          if (!edit((now) => (insertStyleIds(now).includes(id) ? removeInsertStyle(now, id) : null))) return;
           if (id === insert[1]) select("game.insert.default");
         }}
         removedText={(label) => (ru ? `${label} удалён.` : `${label} removed.`)}
@@ -285,9 +304,13 @@ export function ThemeListBlocks({
           label: ru ? "+ Стиль вставки" : "+ Insert style",
           testId: "list-insert-styles-add",
           onAdd: () => {
-            const added = addInsertStyle(theme);
-            onTheme(added.theme);
-            select(`game.insert.${added.id}`);
+            let id = "";
+            edit((now) => {
+              const added = addInsertStyle(now);
+              id = added.id;
+              return added.theme;
+            });
+            select(`game.insert.${id}`);
           },
         }}
       />,

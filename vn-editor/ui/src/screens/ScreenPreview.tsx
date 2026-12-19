@@ -16,6 +16,7 @@ import {
   previewQuery,
   screenPreviewBase,
   screenPreviewPlan,
+  screenSwapStep,
   showsCreditsTab,
   type PreviewGameState,
   type PreviewScreenId,
@@ -76,6 +77,9 @@ export function ScreenPreview({
   const loadedBase = useRef<string | null>(null);
   // The theme last handed to the player ("" until its first swap).
   const frameContent = useRef("");
+  // The look the player was loaded with, and the last look a swap was refused for.
+  const builtContent = useRef("");
+  const refusedContent = useRef<string | null>(null);
   const swap = useRef({ known: false, supported: false, limit: PREVIEW_SWAP_LIMIT_BYTES });
   // Bumped when the player says what it can do, so a waiting swap goes out.
   const [capsTick, setCapsTick] = useState(0);
@@ -123,6 +127,7 @@ export function ScreenPreview({
           // The ready player is handed its project and theme once, as before
           // (the browser mock learns the theme only from a swap).
           frameContent.current = "";
+          builtContent.current = themeJson;
           // Until the new player says it can swap.
           swap.current = { known: false, supported: false, limit: PREVIEW_SWAP_LIMIT_BYTES };
           setReady(false);
@@ -158,7 +163,9 @@ export function ScreenPreview({
         };
         setCapsTick((tick) => tick + 1);
       } else if (data?.type === "vn-preview-error" && swap.current.supported) {
-        // A refused swap falls back to one reload, as in the scene preview.
+        // A refused swap falls back to one reload, as in the scene preview;
+        // the player loaded with that look is not given it again.
+        refusedContent.current = frameContent.current;
         swap.current = { known: true, supported: false, limit: PREVIEW_SWAP_LIMIT_BYTES };
         loadedBase.current = null;
         setReloadTick((tick) => tick + 1);
@@ -185,11 +192,23 @@ export function ScreenPreview({
   useEffect(() => {
     if (!ready || !url) return;
     const content = themeJson;
-    if (content === frameContent.current) return;
-    // Wait for the player to say whether it can swap.
-    if (!swap.current.known) return;
-    if (!swap.current.supported) {
-      // A player that cannot swap is loaded again with the new content.
+    const step = screenSwapStep({
+      content,
+      handed: frameContent.current,
+      built: builtContent.current,
+      known: swap.current.known,
+      supported: swap.current.supported,
+      refused: refusedContent.current,
+    });
+    // "wait": the player has not said yet whether it can swap.
+    if (step === "none" || step === "wait") return;
+    if (step === "skip") {
+      // Loaded with this look already; it cannot (or would not) take it again.
+      frameContent.current = content;
+      return;
+    }
+    if (step === "reload") {
+      // A player that cannot swap is loaded once more with the new look.
       loadedBase.current = null;
       setReloadTick((tick) => tick + 1);
       return;
