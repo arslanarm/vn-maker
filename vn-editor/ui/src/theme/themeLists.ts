@@ -2,7 +2,7 @@
 // inspector): settings-screen group items, player font choices, caption
 // styles and frames, insert styles, and the save storage estimate line.
 import type { Theme } from "./defaults";
-import { clone, getPath, setPath, themeForEditing } from "./defaults";
+import { clone, getPath, setPath } from "./defaults";
 import {
   BUILTIN_OPTION_SETTINGS,
   MAX_PLAYER_FONT_CHOICES,
@@ -263,30 +263,9 @@ export function saveStorageEstimate(theme: Theme): {
 }
 
 // ---------------------------------------------------------------------------
-// Edits built from the theme as it is when the key or click comes (#dgpepc7a)
+// List rows found again in the theme at the key or click (#dgpepc7a);
+// the edit helper itself is `themeEditor` in ./editNow.
 // ---------------------------------------------------------------------------
-
-/** The theme a list key or click changes. Undo writes the store at once, but
- * the panel draws the undone theme only on its next render: a key in between
- * built on the drawn theme would undo the Undo. `stored` is the store's theme
- * now (`undefined` without a project); panels draw `themeForEditing` of it. */
-export function themeNow(stored: Theme | null | undefined, drawn: Theme): Theme {
-  return stored === undefined ? drawn : themeForEditing(stored);
-}
-
-/** One edit helper for every list handler: `change` gets the theme as it is
- * now and returns the next one (or null for nothing to do). */
-export function themeEditor(
-  stored: () => Theme | null | undefined,
-  drawn: Theme,
-  onTheme: (next: Theme) => void,
-): (change: (now: Theme) => Theme | null) => Theme | null {
-  return (change) => {
-    const next = change(themeNow(stored(), drawn));
-    if (next) onTheme(next);
-    return next;
-  };
-}
 
 /** Where the row drawn at `index` is now (by its key); null once it is gone. */
 export function rowNow(drawnKeys: readonly string[], nowKeys: readonly string[], index: number): number | null {
