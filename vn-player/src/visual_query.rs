@@ -2435,6 +2435,25 @@ pub fn service_bridge(
 mod tests {
     use super::*;
 
+    /// `TEXT_HIDDEN` is one process-wide flag; tests that set, reset or assert
+    /// it take this lock so parallel test threads cannot clear each other.
+    static TEXT_HIDDEN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    struct TextHiddenReset;
+    impl Drop for TextHiddenReset {
+        fn drop(&mut self) {
+            reset_text_hidden();
+        }
+    }
+
+    fn lock_text_hidden() -> (std::sync::MutexGuard<'static, ()>, TextHiddenReset) {
+        let guard = TEXT_HIDDEN_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        reset_text_hidden();
+        (guard, TextHiddenReset)
+    }
+
     fn demo_project() -> Project {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/demo");
         let mut files: Vec<(String, String)> = Vec::new();
@@ -3958,6 +3977,7 @@ mod tests {
     #[test]
     fn caption_line_uses_the_caption_rect_from_the_player() {
         use vn_core::theme::{Align, CaptionStyle, Point};
+        let (_hidden_lock, _hidden_reset) = lock_text_hidden();
         let mut theme = Theme::default();
         theme.captions.styles.insert(
             "default".into(),
@@ -4086,7 +4106,6 @@ mod tests {
         assert_eq!(hidden_text["rect"], text["rect"]);
         assert_eq!(hidden_text["wrap_width"], text["wrap_width"]);
         assert_eq!(hidden_text["lines"], text["lines"]);
-        reset_text_hidden();
     }
 
     #[test]
@@ -4297,7 +4316,7 @@ mod tests {
 
     #[test]
     fn a_hidden_answer_is_shown_again_on_a_fresh_preview_load() {
-        reset_text_hidden();
+        let (_hidden_lock, _hidden_reset) = lock_text_hidden();
         assert_eq!(hidden_choice(), None);
         set_hidden_choice(Some(2));
         assert_eq!(hidden_choice(), Some(2));
@@ -4307,7 +4326,7 @@ mod tests {
 
     #[test]
     fn hide_text_resets_for_a_fresh_preview_load() {
-        reset_text_hidden();
+        let (_hidden_lock, _hidden_reset) = lock_text_hidden();
         assert!(!text_hidden());
         set_text_hidden(true);
         assert!(text_hidden());
