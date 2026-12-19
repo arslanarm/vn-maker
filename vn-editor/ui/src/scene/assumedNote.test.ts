@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Scene } from "../gen/Scene";
 import { setCurrentLocale } from "../i18n";
-import { assumedNote } from "./assumedNote";
+import { assumedNote, stageAssumedLine } from "./assumedNote";
 
 afterEach(() => setCurrentLocale("en"));
 
@@ -48,5 +48,18 @@ describe("the note above the stage says what the still assumed (#29ztwput)", () 
     expect(assumedNote(["step 2: took the first visible choice option"], scene)).toBe(
       "Shown assuming: step 2: took the first visible choice option",
     );
+  });
+});
+
+describe("stageAssumedLine", () => {
+  it("says where the carried-over stage comes from, first, in one line with the rest", () => {
+    expect(stageAssumedLine({ scene: "Rooftop", count: 1 }, [], scene)).toBe("Shown: background and characters as at the end of “Rooftop”.");
+    expect(stageAssumedLine({ scene: "Rooftop", count: 3 }, [], scene)).toBe("Shown: background and characters as at the end of “Rooftop” (first of 3 scenes).");
+    expect(stageAssumedLine({ scene: "Rooftop", count: 1 }, ["step 0: took the first visible choice option"], scene)).toBe(
+      "Shown: background and characters as at the end of “Rooftop”; Shown assuming: step 0: took the first visible choice option",
+    );
+    expect(stageAssumedLine(null, [], scene)).toBeNull();
+    setCurrentLocale("ru");
+    expect(stageAssumedLine({ scene: "Крыша", count: 2 }, [], scene)).toBe("Показано: фон и персонажи — как в конце «Крыша» (первая из 2 сцен).");
   });
 });

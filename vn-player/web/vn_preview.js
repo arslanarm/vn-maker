@@ -252,7 +252,13 @@
     if (data.exit === true) params.set("exit", "1");
     params.set("still", "1");
     params.set("audio", "0");
-    pendingStill.push("?" + params.toString());
+    var query = "?" + params.toString();
+    // The scenes leading in, oldest first (still_lead_in_version 1): each id
+    // encoded on its own, so the commas between them stay commas.
+    if (Array.isArray(data.lead_in) && data.lead_in.length) {
+      query += "&lead_in=" + data.lead_in.filter(function (id) { return typeof id === "string"; }).map(encodeURIComponent).join(",");
+    }
+    pendingStill.push(query);
     if (pendingStill.length > 8) pendingStill.shift();
   });
 

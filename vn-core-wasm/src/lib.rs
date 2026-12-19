@@ -86,13 +86,30 @@ pub fn canonical_screens(screens_json: &str) -> String {
 }
 
 /// Visual state at a step for the editor's still preview (see `spec/editor`).
+/// `lead_in`: the scenes leading into `scene`, oldest first; the scene opens
+/// on the stage they leave (empty: a clean stage).
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub fn visual_state_at(project_json: &str, scene: &str, step_index: u32) -> String {
+pub fn visual_state_at(
+    project_json: &str,
+    scene: &str,
+    step_index: u32,
+    lead_in: Vec<String>,
+) -> String {
     let project: Project = match serde_json::from_str(project_json) {
         Ok(project) => project,
         Err(error) => return error_json(error),
     };
-    let state = match vn_core::story::visual_state_at(&project, scene, step_index as usize) {
+    let chain: Vec<&str> = lead_in.iter().map(String::as_str).collect();
+    let start = match vn_core::story::carried_visual(&project, &chain) {
+        Ok(start) => start,
+        Err(error) => return error_json(error),
+    };
+    let state = match vn_core::story::visual_state_from(
+        &project,
+        scene,
+        step_index as usize,
+        start.as_ref(),
+    ) {
         Ok(state) => state,
         Err(error) => return error_json(error),
     };

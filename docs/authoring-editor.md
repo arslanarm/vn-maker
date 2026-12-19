@@ -64,6 +64,15 @@ The strip shows one card per moment:
 
 Click a card to see that moment on the stage.
 
+A scene starts with what the scene before it left on the stage, as in the
+game: its background and characters stay until the scene changes them. The
+cards and the stage show this too. If several scenes lead into this one, they
+use the first one in the **Scenes** list. While the stage still shows something
+from it, the line above the stage says so, for example **Shown: background and
+characters as at the end of “Rooftop”** (Показано: фон и персонажи — как в
+конце «Rooftop»). The start scene, and a scene nothing leads into, start
+empty. An older player template shows these first moments on an empty stage.
+
 ### Arranging the picture on the stage
 
 Point at something on the stage to see its name, and click to select it. Click
