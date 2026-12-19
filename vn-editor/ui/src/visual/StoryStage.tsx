@@ -979,7 +979,7 @@ export function StoryStage({
         ? <img className="stage-ghost drop" src={shelfDrag.image} alt="" style={percent(dropBox.rect)} data-testid="stage-drop-character" />
         : <div className="stage-before" style={percent(dropBox.rect)} data-testid="stage-drop-character" />)}
       {mode === "still" && <p className="stage-old" data-testid="stage-old-template">{t("stage.oldTemplate")}</p>}
-      {importError && <p className="stage-old" role="alert">{importError}</p>}
+      {importError && <p className="stage-old stage-old-bad" role="alert" data-testid="stage-import-error">{importError}</p>}
       {typing && (
         <StageTyping
           key={`${typing.stepId}-${typing.serial}`}
@@ -1053,6 +1053,7 @@ export function StoryStage({
         <StageNote
           key={`everywhere:${note}`}
           text={t("stage.changedEverywhere")}
+          everyScene
           action={{ label: t("shell.undo"), run: () => useEditor.getState().undo() }}
           onGone={closeEverywhereNote}
         />

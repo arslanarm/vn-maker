@@ -7,7 +7,13 @@ export type NoteAction = { label: string; run: () => void };
 
 /** The one note on the stage. It stays long enough to reach its button: see
  * noteLife. Remount it (key) for a new note so its time starts again. */
-export function StageNote({ text, action, onGone }: { text: string; action?: NoteAction; onGone: () => void }) {
+export function StageNote({ text, action, onGone, everyScene = false }: {
+  text: string;
+  action?: NoteAction;
+  onGone: () => void;
+  /** A change to every scene: the violet "for all" look. Otherwise neutral. */
+  everyScene?: boolean;
+}) {
   const shownAt = useRef(Date.now());
   const acted = useRef(false);
   const undone = useRef(false);
@@ -48,9 +54,10 @@ export function StageNote({ text, action, onGone }: { text: string; action?: Not
   if (gone) return null;
   return (
     <p
-      className="stage-note"
+      className={everyScene ? "stage-note stage-note-all" : "stage-note"}
       role="status"
       data-testid="stage-note"
+      data-reach={everyScene ? "all" : "here"}
       onPointerEnter={() => { pointer.current = true; }}
       onPointerLeave={() => { pointer.current = false; }}
       onFocus={() => { focus.current = true; }}
