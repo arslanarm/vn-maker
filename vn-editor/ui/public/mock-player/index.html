@@ -1135,7 +1135,10 @@
             const right = Math.max(...rects.map((one) => one.x + one.w));
             const bottom = Math.max(...rects.map((one) => one.y + one.h));
             items.push(el("game.choices", r(left, top, right - left, bottom - top)));
-            rects.forEach((rect, index) => {
+            // `vn-mock-max-answers=N`: a player that draws only N answer
+            // buttons, so a new answer never reaches the stage (#29ztwput).
+            const cap = Number(localStorage.getItem("vn-mock-max-answers")) || Infinity;
+            rects.slice(0, cap).forEach((rect, index) => {
               items.push(el("game.choice." + index, rect, { child_of: "game.choices", kind: "choice", source: "theme", move: "none", resize: "none", scene_id: shownState.scene }));
             });
           } else if (state === "choice") {

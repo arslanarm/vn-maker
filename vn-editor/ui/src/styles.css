@@ -2505,6 +2505,20 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .scene-change-override small { flex: 1 1 auto; min-width: 0; }
 .scene-change-override .v2-button { flex: none; height: 26px; }
 
+/* #29ztwput: holds the typing of a new answer until its button is on the stage. */
+.stage-answer-holding {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  resize: none;
+  border: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
 /* #64yhfa38: one list block for All settings and the Design inspector. */
 .v2-list-blocks { display: grid; gap: 10px; margin: 8px 0; }
 .v2-list-block { display: grid; gap: 4px; }

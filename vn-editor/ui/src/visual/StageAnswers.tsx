@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Project } from "../gen/Project";
 import { t } from "../i18n";
+import { groupSceneMoments, showsExitChoice } from "../scene/moments";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import { useEditor } from "../store";
 import {
@@ -8,6 +9,7 @@ import {
   answers,
   answerToNewScene,
   choiceHome,
+  choiceOnStage,
   moveAnswer,
   removeAnswer,
   setAnswerText,
@@ -83,15 +85,20 @@ const percent = (rect: VisualRect): CSSProperties => ({
   height: `${rect.h * 100}%`,
 });
 
-/** The choice whose answers are on the stage: from the field the player
- * reports, or else the choice step of this moment, or the scene's last choice. */
-export function homeOnStage(project: Project, sceneId: string, stepIndex: number, hit: VisualElementHit | undefined): ChoiceHome | null {
+/** The choice whose answers are on the stage (`choiceOnStage`): the scene's
+ * ending when the stage shows it, else the selected choice step, else the
+ * one the player reports, else the scene's last choice. */
+export function homeOnStage(
+  project: Project,
+  sceneId: string,
+  stepIndex: number,
+  hit: VisualElementHit | undefined,
+  exitSelected: boolean,
+): ChoiceHome | null {
   const reported = hit ? choiceHome(project, hit.scene_id ?? sceneId, hit.step_id, hit.field) : null;
-  if (reported) return reported;
   const scene = project.scenes[sceneId];
-  const step = scene?.steps[stepIndex];
-  if (step?.type === "choice") return { kind: "step", sceneId, stepId: step.id };
-  return scene?.exit.type === "choice" ? { kind: "exit", sceneId } : null;
+  const exitShown = scene ? showsExitChoice(groupSceneMoments(scene.steps, scene.exit), stepIndex, exitSelected) : false;
+  return choiceOnStage(project, sceneId, stepIndex, reported, exitShown);
 }
 
 /** Answers typed on their buttons, and a tag beside each that says where it
