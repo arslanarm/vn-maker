@@ -464,7 +464,8 @@ export function ThemeScreen() {
         </section>
         <StagePortal><div className="theme-preview-column">
           <ScreenPreview
-            theme={stylePreviewTheme ?? theme}
+            theme={theme}
+            tryOn={stylePreviewTheme}
             screen={previewScreen}
             gameState={gameState}
             onScreen={setPreviewScreen}

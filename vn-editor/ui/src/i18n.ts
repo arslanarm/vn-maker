@@ -3250,7 +3250,7 @@ export const ru: Record<MessageKey, string> = {
   "design.setting.display.fullscreen": "Полный экран",
   "design.setting.skip.unread": "Пропуск непрочитанного",
   "design.setting.skip.after_choices": "Пропуск после выборов",
-  "design.setting.accessibility.reduce_motion": "Меньше движения",
+  "design.setting.accessibility.reduce_motion": "Уменьшить движение",
   "design.setting.accessibility.text_scale": "Масштаб текста",
   "design.setting.text.typeface": "Шрифт игрока",
   "design.setting.text.speed": "Скорость текста",
