@@ -268,3 +268,18 @@ for (const lang of LANGS) {
     expect(box.y).toBeGreaterThan(40);
   });
 }
+
+test("the credits field keeps the usual outline on plain focus; yellow is only the Problems jump", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.locator(".rail").getByRole("button", { name: "Project", exact: true }).click();
+  const credits = page.locator('[data-project-field="credits"]');
+  const title = page.locator('[data-project-field="title"]');
+  const outline = (locator: Locator) => locator.evaluate((element) => getComputedStyle(element).outlineColor);
+  await title.focus();
+  const usual = await outline(title);
+  await credits.focus();
+  await expect(credits).not.toHaveClass(/issue-focus/);
+  expect(await outline(credits)).toBe(usual);
+  expect(await outline(credits)).not.toBe("rgb(255, 210, 122)");
+});
