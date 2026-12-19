@@ -99,7 +99,8 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
   onSelectScene: (id: string) => void;
   onSelectEnding?: () => void;
   onInsert: (index: number, type: AddType) => void;
-  onMode: (mode: StripMode) => void;
+  /** Flip the strip between moments and steps, from the current mode. */
+  onMode: () => void;
   onMoveStep?: (from: number, to: number) => void;
   onDuplicateStep?: (index: number) => void;
   onDeleteStep?: (index: number) => void;
@@ -229,7 +230,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
   }
   function switchMode() {
     setMenu(null);
-    onMode(mode === "moments" ? "steps" : "moments");
+    onMode();
   }
   function menuKey(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") return;
