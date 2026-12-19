@@ -19,6 +19,9 @@ export interface StageCapabilities {
   /** A scene change part-way (`vn-preview-scrub` with `to_scene`,
    * `scene_transition_scrub_version`). */
   sceneScrub: number;
+  /** A still opens on the stage the scenes leading in left (`lead_in`,
+   * `still_lead_in_version`). */
+  stillLeadIn: number;
 }
 
 export function parseStageCapabilities(data: unknown): StageCapabilities | null {
@@ -38,6 +41,7 @@ export function parseStageCapabilities(data: unknown): StageCapabilities | null 
     choiceText: version("choice_text"),
     effectScrub: version("effect_scrub"),
     sceneScrub: version("scene_transition_scrub"),
+    stillLeadIn: version("still_lead_in"),
   };
 }
 
@@ -72,7 +76,16 @@ export type StillRequest = (
   | { scene: string; step: string }
   | { scene: string; exit: true }
   | { screen: string; state?: string }
-) & { theme?: unknown; large?: boolean };
+) & { theme?: unknown; large?: boolean; lead_in?: string[] };
+
+/** What is sent for `request`: a player without `still_lead_in` gets no
+ * `lead_in` and draws the still on a clean stage, as before. */
+export function stillForPlayer<T extends StillRequest>(request: T, leadInVersion: number): T {
+  if (request.lead_in === undefined) return request;
+  if (leadInVersion >= 1 && request.lead_in.length > 0) return request;
+  const { lead_in: _dropped, ...rest } = request;
+  return rest as T;
+}
 
 /** `moment_stills` version the player must declare to draw this request. */
 export function stillVersion(request: StillRequest): number {

@@ -2,7 +2,7 @@
  * time and keeps the pictures by content key, so editing one line does not
  * redraw every card. The preview player is reloaded often; the pictures stay. */
 
-import { stillVersion, type StageClient, type StillAnswer, type StillRequest } from "./stageProtocol";
+import { stillForPlayer, stillVersion, type StageClient, type StillAnswer, type StillRequest } from "./stageProtocol";
 
 const MAX_ENTRIES = 200;
 
@@ -18,6 +18,7 @@ export class StageStills {
   private queue: Promise<unknown> = Promise.resolve();
   private client: StillClient | null = null;
   private version = 0;
+  private leadIn = 0;
   private listeners = new Set<() => void>();
   private round = 0;
 
@@ -27,16 +28,19 @@ export class StageStills {
     private dropUrl: (url: string) => void = (url) => URL.revokeObjectURL(url),
   ) {}
 
-  /** `version`: the `moment_stills` version the player declares. */
-  attach(client: StillClient, version: number): void {
+  /** `version`: the `moment_stills` version the player declares; `leadIn`:
+   * its `still_lead_in` version. */
+  attach(client: StillClient, version: number, leadIn = 0): void {
     this.client = client;
     this.version = version;
+    this.leadIn = leadIn;
     this.refresh();
   }
 
   detach(): void {
     this.client = null;
     this.version = 0;
+    this.leadIn = 0;
   }
 
   /** The player shows other content now: every visible card asks again. */
@@ -91,7 +95,7 @@ export class StageStills {
     if (!client || this.version < stillVersion(request)) return;
     const known = this.keys.get(card);
     const have = known !== undefined && this.pictures.has(known) ? known : undefined;
-    const answer = await client.still({ ...request, have });
+    const answer = await client.still({ ...stillForPlayer(request, this.leadIn), have });
     // A player that was replaced meanwhile may have answered about old content;
     // the new one was asked by the same card again.
     if (!answer || client !== this.client) return;

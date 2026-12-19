@@ -576,7 +576,7 @@
       function postCapabilities() {
         try {
           if (window.parent && window.parent !== window) {
-            window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" ? {} : { effect_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" || localStorage.getItem("vn-mock-no-scene-scrub") === "1" ? {} : { scene_transition_scrub: 1 }) } : {}) }, "*");
+            window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" ? {} : { effect_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" || localStorage.getItem("vn-mock-no-scene-scrub") === "1" ? {} : { scene_transition_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-lead-in") === "1" ? {} : { still_lead_in: 1 }) } : {}) }, "*");
           }
         } catch (e) {}
       }
@@ -777,12 +777,20 @@
             return { name: [data.screen, data.state].filter(Boolean).join(" "), content: [project.meta.title, snapshot.screens], theme };
           }
           const steps = ((project.scenes[data.scene] || {}).steps || []);
-          if (data.exit) return { name: "exit choice", content: [steps, project.scenes[data.scene].exit], theme };
+          // `lead_in` (still_lead_in_version 1): the still opens on the stage
+          // those scenes leave. The mock only follows the background: the last
+          // one set up to the moment, else the newest one a lead-in scene set.
+          const leadIn = Array.isArray(data.lead_in) ? data.lead_in : [];
+          const lastBackground = (list) => list.filter((step) => step.type === "background").map((step) => step.asset).pop() || null;
+          const carried = leadIn.map((id) => lastBackground((project.scenes[id] || {}).steps || [])).filter(Boolean).pop() || null;
+          const leadContent = leadIn.map((id) => (project.scenes[id] || {}).steps || []);
+          if (data.exit) return { name: "exit choice", content: [steps, project.scenes[data.scene].exit, leadContent], theme, background: lastBackground(steps) || carried };
           const index = steps.findIndex((step) => step.id === data.step);
           if (index < 0) return null;
           // Letters only, like the player draws them: no formatting tags.
           const words = (steps[index].text || "").replace(/\{[^{}]*\}/g, "");
-          return { name: words || steps[index].type, content: steps.slice(0, index + 1), theme };
+          const shown = steps.slice(0, index + 1);
+          return { name: words || steps[index].type, content: leadIn.length ? [shown, leadContent] : shown, theme, background: lastBackground(shown) || carried };
         }
         async function answer(data) {
           const reply = { type: "vn-preview-moment-still-result", seq: data.seq };
@@ -793,7 +801,7 @@
           for (let i = 0; i < text.length; i += 1) key = (key * 33 + text.charCodeAt(i)) >>> 0;
           reply.key = key.toString(16);
           const same = data.have === reply.key;
-          log.push({ name: what.name, screen: data.screen, step: data.step, exit: data.exit, title: what.theme && what.theme.title && what.theme.title.background_color, unchanged: same });
+          log.push({ name: what.name, screen: data.screen, scene: data.scene, step: data.step, exit: data.exit, lead_in: data.lead_in, background: what.background, title: what.theme && what.theme.title && what.theme.title.background_color, unchanged: same });
           if (same) return window.parent.postMessage(Object.assign(reply, { unchanged: true }), "*");
           const canvas = document.createElement("canvas");
           canvas.width = data.large ? 320 : 160;
