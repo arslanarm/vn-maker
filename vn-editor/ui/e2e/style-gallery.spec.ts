@@ -53,18 +53,24 @@ test("styles: preview then cancel, apply then one undo, and the placement note",
   const initial = await storeState(page);
 
   // Hovering a card previews it live without committing; leaving restores.
-  const beforeHoverSrc = await frame.getAttribute("src");
+  // The style is swapped into the same player (#5viqyvy3), not loaded anew.
+  const src = await frame.getAttribute("src");
+  const swaps = async () => Number(await frame.getAttribute("data-preview-swaps"));
+  const beforeHover = await swaps();
   await page.getByTestId("style-card-warm_ink").locator("button.style-card-main").hover();
-  await expect.poll(() => frame.getAttribute("src")).not.toBe(beforeHoverSrc);
+  await expect.poll(swaps).toBeGreaterThan(beforeHover);
   await expect.poll(async () => (await storeState(page)).dirty).toBe(false);
+  const beforeLeave = await swaps();
   await page.mouse.move(5, 5);
+  await expect.poll(swaps).toBeGreaterThan(beforeLeave);
   await expect.poll(async () => (await storeState(page)).canUndo).toBe(false);
 
   // Selecting a card previews it and Cancel restores the previous theme.
-  const beforeSelectSrc = await frame.getAttribute("src");
+  const beforeSelect = await swaps();
   await clickCard(page, "paper");
   await expect(page.getByTestId("style-detail")).toHaveAttribute("data-style-id", "paper");
-  await expect.poll(() => frame.getAttribute("src")).not.toBe(beforeSelectSrc);
+  await expect.poll(swaps).toBeGreaterThan(beforeSelect);
+  expect(await frame.getAttribute("src")).toBe(src);
   const previewing = await storeState(page);
   expect(previewing.dirty).toBe(false);
   expect(previewing.canUndo).toBe(false);

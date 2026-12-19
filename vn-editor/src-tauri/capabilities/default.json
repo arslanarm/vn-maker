@@ -13,6 +13,7 @@
     "allow-recent-projects",
     "allow-recent-remove",
     "allow-project-create",
+    "allow-default-projects-dir",
     "allow-project-open",
     "allow-project-save",
     "allow-project-reveal",

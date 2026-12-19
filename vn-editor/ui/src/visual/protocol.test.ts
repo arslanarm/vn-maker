@@ -9,12 +9,15 @@ import {
   focusTargetForElement,
   hitElementAt,
   matchesVisualExpectation,
+  movableParent,
+  parentLabelSide,
   normalizedRectToCss,
   ownsPath,
   parseVisualResult,
   resolveHit,
   selectionExistsInRegistry,
   selectionValidForScreen,
+  takesQuickBarOutOfBox,
 } from "./protocol";
 import type { VisualElementHit, VisualElementInfo, VisualLayout } from "./types";
 
@@ -333,5 +336,40 @@ describe("selection validity after screen changes and undo", () => {
     const presentBack = info("game.quick.button.back", "game", ["quick_bar.button", "quick_bar.buttons[0]"]);
     expect(selectionExistsInRegistry("game.quick.button.back", [absentBack])).toBe(false);
     expect(selectionExistsInRegistry("game.quick.button.back", [presentBack])).toBe(true);
+  });
+});
+
+describe("the quick menu moves as one bar (QA M3)", () => {
+  const bar = { ...info("game.quick.inline", "game", ["quick_bar.position"]), move_fields: [{ path: "quick_bar.positioning" }] } as unknown as VisualElementInfo;
+  const button = info("game.quick.button.save", "game", ["quick_bar.button"]);
+  const hits = [hit("game.quick.inline", [0.2, 0.9, 0.6, 0.05]), hit("game.quick.button.save", [0.3, 0.9, 0.1, 0.05], { child_of: "game.quick.inline" })];
+
+  it("frames the bar around a selected button that can't move by itself", () => {
+    const parent = movableParent({ element: button, hit: hits[1] }, [bar, button], hits);
+    expect(parent?.element.id).toBe("game.quick.inline");
+    expect(parent?.hit.rect).toEqual(hits[0].rect);
+    // The bar itself, or a part with no movable parent, has no frame.
+    expect(movableParent({ element: bar, hit: hits[0] }, [bar, button], hits)).toBeNull();
+    expect(movableParent({ element: button, hit: { ...hits[1], child_of: undefined } }, [bar, button], hits)).toBeNull();
+    const still = { ...bar, move_fields: [] } as VisualElementInfo;
+    expect(movableParent({ element: button, hit: hits[1] }, [still, button], hits)).toBeNull();
+  });
+
+  it("says so once when the first drag takes the bar out of the dialogue box", () => {
+    const placed = [{ path: "quick_bar.positioning", value: { anchor: "bottom_center", offset: { x: 0, y: 0 } } }];
+    expect(takesQuickBarOutOfBox("game.quick.inline", { quick_bar: { position: "box_bottom" } }, placed)).toBe(true);
+    expect(takesQuickBarOutOfBox("game.quick.inline", {}, placed)).toBe(true);
+    expect(takesQuickBarOutOfBox("game.quick.inline", { quick_bar: { positioning: { anchor: "top_left" } } }, placed)).toBe(false);
+    expect(takesQuickBarOutOfBox("game.quick.inline", { quick_bar: { position: "screen_bottom" } }, placed)).toBe(false);
+    expect(takesQuickBarOutOfBox("game.dialogue.box", {}, placed)).toBe(false);
+  });
+});
+
+describe("parentLabelSide", () => {
+  it("puts the parent's label at the end away from the selected child (QA M3)", () => {
+    const bar = { x: 0.1, w: 0.8 };
+    expect(parentLabelSide(bar, { x: 0.8, w: 0.08 })).toBe("left");
+    expect(parentLabelSide(bar, { x: 0.12, w: 0.08 })).toBe("right");
+    expect(parentLabelSide(bar, { x: 0.45, w: 0.08 })).toBe("right");
   });
 });

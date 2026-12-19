@@ -4,6 +4,10 @@ import { useI18n } from "../I18nProvider";
 import { useEditor } from "../store";
 import { completedSteps, sameProgress } from "../tutorial/detection";
 import { isTutorialProjectPath, TUTORIAL_STEP_IDS, type TutorialStepId } from "../tutorial/types";
+import { groupMoments, momentForStep, stepForMoment } from "../scene/moments";
+import { setScenePanel } from "../v2/stage";
+import type { TypeAsk } from "../visual/stageAsk";
+import { openEffect, useStage } from "../visual/stageSession";
 
 export function TutorialController() {
   const { locale } = useI18n();
@@ -38,14 +42,26 @@ function runStepAction(step: TutorialStepId) {
   const state = useEditor.getState();
   switch (step) {
     case "change_line":
-      openTutorialField("welcome", "intro_line", "text");
+      // Typing on the stage's line, after its last letter (QA M1).
+      showOnStage("welcome", "intro_line", { scene: "welcome", stepId: "intro_line", answer: null });
       break;
-    case "add_choice":
-      openTutorialField("workshop", "branch", "options[0].label");
+    case "add_choice": {
+      // The choice's last answer is typed on the stage: Enter adds the next.
+      const choice = state.snapshot?.project.scenes.workshop?.steps.find((item) => item.id === "branch");
+      const last = choice?.type === "choice" ? Math.max(0, choice.options.length - 1) : 0;
+      showOnStage("workshop", "branch", { scene: "workshop", stepId: "branch", answer: last });
       break;
-    case "swap_background":
-      openTutorialField("welcome", "bg", "asset");
+    }
+    case "swap_background": {
+      // The background's moment, shown as its card shows it, with nothing
+      // selected: the shelf's pictures.
+      const steps = state.snapshot?.project.scenes.welcome?.steps ?? [];
+      const moments = groupMoments(steps);
+      const at = stepForMoment(moments, momentForStep(moments, Math.max(0, steps.findIndex((item) => item.id === "bg"))));
+      showOnStage("welcome", steps[at]?.id ?? "bg", null);
+      useStage.setState({ shelfTab: "pictures" });
       break;
+    }
     case "change_box_colour":
     case "move_quick_bar":
       state.requestThemeView({ workspace: "design", previewScreen: "game" });
@@ -54,8 +70,9 @@ function runStepAction(step: TutorialStepId) {
       state.requestThemeView({ workspace: "styles", previewScreen: "game" });
       break;
     case "press_play":
+      // Points at Play: the task is done when the author presses it (QA M1).
       state.setTab("scenes");
-      void state.startPreview();
+      requestAnimationFrame(() => pointAt('[data-testid="play-from-here"]'));
       break;
     case "export_web":
       state.setTab("export");
@@ -63,8 +80,22 @@ function runStepAction(step: TutorialStepId) {
   }
 }
 
-function openTutorialField(sceneId: string, stepId: string, field: string) {
-  useEditor.getState().focusTutorialStep(sceneId, stepId, field);
+/** Focuses a control and flashes it, as a jump from Problems does. */
+function pointAt(selector: string) {
+  const target = document.querySelector<HTMLElement>(selector);
+  if (!target) return;
+  target.focus();
+  target.classList.add("issue-focus");
+  window.setTimeout(() => target.classList.remove("issue-focus"), 1600);
+}
+
+function showOnStage(sceneId: string, stepId: string, ask: TypeAsk | null) {
+  const state = useEditor.getState();
+  state.setVisualSelectedId(null);
+  openEffect(null);
+  setScenePanel(null);
+  state.focusTutorialStep(sceneId, stepId, null);
+  useStage.setState({ typeAsk: ask });
 }
 
 function stepTitle(step: TutorialStepId): string {
@@ -139,7 +170,8 @@ export function TutorialPanel() {
           const wholeGame = step === "change_box_colour" || step === "apply_style" || step === "press_play" || step === "export_web";
           return (
             <li key={step} data-testid={`tutorial-step-${step}`} data-done={isDone ? "1" : "0"} className={isActive ? "active" : ""}>
-              <button type="button" className="tutorial-step" aria-expanded={isActive} onClick={() => { setActive(step); runStepAction(step); }}>
+              {/* The title only opens the task; "Show me" does it (QA M1). */}
+              <button type="button" className="tutorial-step" aria-expanded={isActive} onClick={() => setActive(step)}>
                 <span className="tutorial-check" aria-hidden="true">{isDone ? "✓" : "○"}</span>
                 <strong>{stepTitle(step)}</strong>
               </button>

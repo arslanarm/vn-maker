@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-default-projects-dir"
+description = "Enables the default_projects_dir command without any pre-configured scope."
+commands.allow = ["default_projects_dir"]
+
+[[permission]]
+identifier = "deny-default-projects-dir"
+description = "Denies the default_projects_dir command without any pre-configured scope."
+commands.deny = ["default_projects_dir"]

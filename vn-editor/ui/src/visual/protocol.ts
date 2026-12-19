@@ -242,6 +242,51 @@ export function resolveHit(
   return { element, hit };
 }
 
+/** The element that moves for a selected part that can't move by itself: a
+ * quick menu button moves with its whole bar (QA M3). The part stays
+ * selected; the overlay frames the parent so a click can select it. */
+export function movableParent(
+  selected: { element: VisualElementInfo; hit: VisualElementHit } | null,
+  elements: VisualElementInfo[],
+  hits: VisualElementHit[],
+): { element: VisualElementInfo; hit: VisualElementHit } | null {
+  if (!selected || selected.element.move_fields.length > 0 || !selected.hit.child_of) return null;
+  const element = elements.find((item) => item.id === selected.hit.child_of);
+  const hit = hits.find((item) => item.id === selected.hit.child_of);
+  if (!element || !hit || element.move_fields.length === 0) return null;
+  return { element, hit };
+}
+
+/** Which top corner of the parent's frame its label takes: the end away
+ * from the selected child, whose own tag sits at its top-left, so the two
+ * labels never cover each other. */
+export function parentLabelSide(
+  parent: { x: number; w: number },
+  child: { x: number; w: number },
+): "left" | "right" {
+  return child.x + child.w / 2 > parent.x + parent.w / 2 ? "left" : "right";
+}
+
+/** "Put back in the box": the bar loses its free place and stands in the
+ * dialogue box again, however many times it was dragged (QA M3). */
+export const QUICK_BACK_IN_BOX: readonly { path: string; value: undefined }[] = [
+  { path: "quick_bar.positioning", value: undefined },
+  { path: "quick_bar.position", value: undefined },
+];
+
+/** The first drag of the quick menu takes it out of the dialogue box: the
+ * bar gets a place of its own (QA M3 note). */
+export function takesQuickBarOutOfBox(
+  elementId: string,
+  theme: { quick_bar?: { positioning?: unknown; position?: unknown } } | null | undefined,
+  patches: { path: string; value: unknown }[],
+): boolean {
+  if (elementId !== "game.quick.inline") return false;
+  const quick = theme?.quick_bar ?? {};
+  const inBox = (quick.positioning ?? null) === null && (quick.position ?? "box_bottom") === "box_bottom";
+  return inBox && patches.some((patch) => patch.path === "quick_bar.positioning" && patch.value != null);
+}
+
 export function cycleElement(
   elements: VisualElementHit[],
   currentId: string | null,

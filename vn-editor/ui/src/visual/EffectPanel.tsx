@@ -9,11 +9,11 @@ import { useI18n } from "../I18nProvider";
 import { getLocale, t, type MessageKey } from "../i18n";
 import { EFFECTS, PACE } from "../theme/settingsCatalog";
 import { ControlRow, ScopeNote, Switch, TimeSlider } from "../v2/controls";
-import { allowedKinds, effectiveEffect, useForEvery, withField, type EffectChip, type EffectPatch, type ThemeTransition } from "./effectChoice";
+import { allowedKinds, effectiveEffect, useForEvery, withField, type EffectPatch, type PanelEffect, type ThemeTransition } from "./effectChoice";
 import { EFFECT_MS_MAX, PACES, pacePath, secondsOf, msOfSeconds } from "./scrub";
 
 /** The noun "Use for every …" talks about; inserts share show/hide. */
-const NOUN: Record<EffectChip, "entrance" | "exit" | "move" | "expression" | "background" | "scene"> = {
+const NOUN: Record<PanelEffect, "entrance" | "exit" | "move" | "expression" | "background" | "scene" | "zones" | "hover" | "view"> = {
   entrance: "entrance",
   exit: "exit",
   move: "move",
@@ -23,7 +23,24 @@ const NOUN: Record<EffectChip, "entrance" | "exit" | "move" | "expression" | "ba
   insertOut: "exit",
   sceneIn: "scene",
   sceneOut: "scene",
+  zonesIn: "zones",
+  hoverIn: "hover",
+  viewChange: "view",
 };
+
+/** The faint line under the kind tiles: when it plays. */
+function scopeKey(chip: PanelEffect): MessageKey {
+  switch (chip) {
+    case "sceneIn":
+    case "sceneOut":
+    case "zonesIn":
+    case "hoverIn":
+    case "viewChange":
+      return `effect.scope.${chip}` as MessageKey;
+    default:
+      return "effect.scope";
+  }
+}
 
 /** 24 × 16 pictures of each kind: a figure (filled) and what happens to it. */
 const KIND_PICTURE: Record<TransitionKind, string> = {
@@ -53,7 +70,7 @@ export interface EffectPanelNote {
 }
 
 export function EffectPanel({ chip, patch, theme, onChange, onUseForEvery, note }: {
-  chip: EffectChip;
+  chip: PanelEffect;
   /** The step's own transition patch (`transition`, `move_transition`, …). */
   patch: EffectPatch | null | undefined;
   /** The theme default this moment falls back to. */
@@ -75,7 +92,7 @@ export function EffectPanel({ chip, patch, theme, onChange, onUseForEvery, note 
   const pinned = value.duration_ms > EFFECT_MS_MAX;
   return (
     <section className="effect-panel" data-testid="effect-panel" data-chip={chip} aria-label={t(`effect.chip.${chip}` as MessageKey)}>
-      <ScopeNote scope="here">{t(chip === "sceneIn" ? "effect.scope.sceneIn" : chip === "sceneOut" ? "effect.scope.sceneOut" : "effect.scope")}</ScopeNote>
+      <ScopeNote scope="here">{t(scopeKey(chip))}</ScopeNote>
       <div className="effect-kind-row">
         <span className="effect-kind-label" aria-hidden="true">{t("effect.kind")}</span>
         <span className="effect-kinds" role="radiogroup" aria-label={t("effect.kind")} data-testid="effect-kinds">

@@ -89,6 +89,8 @@ export interface EditorState {
   path: string | null;
   recent: RecentProject[];
   infoMock: boolean;
+  /** The system's language the app reported (QA D5); null in the browser. */
+  osLocale: string | null;
   dirty: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -567,6 +569,7 @@ export function createEditorStore(api: EditorApi) {
     path: null,
     recent: [],
     infoMock: true,
+    osLocale: null,
     dirty: false,
     canUndo: false,
     canRedo: false,
@@ -606,7 +609,7 @@ export function createEditorStore(api: EditorApi) {
           api.recentProjects(),
           api.info(),
         ]);
-        set({ recent, infoMock: info.mock });
+        set({ recent, infoMock: info.mock, osLocale: info.os_locale ?? null });
       } catch (error) {
         set({ ...apiErrorFields(error), errorProblems: false, errorPreviewSource: null });
       }

@@ -51,6 +51,7 @@ import type { Issue } from "../gen/Issue";
 import { matchesIssueField, rowIssueMessage, rowIssues, type RowNumberShape } from "../problems/fieldIssues";
 import { presentIssue } from "../problems/present";
 import { DetailsFold } from "../components/DetailsFold";
+import { DRAGGED, FREE_PLACE_PATH, QUICK_BAR_POSITION, quickBarPlaceOptions, quickBarPlaceShown } from "./quickBarPlace";
 import {
   CAPTION_FRAME_TITLE,
   CaptionFrameControl,
@@ -257,11 +258,14 @@ export function FontPicker({
 export function OptionalColor({
   label,
   emptyLabel,
+  emptyColor,
   value,
   onChange,
 }: {
   label: string;
   emptyLabel: string;
+  /** What the player draws for an empty value; absent means nothing is drawn. */
+  emptyColor?: string;
   value: string | null;
   onChange: (value: string) => void;
 }) {
@@ -271,7 +275,7 @@ export function OptionalColor({
     <span className="v2-field-unit">
       <button
         type="button"
-        className={set ? "v2-swatch" : "v2-swatch v2-swatch-empty"}
+        className={set || emptyColor ? "v2-swatch" : "v2-swatch v2-swatch-empty"}
         aria-label={set ? label : `${label}: ${emptyLabel}`}
         onClick={() => input.current?.click()}
       >
@@ -282,7 +286,7 @@ export function OptionalColor({
           </>
         ) : (
           <>
-            <i className="v2-swatch-none" aria-hidden="true" />
+            {emptyColor ? <i style={{ background: emptyColor }} aria-hidden="true" /> : <i className="v2-swatch-none" aria-hidden="true" />}
             <span>{emptyLabel}</span>
           </>
         )}
@@ -292,7 +296,7 @@ export function OptionalColor({
         type="color"
         aria-hidden="true"
         tabIndex={-1}
-        value={value ?? "#000001"}
+        value={value ?? emptyColor ?? "#000001"}
         style={{ position: "absolute", opacity: 0, width: 0, height: 0 }}
         onChange={(event) => {
           if (event.target.value) onChange(event.target.value);
@@ -419,6 +423,7 @@ export function SettingControl({
         <OptionalColor
           label={label}
           emptyLabel={emptyLabel}
+          emptyColor={setting.emptyColor}
           value={value}
           onChange={onChange}
         />
@@ -795,6 +800,26 @@ export function SettingRow({
       const current = getValueAtPath(document, actualPath);
       const value = current === undefined ? defaultAt(actualPath) : current;
       const resolvedShown = typeof value === "number" ? shownValue(setting.show, value) : value;
+      if (!isScreens && actualPath === QUICK_BAR_POSITION) {
+        const doc = document as Record<string, unknown>;
+        const shownSetting = { ...setting, options: quickBarPlaceOptions(doc, setting.options ?? {}) };
+        return (
+          <SettingControl
+            key={setting.path}
+            setting={shownSetting}
+            shown={quickBarPlaceShown(doc, resolvedShown)}
+            assets={assets}
+            ru={ru}
+            sample={sample}
+            theme={theme}
+            onChange={(next) => {
+              if (next === DRAGGED) return;
+              const placed = updateSettingDocument(document, setting, next, isScreens, owner, pathHint);
+              onChange(removeThemePaths(placed as Theme, [FREE_PLACE_PATH]));
+            }}
+          />
+        );
+      }
       return (
         <SettingControl
           key={setting.path}
@@ -1007,6 +1032,20 @@ export function InspectorPanel({
     scrollRowInContainer(node, node.closest<HTMLElement>(".v2-inspector-scroll"));
     focusFirstControl(node);
   }, [focusKey, owner]);
+  // A settings group's own items come first; the group's look ("More")
+  // follows. Every other owner keeps its lists below the rows.
+  const listsFirst = owner.startsWith("options.group.");
+  const bottomLists = (
+    <ThemeListBlocks
+      owner={owner}
+      theme={theme}
+      onTheme={onTheme}
+      where="inspector"
+      part="bottom"
+      focusPath={focusPath ?? null}
+      renderIssues={(list) => <SettingRowIssues list={list} kind="theme" shapeFor={() => null} />}
+    />
+  );
   return (
     <section className="v2-inspector" data-testid="v2-inspector" data-owner={owner}>
       {head && (
@@ -1024,6 +1063,7 @@ export function InspectorPanel({
           part="top"
           renderIssues={(list) => <SettingRowIssues list={list} kind="theme" shapeFor={() => null} />}
         />
+        {listsFirst && bottomLists}
         {rows.length === 0 ? (
           hasThemeListBlocks(owner, theme, "inspector", focusPath) ? null : (
             <p className="muted">{ru ? "У этого элемента нет основных настроек." : "This element has no main settings."}</p>
@@ -1071,15 +1111,7 @@ export function InspectorPanel({
             <CaptionFrameControl theme={theme} id={captionFrame.id} onTheme={onTheme} />
           </section>
         )}
-        <ThemeListBlocks
-          owner={owner}
-          theme={theme}
-          onTheme={onTheme}
-          where="inspector"
-          part="bottom"
-          focusPath={focusPath ?? null}
-          renderIssues={(list) => <SettingRowIssues list={list} kind="theme" shapeFor={() => null} />}
-        />
+        {!listsFirst && bottomLists}
       </div>
       <footer className="v2-inspector-foot">
         <button type="button" className="small v2-link-button" data-testid="open-all-settings" onClick={onOpenAllSettings}>

@@ -99,7 +99,7 @@ describe("the effect panel", () => {
     const slider = $(r, "[data-testid=effect-time] input[type=range]") as HTMLInputElement;
     expect($(r, "[data-testid=effect-time]").dataset.pinned).toBe("true");
     expect(slider.value).toBe(slider.max);
-    expect(($(r, "[data-testid=effect-time] input[type=number]") as HTMLInputElement).value).toBe("7");
+    expect(($(r, "[data-testid=effect-time] input.v2-number") as HTMLInputElement).value).toBe("7");
     expect(onChange).not.toHaveBeenCalled();
   });
 

@@ -296,6 +296,24 @@ pub struct EditorInfo {
     pub mock: bool,
     /// True only in a source checkout debug build: the UI may offer "Build templates".
     pub can_build_templates: bool,
+    /// The system's language (`ru_RU.UTF-8`), when the system says it in the
+    /// environment: Linux webviews don't pass it on to `navigator.language` (QA D5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub os_locale: Option<String>,
+}
+
+/// The language in the usual POSIX order: `LC_ALL`, then `LC_MESSAGES`, then
+/// `LANG`. `C` and `POSIX` say nothing about a language.
+pub fn locale_from_env(get: impl Fn(&str) -> Option<String>) -> Option<String> {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .filter_map(|name| get(name))
+        .map(|value| value.trim().to_string())
+        .find(|value| !value.is_empty())
+        .filter(|value| {
+            let base = value.split(['.', '@']).next().unwrap_or_default();
+            base != "C" && base != "POSIX"
+        })
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -435,6 +453,7 @@ pub fn editor_info(app: tauri::AppHandle) -> EditorInfo {
         templates_dir: templates_dir(&app).to_string_lossy().to_string(),
         mock: false,
         can_build_templates: cfg!(debug_assertions) && repo_root().is_some(),
+        os_locale: locale_from_env(|name| std::env::var(name).ok()),
     }
 }
 
@@ -448,6 +467,20 @@ pub fn recent_remove(path: String) -> CommandResult<()> {
     let mut entries = read_recent();
     entries.retain(|entry| entry.path != path);
     write_recent(&entries).map_err(CommandError::from)
+}
+
+/// The folder a new project goes in unless the author picks another (QA M6).
+#[tauri::command(rename_all = "snake_case")]
+pub fn default_projects_dir(app: tauri::AppHandle) -> String {
+    let path = app.path();
+    let home = path.home_dir().ok();
+    // Without an XDG Documents entry, an existing ~/Documents still counts.
+    let documents = path.document_dir().ok().or_else(|| {
+        home.as_ref()
+            .map(|home| home.join("Documents"))
+            .filter(|dir| dir.is_dir())
+    });
+    project::projects_dir(documents, home).display().to_string()
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -1687,5 +1720,47 @@ mod p4_error_tests {
             assert_eq!(example.code, format!("example.{suffix}"));
             assert_eq!(example.details.as_deref(), Some(error.message()));
         }
+    }
+}
+
+#[cfg(test)]
+mod locale_tests {
+    use super::locale_from_env;
+
+    fn env<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+        move |name| {
+            pairs
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.to_string())
+        }
+    }
+
+    #[test]
+    fn the_system_language_comes_from_lc_all_then_lc_messages_then_lang() {
+        assert_eq!(
+            locale_from_env(env(&[("LANG", "ru_RU.UTF-8")])).as_deref(),
+            Some("ru_RU.UTF-8")
+        );
+        assert_eq!(
+            locale_from_env(env(&[
+                ("LANG", "en_US.UTF-8"),
+                ("LC_MESSAGES", "ru_RU.UTF-8")
+            ]))
+            .as_deref(),
+            Some("ru_RU.UTF-8")
+        );
+        assert_eq!(
+            locale_from_env(env(&[("LC_ALL", "de_DE"), ("LANG", "ru_RU.UTF-8")])).as_deref(),
+            Some("de_DE")
+        );
+        // An empty variable is skipped; C and POSIX name no language.
+        assert_eq!(
+            locale_from_env(env(&[("LC_ALL", ""), ("LANG", "ru_RU")])).as_deref(),
+            Some("ru_RU")
+        );
+        assert_eq!(locale_from_env(env(&[("LANG", "C.UTF-8")])), None);
+        assert_eq!(locale_from_env(env(&[("LANG", "POSIX")])), None);
+        assert_eq!(locale_from_env(env(&[])), None);
     }
 }

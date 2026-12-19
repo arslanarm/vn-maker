@@ -150,6 +150,15 @@ for (const locale of ["en", "ru"] as const) {
     await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "options.group.display-access");
     await expect(inspector).toHaveAttribute("data-owner", "options.group.display-access");
     await expect(inspector.getByTestId("list-options-items").locator("[data-list-row]")).toHaveCount(1);
+    // #5viqyvy3: a settings group's own items come before its look ("More").
+    await expect(inspector.locator(".v2-inspector-group").first()).toBeVisible();
+    expect(
+      await inspector.evaluate((root) => {
+        const list = root.querySelector('[data-testid="list-options-items"]')!;
+        const group = root.querySelector(".v2-inspector-group")!;
+        return Boolean(list.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING);
+      }),
+    ).toBe(true);
 
     const first = at(0.26, 0.29);
     await page.mouse.click(first.x, first.y);

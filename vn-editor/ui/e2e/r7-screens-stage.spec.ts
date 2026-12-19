@@ -82,9 +82,12 @@ test("add element has no unsupported rows and styles try-on still previews witho
   await page.getByRole("button", { name: "Styles", exact: true }).click();
   const frame = page.locator('iframe[title="player-preview"]');
   await expect(frame).toHaveAttribute("data-preview-ready", "1");
+  // A tried style is swapped into the same player (#5viqyvy3).
   const before = await frame.getAttribute("src");
+  const swaps = Number(await frame.getAttribute("data-preview-swaps"));
   await page.getByTestId("style-card-paper").locator("button.style-card-main").hover();
-  await expect.poll(() => frame.getAttribute("src")).not.toBe(before);
+  await expect.poll(async () => Number(await frame.getAttribute("data-preview-swaps"))).toBeGreaterThan(swaps);
+  expect(await frame.getAttribute("src")).toBe(before);
   await page.mouse.move(5, 5);
   await expect.poll(async () => (await theme(page)).dialogue?.box?.color ?? null).not.toBe("#00ff00");
 });
@@ -223,9 +226,10 @@ test("Try on a style previews the stage, Use this style is one undo and keeps po
   const stageBg = () => page.frameLocator('iframe[title="player-preview"]').locator("#still-stage").evaluate((el) => getComputedStyle(el).backgroundColor);
   const beforeBg = await stageBg();
   await page.getByTestId("style-card-paper").locator("button.style-card-main").hover();
-  await expect.poll(() => frame.getAttribute("src")).not.toBe(beforeSrc);
   await expect.poll(stageBg).not.toBe(beforeBg);
   await expect.poll(stageBg).toBe("rgb(232, 220, 198)");
+  // Swapped into the same player, not loaded anew (#5viqyvy3).
+  expect(await frame.getAttribute("src")).toBe(beforeSrc);
   await expect.poll(async () => await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { dirty: boolean } } }).__VN_EDITOR_STORE__;
     return store.getState().dirty;

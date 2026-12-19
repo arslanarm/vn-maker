@@ -114,6 +114,7 @@ export const tauriApi: EditorApi = {
     return `${base}${encoded}?thumb=256&v=${assetGeneration}`;
   },
   validateProject: (req) => invoke("validate_project", args(req)),
+  defaultProjectsDir: () => invoke("default_projects_dir"),
   pickFolder: (title) => invoke("dialog_pick_folder", { title }),
   pickImportFiles: (kind) => invoke("dialog_pick_import_files", { kind }),
   pickSaveFolder: (title) => invoke("dialog_pick_save_folder", { title }),
