@@ -13,9 +13,8 @@ import {
   optionGroupItems,
   optionItemsNow,
   rowNow,
-  themeEditor,
-  themeNow,
 } from "./themeLists";
+import { themeEditor, themeNow } from "./editNow";
 
 initSync({
   module: fs.readFileSync("src/wasm/vn_core_wasm_bg.wasm"),
