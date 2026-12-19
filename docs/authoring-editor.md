@@ -457,8 +457,8 @@ from, **Source** (Откуда). For **Other**, describe the terms in **Licence 
 
 When you export, the game gets `licenses/CREDITS.md` with every file grouped by
 licence. Your own work is not listed. The text from **Project → Credits and
-licences** (Авторы и лицензии) follows as "Other notes". A project with no licences filled in
-exports exactly as before.
+licences** (Авторы и лицензии) follows as "Other notes". A project with no
+licences filled in exports exactly as before.
 
 ## Screens: how the game looks
 
