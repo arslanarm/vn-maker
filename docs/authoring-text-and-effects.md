@@ -3,14 +3,20 @@
 Everything here is edited with forms in the editor (Line step, choice labels,
 **Add step → Scene effect / Show insert / Hide insert**, or the **+** on the
 strip, where they are called **Blur, dim, tint** and **Picture on top**).
-The styles for inserts and captions are in **Screens → Design → Advanced
-editors…**. You never have to write code; the examples below show what the
-forms put into the project files.
+The styles for inserts and captions are in **Screens → Design → All settings…**
+(Все настройки…). You never have to write code; the examples below show what
+the forms put into the project files.
 
 ## Styled text in lines, captions and choice labels
 
-In the line text box, select a word and use the toolbar (or Ctrl/Cmd+B, I, U).
-The editor inserts tags around the selection:
+Select the words in a line or in an answer, on the stage or in the panel, and use
+the formatting controls (or Ctrl/Cmd+B, I, U). On the stage a small bar appears
+over the selected words; in the panel the same controls are under **Selected
+words** (Выделенные слова). A hotkey wraps the selected words and pressing it
+again removes the style; with nothing selected it does nothing. Answer fields
+show the words without tags, and editing them keeps the existing formatting.
+Pause and typing speed are only for lines; answers appear at once. The editor
+inserts tags around the selection:
 
 | Tag | Effect |
 | --- | --- |
@@ -66,7 +72,7 @@ only** — character sprites, inserts and menus stay sharp.
 - **Show insert** (`insert_show`): give the insert an id (for example `mug`),
   pick an image, position (X/Y as fractions of the frame, default centre),
   width fraction (for example `0.24`), optional height, style (made in **Screens →
-  Design → Advanced editors… → Sliders and switches**) and z-order.
+  Design → All settings…**, search for *insert*) and z-order.
   Showing the same id again replaces it. An insert can
   instead be linked to a character and expression (no image asset).
 - **Hide insert** (`insert_hide`) removes it, optionally with a transition.
@@ -101,10 +107,8 @@ Select a Line step and choose **Caption** instead of the dialogue box.
 ### Caption styles
 
 A caption style is shared by every caption that uses it. Open **Screens** (Экраны)
-→ **Design** → **All settings…** (Все настройки…) and search for *caption*,
-or open **Advanced editors… → Hotspots & captions** (Дополнительные
-редакторы… → Активные зоны и субтитры). There you can also add the default style, if your
-story has none, and a frame.
+→ **Design** → **All settings…** (Все настройки…) and search for *caption*.
+There you can also add the default style, if your story has none, and a frame.
 
 | Part | What you can set |
 | --- | --- |

@@ -1,20 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  DndContext,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  arrayMove,
-  useSortable,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
 import type { BranchCase } from "../gen/BranchCase";
-import type { ChoiceOption } from "../gen/ChoiceOption";
 import type { CompareOp } from "../gen/CompareOp";
 import type { Comparison } from "../gen/Comparison";
 import type { Condition } from "../gen/Condition";
@@ -23,7 +8,6 @@ import type { Exit } from "../gen/Exit";
 import type { Scene } from "../gen/Scene";
 import type { Project } from "../gen/Project";
 import type { Step } from "../gen/Step";
-import type { StepChoiceOption } from "../gen/StepChoiceOption";
 import type { Variable } from "../gen/Variable";
 import type { VariableKind } from "../gen/VariableKind";
 import type { AssetEntry, Theme } from "../api/types";
@@ -31,14 +15,13 @@ import { DEFAULT_THEME } from "../theme/defaults";
 import { getLocale, t, tp } from "../i18n";
 import { useEditor } from "../store";
 import { AssetPicker, AssetThumb } from "../components/AssetPicker";
-import { RichTextEditor } from "../components/RichTextEditor";
 import { TransitionPatchEditor } from "../components/TransitionPatchEditor";
 import { ConditionsEditor, ValueField, VariableSelect, findVariable } from "../components/ConditionsEditor";
 import { useTransitionInherited } from "../scene/useTransitionInherited";
 import { useHotspotEdit } from "../scene/hotspot-edit";
-import { parseRichText } from "../rich/rich-text";
 import { StepPreview } from "./StepPreview";
 import { StagePanel } from "../visual/StagePanel";
+import { LineForm, type LineStepData } from "../visual/LineForm";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import { StagePortal, useSceneStepIndex } from "../v2/stage";
 import { firstMomentStep } from "../scene/moments";
@@ -56,30 +39,24 @@ import {
 import {
   COMPARE_OPS,
   EXIT_TYPES,
-  STEP_TYPES,
   coerceValue,
   createBranchCase,
   createStep,
-  createChoiceOption,
-  createStepChoiceOption,
   createExit,
   defaultComparison,
   defaultEffect,
   defaultFor,
   emptyCondition,
   customPosition,
-  paginationEstimate,
   positionMode,
   positionX,
   positionY,
   showPositionForPreset,
   withShowPositionY,
   showStepWith,
-  reorderItems,
   sceneIssueCount,
   sceneReferences,
   stepKindKey,
-  stepSummary,
   type Value,
 } from "../scene/model";
 
@@ -92,21 +69,12 @@ export function SceneEditor() {
   const deleteScene = useEditor((state) => state.deleteScene);
   const renameScene = useEditor((state) => state.renameScene);
   const setStartScene = useEditor((state) => state.setStartScene);
-  const addStep = useEditor((state) => state.addStep);
-  const reorderStep = useEditor((state) => state.reorderStep);
-  const duplicateAt = useEditor((state) => state.duplicateAt);
-  const removeStep = useEditor((state) => state.removeStep);
-  const updateStep = useEditor((state) => state.updateStep);
   const mutateProject = useEditor((state) => state.mutateProject);
-  const setExit = useEditor((state) => state.setExit);
   const requestedStep = useEditor((state) => state.requestedStep);
   const requestedField = useEditor((state) => state.requestedField);
   const clearRequestedStep = useEditor((state) => state.clearRequestedStep);
   const clearRequestedField = useEditor((state) => state.clearRequestedField);
   const [stepIndex, setStepIndex] = useSceneStepIndex();
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-  );
 
   const scenes = useMemo(
     () =>
@@ -160,8 +128,7 @@ export function SceneEditor() {
     if (!requestedField || !scene) return;
     if (targetStep != null && stepIndex !== targetStep) return;
     const frame = requestAnimationFrame(() => {
-      const panelRoot = document.querySelector<HTMLElement>('[data-testid="stage-inspector"]');
-      const oldRoot = document.querySelector<HTMLElement>(".inspector");
+      const panelRoot = document.querySelector<HTMLElement>('[data-testid="v2-panel"] .content');
       // Core reports some step fields (scene_effect) as `steps[N].field`;
       // step forms bind the inner field name.
       const innerField = requestedField.replace(/^steps\[\d+\]\./, "");
@@ -171,10 +138,9 @@ export function SceneEditor() {
         root?.querySelector<HTMLElement>(`[data-issue-field="${exact}"]`) ??
         root?.querySelector<HTMLElement>(`[data-issue-field="${raw}"]`) ??
         null;
-      let target = find(panelRoot) ?? find(oldRoot);
+      let target = find(panelRoot);
       if (!target) {
-        target = panelRoot?.querySelector<HTMLElement>("input, select, textarea") ??
-          oldRoot?.querySelector<HTMLElement>("input, select, textarea") ?? null;
+        target = panelRoot?.querySelector<HTMLElement>("input, select, textarea") ?? null;
       }
       if (target && !target.matches("input, select, textarea, button, [contenteditable='true']")) {
         target = target.querySelector<HTMLElement>("input, select, textarea, button") ?? target;
@@ -204,16 +170,6 @@ export function SceneEditor() {
     });
     return () => cancelAnimationFrame(frame);
   }, [requestedField, targetStep, stepIndex, scene, clearRequestedStep, clearRequestedField]);
-
-  function moveStep(from: number, to: number) {
-    if (!scene || from === to) return;
-    const selectedId = scene.steps[stepIndex]?.id;
-    reorderStep(scene.id, from, to);
-    if (selectedId) {
-      const next = arrayMove(scene.steps, from, to).findIndex((item) => item.id === selectedId);
-      setStepIndex(next >= 0 ? next : 0);
-    }
-  }
 
   if (!snapshot) return null;
 
@@ -347,72 +303,6 @@ export function SceneEditor() {
                 </p>
               )}
 
-            <div className="step-columns">
-              <div className="steps">
-                <h3>{t("scene.steps")}</h3>
-                <DndContext
-                  sensors={sensors}
-                  collisionDetection={closestCenter}
-                  onDragEnd={(event) => {
-                    const from = scene.steps.findIndex((item) => item.id === event.active.id);
-                    const to = scene.steps.findIndex((item) => item.id === event.over?.id);
-                    if (from < 0 || to < 0 || from === to) return;
-                    moveStep(from, to);
-                  }}
-                >
-                  <SortableContext
-                    items={scene.steps.map((item) => item.id)}
-                    strategy={verticalListSortingStrategy}
-                  >
-                    <ol>
-                      {scene.steps.map((item, index) => (
-                        <SortableStep
-                          key={item.id}
-                          step={item}
-                          variables={snapshot.project.meta.variables}
-                          index={index}
-                          active={index === stepIndex}
-                          onSelect={() => setStepIndex(index)}
-                          onMove={moveStep}
-                          onDuplicate={() => duplicateAt(scene.id, index)}
-                          onRemove={() => {
-                            removeStep(scene.id, index);
-                            setStepIndex(Math.max(0, index - 1));
-                          }}
-                        />
-                      ))}
-                    </ol>
-                  </SortableContext>
-                </DndContext>
-                <AddStep onAdd={(type) => { addStep(scene.id, type); setStepIndex(scene.steps.length); }} />
-              </div>
-
-              <div className="inspector">
-                <h3>{t("scene.step")}</h3>
-                {step ? (
-                  <StepForm
-                    key={`${scene.id}-${step.id}`}
-                    project={snapshot.project}
-                    scene={scene}
-                    step={step}
-                    assets={snapshot.assets}
-                    theme={snapshot.theme}
-                    onChange={(next) => updateStep(scene.id, stepIndex, next)}
-                  />
-                ) : (
-                  <p className="muted">{t("scene.noStep")}</p>
-                )}
-
-                <h3>{t("scene.afterLast")}</h3>
-                <ExitForm
-                  project={snapshot.project}
-                  scene={scene}
-                  exit={scene.exit}
-                  theme={snapshot.theme}
-                  onChange={(next) => setExit(scene.id, next)}
-                />
-              </div>
-            </div>
           </>
         ) : (
           <p className="muted">{t("scene.select")}</p>
@@ -422,230 +312,6 @@ export function SceneEditor() {
   );
 }
 
-
-function SortableStep({
-  step,
-  variables,
-  index,
-  active,
-  onSelect,
-  onMove,
-  onDuplicate,
-  onRemove,
-}: {
-  step: Step;
-  variables: Variable[];
-  index: number;
-  active: boolean;
-  onSelect: () => void;
-  onMove: (from: number, to: number) => void;
-  onDuplicate: () => void;
-  onRemove: () => void;
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
-    id: step.id,
-  });
-  const style = {
-    transform: transform
-      ? `translate3d(${transform.x}px, ${transform.y}px, 0)`
-      : undefined,
-    transition,
-    opacity: isDragging ? 0.55 : undefined,
-  };
-  return (
-    <li
-      ref={setNodeRef}
-      style={style}
-      className={`${isDragging ? "sortable-dragging " : ""}${isOver ? "drop-target" : ""}`.trim() || undefined}
-    >
-      <button
-        type="button"
-        className="drag-handle"
-        title={t("scene.dragReorder")}
-        aria-label={t("scene.reorderStep", { type: getLocale() === "en" ? step.type : t(stepKindKey(step.type)) })}
-        {...attributes}
-        {...listeners}
-        onKeyDown={(event) => {
-          if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
-          event.preventDefault();
-          onMove(index, index + (event.key === "ArrowUp" ? -1 : 1));
-        }}
-      >
-        ⋮⋮
-      </button>
-      <button className={active ? "step active" : "step"} onClick={onSelect}>
-        <span className="step-kind">{t(stepKindKey(step.type))}</span>
-        <span>{stepSummary(step, variables)}</span>
-      </button>
-      <div className="step-buttons">
-        <button className="icon" title={t("scene.duplicate")} onClick={onDuplicate}>
-          ⧉
-        </button>
-        <button className="icon danger" title={t("scene.deleteStep")} onClick={onRemove}>
-          ×
-        </button>
-      </div>
-    </li>
-  );
-}
-
-function AddStep({ onAdd }: { onAdd: (type: Step["type"]) => void }) {
-  const [type, setType] = useState<Step["type"]>("line");
-  return (
-    <div className="row add-step">
-      <select value={type} onChange={(event) => setType(event.target.value as Step["type"])}>
-        {STEP_TYPES.map((item) => (
-          <option key={item.type} value={item.type}>
-            {t(stepKindKey(item.type))}
-          </option>
-        ))}
-      </select>
-      <button onClick={() => onAdd(type)}>{t("scene.addStep")}</button>
-    </div>
-  );
-}
-
-
-function PlainRichText({ text, fallback }: { text: string; fallback: string }) {
-  const [plain, setPlain] = useState("");
-  useEffect(() => {
-    let cancelled = false;
-    void parseRichText(text)
-      .then((parsed) => {
-        if (!cancelled) setPlain(parsed.plain_text);
-      })
-      .catch(() => {
-        if (!cancelled) setPlain(text);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [text]);
-  return <>{plain || fallback}</>;
-}
-
-function LineFields({
-  project,
-  step,
-  theme,
-  onChange,
-}: {
-  project: Project;
-  step: Extract<Step, { type: "line" }>;
-  theme: Theme | null;
-  onChange: (step: Step) => void;
-}) {
-  const characters = Object.values(project.characters);
-  const [rememberedSpeaker, setRememberedSpeaker] = useState<string | null>(step.speaker ?? null);
-  const line = step as typeof step & { presentation?: string; caption_style?: string };
-  const presentation = line.presentation === "caption" ? "caption" : "box";
-  const captionStyles = Object.keys(
-    ((theme as { captions?: { styles?: Record<string, unknown> } } | null)?.captions?.styles ?? {}) as Record<string, unknown>,
-  );
-  if (!captionStyles.includes("default")) captionStyles.unshift("default");
-  const captionStyle = line.caption_style && captionStyles.includes(line.caption_style)
-    ? line.caption_style
-    : "default";
-  const estimate = paginationEstimate(step.text, theme);
-  const update = (patch: Partial<Extract<Step, { type: "line" }>>) => onChange({ ...step, ...patch } as Step);
-  const setPresentation = (next: "box" | "caption") => {
-    const updated = { ...(step as Record<string, unknown>) };
-    if (next === "caption") {
-      if (typeof step.speaker === "string" && step.speaker) setRememberedSpeaker(step.speaker);
-      updated.presentation = "caption";
-      updated.caption_style = captionStyle;
-      delete updated.speaker;
-    } else {
-      delete updated.presentation;
-      delete updated.caption_style;
-      if (rememberedSpeaker) updated.speaker = rememberedSpeaker;
-      else delete updated.speaker;
-    }
-    onChange(updated as Step);
-  };
-  return (
-    <div className="form">
-      <div className="line-presentation">
-        <span>{t("scene.presentation")}</span>
-        <div className="row">
-          <button
-            type="button"
-            className={`small${presentation === "box" ? " active" : ""}`}
-            data-testid="line-box"
-            aria-pressed={presentation === "box"}
-            onClick={() => setPresentation("box")}
-          >
-            {t("scene.box")}
-          </button>
-          <button
-            type="button"
-            className={`small${presentation === "caption" ? " active" : ""}`}
-            data-testid="line-caption"
-            aria-pressed={presentation === "caption"}
-            onClick={() => setPresentation("caption")}
-          >
-            {t("scene.caption")}
-          </button>
-        </div>
-      </div>
-      {presentation === "caption" ? (
-        <label>
-          {t("scene.captionStyle")}
-          <select
-            data-issue-field="caption_style"
-            value={captionStyle}
-            onChange={(event) =>
-              onChange({ ...step, caption_style: event.target.value } as Step)
-            }
-          >
-            {captionStyles.map((style) => (
-              <option key={style} value={style}>
-                {style}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : (
-        <label>
-          {t("scene.speaker")}
-          <select
-            data-issue-field="speaker"
-            value={step.speaker ?? ""}
-            onChange={(event) => {
-              const speaker = event.target.value === "" ? null : event.target.value;
-              setRememberedSpeaker(speaker);
-              update({ speaker });
-            }}
-          >
-            <option value="">{t("scene.narration")}</option>
-            {characters.map((character) => (
-              <option key={character.id} value={character.id}>
-                {character.display_name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <div className="rich-label">
-        <label htmlFor="line-text-editor">{t("scene.text")}</label>
-        <RichTextEditor
-          id="line-text-editor"
-          field="text"
-          value={step.text}
-          onChange={(text) => update({ text })}
-          theme={theme}
-          rows={5}
-        />
-      </div>
-      <div className="line-preview" style={{ width: `min(100%, ${estimate.columns}ch)` }}>
-        <PlainRichText text={step.text} fallback={t("scene.dialoguePreview")} />
-      </div>
-      <p className="muted">
-        {t("scene.pages", { pages: tp("scene.pageCount", estimate.pages), lines: tp("scene.lineCount", estimate.lines), columns: estimate.columns })}
-      </p>
-    </div>
-  );
-}
 
 function SceneTransitions({
   scene,
@@ -685,7 +351,7 @@ function SceneTransitions({
 type HotspotData = NonNullable<Extract<Step, { type: "hotspots" }>["hotspots"]>[number];
 type HotspotViewData = NonNullable<Extract<Step, { type: "hotspots" }>["views"]>[number];
 
-const HOTSPOT_SUBSTEP_TYPES = ["line", "insert_show", "insert_hide", "scene_effect", "camera", "set", "music", "sound"] as const;
+export const HOTSPOT_SUBSTEP_TYPES = ["line", "insert_show", "insert_hide", "scene_effect", "camera", "set", "music", "sound"] as const;
 const HOTSPOT_CURSORS = ["pointer", "default", "crosshair", "help"] as const;
 
 function nextHotspotId(list: HotspotData[]): string {
@@ -1201,6 +867,7 @@ export function HotspotEditor({
                 step={substep}
                 assets={assets}
                 theme={theme}
+                fieldPrefix={`${prefix}.then.examine.steps[${si}].`}
                 onChange={(next) => update({ then: { examine: { steps: substeps.map((item, i) => i === si ? next : item) } } })}
               />
             </div>
@@ -1315,16 +982,17 @@ function ShowPlacementFields({
   );
 }
 
-interface StepFormProps {
+export interface StepFormProps {
   project: Project;
   scene: Scene;
   step: Step;
   assets: AssetEntry[];
   theme: Theme | null;
   onChange: (step: Step) => void;
+  fieldPrefix?: string;
 }
 
-function StepForm({ project, scene, step, assets, theme, onChange }: StepFormProps) {
+export function StepForm({ project, scene, step, assets, theme, onChange, fieldPrefix = "" }: StepFormProps) {
   const inheritedBackground = useTransitionInherited(theme, "background");
   const inheritedShow = useTransitionInherited(theme, "show");
   const inheritedHide = useTransitionInherited(theme, "hide");
@@ -1336,11 +1004,16 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
   const update = (patch: Partial<Step>) => onChange({ ...step, ...patch } as Step);
 
   switch (step.type) {
-    case "choice":
+    case "line":
       return (
-        <div className="form">
-          <StepChoiceEditor project={project} scene={scene} step={step} theme={theme} onChange={onChange} />
-        </div>
+        <LineForm
+          project={project}
+          sceneId={scene.id}
+          step={step as LineStepData}
+          onChange={onChange}
+          variant="substep"
+          fieldPrefix={fieldPrefix}
+        />
       );
     case "hotspots":
       // R8: the zones are drawn on the stage and set in the panel above.
@@ -1464,8 +1137,6 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
           />
         </div>
       );
-    case "line":
-      return <LineFields project={project} step={step} theme={theme} onChange={onChange} />;
     case "music":
       return (
         <div className="form">
@@ -2132,238 +1803,9 @@ function ExitForm({
           />
         </label>
       )}
-      {exit.type === "choice" && (
-        <ChoiceEditor project={project} scene={scene} exit={exit} theme={theme} onChange={onChange} />
-      )}
       {exit.type === "branch" && (
         <BranchEditor project={project} scene={scene} exit={exit} onChange={onChange} />
       )}
-    </div>
-  );
-}
-
-function StepChoiceEditor({
-  project,
-  scene,
-  step,
-  theme,
-  onChange,
-}: {
-  project: Project;
-  scene: Scene;
-  step: Extract<Step, { type: "choice" }>;
-  theme: Theme | null;
-  onChange: (step: Step) => void;
-}) {
-  const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-  );
-  const update = (index: number, option: StepChoiceOption) => {
-    onChange({
-      ...step,
-      options: step.options.map((current, currentIndex) =>
-        currentIndex === index ? option : current,
-      ),
-    });
-  };
-  const move = (from: number, to: number) => {
-    onChange({ ...step, options: reorderItems(step.options, from, to) });
-    requestAnimationFrame(() => {
-      document
-        .querySelector<HTMLButtonElement>(
-          `[data-reorder-step-option="${to + 1}"]`,
-        )
-        ?.focus();
-    });
-  };
-  return (
-    <div className="nested">
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={(event) => {
-          const from = Number(String(event.active.id).replace("step-choice-", ""));
-          const to = Number(String(event.over?.id ?? "").replace("step-choice-", ""));
-          if (Number.isNaN(from) || Number.isNaN(to) || from === to) return;
-          move(from, to);
-        }}
-      >
-        <SortableContext
-          items={step.options.map((_, index) => `step-choice-${index}`)}
-          strategy={verticalListSortingStrategy}
-        >
-          {step.options.map((option, index) => (
-            <SortableStepChoice
-              key={`step-choice-${index}`}
-              option={option}
-              index={index}
-              project={project}
-              scene={scene}
-              scenes={scenes}
-              theme={theme}
-              onUpdate={(next) => update(index, next)}
-              onRemove={() =>
-                onChange({ ...step, options: step.options.filter((_, i) => i !== index) })
-              }
-              onMove={move}
-            />
-          ))}
-        </SortableContext>
-      </DndContext>
-      <button
-        className="small"
-        data-issue-field="options"
-        onClick={() =>
-          onChange({
-            ...step,
-            options: [...step.options, createStepChoiceOption(project, scene.id)],
-          })
-        }
-      >
-        {t("scene.addOption")}
-      </button>
-    </div>
-  );
-}
-
-function SortableStepChoice({
-  option,
-  index,
-  project,
-  scene,
-  scenes,
-  theme,
-  onUpdate,
-  onRemove,
-  onMove,
-}: {
-  option: StepChoiceOption;
-  index: number;
-  project: Project;
-  scene: Scene;
-  scenes: Scene[];
-  theme: Theme | null;
-  onUpdate: (option: StepChoiceOption) => void;
-  onRemove: () => void;
-  onMove: (from: number, to: number) => void;
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
-    id: `step-choice-${index}`,
-  });
-  const inheritedScene = useTransitionInherited(theme, "scene");
-  const goto = typeof option.then === "object" ? option.then.goto : null;
-  return (
-    <div
-      ref={setNodeRef}
-      className={`nested-item sortable-option${isOver ? " drop-target" : ""}`}
-      style={{
-        transform: transform
-          ? `translate3d(${transform.x}px, ${transform.y}px, 0)`
-          : undefined,
-        transition,
-        opacity: isDragging ? 0.55 : undefined,
-      }}
-    >
-      <button
-        type="button"
-        className="drag-handle"
-        title={t("scene.dragReorder")}
-        aria-label={t("scene.reorderStepOption", { number: index + 1 })} data-reorder-step-option={index + 1}
-        {...attributes}
-        {...listeners}
-        onKeyDown={(event) => {
-          if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
-          event.preventDefault();
-          onMove(index, index + (event.key === "ArrowUp" ? -1 : 1));
-        }}
-      >
-        ⋮⋮
-      </button>
-      <div className="row spread">
-        <strong>{t("scene.option", { number: index + 1 })}</strong>
-        <button className="icon danger" onClick={onRemove}>
-          ×
-        </button>
-      </div>
-      <div className="rich-label">
-        <label htmlFor={`step-option-label-${index}`}>{t("scene.label")}</label>
-        <RichTextEditor
-          id={`step-option-label-${index}`}
-          field={`options[${index}].label`}
-          value={option.label}
-          onChange={(label) => onUpdate({ ...option, label })}
-          theme={theme}
-          choice
-          rows={2}
-        />
-      </div>
-      <label>
-        {t("scene.then")}
-        <select
-          value={goto === null ? "continue" : "goto"}
-          onChange={(event) =>
-            onUpdate({
-              ...option,
-              then:
-                event.target.value === "continue"
-                  ? "continue"
-                  : { goto: Object.keys(project.scenes).find((id) => id !== scene.id) ?? scene.id },
-            })
-          }
-        >
-          <option value="continue">{t("scene.continueDialogue")}</option>
-          <option value="goto">{t("scene.goToScene")}</option>
-        </select>
-      </label>
-      {goto !== null && (
-        <>
-          <label>
-            {t("scene.targetScene")}
-            <SceneSelect
-              field={`options[${index}].then.goto`}
-              scenes={scenes}
-              value={goto}
-              onChange={(target) => onUpdate({ ...option, then: { goto: target } })}
-            />
-          </label>
-          <TransitionPatchEditor
-            value={(option.transition as import("../scene/transitions").TransitionPatch | null) ?? null}
-            inherited={inheritedScene}
-            context="scene"
-            field={`options[${index}].transition`}
-            onChange={(next) => onUpdate({ ...option, transition: next as StepChoiceOption["transition"] })}
-            mode="compact"
-          />
-        </>
-      )}
-      {goto === null && <p className="muted">{t("scene.continueIgnoresTransition")}</p>}
-      <label className="checkbox">
-        <input
-          type="checkbox"
-          checked={Boolean(option.condition)}
-          onChange={(event) =>
-            onUpdate({
-              ...option,
-              condition: event.target.checked ? emptyCondition() : null,
-            })
-          }
-        />
-        {t("scene.onlyShowWhen")}
-      </label>
-      {option.condition && (
-        <ConditionsEditor
-          variables={project.meta.variables}
-          condition={option.condition}
-          onChange={(condition) => onUpdate({ ...option, condition })}
-          fieldPrefix={`options[${index}].condition`}
-        />
-      )}
-      <EffectsEditor
-        variables={project.meta.variables}
-        effects={option.effects ?? []}
-        onChange={(effects) => onUpdate({ ...option, effects })}
-      />
     </div>
   );
 }
@@ -2391,205 +1833,6 @@ function SceneSelect({
         </option>
       ))}
     </select>
-  );
-}
-
-function ChoiceEditor({
-  project,
-  scene,
-  exit,
-  theme,
-  onChange,
-}: {
-  project: Project;
-  scene: Scene;
-  exit: Extract<Exit, { type: "choice" }>;
-  theme: Theme | null;
-  onChange: (exit: Exit) => void;
-}) {
-  const scenes = Object.values(project.scenes).sort((a: Scene, b: Scene) => a.id.localeCompare(b.id));
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-  );
-  const update = (index: number, option: ChoiceOption) => {
-    onChange({
-      ...exit,
-      options: exit.options.map((current, currentIndex) =>
-        currentIndex === index ? option : current,
-      ),
-    });
-  };
-  const move = (from: number, to: number) => {
-    onChange({ ...exit, options: reorderItems(exit.options, from, to) });
-    requestAnimationFrame(() => {
-      document
-        .querySelector<HTMLButtonElement>(
-          `[data-reorder-option="${to + 1}"]`,
-        )
-        ?.focus();
-    });
-  };
-  return (
-    <div className="nested">
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={(event) => {
-          const from = Number(String(event.active.id).replace("choice-", ""));
-          const to = Number(String(event.over?.id ?? "").replace("choice-", ""));
-          if (Number.isNaN(from) || Number.isNaN(to) || from === to) return;
-          move(from, to);
-        }}
-      >
-        <SortableContext
-          items={exit.options.map((_, index) => `choice-${index}`)}
-          strategy={verticalListSortingStrategy}
-        >
-          {exit.options.map((option, index) => (
-            <SortableChoice
-              key={`choice-${index}`}
-              option={option}
-              index={index}
-              project={project}
-              scene={scene}
-              scenes={scenes}
-              theme={theme}
-              onUpdate={(next) => update(index, next)}
-              onRemove={() =>
-                onChange({ ...exit, options: exit.options.filter((_, i) => i !== index) })
-              }
-              onMove={move}
-            />
-          ))}
-        </SortableContext>
-      </DndContext>
-      <button
-        className="small"
-        data-issue-field="options"
-        onClick={() =>
-          onChange({ ...exit, options: [...exit.options, createChoiceOption(project, scene.id)] })
-        }
-      >
-        {t("scene.addOption")}
-      </button>
-    </div>
-  );
-}
-
-function SortableChoice({
-  option,
-  index,
-  project,
-  scene,
-  scenes,
-  theme,
-  onUpdate,
-  onRemove,
-  onMove,
-}: {
-  option: ChoiceOption;
-  index: number;
-  project: Project;
-  scene: Scene;
-  scenes: Scene[];
-  theme: Theme | null;
-  onUpdate: (option: ChoiceOption) => void;
-  onRemove: () => void;
-  onMove: (from: number, to: number) => void;
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
-    id: `choice-${index}`,
-  });
-  const inheritedScene = useTransitionInherited(theme, "scene");
-  return (
-    <div
-      ref={setNodeRef}
-      className={`nested-item sortable-option${isOver ? " drop-target" : ""}`}
-      style={{
-        transform: transform
-          ? `translate3d(${transform.x}px, ${transform.y}px, 0)`
-          : undefined,
-        transition,
-        opacity: isDragging ? 0.55 : undefined,
-      }}
-    >
-      <button
-        type="button"
-        className="drag-handle"
-        title={t("scene.dragReorder")}
-        aria-label={t("scene.reorderOption", { number: index + 1 })} data-reorder-option={index + 1}
-        {...attributes}
-        {...listeners}
-        onKeyDown={(event) => {
-          if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
-          event.preventDefault();
-          onMove(index, index + (event.key === "ArrowUp" ? -1 : 1));
-        }}
-      >
-        ⋮⋮
-      </button>
-      <div className="row spread">
-        <strong>{t("scene.option", { number: index + 1 })}</strong>
-        <button className="icon danger" onClick={onRemove}>
-          ×
-        </button>
-      </div>
-      <div className="rich-label">
-        <label htmlFor={`exit-option-label-${index}`}>{t("scene.label")}</label>
-        <RichTextEditor
-          id={`exit-option-label-${index}`}
-          field={`options[${index}].text`}
-          value={option.text}
-          onChange={(text) => onUpdate({ ...option, text })}
-          theme={theme}
-          choice
-          rows={2}
-        />
-      </div>
-      <label>
-        {t("scene.targetScene")}
-        <SceneSelect
-          field={`options[${index}].target`}
-          scenes={scenes}
-          value={option.target}
-          onChange={(target) => onUpdate({ ...option, target })}
-        />
-      </label>
-      <TransitionPatchEditor
-        value={(option.transition as import("../scene/transitions").TransitionPatch | null) ?? null}
-        inherited={inheritedScene}
-        context="scene"
-        field={`options[${index}].transition`}
-        onChange={(next) => onUpdate({ ...option, transition: next as ChoiceOption["transition"] })}
-        mode="compact"
-      />
-      <label className="checkbox">
-        <input
-          type="checkbox"
-          checked={Boolean(option.condition)}
-          onChange={(event) =>
-            onUpdate({
-              ...option,
-              condition: event.target.checked ? emptyCondition() : null,
-            })
-          }
-        />
-        {t("scene.onlyShowWhen")}
-      </label>
-      {option.condition && (
-        <ConditionsEditor
-          variables={project.meta.variables}
-          condition={option.condition}
-          onChange={(condition) => onUpdate({ ...option, condition })}
-          fieldPrefix={`options[${index}].condition`}
-        />
-      )}
-      <EffectsEditor
-        variables={project.meta.variables}
-        effects={option.effects ?? []}
-        onChange={(effects) => onUpdate({ ...option, effects })}
-      />
-    </div>
   );
 }
 

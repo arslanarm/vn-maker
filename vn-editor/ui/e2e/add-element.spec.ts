@@ -223,7 +223,8 @@ test("a new achievement opens its element inspector, not the old Content form", 
   await expect(inspector).toHaveAttribute("data-owner", "extras.achievement.new_achievement");
   await expect.poll(() => selectedId(page)).toBe("extras.achievement.new_achievement");
   await expect(page.locator(".screens-content")).toHaveCount(0);
-  await expect(page.locator(".theme-forms")).toHaveCount(0);
+  await expect(page.getByTestId("open-legacy-fields")).toHaveCount(0);
+  await expect(page.locator("details.theme-section")).toHaveCount(0);
   await expect.poll(() => requestedScreensField(page)).toBeNull();
   const state = await getState(page);
   expect(state.visualEditMode).toBe(true);
@@ -365,7 +366,8 @@ test("F1: Content workspace -> adding a Help section opens its inspector; previe
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "help.rows");
 
   // The preview and palette stay on Help; no old form opens over the workspace.
-  await expect(page.locator(".theme-forms")).toHaveCount(0);
+  await expect(page.getByTestId("open-legacy-fields")).toHaveCount(0);
+  await expect(page.locator("details.theme-section")).toHaveCount(0);
   await expect(page.getByTestId("strip-card-help")).toHaveClass(/active/);
   await expect(page.getByTestId("palette-add-help_section")).toBeVisible();
   await expect(page.getByTestId("palette-add-help_row")).toBeVisible();
@@ -437,7 +439,8 @@ test("F1: every content add kind opens its element inspector, not the Content ed
     const selected = await selectedId(page);
     await expect(inspector, item.kind).toHaveAttribute("data-owner", selected!);
     await expect(page.locator(".screens-content"), item.kind).toHaveCount(0);
-    await expect(page.locator(".theme-forms"), item.kind).toHaveCount(0);
+    await expect(page.getByTestId("open-legacy-fields"), item.kind).toHaveCount(0);
+    await expect(page.locator("details.theme-section"), item.kind).toHaveCount(0);
     await expect(page.getByTestId("v2-design-panel"), item.kind).toBeVisible();
     await expect.poll(() => requestedScreensField(page), item.kind).toBeNull();
     await page.evaluate(() => {

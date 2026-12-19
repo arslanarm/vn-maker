@@ -132,9 +132,9 @@ transition animates **x, y and size together**.
   changes the expression, `expression_transition` runs together with the move.
 - A Show for a character who is not visible yet starts at the new place and
   size; it does not slide from a hidden position.
-- **Screens → Design → Advanced editors… → Transitions** sets the default
-  `move` transition for the whole
-  game; leave `move_transition` out of a step to inherit it. See
+- **Screens → Design → All settings…** (search for *transition*) sets the
+  default `move` transition for the whole game; leave `move_transition` out of
+  a step to inherit it. See
   [Author guide: transitions](authoring-transitions.md) for the shared
   transition fields (`duration_ms`, `easing`, `wait`, `skippable`, etc.).
 

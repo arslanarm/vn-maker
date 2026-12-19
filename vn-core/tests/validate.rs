@@ -220,6 +220,32 @@ fn missing_step_asset_is_an_error() {
 }
 
 #[test]
+fn examine_line_with_unknown_speaker_is_an_error() {
+    let mut files = base_files();
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{
+            "id": "start", "title": "Start", "graph_pos": {"x": 0.0, "y": 0.0},
+            "steps": [
+                {"type": "hotspots", "id": "h", "complete": "manual", "hotspots": [
+                    {"id": "a", "area": {"kind": "rect", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2},
+                     "then": {"examine": {"steps": [{"type": "line", "id": "sub", "speaker": "ghost", "text": "Hi"}]}}}
+                ]}
+            ],
+            "exit": {"type": "end"}
+        }"#
+        .into(),
+    );
+    let issues = check_issues(&Project::from_files(files).unwrap());
+    assert!(has(
+        &issues,
+        IssueKind::UnknownCharacter,
+        Some("start"),
+        "steps[0].hotspots[0].then.examine.steps[0].speaker"
+    ));
+}
+
+#[test]
 fn unknown_character_and_expression_are_errors() {
     let mut project = base_project();
     project.scenes.get_mut("start").unwrap().steps[1] = vn_core::Step::Show {
