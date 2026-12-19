@@ -368,6 +368,7 @@
     "title.button.text.color",
     "title.button.underline.color",
     "title.decorations[0].color",
+    "title.divider.color",
     "title.subtitle_text.color",
     "title.title_text.color",
     "title.version_label.style.color",

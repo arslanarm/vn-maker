@@ -76,6 +76,10 @@ export interface Setting {
   controlSound?: boolean;
   /** The player accepts the value but does not use it here, and why. */
   inactive?: Text;
+  /** A switch whose absence means "the opposite of the switch at `notOf`"
+   * (`title.divider.enabled`): the form shows that, a click stores an explicit
+   * value, and Reset removes it again. */
+  whenAbsent?: { notOf: string };
 }
 
 const tx = (en: string, ru: string): Text => ({ en, ru });
@@ -625,6 +629,12 @@ version("show", tx("Show the version", "Показывать версию"), tx(
 place(version, "position", tx("the version number", "номер версии"));
 version("align", tx("Side", "Сторона"), tx("Which side of the number stands at the chosen place", "Какой стороной номер стоит у выбранного места"), pick(ALIGN, W.align));
 letters(version, "style", tx("the version number", "номера версии"));
+const titleDivider = scope("title.divider", "title.divider", tx("Divider line", "Разделительная линия"));
+const LINE_WORDS: [string, string] = ["line divider rule title", "линия разделитель полоса титул"];
+titleDivider("enabled", tx("Show", "Показывать"), tx("A thin line across the title screen. Until you choose, it shows only while the logo has no reflection", "Тонкая линия поперёк титульного экрана. Пока вы не выбрали, она видна, только если у логотипа нет отражения"), toggle, { whenAbsent: { notOf: "title.logo_reflection.enabled" }, whenEmpty: tx("As before: shown while the logo has no reflection", "Как раньше: видна, пока у логотипа нет отражения"), find: LINE_WORDS });
+titleDivider("color", tx("Colour", "Цвет"), tx("The colour of the line", "Цвет линии"), color, { find: LINE_WORDS });
+titleDivider("thickness_px", tx("Thickness", "Толщина"), tx("How thick the line is", "Толщина линии"), px(1, 40, W.border), { find: LINE_WORDS });
+titleDivider("y_pct", tx("From the top", "От верха"), tx("How far down the screen the line runs, in per cent of its height", "Насколько ниже верха экрана проходит линия, в процентах высоты"), { control: "slider", unit: PERCENT, min: 0, max: 100, search: W.place }, { find: LINE_WORDS });
 
 function decoration(root: string, owner: string) {
   const add = scope(`${root}[]`, owner);
@@ -1195,6 +1205,7 @@ export const MAIN_SETTINGS: Record<string, string[]> = {
   "title.title": [...under_("title.title_text", "font", "size", "color"), "title.title_positioning.anchor", "title.title_positioning.offset"],
   "title.subtitle": ["strings.title.subtitle", ...under_("title.subtitle_text", "font", "size", "color"), "title.subtitle_positioning.anchor", "title.subtitle_positioning.offset"],
   "title.buttons": [...under_("title", "button_layout", "button_position", "button_width", "button_gap"), ...under_("title.button", "normal.color", "normal.opacity", "normal.border", "hover.color", "text.font", "text.size", "text.color")],
+  "title.divider": under_("title.divider", "enabled", "color", "thickness_px", "y_pct"),
   "title.version_label": under_("title.version_label", "show", "position", "align", "style.font", "style.size", "style.color"),
   "title.music": ["title.music"],
   "title.decoration.*": under_("title.decorations[]", "image", "color", "anchor", "width", "height", "opacity", "layer"),

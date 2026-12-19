@@ -625,9 +625,49 @@
         );
         return true;
       }
+      // The title divider line, as vn-player's `title_divider_area`: no choice
+      // shows it while the logo has no reflection; colour, thickness (reference
+      // px of a 720-high stage) and `y_pct` come from the theme.
+      function titleDivider(theme) {
+        const title = theme && theme.title ? theme.title : {};
+        const divider = title.divider || {};
+        const reflection = Boolean(title.logo_reflection && title.logo_reflection.enabled);
+        const shown = typeof divider.enabled === "boolean" ? divider.enabled : !reflection;
+        if (!shown) return null;
+        const y = (typeof divider.y_pct === "number" ? divider.y_pct : 28) / 100;
+        const h = (typeof divider.thickness_px === "number" ? divider.thickness_px : 2) / 720;
+        return { y, h, color: typeof divider.color === "string" ? divider.color : "#4664a0" };
+      }
+      window.__mockTitleDivider = titleDivider;
+      function drawTitleDivider(theme) {
+        const params = new URLSearchParams(location.search);
+        if (params.get("screen") !== "title") return;
+        const stage = document.getElementById("still-stage");
+        if (!stage) return;
+        let node = document.getElementById("mock-title-divider");
+        if (!node) {
+          node = document.createElement("div");
+          node.id = "mock-title-divider";
+          node.style.position = "absolute";
+          node.style.left = "0";
+          node.style.right = "0";
+          node.style.pointerEvents = "none";
+          stage.appendChild(node);
+        }
+        const line = titleDivider(theme);
+        node.style.display = line ? "block" : "none";
+        node.dataset.shown = line ? "1" : "0";
+        if (line) {
+          node.style.top = line.y * 100 + "%";
+          node.style.height = line.h * 100 + "%";
+          node.style.background = line.color;
+          node.dataset.color = line.color.toLowerCase();
+        }
+      }
       function acceptSwap(data, project, theme) {
         lastGoodProject = project;
         lastGoodTheme = theme;
+        drawTitleDivider(theme);
         window.__mockTextHidden = false;
         if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
         try {
@@ -1050,6 +1090,8 @@
               el("title.subtitle", positioned(r(0.25, 0.32, 0.5, 0.08), title && title.subtitle_positioning, "subtitle_off")),
               el("title.buttons", r(0.32, 0.55, 0.36, 0.22)),
             ];
+            const line = titleDivider(lastGoodTheme);
+            if (line) items.splice(4, 0, el("title.divider", r(0, line.y, 1, line.h)));
             const decos = title && Array.isArray(title.decorations) ? title.decorations : [];
             decos.forEach((deco, index) => {
               const w = Number(deco && deco.width) / 1280;

@@ -357,6 +357,22 @@ on. The credits start two seconds after they open and stop at the end. When the
 player scrolls with the wheel, the keys or by dragging, the credits wait two
 seconds and go on. They stay still for players who turn on **Reduce motion**.
 
+### Title divider line
+
+The title screen has a thin line across it, the **Divider line**
+(Разделительная линия). Click it on the Title stage, or search **All settings…**
+for *line*.
+
+- **Show** (Показывать). Until you choose, the line shows only while the logo
+  has no **Reflection** (Отражение), as in stories made before this setting.
+  Once you turn the switch on or off, your choice wins and the reflection no
+  longer matters. **Reset** (Сбросить) goes back to the old rule.
+- **Colour** (Цвет), **Thickness** (Толщина, 1–40 px) and **From the top** (От
+  верха, 0–100 % of the screen height).
+
+A story that changes the line needs a VN-Maker player from this version or
+later; export says so plainly if the player files are older.
+
 ## Styles
 
 A style is a ready-made look: colours, letters, frames and places. It never

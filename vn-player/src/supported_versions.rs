@@ -47,6 +47,11 @@ pub const SUPPORTED_CREDITS_STYLING_VERSION: u32 = 1;
 #[allow(dead_code)]
 pub const SUPPORTED_CREDITS_AUTOSCROLL_VERSION: u32 = 1;
 
+/// Narrow gate for the title screen's divider line set from the theme
+/// (`title.divider`: shown/hidden on purpose, colour, thickness, position).
+#[allow(dead_code)]
+pub const SUPPORTED_TITLE_DIVIDER_VERSION: u32 = 1;
+
 /// Narrow gate for tabs and small controls that play their own sounds
 /// (`menus.control_sounds`).
 #[allow(dead_code)]

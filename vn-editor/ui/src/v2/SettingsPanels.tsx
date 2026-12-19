@@ -27,6 +27,7 @@ import {
   settingHintRange,
   settingLabel,
   settingOwnerText,
+  absentSettingValue,
   anchorVariantsForSetting,
   padAnchorFromStored,
   storedAnchorFromPad,
@@ -809,7 +810,7 @@ export function SettingRow({
         );
       }
       const current = getValueAtPath(document, actualPath);
-      const value = current === undefined ? defaultAt(actualPath) : current;
+      const value = current === undefined ? absentSettingValue(document, setting, actualPath) : current;
       const resolvedShown = typeof value === "number" ? shownValue(setting.show, value) : value;
       if (!isScreens && actualPath === QUICK_BAR_POSITION) {
         const doc = document as Record<string, unknown>;

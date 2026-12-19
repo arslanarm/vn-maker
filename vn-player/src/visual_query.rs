@@ -239,6 +239,23 @@ pub fn title_subtitle_area(
     }
 }
 
+/// The title divider line: full stage width, `y_pct` down the stage,
+/// `thickness_px` reference pixels thick. `None` when it is not drawn (see
+/// `TitleDivider::visible`). Shared by `draw_title` and the query.
+pub fn title_divider_area(theme: &Theme, layout: &UiLayout) -> Option<Area> {
+    let divider = &theme.title.divider;
+    if !divider.visible(theme.title.logo_reflection.enabled) {
+        return None;
+    }
+    let area = layout.area;
+    Some(Area {
+        x: area.x,
+        y: area.y + area.h * (divider.y_pct / 100.0) as f32,
+        w: area.w,
+        h: layout.h(divider.thickness_px),
+    })
+}
+
 /// Version label rectangle (only when `title.version_label.show`).
 pub fn title_version_area(
     theme: &Theme,
@@ -671,6 +688,18 @@ fn title_screen(
         state,
         None,
     );
+    if let Some(area) = title_divider_area(theme, layout) {
+        push(
+            out,
+            "title.divider",
+            area,
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+    }
     let actions = crate::runtime::title_actions(theme, true, true, screens);
     let rects = crate::runtime::title_rects(theme, layout, actions.len());
     let areas: Vec<Area> = rects.iter().map(|r| rect_from_mq(*r)).collect();
@@ -2597,6 +2626,72 @@ mod tests {
             None,
         );
         assert!(miss.at.is_none());
+    }
+
+    #[test]
+    fn title_divider_geometry_matches_the_old_line_and_the_query() {
+        let theme = Theme::default();
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let area = layout.area;
+        // Default: the line older players always drew with the reflection off.
+        let line = title_divider_area(&theme, &layout).unwrap();
+        assert_eq!(line.x, area.x);
+        assert_eq!(line.w, area.w);
+        assert_eq!(line.y, area.y + area.h * 0.28);
+        assert_eq!(line.h, layout.h(2.0));
+
+        // No choice + reflection on: no line, and no element to click.
+        let mut mirrored = Theme::default();
+        mirrored.title.logo_reflection.enabled = true;
+        assert!(title_divider_area(&mirrored, &layout).is_none());
+        // Shown on purpose wins over the reflection.
+        mirrored.title.divider.enabled = Some(true);
+        assert!(title_divider_area(&mirrored, &layout).is_some());
+        // Hidden on purpose.
+        let mut hidden = Theme::default();
+        hidden.title.divider.enabled = Some(false);
+        assert!(title_divider_area(&hidden, &layout).is_none());
+
+        // Moved and thickened: the query rect is the drawn rect, and a click
+        // on it picks the line.
+        let mut moved = Theme::default();
+        moved.title.divider.y_pct = 60.0;
+        moved.title.divider.thickness_px = 10.0;
+        let line = title_divider_area(&moved, &layout).unwrap();
+        assert_eq!(line.y, area.y + area.h * 0.6);
+        assert_eq!(line.h, layout.h(10.0));
+        let project = demo_project();
+        let screens = demo_screens();
+        let query = |theme: &Theme, op, x, y| {
+            visual_query(
+                theme,
+                &project,
+                Some(&screens),
+                "title",
+                "title",
+                (1280.0, 720.0),
+                op,
+                x,
+                y,
+                None,
+            )
+        };
+        let snap = query(&moved, VisualOp::Rects, None, None);
+        let element = snap
+            .elements
+            .iter()
+            .find(|e| e.id == "title.divider")
+            .unwrap();
+        assert_eq!(element.rect, line);
+        let hit = query(
+            &moved,
+            VisualOp::ElementAt,
+            Some(20.0),
+            Some(line.y + line.h * 0.5),
+        );
+        assert_eq!(hit.at.unwrap().id, "title.divider");
+        let none = query(&hidden, VisualOp::Rects, None, None);
+        assert!(!none.elements.iter().any(|e| e.id == "title.divider"));
     }
 
     #[test]

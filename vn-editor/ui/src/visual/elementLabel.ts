@@ -11,6 +11,7 @@ export function visualElementLabel(element: VisualElementInfo): string {
   else if (id.startsWith("title.button.")) key = "visual.name.title.button";
   else if (id.startsWith("title.buttons")) key = "visual.name.title.buttons";
   else if (id.startsWith("title.version_label")) key = "visual.name.title.version_label";
+  else if (id.startsWith("title.divider")) key = "visual.name.title.divider";
   else if (id.startsWith("title.decoration")) key = "visual.name.title.decoration";
   else if (id.startsWith("title.music")) key = "visual.name.title.music";
   else if (id.startsWith("game.dialogue.box")) key = "visual.name.game.dialogue.box";

@@ -83,6 +83,9 @@ pub struct TemplateMeta {
     /// Narrow gate for tabs and small controls with their own sounds.
     #[serde(default)]
     pub control_sounds_version: u32,
+    /// Narrow gate for the title divider line set from the theme.
+    #[serde(default)]
+    pub title_divider_version: u32,
     /// Preview-only gate for the editor's scrub bar (effects part-way).
     /// Export never refuses a template for it.
     #[serde(default)]
@@ -116,6 +119,7 @@ impl TemplateMeta {
             credits_styling_version: SUPPORTED_CREDITS_STYLING_VERSION,
             credits_autoscroll_version: SUPPORTED_CREDITS_AUTOSCROLL_VERSION,
             control_sounds_version: SUPPORTED_CONTROL_SOUNDS_VERSION,
+            title_divider_version: SUPPORTED_TITLE_DIVIDER_VERSION,
             effect_scrub_version: SUPPORTED_EFFECT_SCRUB_VERSION,
             scene_transition_scrub_version: SUPPORTED_SCENE_TRANSITION_SCRUB_VERSION,
             still_lead_in_version: SUPPORTED_STILL_LEAD_IN_VERSION,
@@ -664,6 +668,14 @@ pub fn export(
     } else {
         0
     };
+    let title_divider_version = if theme
+        .as_ref()
+        .is_some_and(|theme| theme.has_title_divider())
+    {
+        SUPPORTED_TITLE_DIVIDER_VERSION
+    } else {
+        0
+    };
     let character_placement_version = if project.scenes.values().any(|scene| {
         scene.steps.iter().any(|step| match step {
             vn_core::Step::Show {
@@ -704,6 +716,7 @@ pub fn export(
         credits_styling_version,
         credits_autoscroll_version,
         control_sounds_version,
+        title_divider_version,
     )?;
 
     say("Packing the game bundle");
@@ -1281,6 +1294,7 @@ pub fn check_template(
     project_credits_styling: u32,
     project_credits_autoscroll: u32,
     project_control_sounds: u32,
+    project_title_divider: u32,
 ) -> Result<(), ExportError> {
     let template_dir = templates_dir.join(target.as_str());
     let path = template_dir.join(TEMPLATE_META_FILE);
@@ -1353,6 +1367,10 @@ pub fn check_template(
             Ok(meta) if meta.control_sounds_version < project_control_sounds => Some(format!(
                 "it supports control sounds v{} but the project uses control sounds v{}; player {}",
                 meta.control_sounds_version, project_control_sounds, meta.player_version
+            )),
+            Ok(meta) if meta.title_divider_version < project_title_divider => Some(format!(
+                "it supports the title divider v{} but the project uses title divider v{}; player {}",
+                meta.title_divider_version, project_title_divider, meta.player_version
             )),
             Ok(_) => None,
             Err(error) => Some(format!("`{}` is invalid: {error}", path.display())),
