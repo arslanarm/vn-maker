@@ -3,7 +3,9 @@ import { expect, type Page } from "@playwright/test";
 /** Switch the moment strip to one card per step. */
 export async function everyStep(page: Page) {
   await expect(page.getByTestId("strip-steps").or(page.getByTestId("strip-moments"))).toBeVisible();
-  if (!(await page.getByTestId("strip-steps").isVisible())) {
+  // Click only when the other strip is the one on screen: never trust a
+  // transient false of the target's `isVisible()`.
+  if (await page.getByTestId("strip-moments").isVisible()) {
     await page.getByTestId("strip-mode-toggle").click();
   }
   await expect(page.getByTestId("strip-steps")).toBeVisible();
@@ -20,7 +22,9 @@ export async function selectStep(page: Page, index: number) {
 export async function showMoments(page: Page) {
   // The strip may not be drawn yet: decide only once it shows either mode (#3wk99z9q).
   await expect(page.getByTestId("strip-steps").or(page.getByTestId("strip-moments"))).toBeVisible();
-  if (await page.getByTestId("strip-steps").isVisible()) {
+  // Click whenever the moments are not the strip on screen: a transient false
+  // of `strip-steps.isVisible()` must not skip the toggle.
+  if (!(await page.getByTestId("strip-moments").isVisible())) {
     await page.getByTestId("strip-mode-toggle").click();
   }
   await expect(page.getByTestId("strip-moments")).toBeVisible();
