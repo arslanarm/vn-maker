@@ -309,5 +309,7 @@ for (const lang of LANGS) {
     await expect(note).toContainText(ru ? "Показано:" : "Shown:");
     await expect(note).toContainText(ru ? "в моменте 2 выбран первый доступный ответ" : "at moment 2, the first answer the player can pick was chosen");
     await expect(note).not.toContainText(/step \d|шаг \d|first visible/);
+    // The same choice is not named twice ("earlier in the scene, …").
+    await expect(note).not.toContainText(ru ? "раньше в сцене" : "earlier in the scene");
   });
 }

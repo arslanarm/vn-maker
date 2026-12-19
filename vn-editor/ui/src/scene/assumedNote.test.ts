@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Scene } from "../gen/Scene";
 import { setCurrentLocale } from "../i18n";
-import { assumedNote, stageAssumedLine } from "./assumedNote";
+import { assumedNote, stageAssumedLine, withAfterChoice } from "./assumedNote";
 
 afterEach(() => setCurrentLocale("en"));
 
@@ -65,6 +65,15 @@ describe("the note above the stage says what the still assumed (#29ztwput)", () 
     );
     expect(assumedNote(["step 5: took the first visible hotspot"], scene)).toBe("Показано: в моменте 5 нажата первая доступная зона.");
     expect(assumedNote(["stopped after too many transitions"], scene)).toBe("Показано: показ остановлен: слишком много переходов подряд.");
+  });
+
+  it("says a choice was passed only once: not again when vn-core already named the answer", () => {
+    const after = "earlier in the scene, the first answer the player can pick was chosen";
+    expect(withAfterChoice(["step 2: took the first visible choice option"], after)).toEqual(["step 2: took the first visible choice option"]);
+    expect(withAfterChoice(["step 2: took answer 1 to stay in this scene"], after)).toEqual(["step 2: took answer 1 to stay in this scene"]);
+    expect(withAfterChoice(["step 2: passed over the choice to stay in this scene"], after)).toHaveLength(1);
+    expect(withAfterChoice([], after)).toEqual([after]);
+    expect(withAfterChoice(["step 5: took the first visible hotspot"], after)).toEqual(["step 5: took the first visible hotspot", after]);
   });
 });
 

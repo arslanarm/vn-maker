@@ -4,7 +4,7 @@ import { BannerSlotContext } from "../components/BannerSlot";
 import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import { t } from "../i18n";
-import { stageAssumedLine } from "../scene/assumedNote";
+import { stageAssumedLine, withAfterChoice } from "../scene/assumedNote";
 import { useEditor } from "../store";
 import { visualStateAt, type VisualStateAt } from "../scene/visual-state";
 import { parseRichText, type RichRun } from "../rich/rich-text";
@@ -393,7 +393,7 @@ export function StepPreview({
           };
           if (cancelled || generation.current !== seq) return;
           if (prev?.choice?.length) {
-            next.assumed = [...(next.assumed ?? []), t("preview.afterChoice")];
+            next.assumed = withAfterChoice(next.assumed ?? [], t("preview.afterChoice"));
           }
           const key = `${projectJson}\n${themeJson}\n${screensJson}`;
           const displayed = visibleSlotRef.current;

@@ -44,6 +44,14 @@ export function assumedParts(
   });
 }
 
+/** Adds `afterChoice` (the still went past a choice before this moment)
+ * unless vn-core already said which answer it took: never the same fact
+ * twice in one line. Pure. */
+export function withAfterChoice(assumed: string[], afterChoice: string): string[] {
+  const named = assumed.some((entry) => FIRST_ANSWER.test(entry) || ANSWER.test(entry) || CHOICE.test(entry));
+  return named ? assumed : [...assumed, afterChoice];
+}
+
 /** The line for the assumptions alone. */
 export function assumedNote(assumed: string[], scene: Pick<Scene, "steps" | "exit">, titles: Record<string, string> = {}): string {
   return t("preview.shown", { parts: assumedParts(assumed, scene, titles).join("; ") });
