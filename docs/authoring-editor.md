@@ -120,8 +120,12 @@ picture here from the shelf** (Перетащите сюда картинку с
 (Импорт) at the top of the shelf opens the file dialog right there: the files go
 onto the shelf (and into the Library), and a note says how many, for example
 "Added 3 files" («Добавлено 3 файла»). The shelf never shows the game's own
-look (button frames and box pictures the screens use); those are in the
-Library under **Game look** (Оформление игры).
+look (button frames, box and panel pictures, icons); those are in the
+Library under **Game look** (Оформление игры). A screen's background (the
+title or a menu background) stays on the shelf, and so does any picture you
+used in a moment, even after you swap it out. After a style replaces the old
+look, its frames stay under Game look until you reopen the project; then
+they show as ordinary unused pictures.
 
 A picture goes on the stage as what it looks like. A picture with see-through
 edges, or one much narrower than the stage, comes in as a character where you

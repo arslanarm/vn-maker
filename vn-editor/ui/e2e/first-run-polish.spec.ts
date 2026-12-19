@@ -82,6 +82,33 @@ for (const lang of LANGS) {
 }
 
 for (const lang of LANGS) {
+  test(`N2: the title's background stays on the shelf after a moment swaps it out (${lang})`, async ({ page }) => {
+    const ru = lang === "ru";
+    await page.addInitScript((locale) => localStorage.setItem("vn-editor-locale", locale), lang);
+    await page.goto("/");
+    await page.getByRole("button", { name: ru ? "Открыть демо-проект" : "Open demo project" }).click();
+    await page.waitForFunction(() => Boolean((window as any).__VN_EDITOR_STORE__?.getState().snapshot?.project.scenes.rooftop));
+    const shelf = page.getByTestId("stage-shelf");
+    const rooftop = shelf.locator('[data-shelf-item="picture:assets/images/bg_rooftop.png"]');
+    await expect(rooftop).toBeVisible();
+    // The demo's title screen uses bg_rooftop as its background; moment 1 now shows the hallway.
+    expect(await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().snapshot.theme.title.background)).toBe("assets/images/bg_rooftop.png");
+    await page.evaluate(() => {
+      const store = (window as any).__VN_EDITOR_STORE__.getState();
+      store.mutateProject((project: any) => {
+        const scene = project.scenes.rooftop;
+        const steps = scene.steps.map((step: any) => (step.type === "background" ? { ...step, asset: "assets/images/bg_hallway.png" } : step));
+        return { ...project, scenes: { ...project.scenes, rooftop: { ...scene, steps } } };
+      });
+    });
+    await expect.poll(() => page.evaluate(() => JSON.stringify((window as any).__VN_EDITOR_STORE__.getState().snapshot.project.scenes.rooftop.steps)))
+      .not.toContain("bg_rooftop");
+    await expect(rooftop).toBeVisible();
+    await expect(shelf.locator('[data-shelf-item="picture:assets/images/bg_hallway.png"]')).toBeVisible();
+  });
+}
+
+for (const lang of LANGS) {
   test(`nit 3: Problems and the Library's "Used:" name a place the same way, by the strip's moment (${lang})`, async ({ page }) => {
     const ru = lang === "ru";
     await page.addInitScript((locale) => localStorage.setItem("vn-editor-locale", locale), lang);
