@@ -65,19 +65,22 @@ export function Welcome() {
         {recent.length === 0 && (
           <div className="v2-welcome-rows">
             <article className="v2-welcome-row primary-row" data-testid="welcome-tutorial-card">
-              <button type="button" className="primary" data-testid="welcome-start-tutorial" disabled={saving} onClick={() => void startTutorial()}>
+              <button type="button" className="primary" data-testid="welcome-start-tutorial" aria-label={t("welcome.startTutorial")} aria-describedby="welcome-hint-tutorial" disabled={saving} onClick={() => void startTutorial()}>
                 <strong>{t("welcome.startTutorial")}</strong>
-              </button><small>{t("welcome.startTutorialHint")}</small>
+                <small id="welcome-hint-tutorial">{t("welcome.startTutorialHint")}</small>
+              </button>
             </article>
             <article className="v2-welcome-row" data-testid="welcome-example-card">
-              <button type="button" data-testid="welcome-open-example" disabled={saving} onClick={() => void openExample()}>
+              <button type="button" data-testid="welcome-open-example" aria-label={exampleLabel} aria-describedby="welcome-hint-example" disabled={saving} onClick={() => void openExample()}>
                 <strong>{exampleLabel}</strong>
-              </button><small>{t("welcome.openExampleHint")}</small>
+                <small id="welcome-hint-example">{t("welcome.openExampleHint")}</small>
+              </button>
             </article>
             <article className="v2-welcome-row" data-testid="welcome-new-card">
-              <button type="button" data-testid="welcome-new-empty" onClick={() => setCreating(true)}>
+              <button type="button" data-testid="welcome-new-empty" aria-label={t("welcome.newEmpty")} aria-describedby="welcome-hint-new" onClick={() => setCreating(true)}>
                 <strong>{t("welcome.newEmpty")}</strong>
-              </button><small>{t("welcome.newEmptyHint")}</small>
+                <small id="welcome-hint-new">{t("welcome.newEmptyHint")}</small>
+              </button>
             </article>
           </div>
         )}

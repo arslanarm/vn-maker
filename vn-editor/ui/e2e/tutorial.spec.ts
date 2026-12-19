@@ -221,7 +221,7 @@ test("tutorial: T1 to T8 in order ends at All done; applying a style keeps the b
 test("tutorial: Help menu opens tutorial, reset dialog is Escape-dismissable, ru UI uses «вы»", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("language-switch").selectOption("ru");
-  await expect(page.getByTestId("welcome-start-tutorial")).toHaveText("Начать обучение");
+  await expect(page.getByTestId("welcome-start-tutorial").locator("strong")).toHaveText("Начать обучение");
   await expect(page.getByTestId("help-button")).toHaveText("Справка");
   await page.getByTestId("help-button").click();
   await expect(page.getByTestId("help-menu")).toContainText("Изучите VN-Maker");

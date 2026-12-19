@@ -209,3 +209,34 @@ for (const lang of LANGS) {
     await expect(page.getByTestId("v2-inspector").getByTestId("inspector-setting-dialogue.box.color")).toBeVisible();
   });
 }
+
+for (const lang of LANGS) {
+  test(`Welcome: each card is one button, hint included; a click on the hint, Enter and Space all work (${lang})`, async ({ page }) => {
+    const ru = lang === "ru";
+    await page.addInitScript((locale) => localStorage.setItem("vn-editor-locale", locale), lang);
+    await page.goto("/");
+    for (const [card, button] of [["welcome-tutorial-card", "welcome-start-tutorial"], ["welcome-example-card", "welcome-open-example"], ["welcome-new-card", "welcome-new-empty"]]) {
+      const row = page.getByTestId(card);
+      const whole = (await row.boundingBox())!;
+      const own = (await page.getByTestId(button).boundingBox())!;
+      // The button is the whole card, and the hint is inside it.
+      expect(Math.abs(own.width - whole.width)).toBeLessThan(2);
+      expect(Math.abs(own.height - whole.height)).toBeLessThan(2);
+      await expect(page.getByTestId(button).locator("small")).toBeVisible();
+    }
+    // Its name is the title; the hint describes it.
+    await expect(page.getByRole("button", { name: ru ? "Новый пустой проект" : "New empty project", exact: true })).toBeVisible();
+    // A click on the hint text opens the form, like a click on the title.
+    await page.getByTestId("welcome-new-empty").locator("small").click();
+    await expect(page.getByTestId("welcome-title")).toBeVisible();
+    await page.getByRole("button", { name: ru ? "Отмена" : "Cancel" }).click();
+    // Enter and Space on the focused card.
+    await page.getByTestId("welcome-new-empty").focus();
+    await page.keyboard.press("Space");
+    await expect(page.getByTestId("welcome-title")).toBeVisible();
+    await page.getByRole("button", { name: ru ? "Отмена" : "Cancel" }).click();
+    await page.getByTestId("welcome-open-example").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("welcome-start-tutorial")).toHaveCount(0);
+  });
+}
