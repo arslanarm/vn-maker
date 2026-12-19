@@ -11,7 +11,7 @@
 import type { Exit } from "../gen/Exit";
 import type { Step } from "../gen/Step";
 import { firstMomentStep, groupSceneMoments, stepForMoment } from "../scene/moments";
-import { sceneStoryOrder } from "../scene/storyOrder";
+import { inboundScenes, leadInScene } from "../scene/leadIn";
 import { exitTargets } from "../scene/targets";
 
 export interface SceneSide {
@@ -45,11 +45,6 @@ function optionTo(exit: Exit, target: string): number | undefined {
   return index >= 0 ? index : undefined;
 }
 
-/** Scenes whose ending leads to `sceneId`, in story order (the Scenes list's order). */
-function inbound(project: ProjectLike, sceneId: string): string[] {
-  return sceneStoryOrder(project as never).filter((id) => id !== sceneId && project.scenes[id] && exitTargets(project.scenes[id].exit).includes(sceneId));
-}
-
 /** Scenes `sceneId`'s ending leads to, first route first, each once. */
 function outbound(project: ProjectLike, sceneId: string): string[] {
   return [...new Set(exitTargets(project.scenes[sceneId].exit))].filter((id) => project.scenes[id]);
@@ -68,7 +63,7 @@ export function sceneChangeScrub(project: ProjectLike, sceneId: string, kind: "s
     };
   }
   const to = { scene: sceneId, step: momentStep(scene, false) };
-  const source = inbound(project, sceneId)[0];
+  const source = leadInScene(project, sceneId);
   if (!source) return { from: null, to };
   const before = project.scenes[source];
   return { from: { scene: source, step: momentStep(before, true) }, to, option: optionTo(before.exit, sceneId) };
@@ -102,7 +97,7 @@ export interface SceneChangeLines {
 export function sceneChangeLines(project: ProjectLike, sceneId: string, kind: "sceneIn" | "sceneOut"): SceneChangeLines | null {
   const change = sceneChangeScrub(project, sceneId, kind);
   if (!change) return null;
-  const others = kind === "sceneIn" ? inbound(project, sceneId) : outbound(project, sceneId);
+  const others = kind === "sceneIn" ? inboundScenes(project, sceneId) : outbound(project, sceneId);
   const scene = kind === "sceneIn" ? change.from?.scene : change.to.scene;
   const shown: SceneChangeLines["shown"] = !scene
     ? { key: project.meta.start_scene === sceneId ? "start" : "noInbound" }

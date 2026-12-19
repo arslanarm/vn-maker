@@ -13,5 +13,6 @@ describe("save affordances", () => {
     expect(isSaveShortcut({ key: "s", ctrlKey: true, metaKey: false })).toBe(true);
     expect(isSaveShortcut({ key: "S", ctrlKey: false, metaKey: true })).toBe(true);
     expect(isSaveShortcut({ key: "s", ctrlKey: false, metaKey: false })).toBe(false);
+    expect(isSaveShortcut({ key: "ы", code: "KeyS", ctrlKey: true, metaKey: false })).toBe(true);
   });
 });

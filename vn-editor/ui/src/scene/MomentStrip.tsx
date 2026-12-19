@@ -10,6 +10,7 @@ import type { StepType } from "./model";
 import { plainWords, stepKindKey, stepSummary } from "./model";
 import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentSounds, momentThumbnail, nextScenes, soundBadge, stepForMoment } from "./moments";
 import { previewFor } from "../assets/preview";
+import { leadInChain } from "./leadIn";
 import { StillImage } from "../visual/StillImage";
 import { stillCard } from "../visual/stillRules";
 import { t, tp, type MessageKey } from "../i18n";
@@ -32,11 +33,12 @@ const ADD_GROUPS: { title: string; types: AddType[] }[] = [
 ];
 
 /** The moment as the player draws it; until then its background or its kind. */
-function MomentStill({ scene, step, exit, fallback }: { scene: string; step: string | undefined; exit: boolean; fallback: ReactNode }) {
-  const request = useMemo(
-    () => (exit ? { scene, exit: true as const } : step ? { scene, step } : null),
-    [scene, step, exit],
-  );
+function MomentStill({ scene, step, exit, leadIn, fallback }: { scene: string; step: string | undefined; exit: boolean; leadIn: string; fallback: ReactNode }) {
+  // `leadIn`: the scenes leading in, joined by NUL so the request stays stable.
+  const request = useMemo(() => {
+    const lead_in = leadIn ? leadIn.split("\u0000") : undefined;
+    return exit ? { scene, exit: true as const, lead_in } : step ? { scene, step, lead_in } : null;
+  }, [scene, step, exit, leadIn]);
   return <StillImage card={exit ? stillCard.exitChoice(scene) : stillCard.moment(scene, step ?? "")} request={request} className="v2-moment-still" fallback={fallback} />;
 }
 
@@ -103,6 +105,8 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
 }) {
   const steps = scene.steps as Step[];
   const moments = groupSceneMoments(steps, scene.exit);
+  // The scenes whose stage this scene opens on, as in play (#9xu2ziyg).
+  const leadIn = leadInChain(project, scene.id).join("\u0000");
   const selectedMoment = selectedMomentProp ?? momentForStep(moments, selectedStep);
   const [menu, setMenu] = useState<{ slot: number; x: number; y: number; trigger: HTMLElement | null } | null>(null);
   const [previews, setPreviews] = useState<Record<string, string | null>>({});
@@ -312,6 +316,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                           scene={scene.id}
                           step={steps[stepForMoment(moments, index)]?.id}
                           exit={Boolean(moment.exitChoice)}
+                          leadIn={leadIn}
                           fallback={picUrl ? <img src={picUrl} alt="" /> : fallback}
                         />
                       </span>

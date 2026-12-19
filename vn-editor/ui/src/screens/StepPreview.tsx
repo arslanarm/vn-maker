@@ -4,7 +4,7 @@ import { BannerSlotContext } from "../components/BannerSlot";
 import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import { t } from "../i18n";
-import { assumedNote } from "../scene/assumedNote";
+import { stageAssumedLine } from "../scene/assumedNote";
 import { useEditor } from "../store";
 import { visualStateAt, type VisualStateAt } from "../scene/visual-state";
 import { parseRichText, type RichRun } from "../rich/rich-text";
@@ -21,6 +21,7 @@ import { firstPicture } from "../visual/stageProtocol";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 import { momentForStep } from "../scene/moments";
 import { useStage } from "../visual/stageSession";
+import { carriedOver, inboundScenes, leadInChain } from "../scene/leadIn";
 import { EffectStage } from "../visual/EffectStage";
 import { CameraOnStage } from "../visual/CameraStage";
 import { scrubModeFor, type EffectTarget } from "../visual/effectTarget";
@@ -90,6 +91,13 @@ export function StepPreview({
   const slotUrlsRef = useRef<Record<SlotId, string>>({ a: "", b: "" });
   const visibleSlotRef = useRef<SlotId>("a");
   const stateAtRef = useRef<VisualStateAt | null>(null);
+  // The scenes whose stage this scene opens on (#9xu2ziyg), sent with the
+  // state it was built from; only to a player with `still_lead_in`.
+  const leadInRef = useRef<string[]>([]);
+  const stillLeadIn = useStage((state) => state.stillLeadIn);
+  // Joined, so the state is built again only when the chain itself changes
+  // (not when a scene nothing leads into learns the player's capabilities).
+  const leadInKey = stillLeadIn && snapshot?.project ? leadInChain(snapshot.project, scene.id).join("\u0000") : "";
   const generation = useRef(0);
   const contentKey = useRef("");
   const loadedScreens = useRef("");
@@ -148,7 +156,7 @@ export function StepPreview({
     const target = stateAtRef.current;
     if (!target) return;
     frameFor(slot)?.contentWindow?.postMessage(
-      { type: "show_state", scene: scene.id, step: step?.id, ...(exitRef.current ? { exit: true } : {}), still: true, state: target, mock: infoMock },
+      { type: "show_state", scene: scene.id, step: step?.id, ...(exitRef.current ? { exit: true } : {}), ...(leadInRef.current.length ? { lead_in: leadInRef.current } : {}), still: true, state: target, mock: infoMock },
       "*",
     );
   }
@@ -268,8 +276,9 @@ export function StepPreview({
       }
       void (async () => {
         try {
-          const next = await visualStateAt(project, scene.id, shownIndex);
-          const prev = shownIndex > 0 ? await visualStateAt(project, scene.id, shownIndex - 1) : null;
+          const leadIn = leadInKey ? leadInKey.split("\u0000") : [];
+          const next = await visualStateAt(project, scene.id, shownIndex, leadIn);
+          const prev = shownIndex > 0 ? await visualStateAt(project, scene.id, shownIndex - 1, leadIn) : null;
           if (cancelled || generation.current !== seq) return;
           // Enrich the mock/real player state with wasm-parsed rich runs and
           // resolved caption metadata (the source of truth is the line step).
@@ -433,6 +442,7 @@ export function StepPreview({
             }
           }
           stateAtRef.current = next;
+          leadInRef.current = leadIn;
           setStateAt(next);
           setFromState(prev);
           setError(null);
@@ -448,7 +458,7 @@ export function StepPreview({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [projectJson, themeJson, screensJson, scene.id, step?.id, stepIndex, shownIndex, api, snapshot?.project, infoMock, hotspotViewIndex, hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool, reloadTick]);
+  }, [projectJson, themeJson, screensJson, scene.id, step?.id, stepIndex, shownIndex, api, snapshot?.project, infoMock, hotspotViewIndex, hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool, reloadTick, leadInKey]);
 
   async function playMotion(which: Step | undefined = step) {
     const step = which;
@@ -526,6 +536,15 @@ export function StepPreview({
   const canAnimate = step?.type === "camera" || step?.type === "camera_shake";
   const canPlayTransition = stepIndex > 0;
   const ratio = useMemo(() => aspectRatio(aspect, projectWidth, projectHeight), [aspect, projectWidth, projectHeight]);
+  // Where the carried-over stage comes from, while the stage still shows some
+  // of it (#9xu2ziyg), then the other assumptions: one line.
+  const leadScene = leadInRef.current[leadInRef.current.length - 1];
+  const project = snapshot?.project;
+  const carried = leadScene && project && stateAt ? carriedOver(scene.steps, Math.min(shownIndex, scene.steps.length - 1), stateAt.visual) : null;
+  const leadIn = carried && project
+    ? { what: carried, scene: project.scenes[leadScene]?.title || leadScene, count: inboundScenes(project, scene.id).length }
+    : null;
+  const assumedLine = stateAt ? stageAssumedLine(leadIn, stateAt.assumed ?? [], scene) : null;
 
   return (
     <section className={`panel step-preview-panel${visible ? "" : " collapsed"}`} data-testid="step-preview">
@@ -565,9 +584,9 @@ export function StepPreview({
               </button>
             ))}
           </div>
-          {stateAt?.assumed?.length ? (
+          {assumedLine ? (
             <p className="muted preview-assumed" data-testid="preview-assumed">
-              {assumedNote(stateAt.assumed, scene)}
+              {assumedLine}
             </p>
           ) : null}
           {error !== null && (bannerSlot

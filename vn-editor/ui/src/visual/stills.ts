@@ -34,7 +34,8 @@ function listen() {
 /** Take over from the preview `owner` shows at `url`; `data` is its capability
  * message. A player that cannot draw stills leaves the cards as they are. */
 export function connectStills(owner: object, source: Window, url: string, data: unknown): void {
-  const version = parseStageCapabilities(data)?.momentStills ?? 0;
+  const caps = parseStageCapabilities(data);
+  const version = caps?.momentStills ?? 0;
   // A preview opened to play a transition draws no stills.
   if (version < 1 || !/[?&]still=1\b/.test(url)) return;
   if (connection?.source === source && connection.url === url) return;
@@ -42,7 +43,7 @@ export function connectStills(owner: object, source: Window, url: string, data: 
   connection?.client.dispose();
   const client = new StageClient((message) => source.postMessage(message, "*"), STILL_TIMEOUT_MS);
   connection = { owner, source, url, client };
-  stills.attach(client, version);
+  stills.attach(client, version, caps?.stillLeadIn ?? 0);
 }
 
 export function disconnectStills(owner: object): void {

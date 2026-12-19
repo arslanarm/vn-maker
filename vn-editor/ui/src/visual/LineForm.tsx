@@ -6,6 +6,7 @@ import { useEditor } from "../store";
 import { characterName } from "../scene/moments";
 import { ControlRow, Segments } from "../v2/controls";
 import { FormatControls, type FormatEdit } from "./StageFormat";
+import { physicalLetter } from "./formatKeys";
 import { RichTextField } from "./RichTextField";
 import { lineTextRows } from "./stageLines";
 import { parseLine, styleIn, writeLine } from "./stageRich";
@@ -224,7 +225,7 @@ function LineAsText({
         data-testid={testId}
         onChange={(event) => onText(event.target.value)}
         onKeyDown={(event) => {
-          const key = event.key.toLowerCase();
+          const key = physicalLetter(event.nativeEvent);
           if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === "z" || key === "y")) {
             event.preventDefault();
             const store = useEditor.getState();
