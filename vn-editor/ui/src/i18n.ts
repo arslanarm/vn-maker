@@ -256,13 +256,13 @@ export const en = {
   "tutorial.step.apply_style": "Apply a style",
   "tutorial.step.press_play": "Press Play",
   "tutorial.step.export_web": "Export a web build",
-  "tutorial.hint.change_line": "Click the line on the stage and type.",
-  "tutorial.hint.add_choice": "Pick the moment with the choice and add an answer on the stage.",
+  "tutorial.hint.change_line": "Click the words on the stage and type.",
+  "tutorial.hint.add_choice": "Click the choice on the stage, press Enter after the last answer and type a new one.",
   "tutorial.hint.swap_background": "Drag another picture from the shelf onto the stage.",
-  "tutorial.hint.change_box_colour": "Click the edge of the dialogue box on the stage, then pick a colour.",
+  "tutorial.hint.change_box_colour": "Click the dialogue box in the preview — Screens opens by itself.",
   "tutorial.hint.move_quick_bar": "Drag the quick menu on the stage.",
   "tutorial.hint.apply_style": "Open Screens → Styles, point at a style and press {button}.",
-  "tutorial.hint.press_play": "Press Play from here to play your game from this moment.",
+  "tutorial.hint.press_play": "Press Play from here to play your game from this moment in a preview window.",
   "tutorial.hint.export_web": "Open Export, choose Browser and export",
   "welcome.open": "Open",
   "welcome.openFolder": "Open folder…",
@@ -1478,6 +1478,9 @@ export const en = {
   "visual.undoDrag": "Drag applied — Ctrl+Z undoes it in one step",
   "visual.nudgeHint": "Arrow keys move by 1, Shift+Arrow by 10",
   "visual.moveOnly": "This element can be moved but not resized",
+  "visual.selectParent": "Select “{name}” as a whole to move it",
+  "visual.quickOutOfBox": "The quick menu now stands apart from the dialogue box.",
+  "visual.quickBackInBox": "Put back in the box",
   "visual.resetPosition": "Reset position",
   "stage.label": "Stage: things in this moment",
   "stage.keys": "Tab selects the next thing and, after the last one, goes to its settings in the panel. Arrow keys move it, Enter types in a line or an answer, Delete removes it, Esc clears the selection. F6 moves between the stage, the strip, the panel and the top bar.",
@@ -2056,13 +2059,13 @@ export const ru: Record<MessageKey, string> = {
   "tutorial.step.apply_style": "Применить стиль",
   "tutorial.step.press_play": "Нажать «Играть»",
   "tutorial.step.export_web": "Экспортировать веб-сборку",
-  "tutorial.hint.change_line": "Нажмите на реплику на сцене и печатайте.",
-  "tutorial.hint.add_choice": "Выберите момент с выбором и добавьте ответ на сцене.",
+  "tutorial.hint.change_line": "Нажмите на слова на сцене и печатайте.",
+  "tutorial.hint.add_choice": "Нажмите на выбор на сцене, после последнего ответа нажмите Enter и напишите новый.",
   "tutorial.hint.swap_background": "Перетащите другую картинку с полки на сцену.",
-  "tutorial.hint.change_box_colour": "Нажмите на край окна диалога на сцене и выберите цвет.",
+  "tutorial.hint.change_box_colour": "Нажмите на окно диалога в превью — «Экраны» откроются сами.",
   "tutorial.hint.move_quick_bar": "Перетащите быстрое меню на сцене.",
   "tutorial.hint.apply_style": "Откройте «Экраны» → «Стили», наведите на стиль и нажмите «{button}».",
-  "tutorial.hint.press_play": "Нажмите «Играть отсюда», чтобы сыграть с этого момента.",
+  "tutorial.hint.press_play": "Нажмите «Играть отсюда», чтобы сыграть с этого момента в окне превью.",
   "tutorial.hint.export_web": "Откройте «Экспорт», выберите «Браузер» и экспортируйте",
   "welcome.open": "Открыть",
   "welcome.openFolder": "Открыть папку…",
@@ -3281,6 +3284,9 @@ export const ru: Record<MessageKey, string> = {
   "visual.undoDrag": "Перемещение применено — Ctrl+Z отменит его одним шагом",
   "visual.nudgeHint": "Стрелки — на 1, Shift+стрелка — на 10",
   "visual.moveOnly": "Этот элемент можно переместить, но не изменить размер",
+  "visual.selectParent": "Выбрать «{name}» целиком, чтобы переместить",
+  "visual.quickOutOfBox": "Быстрое меню теперь стоит отдельно от окна диалога.",
+  "visual.quickBackInBox": "Вернуть в окно",
   "visual.resetPosition": "Сбросить позицию",
   "stage.label": "Сцена: что есть в этом моменте",
   "stage.keys": "Tab выбирает следующий предмет, а после последнего переходит к его настройкам в панели. Стрелки двигают его, Enter — писать в реплике или ответе, Delete убирает их, Esc снимает выбор. F6 переключает сцену, ленту, панель и верхнюю полосу.",
@@ -3811,14 +3817,29 @@ function storedLocale(): Locale | null {
   }
 }
 
+/** The editor's language was picked before (by the author or on a first
+ * start), so the system's language no longer decides it. */
+let localeChosen = storedLocale() !== null;
 let currentLocale: Locale = storedLocale() ?? detectLocale();
+
+export function isLocaleChosen(): boolean {
+  return localeChosen;
+}
+
+/** On the very first start the editor speaks the system's language (QA D5):
+ * `ru_RU.UTF-8` → ru. Null: keep the language as it is. */
+export function firstStartLocale(chosen: boolean, osLocale: string | null | undefined): Locale | null {
+  if (chosen || !osLocale) return null;
+  return detectLocale(osLocale);
+}
 
 export function getLocale(): Locale {
   return currentLocale;
 }
 
-export function setCurrentLocale(locale: Locale): void {
+export function setCurrentLocale(locale: Locale, chosen = true): void {
   currentLocale = locale;
+  if (chosen) localeChosen = true;
   try {
     if (typeof localStorage !== "undefined") localStorage.setItem(STORAGE_KEY, locale);
     if (typeof document !== "undefined") document.documentElement.lang = locale;

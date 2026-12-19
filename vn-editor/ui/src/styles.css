@@ -644,7 +644,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .visual-snap-guide.vertical { top: 0; bottom: 0; width: 1px; }
 .visual-snap-guide.horizontal { left: 0; right: 0; height: 1px; }
 .visual-reset-position { position: absolute; transform: translate(-100%, -100%); pointer-events: auto; }
-.visual-drag-hint { position: absolute; display: none; transform: translate(-100%, calc(-100% - 4px)); max-width: 320px; font-size: 11px; line-height: 1.35; background: rgba(0,0,0,.8); color: #fff; padding: 2px 6px; border-radius: 3px; pointer-events: none; z-index: 31; }
+.visual-drag-hint { position: absolute; display: none; transform: translate(-100%, calc(-100% - 4px)); width: max-content; min-width: 220px; max-width: 320px; font-size: 11px; line-height: 1.35; background: rgba(0,0,0,.8); color: #fff; padding: 2px 6px; border-radius: 3px; pointer-events: none; z-index: 31; }
 .visual-drag-hint.below { transform: translate(-100%, 4px); }
 .visual-drag-hint > span { display: block; }
 .visual-move-only { font-weight: 600; }
@@ -656,6 +656,9 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .visual-box.selected { border: 2px solid #ffd166; background: rgb(255 209 102 / 0.1); }
 .visual-box.reverse { border: 2px dashed #7ce3b1; background: rgb(124 227 177 / 0.1); }
 .visual-tag { position: absolute; background: #101827; border: 1px solid #7fb2ff; color: #fff; font-size: 11px; line-height: 1.3; padding: 1px 5px; border-radius: 4px; pointer-events: none; white-space: nowrap; z-index: 2; }
+.visual-box.parent { border: 1px dashed #c9a2ff; background: none; }
+.visual-tag.parent { pointer-events: auto; cursor: pointer; border-style: dashed; font: inherit; font-size: 11px; }
+.visual-note.visual-undo-note { pointer-events: auto; display: flex; gap: 8px; align-items: center; z-index: 3; }
 
 .visual-popover { position: fixed; z-index: 60; width: 320px; max-width: calc(100% - 16px); display: flex; flex-direction: column; overflow: hidden; background: #141c2b; color: #e7eefc; border: 1px solid #3a4d70; border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.45); font-size: 12px; cursor: default; }
 .visual-popover-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-bottom: 1px solid #2a354b; }
@@ -2438,6 +2441,12 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .scene-change-override { display: flex; align-items: flex-start; gap: 8px; }
 .scene-change-override small { flex: 1 1 auto; min-width: 0; }
 .scene-change-override .v2-button { flex: none; height: 26px; }
+/* QA N1: only the task list scrolls; the head with "Collapse" and the reset
+   stay put, so a scrollbar never lies over the collapse button. */
+.v2-shell .v2-panel .tutorial-panel { display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
+.v2-shell .v2-panel .tutorial-panel > .tutorial-head, .v2-shell .v2-panel .tutorial-panel > .tutorial-reset, .v2-shell .v2-panel .tutorial-panel > .tutorial-updated { flex: none; }
+.v2-shell .v2-panel .tutorial-panel > .tutorial-steps { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.v2-shell .v2-panel .tutorial-panel > .tutorial-reset { align-self: flex-start; }
 
 /* #29ztwput: holds the typing of a new answer until its button is on the stage. */
 .stage-answer-holding {

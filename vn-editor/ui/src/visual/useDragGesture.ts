@@ -18,6 +18,8 @@ export interface DragGestureOptions {
   iframeRef: RefObject<HTMLIFrameElement>;
   clickThrough?: boolean;
   onDraft?: (patches: ThemePatch[] | null) => void;
+  /** Just before a finished drag is written to the theme. */
+  onCommit?: (patches: ThemePatch[]) => void;
   onGuides?: (guides: SnapGuide[]) => void;
 }
 
@@ -34,7 +36,7 @@ interface Gesture {
 
 /** Pointer drag/resize + keyboard nudge controller for the selected element. */
 export function useDragGesture(options: DragGestureOptions) {
-  const { active, element, hit, layout, others, iframeRef, onDraft, onGuides, clickThrough = false } = options;
+  const { active, element, hit, layout, others, iframeRef, onDraft, onCommit, onGuides, clickThrough = false } = options;
   const layoutPx = useMemo<VisualLayout | null>(() => {
     if (!layout) return null;
     return {
@@ -132,7 +134,10 @@ export function useDragGesture(options: DragGestureOptions) {
       const patches = (current as Gesture & { lastPatches?: ThemePatch[] }).lastPatches;
       if (patches) {
         const theme = useEditor.getState().snapshot?.theme;
-        if (theme) commitThemePatches(useEditor.getState(), patches);
+        if (theme) {
+          onCommit?.(patches);
+          commitThemePatches(useEditor.getState(), patches);
+        }
       }
     }
     onDraft?.(null);

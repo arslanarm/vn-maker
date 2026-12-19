@@ -4,6 +4,7 @@ const COMMANDS: &[&str] = &[
     "recent_projects",
     "recent_remove",
     "project_create",
+    "default_projects_dir",
     "project_open",
     "project_save",
     "project_reveal",

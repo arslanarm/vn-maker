@@ -114,6 +114,12 @@ export function SceneEditor() {
     if (targetStep == null || targetStep === stepIndex) return;
     setStepIndex(targetStep);
   }, [targetStep, stepIndex]);
+  // A jump to a step with no field to focus ends once the step is selected;
+  // otherwise it would keep the selection there (QA M1 "Show me").
+  useEffect(() => {
+    if (requestedField || targetStep == null || stepIndex !== targetStep) return;
+    clearRequestedStep();
+  }, [requestedField, targetStep, stepIndex, clearRequestedStep]);
 
   // Focus only once the requested step is actually selected, so the inspector
   // has re-rendered; the request is cleared after the field (or fallback) is

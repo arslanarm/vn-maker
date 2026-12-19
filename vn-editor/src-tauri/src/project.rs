@@ -398,24 +398,45 @@ pub fn snapshot(
     })
 }
 
+/// The project's folder name: the title's letters and digits in any script
+/// (a Cyrillic title keeps its words, QA D4), lowercase, with `_` between words.
 fn slug(title: &str) -> String {
     let mut slug = String::new();
+    let mut letters = 0;
     for character in title.chars() {
-        if character.is_ascii_alphanumeric() {
-            slug.push(character.to_ascii_lowercase());
+        if character.is_alphanumeric() {
+            slug.extend(character.to_lowercase());
+            letters += 1;
         } else if !slug.ends_with('_') {
             slug.push('_');
         }
-        if slug.len() >= 48 {
+        if letters >= 48 {
             break;
         }
     }
     let slug = slug.trim_matches('_').to_string();
+    // Names Windows keeps for devices can't be folders there.
+    const RESERVED: [&str; 22] = [
+        "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
+        "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+    ];
     if slug.is_empty() {
         "game".to_string()
+    } else if RESERVED.contains(&slug.as_str()) {
+        format!("{slug}_game")
     } else {
         slug
     }
+}
+
+/// Where new projects go by default: `VN-Maker` in the user's Documents, or in
+/// their home folder when the system has no Documents folder (QA M6).
+pub fn projects_dir(documents: Option<PathBuf>, home: Option<PathBuf>) -> PathBuf {
+    documents
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .or(home.filter(|dir| !dir.as_os_str().is_empty()))
+        .unwrap_or_else(std::env::temp_dir)
+        .join("VN-Maker")
 }
 
 /// Create a minimal v2 project in `<parent>/<slug(title)>`.
@@ -462,6 +483,11 @@ pub fn create_project(
 ) -> Result<(PathBuf, ProjectSnapshot), CreateProjectError> {
     if title.trim().is_empty() {
         return Err(CreateProjectError::InvalidTitle);
+    }
+    // The default `Documents/VN-Maker` is made on first use; a folder further
+    // away that doesn't exist is still an error.
+    if !parent.exists() && parent.parent().is_some_and(Path::is_dir) {
+        std::fs::create_dir(parent).map_err(|error| CreateProjectError::Io(error.to_string()))?;
     }
     if !parent.is_dir() {
         return Err(CreateProjectError::ParentMissing(format!(
@@ -813,6 +839,53 @@ mod tests {
                 .all(|asset| !asset.path.starts_with("assets/assets/")),
             "asset paths must not be doubled"
         );
+    }
+
+    #[test]
+    fn folder_name_keeps_the_title_in_any_script() {
+        assert_eq!(slug("My Novel"), "my_novel");
+        assert_eq!(slug("Моя новелла!"), "моя_новелла");
+        assert_eq!(slug("  Ёлка 2 "), "ёлка_2");
+        assert_eq!(slug("!!!"), "game");
+        assert_eq!(slug("CON"), "con_game");
+        assert_eq!(slug(&"я".repeat(60)).chars().count(), 48);
+    }
+
+    #[test]
+    fn new_projects_go_to_documents_then_home() {
+        let docs = PathBuf::from("docs");
+        let home = PathBuf::from("home");
+        assert_eq!(
+            projects_dir(Some(docs.clone()), Some(home.clone())),
+            docs.join("VN-Maker")
+        );
+        assert_eq!(
+            projects_dir(None, Some(home.clone())),
+            home.join("VN-Maker")
+        );
+        assert_eq!(
+            projects_dir(Some(PathBuf::new()), Some(home.clone())),
+            home.join("VN-Maker")
+        );
+        assert_eq!(
+            projects_dir(None, None),
+            std::env::temp_dir().join("VN-Maker")
+        );
+    }
+
+    #[test]
+    fn the_default_folder_is_made_but_a_far_missing_one_is_refused() {
+        let base = temp_dir("default-parent");
+        std::fs::create_dir_all(&base).unwrap();
+        let (root, _) = create_project(&base.join("VN-Maker"), "Моя новелла", 1280, 720).unwrap();
+        assert!(root.ends_with("VN-Maker/моя_новелла"), "{}", root.display());
+        assert!(root.join("project.json").is_file());
+        let far = base.join("missing").join("VN-Maker");
+        assert!(matches!(
+            create_project(&far, "Far", 1280, 720),
+            Err(CreateProjectError::ParentMissing(_))
+        ));
+        std::fs::remove_dir_all(&base).ok();
     }
 
     #[test]

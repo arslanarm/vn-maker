@@ -43,3 +43,10 @@ export function panelKind(scenePanel: ScenePanel, step: Pick<Step, "type"> | und
   if (step.type === "choice") return "choice";
   return "form";
 }
+
+/** What opens after a new step is added from the strip: a line is typed on
+ * the stage; every other step opens its own settings in the panel (QA M5). */
+export function afterInsert(step: Pick<Step, "type"> | undefined): "type" | "panel" | null {
+  if (!step) return null;
+  return step.type === "line" ? "type" : "panel";
+}

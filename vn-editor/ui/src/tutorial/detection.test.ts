@@ -111,3 +111,34 @@ describe("tutorial detection", () => {
     expect(withAction(["press_play"], "apply_style")).toEqual(["apply_style", "press_play"]);
   });
 });
+
+describe("a done task stays done (QA M2)", () => {
+  it("applying a style after the box colour was changed keeps the box colour ticked", () => {
+    const manual = { dialogue: { box: { color: "#ff00aa" } } };
+    const t4 = completedSteps(input({ theme: manual }));
+    expect(t4).toEqual(["change_box_colour"]);
+    // T6: the style brings its own box colour and becomes the new floor.
+    const afterStyle = { dialogue: { box: { color: "#fffaf0" } } };
+    const floor = styleFloorAfterApply({}, manual, afterStyle);
+    expect(detectSnapshotSteps(input({ theme: afterStyle, styleFloor: floor })).change_box_colour).toBe(false);
+    const t6 = completedSteps(input({ theme: afterStyle, styleFloor: floor, previous: withAction(t4, "apply_style") }));
+    expect(t6).toEqual(["change_box_colour", "apply_style"]);
+  });
+
+  it("walking T1 to T8 in order ends with every task done", () => {
+    let done: TutorialStepId[] = [];
+    const walk = (overrides: Partial<Parameters<typeof input>[0]>) => {
+      done = completedSteps(input({ ...overrides, previous: done }));
+    };
+    walk({ project: project({ text: "Mine" }) });
+    walk({ project: project({ options: 3 }) });
+    walk({ project: project({ asset: "assets/images/bg_hallway.png" }) });
+    walk({ theme: { dialogue: { box: { color: "#ff00aa" } } } });
+    walk({ theme: { quick_bar: { positioning: { anchor: "top_center", offset: { x: 0, y: 80 } } } } });
+    const afterStyle = { dialogue: { box: { color: "#fffaf0" } } };
+    done = withAction(done, "apply_style");
+    walk({ theme: afterStyle, styleFloor: styleFloorAfterApply({}, {}, afterStyle) });
+    done = withAction(withAction(done, "press_play"), "export_web");
+    expect(done).toEqual(["change_line", "add_choice", "swap_background", "change_box_colour", "move_quick_bar", "apply_style", "press_play", "export_web"]);
+  });
+});

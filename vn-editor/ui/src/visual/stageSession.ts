@@ -1,5 +1,6 @@
 /** What the stage, the panel and the shelf share while a scene is edited, and
  * the edits they make. One edit is one undo step. */
+import type { TypeAsk } from "./stageAsk";
 import { create } from "zustand";
 import type { AssetSource } from "../api/types";
 import { t, tp } from "../i18n";
@@ -78,6 +79,8 @@ interface StageSession {
   /** A line just added (step id): the stage selects it and starts typing
    * there once the player shows it (QA F11). */
   typeNew: string | null;
+  /** "Show me" in the tutorial: the stage starts typing this once it shows it (QA M1). */
+  typeAsk: TypeAsk | null;
   /** The effect opened from a moment chip (frame 08): the stage shows it with
    * a scrub bar and the panel edits it. */
   effect: EffectTarget | null;
@@ -114,6 +117,7 @@ export const useStage = create<StageSession>(() => ({
   lineTextReason: null,
   lineTextCaret: null,
   typeNew: null,
+  typeAsk: null,
   effect: null,
   effectScrub: false,
   sceneScrub: false,

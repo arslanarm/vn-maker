@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { detectLocale, en, getLocale, ru, setCurrentLocale, t, tp } from "./i18n";
+import { detectLocale, en, firstStartLocale, getLocale, ru, setCurrentLocale, t, tp } from "./i18n";
 import { issueText } from "./problems/translate";
 import issues from "./problems/__fixtures__/issues.json";
 
@@ -149,5 +149,16 @@ describe("i18n", () => {
     expect(text).toContain("полужирный");
     expect(text).toContain("будет сымитировано");
     expect(text).not.toContain("bold");
+  });
+});
+
+describe("the editor's language on a first start (QA D5)", () => {
+  it("follows the system's language until a language was chosen", () => {
+    expect(firstStartLocale(false, "ru_RU.UTF-8")).toBe("ru");
+    expect(firstStartLocale(false, "en_GB.UTF-8")).toBe("en");
+    expect(firstStartLocale(false, "de_DE")).toBe("en");
+    expect(firstStartLocale(true, "ru_RU.UTF-8")).toBeNull();
+    expect(firstStartLocale(false, null)).toBeNull();
+    expect(firstStartLocale(false, "")).toBeNull();
   });
 });

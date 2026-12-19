@@ -98,9 +98,12 @@ export function detectSnapshotSteps(input: TutorialSnapshotInput): Record<Tutori
   };
 }
 
+/** A task once done stays done (QA M2): applying a style changes the box
+ * colour back, but the author did change it. Only Reset clears progress. */
 export function completedSteps(input: TutorialSnapshotInput): TutorialStepId[] {
   const detected = detectSnapshotSteps(input);
-  return TUTORIAL_STEP_IDS.filter((id) => detected[id]);
+  const previous = new Set(input.previous ?? []);
+  return TUTORIAL_STEP_IDS.filter((id) => detected[id] || previous.has(id));
 }
 
 export function sameProgress(a: TutorialStepId[], b: TutorialStepId[]): boolean {

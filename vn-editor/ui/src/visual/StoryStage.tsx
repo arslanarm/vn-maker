@@ -22,6 +22,7 @@ import { panelCaret } from "./stagePages";
 import { scrubModeFor } from "./effectTarget";
 import { StageTyping, type LineFallback } from "./StageTyping";
 import { keepsTyping, STAGE_LEAVE_EVENT, type TypingAt } from "./stageLeave";
+import { askAction } from "./stageAsk";
 import { cycleHit, hitsAt, outlineRect, reachOf, storyTarget, type Reach } from "./storyElements";
 import { stageTab } from "./keyboardRegions";
 import { StageNote } from "./StageNote";
@@ -292,6 +293,25 @@ export function StoryStage({
     // `typingAt` reads this render's moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typeNew, hits, mode]);
+
+  // "Show me" in the tutorial: type the asked line or answer, the cursor after
+  // its last letter, once the stage shows its moment (QA M1).
+  const typeAsk = useStage((state) => state.typeAsk);
+  useEffect(() => {
+    const shownStep = snapshot?.project.scenes[sceneId]?.steps[stepIndex]?.id;
+    const action = askAction(typeAsk, { scene: sceneId, stepId: shownStep, live: mode === "live", hits });
+    if (!action) return;
+    useStage.setState({ typeAsk: null });
+    select(action.select);
+    if ("line" in action) {
+      setTyping({ stepId: action.line, start: { offset: Number.MAX_SAFE_INTEGER }, serial: Date.now(), at: typingAt(null) });
+    } else {
+      // The answer's field opens with the cursor after its last letter.
+      setAnswerTyping(action.answer);
+    }
+    // `typingAt` reads this render's moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typeAsk, hits, mode, sceneId, stepIndex, snapshot]);
 
   // Play: the story runs, nothing is being typed and the line isn't outlined.
   useEffect(() => {
