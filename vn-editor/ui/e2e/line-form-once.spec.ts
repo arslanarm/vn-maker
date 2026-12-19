@@ -74,6 +74,14 @@ for (const locale of ["en", "ru"] as const) {
     );
     await page.keyboard.type("Ten chars!");
     await expect(area).toHaveValue("Ten chars!");
+    await expect.poll(() => page.evaluate(() => {
+      const state = (window as unknown as {
+        __VN_EDITOR_STORE__: { getState(): { sceneId: string; snapshot: { project: { scenes: Record<string, { steps: Array<{ type: string; presentation?: string; text?: string }> }> } } } };
+      }).__VN_EDITOR_STORE__.getState();
+      return state.snapshot.project.scenes[state.sceneId].steps
+        .filter((step) => step.type === "line" && step.presentation === "caption")
+        .map((step) => step.text);
+    })).toEqual(["Ten chars!"]);
     await expect(showAs).toHaveCount(1);
     await expect(inspector.getByTestId("stage-caption-style")).toHaveCount(1);
   });
