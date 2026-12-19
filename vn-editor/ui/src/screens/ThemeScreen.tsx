@@ -16,6 +16,8 @@ import { elementForScreensPath, elementForThemePath, screenFamiliesForPreview, s
 import { loadVisualElements } from "../visual/registry";
 import type { VisualElementInfo } from "../visual/types";
 import { emptyScreens } from "../project/screens";
+import { themeNow } from "../theme/editNow";
+import { storedTheme } from "../v2/storedNow";
 
 function previewScreenForElement(element: VisualElementInfo, current: PreviewScreenId): PreviewScreenId {
   const screen = element.screen === "options" ? "settings" : element.screen;
@@ -394,7 +396,8 @@ export function ThemeScreen() {
   }
 
   function applyStyle(merged: Theme) {
-    const before = themeRef.current;
+    // The theme in the store now: after an Undo the effect may not have run yet (#ywu3cd6a).
+    const before = themeNow(storedTheme(), themeRef.current);
     void recordTutorialStyle(before, merged);
     themeRef.current = merged;
     setTheme(merged);
