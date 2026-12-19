@@ -692,10 +692,16 @@ mod tests {
         let project = r#"{"meta":{"format_version":10,"title":"T","start_scene":"s","assets":{"assets/images/a.png":{"licence":"cc_by","author":"Jane"}}},"characters":{},"scenes":{"s":{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}}}"#;
         let parsed: Project = serde_json::from_str(project).unwrap();
         let text = credits_markdown(project, Some("Thanks.".into())).unwrap();
-        assert_eq!(Some(text.clone()), vn_core::credits::credits_markdown(&parsed, Some("Thanks.")));
+        assert_eq!(
+            Some(text.clone()),
+            vn_core::credits::credits_markdown(&parsed, Some("Thanks."))
+        );
         assert!(text.contains("- assets/images/a.png — Jane"), "{text}");
         assert!(text.ends_with("## Other notes\n\nThanks.\n"), "{text}");
-        let none = project.replace(r#","assets":{"assets/images/a.png":{"licence":"cc_by","author":"Jane"}}"#, "");
+        let none = project.replace(
+            r#","assets":{"assets/images/a.png":{"licence":"cc_by","author":"Jane"}}"#,
+            "",
+        );
         assert_eq!(credits_markdown(&none, None), None);
         assert_eq!(credits_markdown("not json", None), None);
     }
