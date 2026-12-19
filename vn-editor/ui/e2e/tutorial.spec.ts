@@ -69,6 +69,14 @@ test("tutorial: first run, all 8 steps, style_floor, persistence, reset", async 
   await showMe(page, "swap_background");
   const shelf = page.getByTestId("stage-shelf");
   await expect(shelf.getByRole("radio", { checked: true })).toHaveText("Pictures");
+  // The moment as its card shows it (its line, step 3), not the bare picture
+  // of its first step.
+  await expect(page.getByTestId("moment-0")).toHaveClass(/active/);
+  await page.getByTestId("strip-mode-toggle").click();
+  await expect(page.getByTestId("strip-step-2")).toHaveClass(/active/);
+  await expect(page.getByTestId("strip-step-0")).not.toHaveClass(/active/);
+  await page.getByTestId("strip-mode-toggle").click();
+  await expect(page.getByTestId("moment-0")).toHaveClass(/active/);
   await expect(page.getByTestId("story-stage")).toHaveAttribute("data-stage-mode", "live", { timeout: 15_000 });
   await shelf.locator('[data-shelf-item="picture:assets/images/bg_hallway.png"]').click();
   await expect(page.getByTestId("tutorial-step-swap_background")).toHaveAttribute("data-done", "1");

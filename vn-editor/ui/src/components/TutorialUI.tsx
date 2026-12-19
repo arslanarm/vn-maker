@@ -4,6 +4,7 @@ import { useI18n } from "../I18nProvider";
 import { useEditor } from "../store";
 import { completedSteps, sameProgress } from "../tutorial/detection";
 import { isTutorialProjectPath, TUTORIAL_STEP_IDS, type TutorialStepId } from "../tutorial/types";
+import { groupMoments, momentForStep, stepForMoment } from "../scene/moments";
 import { setScenePanel } from "../v2/stage";
 import type { TypeAsk } from "../visual/stageAsk";
 import { openEffect, useStage } from "../visual/stageSession";
@@ -51,11 +52,16 @@ function runStepAction(step: TutorialStepId) {
       showOnStage("workshop", "branch", { scene: "workshop", stepId: "branch", answer: last });
       break;
     }
-    case "swap_background":
-      // The background's moment with nothing selected: the shelf's pictures.
-      showOnStage("welcome", "bg", null);
+    case "swap_background": {
+      // The background's moment, shown as its card shows it, with nothing
+      // selected: the shelf's pictures.
+      const steps = state.snapshot?.project.scenes.welcome?.steps ?? [];
+      const moments = groupMoments(steps);
+      const at = stepForMoment(moments, momentForStep(moments, Math.max(0, steps.findIndex((item) => item.id === "bg"))));
+      showOnStage("welcome", steps[at]?.id ?? "bg", null);
       useStage.setState({ shelfTab: "pictures" });
       break;
+    }
     case "change_box_colour":
     case "move_quick_bar":
       state.requestThemeView({ workspace: "design", previewScreen: "game" });
