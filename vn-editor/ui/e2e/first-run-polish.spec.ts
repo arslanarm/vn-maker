@@ -99,6 +99,15 @@ for (const lang of LANGS) {
     const usage = page.locator(".library-usage");
     await expect(usage).toHaveText(lang === "ru" ? "Нигде не используется." : "Not used anywhere.");
     await expect(usage.locator("strong")).toHaveCount(0);
+    // Credits (#itrtuxc5) on the cards of both groups, and the "no licence"
+    // filter keeps the game-look pictures in their group.
+    const frame = look.locator('[data-asset-path="assets/images/theme_button.png"]');
+    await expect(frame.getByTestId("asset-credit-badge")).toHaveCount(1);
+    await expect(page.locator('[data-asset-path="assets/images/anna_neutral.png"]').getByTestId("asset-credit-badge")).toHaveCount(1);
+    await page.getByTestId("library-no-licence").click();
+    await expect(page.getByTestId("library-no-licence")).toHaveAttribute("aria-pressed", "true");
+    await expect(look.locator('[data-asset-path="assets/images/theme_button.png"]')).toBeVisible();
+    await expect(page.locator('.library-asset-grid:not(.library-game-look *) [data-asset-path="assets/images/theme_button.png"]')).toHaveCount(0);
   });
 }
 
