@@ -24,7 +24,7 @@ import { ThemeScreen } from "./ThemeScreen";
 import { ScreenPreview } from "./ScreenPreview";
 import { ScreenCards } from "./ScreenCards";
 import { stills } from "../visual/stills";
-import { takePendingOpen, useStage } from "../visual/stageSession";
+import { openEnding, takePendingOpen, useStage } from "../visual/stageSession";
 import { deleteStepCard, duplicateStepCard, moveStepCard } from "../visual/stepCommands";
 import { escapeIn, nextRegion, panelShiftTabBack } from "../visual/keyboardRegions";
 import { focusRegion, focusStage, isFirstInPanel, presentRegions, regionOf } from "../visual/regionFocus";
@@ -185,11 +185,7 @@ export function Shell() {
       setScenePanel("step");
       return;
     }
-    if (scene.exit.type === "choice" && stepIndex == null) {
-      useEditor.getState().setVisualSelectedId(null);
-      setScenePanel("exit");
-      setExitSelected(true);
-    }
+    if (scene.exit.type === "choice" && stepIndex == null) openEnding(sceneId);
   }, [sceneId, requestedStep, requestedField, setExitSelected]);
 
   useEffect(() => {
@@ -587,7 +583,7 @@ export function Shell() {
                       mode={stripMode}
                       onSelectStep={selectStepCard}
                       onSelectMoment={selectMoment}
-                      onSelectEnding={tab === "scenes" ? () => { useEditor.getState().setVisualSelectedId(null); setScenePanel("exit"); } : undefined}
+                      onSelectEnding={tab === "scenes" ? () => openEnding(activeScene.id) : undefined}
                       onMoveStep={tab === "scenes" ? (from, to) => moveStepCard(activeScene.id, from, to) : undefined}
                       onDuplicateStep={tab === "scenes" ? (index) => duplicateStepCard(activeScene.id, index, true) : undefined}
                       onDeleteStep={tab === "scenes" ? (index) => deleteStepCard(activeScene.id, index, true) : undefined}
