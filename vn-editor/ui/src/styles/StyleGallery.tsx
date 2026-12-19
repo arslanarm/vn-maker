@@ -74,6 +74,25 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
   const saveButtonRef = useRef<HTMLButtonElement>(null);
   const assetPaths = useMemo(() => assets.map((asset) => asset.path), [assets]);
   const active = hovered ?? selected;
+  /** The try-on follows the mouse (not keyboard focus). */
+  const mouseHover = useRef(false);
+
+  // A still arriving swaps the thumbnail under the pointer, and React then
+  // drops the card's `mouseleave` (its target is the detached node). So while
+  // the mouse tries a style on, the pointer over anything outside that card
+  // ends the try.
+  const hoveredId = hovered?.id ?? null;
+  useEffect(() => {
+    if (!hoveredId) return;
+    const onOver = (event: MouseEvent) => {
+      if (!mouseHover.current) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest(".style-card-main")?.closest("[data-style-id]")?.getAttribute("data-style-id") === hoveredId) return;
+      setHovered((current) => (current?.id === hoveredId && !target?.closest(".style-card-main") ? null : current));
+    };
+    document.addEventListener("mouseover", onOver);
+    return () => document.removeEventListener("mouseover", onOver);
+  }, [hoveredId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -334,9 +353,18 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
             setStatus(null);
             setError(null);
           }}
-          onMouseEnter={() => setHovered(preset)}
+          // `mouseover`, not `mouseenter`: a still arriving swaps the thumbnail
+          // under the pointer, and React drops the enter whose `relatedTarget`
+          // is that detached node. The over event comes from the live target.
+          onMouseOver={() => {
+            mouseHover.current = true;
+            setHovered((current) => (current?.id === preset.id ? current : preset));
+          }}
           onMouseLeave={() => setHovered((current) => (current?.id === preset.id ? null : current))}
-          onFocus={() => setHovered(preset)}
+          onFocus={() => {
+            mouseHover.current = false;
+            setHovered(preset);
+          }}
           onBlur={() => setHovered((current) => (current?.id === preset.id ? null : current))}
         >
           <StillImage

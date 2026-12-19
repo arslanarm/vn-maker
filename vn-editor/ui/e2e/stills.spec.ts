@@ -168,9 +168,9 @@ test("style cards show the stage's screen in each style without touching the pro
   await page.getByRole("button", { name: "Styles", exact: true }).click();
   const cards = page.locator(".style-card-thumb");
   await expect(cards).toHaveCount(6);
-  // Keep the pointer off the cards: scrolling them under it would try each
-  // style on the stage, and every try reloads the player that draws the
-  // stills (a still on its way is then asked again from the new one).
+  // Keep the pointer off the cards so no style is being tried on while they
+  // are checked. A try swaps the style into the same player and its stills
+  // keep coming (#5viqyvy3, e2e/style-hover.spec.ts).
   await page.mouse.move(1, 1);
   for (const card of await cards.all()) {
     await card.scrollIntoViewIfNeeded();

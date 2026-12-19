@@ -61,3 +61,39 @@ export function debouncePreview<T>(delay: number, run: (value: T) => void): Prev
     },
   };
 }
+
+/** What a loaded Screens preview player was built for. An edit of any of it
+ * (the project and its own theme included) loads a new player; a style tried
+ * on is not part of it and is swapped in place (#5viqyvy3). */
+export function screenPreviewBase(parts: {
+  screen: string;
+  gameState: string;
+  creditsTab: boolean;
+  projectJson: string;
+  /** The project's theme, not the style being tried on. */
+  themeJson: string;
+  screensJson: string;
+  assetSignature: string;
+  startScene: string;
+}): string {
+  return JSON.stringify([
+    parts.screen,
+    parts.gameState,
+    parts.creditsTab,
+    parts.projectJson,
+    parts.themeJson,
+    parts.screensJson,
+    parts.assetSignature,
+    parts.startScene,
+  ]);
+}
+
+/** How the Screens preview shows a new look: `swap` sends it to the player
+ * already loaded for the same base; anything else loads a new player. */
+export function screenPreviewPlan(options: {
+  loadedBase: string | null;
+  base: string;
+  canSwap: boolean;
+}): "swap" | "reload" {
+  return options.loadedBase !== null && options.loadedBase === options.base && options.canSwap ? "swap" : "reload";
+}

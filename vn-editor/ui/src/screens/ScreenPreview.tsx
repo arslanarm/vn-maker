@@ -7,12 +7,15 @@ import { useEditor } from "../store";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import { VisualEditOverlay } from "../visual/VisualEditOverlay";
 import { connectStills, disconnectStills } from "../visual/stills";
+import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 import {
   PREVIEW_GAME_STATES,
   SUPPORTED_GAME_STATES,
   PREVIEW_SCREENS,
   debouncePreview,
   previewQuery,
+  screenPreviewBase,
+  screenPreviewPlan,
   showsCreditsTab,
   type PreviewGameState,
   type PreviewScreenId,
@@ -25,7 +28,8 @@ function nextGeneration(): string {
 }
 
 export function ScreenPreview({
-  theme,
+  theme: realTheme,
+  tryOn = null,
   screen,
   gameState,
   onScreen,
@@ -35,6 +39,9 @@ export function ScreenPreview({
   revealOnClick = false,
 }: {
   theme: Theme;
+  /** A style being tried on: shown instead of `theme`, swapped into the same
+   * player when it comes, changes and goes (no reload). */
+  tryOn?: Theme | null;
   screen: PreviewScreenId;
   gameState: PreviewGameState;
   onScreen: (screen: PreviewScreenId) => void;
@@ -57,11 +64,45 @@ export function ScreenPreview({
   const generation = useRef(0);
   const startScene = (snapshot?.project as unknown as { meta?: { start_scene?: string } })?.meta?.start_scene ?? "";
   const projectJson = JSON.stringify(snapshot?.project ?? null);
+  const theme = tryOn ?? realTheme;
+  // What the player shows: the tried style, else the project's theme.
   const themeJson = JSON.stringify(theme);
+  const realThemeJson = JSON.stringify(realTheme);
   const screensJson = JSON.stringify(snapshot?.screens ?? null);
+  const assetSignature = previewAssetSignature(snapshot?.assets ?? []);
+  // What the loaded player was built for. An edit of the project or its theme
+  // loads a new player as before; only a tried style comes and goes in place.
+  const base = screenPreviewBase({ screen, gameState, creditsTab, projectJson, themeJson: realThemeJson, screensJson, assetSignature, startScene });
+  const loadedBase = useRef<string | null>(null);
+  // The theme last handed to the player ("" until its first swap).
+  const frameContent = useRef("");
+  const swap = useRef({ known: false, supported: false, limit: PREVIEW_SWAP_LIMIT_BYTES });
+  // Bumped when the player says what it can do, so a waiting swap goes out.
+  const [capsTick, setCapsTick] = useState(0);
+  // Swaps sent to this player (tests wait on it instead of on time).
+  const [swaps, setSwaps] = useState(0);
+  const urlRef = useRef("");
+  urlRef.current = url;
+  const readyRef = useRef(false);
+  readyRef.current = ready;
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     if (!snapshot || !startScene) return;
+    const plan = screenPreviewPlan({
+      loadedBase: loadedBase.current,
+      base,
+      // A player still loading gets the new content once it is ready.
+      canSwap: canHotSwap({
+        supported: swap.current.supported || !swap.current.known || !readyRef.current,
+        currentUrl: urlRef.current,
+        projectJson,
+        themeJson,
+        limit: swap.current.limit,
+      }),
+    });
+    // The swap effect below sends the tried style to the same player.
+    if (plan === "swap") return;
     const seq = generation.current + 1;
     generation.current = seq;
     let cancelled = false;
@@ -78,7 +119,14 @@ export function ScreenPreview({
           });
           if (cancelled || generation.current !== seq) return;
           const sep = info.url.includes("?") ? "&" : "?";
+          loadedBase.current = base;
+          // The ready player is handed its project and theme once, as before
+          // (the browser mock learns the theme only from a swap).
+          frameContent.current = "";
+          // Until the new player says it can swap.
+          swap.current = { known: false, supported: false, limit: PREVIEW_SWAP_LIMIT_BYTES };
           setReady(false);
+          setSwaps(0);
           setMock(Boolean(info.mock));
           setUrl(`${info.url}${sep}${previewQuery(screen, gameState, creditsTab)}&still=1&audio=0&visual_edit=1`);
           setError(null);
@@ -92,14 +140,30 @@ export function ScreenPreview({
       cancelled = true;
       debouncer.cancel();
     };
-  }, [api, creditsTab, gameState, projectJson, screen, screensJson, snapshot, startScene, themeJson]);
+    // `base` covers screen, state, credits tab, project, theme, screens and assets.
+  }, [api, base, projectJson, snapshot, startScene, themeJson, reloadTick]);
 
   // The player on the stage also draws the stills on the strip and style cards.
   useEffect(() => {
     if (!url) return;
     const onMessage = (event: MessageEvent) => {
       const source = frameRef.current?.contentWindow;
-      if (source && event.source === source) connectStills(frameRef, source, url, event.data);
+      if (!source || event.source !== source) return;
+      const data = event.data as { type?: string; swap_project?: boolean; max_swap_bytes?: number } | null;
+      if (data?.type === "vn-preview-capabilities") {
+        swap.current = {
+          known: true,
+          supported: Boolean(data.swap_project),
+          limit: Number(data.max_swap_bytes ?? PREVIEW_SWAP_LIMIT_BYTES),
+        };
+        setCapsTick((tick) => tick + 1);
+      } else if (data?.type === "vn-preview-error" && swap.current.supported) {
+        // A refused swap falls back to one reload, as in the scene preview.
+        swap.current = { known: true, supported: false, limit: PREVIEW_SWAP_LIMIT_BYTES };
+        loadedBase.current = null;
+        setReloadTick((tick) => tick + 1);
+      }
+      connectStills(frameRef, source, url, event.data);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
@@ -115,8 +179,21 @@ export function ScreenPreview({
     return () => window.removeEventListener("message", onMessage);
   }, [screen]);
 
+  // A tried style (and the theme back after it) goes to the ready player in
+  // place: no reload, and the stills it draws for the cards keep coming. Cards
+  // name their own theme, so they need not be asked again.
   useEffect(() => {
     if (!ready || !url) return;
+    const content = themeJson;
+    if (content === frameContent.current) return;
+    // Wait for the player to say whether it can swap.
+    if (!swap.current.known) return;
+    if (!swap.current.supported) {
+      // A player that cannot swap is loaded again with the new content.
+      loadedBase.current = null;
+      setReloadTick((tick) => tick + 1);
+      return;
+    }
     try {
       frameRef.current?.contentWindow?.postMessage(
         {
@@ -130,7 +207,9 @@ export function ScreenPreview({
     } catch {
       // cross-origin preview (real player) receives the snapshot another way
     }
-  }, [projectJson, ready, screensJson, themeJson, url]);
+    frameContent.current = content;
+    setSwaps((count) => count + 1);
+  }, [projectJson, ready, screensJson, themeJson, url, capsTick]);
 
   // Browser mock player is static HTML; tint its title screen with the active
   // theme colours so style try-on and theme edits remain visible on the stage.
@@ -206,6 +285,7 @@ export function ScreenPreview({
             data-preview-state={screen === "game" ? gameState : ""}
             data-preview-ready={ready ? "1" : "0"}
             data-preview-size={size}
+            data-preview-swaps={swaps}
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
           />
         )}

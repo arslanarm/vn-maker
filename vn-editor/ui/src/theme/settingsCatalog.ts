@@ -64,6 +64,8 @@ export interface Setting {
   options?: Record<string, Text>;
   /** What an empty value means. */
   whenEmpty?: Text;
+  /** A colour the player really draws when the value is empty (the swatch shows it filled). */
+  emptyColor?: string;
   search: { en: string[]; ru: string[] };
   /** Position among the owner's main settings in the inspector, from 0. */
   top?: number;
@@ -715,7 +717,7 @@ group("items", tx("Settings in the group", "Настройки в группе")
     "display.fullscreen": tx("Fullscreen", "Полный экран"),
     "skip.unread": tx("Skip unread lines", "Пропускать непрочитанное"),
     "skip.after_choices": tx("Keep skipping after a choice", "Пропускать и после выбора"),
-    "accessibility.reduce_motion": tx("Less motion", "Меньше движения"),
+    "accessibility.reduce_motion": tx("Reduce motion", "Уменьшить движение"),
     "accessibility.text_scale": tx("Text size", "Размер текста"),
     "text.typeface": tx("Font", "Шрифт"),
     "text.speed": tx("Text speed", "Скорость текста"),
@@ -996,7 +998,7 @@ captionFrame("image", tx("Picture frame", "Рамка-картинка"), tx("Yo
 captionFrame("mode", tx("How the picture fits", "Как вписать картинку"), tx("Keep the corners, show the whole picture, or stretch all of it", "Сохранить углы, показать картинку целиком или растянуть всю"), pick({ nine_slice: tx("Keep the corners", "Сохранить углы"), fit: tx("Show whole", "Показать целиком"), stretch: tx("Stretch", "Растянуть") }, W.edges));
 pictureEdges(captionFrame, "slice");
 inside(captionFrame, "padding", tx("the words", "слов"), 500);
-captionFrame("color", tx("Colour", "Цвет"), tx("The fill behind a caption without a picture", "Заливка под субтитром, если нет картинки"), color, { whenEmpty: tx("Black", "Чёрный") });
+captionFrame("color", tx("Colour", "Цвет"), tx("The fill behind a caption without a picture", "Заливка под субтитром, если нет картинки"), color, { whenEmpty: tx("Black", "Чёрный"), emptyColor: "#000000" });
 captionFrame("opacity", tx("See-through", "Прозрачность"), tx("How much of the scene shows through behind the words", "Насколько сквозь фон субтитра видно сцену"), seeThrough);
 for (const entry of ALL.slice(at)) entry.whenEmpty ??= tx("No frame", "Без рамки");
 
@@ -1077,7 +1079,7 @@ strings("settings", "options.tabs", tx("Words on the screen", "Слова на �
   ["decimal_separator", "Decimal sign", "Десятичный знак", "A point or a comma, as in 2.5 or 2,5", "Точка или запятая, как в 2.5 или 2,5"],
   ["skip_unread", "Skip unread lines", "Пропускать непрочитанное", "Skipping also runs through new lines", "Пропуск идёт и по новым репликам"],
   ["skip_after_choices", "Keep skipping after a choice", "Пропускать и после выбора", "Skipping does not stop at an answer", "Пропуск не останавливается после ответа"],
-  ["reduce_motion", "Less motion", "Меньше движения", "Turns off shaking and moving effects", "Убирает тряску и движущиеся эффекты"],
+  ["reduce_motion", "Reduce motion", "Уменьшить движение", "Turns off shaking and moving effects", "Убирает тряску и движущиеся эффекты"],
   ["text_scale", "Text size", "Размер текста", "Makes the dialogue bigger", "Увеличивает текст диалога"],
   ["typeface", "Font", "Шрифт", "Lets the player choose a font", "Позволяет игроку выбрать шрифт"],
   ["fullscreen", "Fullscreen", "Полный экран", "The game fills the whole screen", "Игра занимает весь экран"],
