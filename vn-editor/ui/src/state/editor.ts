@@ -26,6 +26,7 @@ import {
 } from "../tutorial/types";
 import type {
   EditorApi,
+  NewProjectRequest,
   PreviewInfo,
   ProjectSnapshot,
   RecentProject,
@@ -144,12 +145,7 @@ export interface EditorState {
   refreshAssets(): Promise<void>;
   openDemo(): Promise<void>;
   openPath(path: string): Promise<void>;
-  create(req: {
-    parent_dir: string;
-    title: string;
-    base_width: number;
-    base_height: number;
-  }): Promise<void>;
+  create(req: NewProjectRequest): Promise<void>;
   save(): Promise<boolean>;
   saveIfDirty(): Promise<boolean>;
   undo(): void;

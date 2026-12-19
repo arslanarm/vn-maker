@@ -20,6 +20,7 @@ pub mod rich;
 pub mod save;
 pub mod screens;
 pub mod settings_schema;
+pub mod starter;
 pub mod story;
 pub mod style;
 pub mod theme;

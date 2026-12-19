@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { t } from "../i18n";
+import { getLocale, t } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { LanguageSwitch } from "../components/LanguageSwitch";
 import { HelpMenu } from "../components/TutorialUI";
@@ -35,7 +35,7 @@ export function Welcome() {
   }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    await create({ parent_dir: parent, title, base_width: picked.width, base_height: picked.height });
+    await create({ parent_dir: parent, title, base_width: picked.width, base_height: picked.height, lang: getLocale() });
   }
   async function openFolder() {
     const folder = await useEditor.getState().api.pickFolder(t("welcome.pickProjectFolder"));
@@ -85,6 +85,7 @@ export function Welcome() {
           <form onSubmit={submit} className="form v2-welcome-form">
             <label>{t("welcome.title")}<input data-testid="welcome-title" value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
             <label>{t("welcome.parent")}<span className="row"><input data-testid="welcome-parent" value={parent} onChange={(event) => setParent(event.target.value)} required /><button type="button" onClick={() => void pickParent()}>{t("common.choose")}</button></span></label>
+            <p className="muted v2-welcome-lang-note" data-testid="welcome-lang-note">{t("welcome.gameLanguage")}</p>
             <label>{t("welcome.resolution")}<select value={resolution} onChange={(event) => setResolution(Number(event.target.value))}>{RESOLUTIONS.map((option, index) => <option key={option.label} value={index}>{option.label}</option>)}</select></label>
             <div className="row"><button className="primary" type="submit" disabled={saving || !title.trim()}>{t("welcome.create")}</button><button type="button" onClick={() => setCreating(false)}>{t("common.cancel")}</button></div>
           </form>

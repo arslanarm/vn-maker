@@ -8,6 +8,7 @@ import init, {
   parse_style as wasmParseStyle,
   validate_style as wasmValidateStyle,
   bundled_style_presets as wasmBundledStylePresets,
+  starter_project as wasmStarterProject,
 } from "../wasm/vn_core_wasm.js";
 import { t } from "../i18n";
 import { screensHaveContent } from "../project/screens";
@@ -356,8 +357,11 @@ async function emptySnapshot(
   title: string,
   baseWidth: number,
   baseHeight: number,
+  lang = "en",
 ): Promise<ProjectSnapshot> {
   const id = slug(title);
+  // The same starter words as the desktop editor, from vn-core (QA D1).
+  const starter = JSON.parse(wasmStarterProject(lang, baseWidth, baseHeight)) as { scene_title: string; theme: Theme };
   const project: Project = {
     meta: {
       format_version: 9,
@@ -370,17 +374,14 @@ async function emptySnapshot(
     scenes: {
       start: {
         id: "start",
-        title: "Start",
+        title: starter.scene_title,
         graph_pos: { x: 0, y: 0 },
         steps: [],
         exit: { type: "end" },
       },
     },
   };
-  const theme =
-    baseWidth !== 1280 || baseHeight !== 720
-      ? ({ theme_version: 2, screen: { base_width: baseWidth, base_height: baseHeight } } as Theme)
-      : null;
+  const theme: Theme | null = starter.theme;
   const report = await validate(project, theme, null, []);
   return {
     project,
@@ -655,7 +656,7 @@ export const mockApi: EditorApi = {
     return snapshot;
   },
   async projectCreate(req) {
-    snapshot = await emptySnapshot(req.title, req.base_width, req.base_height);
+    snapshot = await emptySnapshot(req.title, req.base_width, req.base_height, req.lang);
     lastPath = slug(req.title);
     diskHash = mockSnapshotHash(snapshot.project, snapshot.theme, snapshot.screens);
     snapshot = { ...snapshot, disk_hash: diskHash };

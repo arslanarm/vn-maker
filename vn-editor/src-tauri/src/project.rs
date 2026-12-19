@@ -480,6 +480,7 @@ pub fn create_project(
     title: &str,
     base_width: u32,
     base_height: u32,
+    lang: &str,
 ) -> Result<(PathBuf, ProjectSnapshot), CreateProjectError> {
     if title.trim().is_empty() {
         return Err(CreateProjectError::InvalidTitle);
@@ -529,7 +530,7 @@ pub fn create_project(
             "start".to_string(),
             Scene {
                 id: "start".into(),
-                title: "Start".into(),
+                title: vn_core::starter::starter_scene_title(lang).into(),
                 graph_pos: GraphPos { x: 0.0, y: 0.0 },
                 steps: Vec::new(),
                 exit: Exit::End,
@@ -538,14 +539,12 @@ pub fn create_project(
             },
         )]),
     };
-    let theme = if base_width != 1280 || base_height != 720 {
-        let mut theme = Theme::default();
-        theme.screen.base_width = base_width;
-        theme.screen.base_height = base_height;
-        Some(theme)
-    } else {
-        None
-    };
+    // The game's words start in the editor's language (QA D1).
+    let theme = Some(vn_core::starter::starter_theme(
+        lang,
+        base_width,
+        base_height,
+    ));
     write_project(&root, &project, &theme, &None).map_err(CreateProjectError::Io)?;
     let assets = list_assets(&root).map_err(CreateProjectError::Io)?;
     let snapshot = snapshot(&root, project, theme, None, assets).map_err(CreateProjectError::Io)?;
@@ -670,7 +669,7 @@ mod tests {
     fn create_writes_canonical_project_and_reopens() {
         let parent = temp_dir("create");
         std::fs::create_dir_all(&parent).unwrap();
-        let (root, snapshot) = create_project(&parent, "My Novel", 1920, 1080).unwrap();
+        let (root, snapshot) = create_project(&parent, "My Novel", 1920, 1080, "en").unwrap();
         assert_eq!(snapshot.project.meta.title, "My Novel");
         assert_eq!(snapshot.project.meta.start_scene, "start");
         assert!(snapshot.project.meta.game_id.is_some());
@@ -687,10 +686,10 @@ mod tests {
     fn save_removes_only_stale_entity_files_and_theme() {
         let parent = temp_dir("save");
         std::fs::create_dir_all(&parent).unwrap();
-        let (root, snapshot) = create_project(&parent, "Save Test", 1280, 720).unwrap();
+        let (root, snapshot) = create_project(&parent, "Save Test", 1280, 720, "en").unwrap();
         std::fs::write(root.join("characters/old.json"), b"{}").unwrap();
         std::fs::write(root.join("assets/keep.txt"), b"keep").unwrap();
-        assert!(!root.join("theme.json").is_file());
+        assert!(root.join("theme.json").is_file());
 
         let mut project = snapshot.project.clone();
         project.scenes.insert(
@@ -708,7 +707,28 @@ mod tests {
         let result = write_project(&root, &project, &None, &None).unwrap();
         assert!(result.written.contains(&"scenes/start.json".to_string()));
         assert!(result.removed.contains(&"characters/old.json".to_string()));
+        assert!(result.removed.contains(&"theme.json".to_string()));
         assert!(root.join("assets/keep.txt").is_file());
+        std::fs::remove_dir_all(&parent).ok();
+    }
+
+    #[test]
+    fn a_project_made_in_russian_starts_with_russian_game_words() {
+        let parent = temp_dir("create-ru");
+        std::fs::create_dir_all(&parent).unwrap();
+        let (root, snapshot) = create_project(&parent, "Моя новелла", 1280, 720, "ru").unwrap();
+        assert_eq!(snapshot.project.scenes["start"].title, "Начало");
+        let (_project, theme, _screens, _assets) = read_project_dir(&root).unwrap();
+        let theme = theme.unwrap();
+        assert_eq!(theme.strings.menu.new_game, "Новая игра");
+        assert_eq!(theme.strings.headings.the_end, "Конец");
+        assert_eq!(theme.strings.title.subtitle, "");
+        assert_eq!(theme.screen.base_width, 1280);
+
+        let (root_en, snapshot_en) = create_project(&parent, "My Novel", 1280, 720, "en").unwrap();
+        assert_eq!(snapshot_en.project.scenes["start"].title, "Start");
+        let (_, theme_en, _, _) = read_project_dir(&root_en).unwrap();
+        assert_eq!(theme_en.unwrap().strings.menu.new_game, "New Game");
         std::fs::remove_dir_all(&parent).ok();
     }
 
@@ -723,7 +743,7 @@ mod tests {
     fn credits_text_is_read_written_and_counts_live_for_missing_credits() {
         let parent = temp_dir("credits");
         std::fs::create_dir_all(&parent).unwrap();
-        let (root, snapshot) = create_project(&parent, "Credits", 1280, 720).unwrap();
+        let (root, snapshot) = create_project(&parent, "Credits", 1280, 720, "en").unwrap();
         std::fs::create_dir_all(root.join("assets/images")).unwrap();
         std::fs::write(root.join("assets/images/bg.png"), b"png").unwrap();
         // No file yet: an empty CREDITS.md text, and the warning stays.
@@ -877,12 +897,13 @@ mod tests {
     fn the_default_folder_is_made_but_a_far_missing_one_is_refused() {
         let base = temp_dir("default-parent");
         std::fs::create_dir_all(&base).unwrap();
-        let (root, _) = create_project(&base.join("VN-Maker"), "Моя новелла", 1280, 720).unwrap();
+        let (root, _) =
+            create_project(&base.join("VN-Maker"), "Моя новелла", 1280, 720, "en").unwrap();
         assert!(root.ends_with("VN-Maker/моя_новелла"), "{}", root.display());
         assert!(root.join("project.json").is_file());
         let far = base.join("missing").join("VN-Maker");
         assert!(matches!(
-            create_project(&far, "Far", 1280, 720),
+            create_project(&far, "Far", 1280, 720, "en"),
             Err(CreateProjectError::ParentMissing(_))
         ));
         std::fs::remove_dir_all(&base).ok();
@@ -892,7 +913,7 @@ mod tests {
     fn existing_folder_is_refused() {
         let parent = temp_dir("exists");
         std::fs::create_dir_all(parent.join("taken")).unwrap();
-        let error = create_project(&parent, "Taken", 1280, 720).unwrap_err();
+        let error = create_project(&parent, "Taken", 1280, 720, "en").unwrap_err();
         assert_eq!(
             error,
             CreateProjectError::AlreadyExists(format!(
@@ -906,7 +927,7 @@ mod tests {
         assert!(error.to_string().contains("already exists"), "{error}");
         assert_eq!(error.to_app_error().code, "project.create.exists");
         assert_eq!(
-            create_project(&parent, "  ", 1280, 720)
+            create_project(&parent, "  ", 1280, 720, "en")
                 .unwrap_err()
                 .to_app_error()
                 .code,
@@ -941,7 +962,7 @@ mod tests {
 
         let parent = temp_dir("screens-roundtrip");
         std::fs::create_dir_all(&parent).unwrap();
-        let (root, _) = create_project(&parent, "Screens RT", 1280, 720).unwrap();
+        let (root, _) = create_project(&parent, "Screens RT", 1280, 720, "en").unwrap();
         std::fs::write(root.join("screens.json"), &original).unwrap();
         let mut project = project;
         project.meta.title = "Screens RT".into();
@@ -958,7 +979,7 @@ mod tests {
     fn screens_absent_invalid_canonical_and_deleted_only_when_empty() {
         let parent = temp_dir("screens-files");
         std::fs::create_dir_all(&parent).unwrap();
-        let (root, snapshot) = create_project(&parent, "Screens Files", 1280, 720).unwrap();
+        let (root, snapshot) = create_project(&parent, "Screens Files", 1280, 720, "en").unwrap();
         assert!(snapshot.screens.is_none());
         assert!(!root.join("screens.json").is_file());
         let (project, theme, screens, _) = read_project_dir(&root).unwrap();
@@ -1005,7 +1026,7 @@ mod tests {
     fn nested_animation_sidecar_is_read_recursively() {
         let parent = temp_dir("nested-anim");
         std::fs::create_dir_all(&parent).unwrap();
-        let (root, snapshot) = create_project(&parent, "Nested Anim", 1280, 720).unwrap();
+        let (root, snapshot) = create_project(&parent, "Nested Anim", 1280, 720, "en").unwrap();
         let sidecar = root.join("assets/images/sub/x.anim.json");
         std::fs::create_dir_all(sidecar.parent().unwrap()).unwrap();
         std::fs::write(
@@ -1040,7 +1061,7 @@ mod tests {
     fn corrupted_project_and_newer_version_map_to_plain_error_codes() {
         let parent = temp_dir("format-errors");
         std::fs::create_dir_all(&parent).unwrap();
-        let (root, _) = create_project(&parent, "Broken", 1280, 720).unwrap();
+        let (root, _) = create_project(&parent, "Broken", 1280, 720, "en").unwrap();
         std::fs::write(root.join("project.json"), "{ not json").unwrap();
         let error = read_project_dir(&root).unwrap_err().to_app_error();
         assert_eq!(error.code, "format.parse");

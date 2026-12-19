@@ -219,6 +219,8 @@ export interface NewProjectRequest {
   title: string;
   base_width: number;
   base_height: number;
+  /** The editor's language: a "ru" project starts with Russian game words (QA D1). */
+  lang?: string;
 }
 
 export interface AudioSupport {
