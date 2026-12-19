@@ -486,8 +486,8 @@ everything else the player sees around the story. It has its own guide:
 
 **Project** (Проект) holds the story's title, the scene it starts with, the save
 ID and the variables: the things your story remembers. **+ New variable**
-(+ Новая переменная) puts the cursor in the new variable's name; the note under
-the button offers **Undo** (Отменить).
+(+ Новая переменная) adds it at the end of the list and puts the cursor in its
+name; the note right under it offers **Undo** (Отменить).
 
 A new project starts with the game's own words (menus, headings, hints, the
 first scene «Начало») in the editor's language, so a project made in Russian
