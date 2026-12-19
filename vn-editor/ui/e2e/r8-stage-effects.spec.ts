@@ -264,6 +264,9 @@ for (const lang of LANGS) {
 
     // Play it: the stage as the player sees it, and click both zones.
     await page.getByTestId("hotspot-tool-player").click();
+    // The player has the last edit (the goto) before the zones are clicked:
+    // a later still would draw them again, unvisited (#3wk99z9q).
+    await expect(page.getByTestId("preview-frame")).toHaveAttribute("data-still-settled", "1");
     const player = page.frameLocator('iframe[data-testid="preview-frame"]');
     for (const id of ["hotspot_1", "hotspot_2"]) {
       const spot = player.locator(`[data-hotspot="${id}"]`);

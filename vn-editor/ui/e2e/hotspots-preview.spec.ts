@@ -159,10 +159,17 @@ test("view nav arrow switches view, hint/show-all work, once hides, «Around Ann
   await addHotspotsStep(page);
   const item = panel(page).getByTestId("hotspot-fields");
   await item.getByRole("switch", { name: "Once" }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
+    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].once;
+  })).toBe(true);
   const frame = await waitMockFrame(page);
   await expect(frame.locator('[data-hotspot="hotspot_1"]')).toBeVisible();
   // R8: zones on the stage cover the picture until "Show as player sees".
   await page.getByTestId("hotspot-tool-player").click();
+  // The player has the "Once" edit before the zone is clicked: a later still
+  // would draw the zone again (#3wk99z9q).
+  await expect(page.getByTestId("preview-frame")).toHaveAttribute("data-still-settled", "1");
   const layer = frame.locator("#still-hotspots");
   await frame.locator("body").dispatchEvent("keydown", { code: "Space", key: " " });
   await expect(layer).toHaveClass(/show-all/);
