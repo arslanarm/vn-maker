@@ -289,6 +289,7 @@ function CreditsSection() {
   const assets = useEditor((state) => state.snapshot?.assets ?? []);
   const setCreditsText = useEditor((state) => state.setCreditsText);
   const endHistoryGroup = useEditor((state) => state.endHistoryGroup);
+  const hasAssetCredits = useEditor((state) => Object.keys(state.snapshot?.project.meta.assets ?? {}).length > 0);
   const field = useRef<HTMLTextAreaElement>(null);
   const text = credits?.text ?? "";
   const unfilled = unfilledCreditLines(text);
@@ -303,6 +304,7 @@ function CreditsSection() {
     <section className="project-credits" data-testid="project-credits">
       <h3>{t("project.credits.title")}</h3>
       <p className="project-credits-hint">{t("project.credits.hint")}</p>
+      {hasAssetCredits && <p className="project-credits-hint" data-testid="credits-other-notes">{t("credits.formHint")}</p>}
       <textarea
         ref={field}
         data-project-field="credits"

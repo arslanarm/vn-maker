@@ -110,7 +110,11 @@ addFamily("type_mismatch", "A value has the wrong type for its variable. Choose 
   ["shake_duration", "Camera shake duration is {actual} ms, so it won’t be visible. Increase the duration.", "Длительность тряски камеры {actual} мс, поэтому её не будет видно. Увеличьте длительность."],
 ]);
 add("unrenderable_characters", "The font can’t show characters {chars} in this text. Choose a font that covers them or remove those characters.", "Шрифт не может показать символы {chars} в этом тексте. Выберите шрифт с их поддержкой или уберите эти символы.");
-add("missing_credits", "Some files have no credits yet. Write who made them and under which licence in Project → Credits and licences.", "У некоторых файлов не указаны авторы и лицензии. Напишите, кто их сделал и по какой лицензии, в «Проект → Авторы и лицензии».");
+addFamily("missing_credits", "Some files have no credits yet. Write who made them and under which licence in Project → Credits and licences.", "У некоторых файлов не указаны авторы и лицензии. Напишите, кто их сделал и по какой лицензии, в «Проект → Авторы и лицензии».", [
+  ["author", "“{name}” is {licence} but has no author. Add the author.", "У «{name}» лицензия {licence}, но не указан автор. Укажите автора."],
+  ["licence_text", "“{name}” has an Other licence with no terms. Describe them.", "У «{name}» лицензия «Другая», но не описаны условия. Опишите их."],
+  ["unknown_asset", "There is a credit entry for “{name}”, but the project has no such file.", "Есть запись об авторе для «{name}», но такого файла в проекте нет."],
+]);
 
 // --- Animations ---------------------------------------------------------
 addFamily("animation_invalid", "The animation file is invalid. Re-import it or check its settings.", "Файл анимации некорректен. Импортируйте его заново или проверьте настройки.", [
@@ -307,7 +311,7 @@ export const TARGET_ACTIONS: Record<
   theme_reset: { en: "Reset theme", ru: "Сбросить тему", handler: "resetTheme" },
   screens_field: { en: "Open Screens content", ru: "Открыть содержимое экранов", handler: "focusScreensField" },
   screens_element: { en: "Open screen element", ru: "Открыть элемент экрана", handler: "selectScreensElement" },
-  asset: { en: "Open Assets", ru: "Открыть ресурсы", handler: "openAsset" },
+  asset: { en: "Open in Library", ru: "Открыть в Библиотеке", handler: "openAsset" },
   project_field: { en: "Open Project setting", ru: "Открыть настройку проекта", handler: "focusProjectField" },
   export_target: { en: "Open Export", ru: "Открыть экспорт", handler: "openExportTarget" },
   project_folder: { en: "Open project folder", ru: "Открыть папку проекта", handler: "openProjectFolder" },

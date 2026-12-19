@@ -33,7 +33,9 @@ pub use vn_core::bundle::{
 /// bumps map down (v9 variable names → player v8).
 pub fn player_format_version(project_format: u32) -> u32 {
     match project_format {
-        9 => 8,
+        // v9 (variable names) and v10 (asset credits) add editor-only data
+        // that `player_facing_project` strips: the player still reads v8.
+        9 | 10 => 8,
         other => other,
     }
 }
@@ -47,6 +49,7 @@ pub fn player_facing_project(project: &Project) -> Project {
     for variable in &mut player.meta.variables {
         variable.name = None;
     }
+    player.meta.assets.clear();
     player
 }
 /// Pinned full font cached by `scripts/fetch-font.sh` (gitignored).

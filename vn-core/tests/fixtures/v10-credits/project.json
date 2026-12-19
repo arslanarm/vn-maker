@@ -1,0 +1,32 @@
+{
+  "format_version": 10,
+  "title": "Credits",
+  "start_scene": "s",
+  "variables": [],
+  "assets": {
+    "assets/audio/rain.ogg": {
+      "licence": "cc0",
+      "source": "freesound.org/s/12345"
+    },
+    "assets/fonts/Game.ttf": {
+      "licence": "ofl",
+      "author": "Font Foundry"
+    },
+    "assets/images/anna.png": {
+      "licence": "own"
+    },
+    "assets/images/bg_roof.png": {
+      "licence": "cc_by",
+      "author": "Jane Doe",
+      "source": "https://example.org/roof"
+    },
+    "assets/images/logo.png": {
+      "licence": "other",
+      "licence_text": "Used with permission of X"
+    },
+    "assets/images/sky.png": {
+      "licence": "cc_by_sa",
+      "author": "Sam Roe"
+    }
+  }
+}

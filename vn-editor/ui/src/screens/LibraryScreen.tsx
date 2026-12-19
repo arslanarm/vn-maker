@@ -14,8 +14,10 @@ import { t, tp, getLocale } from "../i18n";
 import { errorMessage, errorPresentation } from "../errors";
 import { presentError } from "../problems/present";
 import { formatFileSize } from "../project/exportSteps";
-import { assetDeleteStep, assetReferences, formatAssetReference } from "../project/references";
+import { assetDeleteStep, assetReferences, formatAssetReference, removeAssetCredit } from "../project/references";
 import { CharactersScreen } from "./CharactersScreen";
+import { AssetCreditBlock } from "./AssetCreditBlock";
+import { assetsWithoutLicence, creditBadge, markOwnWork, type CreditBadge } from "../project/assetCredits";
 import { gameLookImages } from "../project/themeImages";
 import { useThemeImageSlices } from "../project/useThemeImages";
 import { loadAudioSupport, startAudioPreview } from "../assets/audio";
@@ -61,7 +63,7 @@ export type PendingAsset = { path: string; section: Section };
 
 /**
  * One step of the Library's asset selection (section/selection effect).
- * `pending` is an asset another screen asked to open ("Open Assets"): it wins
+ * `pending` is an asset another screen asked to open ("Open in Library"): it wins
  * over the first-in-section default once its section is shown. Until then the
  * step changes nothing, so an effect running with the old section in the same
  * commit can't clear the requested asset (P6 F4).
@@ -232,6 +234,7 @@ function AssetDetail({
   onRename,
   onDelete,
   gameLook,
+  focusCredit,
 }: {
   asset: AssetEntry;
   project: Project;
@@ -249,6 +252,7 @@ function AssetDetail({
   onDelete: () => void;
   /** The picture sits under "Game look". */
   gameLook: boolean;
+  focusCredit?: boolean;
 }) {
   const refs = assetReferences(project, theme, screens, asset.path);
   return (
@@ -297,7 +301,20 @@ function AssetDetail({
           </ul>
         )}
       </div>
+      {asset.kind !== "licence" && !asset.animation_source && <AssetCreditBlock asset={asset} focusIssue={focusCredit} />}
     </div>
+  );
+}
+
+function CreditBadgeView({ badge }: { badge: CreditBadge | null }) {
+  if (!badge) return null;
+  if (badge.kind === "missing") {
+    return <span className="asset-credit-badge missing" data-testid="asset-credit-badge" data-licence="" title={t("credits.badge.missing")} aria-label={t("credits.badge.missing")} />;
+  }
+  return (
+    <span className="asset-credit-badge" data-testid="asset-credit-badge" data-licence={badge.licence}>
+      {t(`credits.badge.${badge.licence}` as Parameters<typeof t>[0])}
+    </span>
   );
 }
 
@@ -323,6 +340,12 @@ export function LibraryScreen() {
   const [newName, setNewName] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ asset: AssetEntry; refs: string[] } | null>(null);
   const [animationOpen, setAnimationOpen] = useState(false);
+  // "No licence (N)": the files without a licence when the chip was pressed,
+  // kept in the list while the artist fills them in.
+  const [noLicencePaths, setNoLicencePaths] = useState<string[] | null>(null);
+  const [focusCredit, setFocusCredit] = useState<string | null>(null);
+  const [ownConfirm, setOwnConfirm] = useState(false);
+  const [ownDone, setOwnDone] = useState<{ count: number; project: Project } | null>(null);
   const audioStop = useRef<(() => void) | null>(null);
   useEffect(() => () => audioStop.current?.(), []);
   useEffect(() => {
@@ -336,6 +359,8 @@ export function LibraryScreen() {
     if (latest && asset) {
       const target = assetSection(asset, latest.project, latest.theme, latest.screens);
       pendingAsset.current = { path: requestedAsset, section: target };
+      setNoLicencePaths(null);
+      setFocusCredit(requestedAsset);
       setSection(target);
       setSelectedCharacter(null);
       setSelectedAsset(requestedAsset);
@@ -396,12 +421,18 @@ export function LibraryScreen() {
     [snapshot?.assets],
   );
 
+  const missingLicence = useMemo(
+    () => (project ? assetsWithoutLicence(project, artAssets, snapshot?.theme) : []),
+    [artAssets, project, snapshot?.theme],
+  );
   const sectionAssets = useMemo(() => {
-    if (!project || !snapshot || section === "characters") return [];
+    if (!project || !snapshot) return [];
+    if (noLicencePaths) return artAssets.filter((asset) => noLicencePaths.includes(asset.path));
+    if (section === "characters") return [];
     return artAssets.filter(
       (asset) => assetSection(asset, project, snapshot.theme, snapshot.screens) === section,
     );
-  }, [artAssets, project, section, snapshot]);
+  }, [artAssets, project, section, snapshot, noLicencePaths]);
 
   useEffect(() => {
     if (!project) return;
@@ -412,7 +443,8 @@ export function LibraryScreen() {
 
   useEffect(() => {
     const step = assetSelectionStep({
-      section,
+      // The chip list spans sections; any asset section gives the same step.
+      section: noLicencePaths ? "pictures" : section,
       paths: sectionAssets.map((asset) => asset.path),
       selected: selectedAsset,
       pending: pendingAsset.current,
@@ -420,7 +452,7 @@ export function LibraryScreen() {
     if (step.pendingDone) pendingAsset.current = null;
     if (step.selected !== undefined) setSelectedAsset(step.selected);
     if (step.clearCharacter) setSelectedCharacter(null);
-  }, [section, sectionAssets, selectedAsset]);
+  }, [section, sectionAssets, selectedAsset, noLicencePaths]);
 
   if (!snapshot || !project) return null;
   const gameLook = themeSlices.slices ? gameLookImages(themeSlices.slices, themeSlices.earlier) : new Set<string>();
@@ -595,8 +627,12 @@ export function LibraryScreen() {
         setPendingDelete({ asset, refs: step.refs.map(formatAssetReference) });
         return;
       }
-      await api.assetsDelete({ asset: asset.path, force: step.force });
+      const report = await api.assetsDelete({ asset: asset.path, force: step.force });
       setPendingDelete(null);
+      // The file's credit entry goes with it, under the same confirmation. The
+      // removal is an edit, so Undo brings the entry back (the file stays
+      // deleted): Problems then offers "Remove entry" (#itrtuxc5).
+      if (report.removed !== false) useEditor.getState().mutateProject((project) => removeAssetCredit(project, asset.path));
       await refresh();
       // The missing file shows up in Problems right away, with its fix, so
       // Problems and the preview banner never disagree.
@@ -626,8 +662,8 @@ export function LibraryScreen() {
     }
   }
 
-  const showCharacterDetail = section === "characters";
-  const showAssetDetail = section !== "characters";
+  const showCharacterDetail = section === "characters" && !noLicencePaths;
+  const showAssetDetail = section !== "characters" || Boolean(noLicencePaths);
   const assetMatches = (asset: AssetEntry) =>
     !needle || `${assetDisplayName(asset.path)} ${fileLabel(asset.path)} ${asset.kind}`.toLowerCase().includes(needle);
   const otherMatches = needle
@@ -676,6 +712,7 @@ export function LibraryScreen() {
                   className="asset-card-pick"
                   onClick={() => {
                     setSelectedAsset(asset.path);
+                    setFocusCredit(null);
                     setSelectedCharacter(null);
                   }}
                 >
@@ -687,6 +724,7 @@ export function LibraryScreen() {
                     <div className="thumb kind" title={assetKindLabel(asset.kind, asset.animation_source)} aria-label={assetKindLabel(asset.kind, asset.animation_source)}>{kindIcon(asset.kind)}</div>
                   )}
                   <strong>{assetDisplayName(asset.path)}</strong>
+                  <CreditBadgeView badge={creditBadge(project, asset, snapshot.theme)} />
                   <span className="muted asset-size">{asset.kind === "animation" ? assetKindLabel(asset.kind) : humanSize(asset.bytes)}</span>
                 </button>
                 {asset.kind === "audio" && (
@@ -771,18 +809,75 @@ export function LibraryScreen() {
               <button
                 key={item.id}
                 type="button"
-                aria-pressed={section === item.id}
-                className={section === item.id ? "active" : ""}
-                onClick={() => { pendingAsset.current = null; setSection(item.id); }}
+                aria-pressed={!noLicencePaths && section === item.id}
+                className={!noLicencePaths && section === item.id ? "active" : ""}
+                onClick={() => { pendingAsset.current = null; setNoLicencePaths(null); setSection(item.id); }}
                 data-testid={`library-tab-${item.id}`}
               >
                 {t(item.labelKey)}
               </button>
             ))}
           </div>
+          <div className="library-credit-row">
+            {(missingLicence.length > 0 || noLicencePaths) && (
+              <button
+                type="button"
+                className={`library-credit-chip${noLicencePaths ? " active" : ""}`}
+                aria-pressed={Boolean(noLicencePaths)}
+                data-testid="library-no-licence"
+                onClick={() => {
+                  pendingAsset.current = null;
+                  setNoLicencePaths(noLicencePaths ? null : missingLicence.map((asset) => asset.path));
+                }}
+              >
+                <span className="asset-credit-badge missing" aria-hidden="true" />
+                {t("credits.noLicenceChip", { count: missingLicence.length })}
+              </button>
+            )}
+            <button
+              type="button"
+              className="small"
+              data-testid="library-all-mine"
+              disabled={missingLicence.length === 0}
+              title={missingLicence.length === 0 ? t("credits.allMineNone") : undefined}
+              aria-expanded={ownConfirm}
+              onClick={() => setOwnConfirm(true)}
+            >
+              {t("credits.allMine")}
+            </button>
+            {missingLicence.length === 0 && <span className="muted library-credit-reason" data-testid="library-all-mine-none">{t("credits.allMineNone")}</span>}
+          </div>
+          {ownConfirm && missingLicence.length > 0 && (
+            <div className="library-own-confirm" role="alertdialog" data-testid="library-all-mine-confirm">
+              <p>{tp("credits.allMineConfirm", missingLicence.length)}</p>
+              <button type="button" data-testid="library-all-mine-cancel" onClick={() => setOwnConfirm(false)}>{t("common.cancel")}</button>
+              <button
+                type="button"
+                className="primary"
+                data-testid="library-all-mine-mark"
+                onClick={() => {
+                  const paths = missingLicence.map((asset) => asset.path);
+                  setOwnConfirm(false);
+                  mutateProject((current) => markOwnWork(current, paths));
+                  const after = useEditor.getState().snapshot?.project;
+                  if (after && after !== project) setOwnDone({ count: paths.length, project: after });
+                }}
+              >
+                {t("credits.allMineMark")}
+              </button>
+            </div>
+          )}
+          {ownDone && ownDone.project === project && (
+            <p className="library-own-done" role="status" data-testid="library-all-mine-done">
+              {tp("credits.allMineDone", ownDone.count)}{" "}
+              <button type="button" className="v2-link-button" data-testid="library-all-mine-undo" onClick={() => { setOwnDone(null); useEditor.getState().undo(); }}>
+                {t("shell.undo")}
+              </button>
+            </p>
+          )}
         </div>
 
-        {section === "characters" ? (
+        {section === "characters" && !noLicencePaths ? (
           filteredCharacters.length === 0 ? (
             emptyResult()
           ) : (
@@ -842,6 +937,7 @@ export function LibraryScreen() {
               onRename={() => void rename(selectedAssetEntry)}
               onDelete={() => void remove(selectedAssetEntry, false)}
               gameLook={gameLook.has(selectedAssetEntry.path)}
+              focusCredit={focusCredit === selectedAssetEntry.path}
             />
             {pendingDelete?.asset.path === selectedAssetEntry.path && (
               <div className="reference-warning">

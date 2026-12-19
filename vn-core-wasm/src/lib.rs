@@ -3,6 +3,7 @@
 //!
 //! JS contract (see `spec/editor` §3.4):
 //! - `validate_project(project_json, assets) -> string`
+//! - `validate_project_with_credit_context(project_json, theme_json, assets, animations_json) -> string`
 //! - `validate_theme(theme_json, assets) -> string`
 //!
 //! Success returns a JSON array of `Issue` (empty = clean); bad input returns
@@ -25,6 +26,55 @@ pub fn validate_project(project_json: &str, assets: Vec<String>) -> String {
         Ok(json) => json,
         Err(error) => error_json(error),
     }
+}
+
+/// Like [`validate_project`], with the credit context (format v10): the
+/// theme's fonts with licence files and each animation's parts need no credit
+/// entry of their own. `theme_json` may be `""`/`"null"`; `animations_json`
+/// maps `.anim.json` paths to their text (`{}` for none).
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn validate_project_with_credit_context(
+    project_json: &str,
+    theme_json: &str,
+    assets: Vec<String>,
+    animations_json: &str,
+) -> String {
+    let project: Project = match serde_json::from_str(project_json) {
+        Ok(project) => project,
+        Err(error) => return error_json(error),
+    };
+    let text = theme_json.trim();
+    // A broken theme is reported by `validate_theme`; here it credits nothing.
+    let theme = if text.is_empty() || text == "null" {
+        None
+    } else {
+        theme::Theme::from_json(text).ok()
+    };
+    let animations: std::collections::BTreeMap<String, String> =
+        match serde_json::from_str(if animations_json.trim().is_empty() {
+            "{}"
+        } else {
+            animations_json
+        }) {
+            Ok(animations) => animations,
+            Err(error) => return error_json(error),
+        };
+    let mut index = AssetIndex::from_paths(assets);
+    vn_core::credits::add_credit_context(&mut index, theme.as_ref(), &animations);
+    match serde_json::to_string(&validate(&project, &index)) {
+        Ok(json) => json,
+        Err(error) => error_json(error),
+    }
+}
+
+/// The `licenses/CREDITS.md` export generates from the project's asset
+/// credits, with `hand_written` (the credits file text) as "Other notes";
+/// `None` when no entry has data (export copies the hand-written file then).
+/// The browser mock records it for each export, like the native exporter writes it.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn credits_markdown(project_json: &str, hand_written: Option<String>) -> Option<String> {
+    let project: Project = serde_json::from_str(project_json).ok()?;
+    vn_core::credits::credits_markdown(&project, hand_written.as_deref())
 }
 
 /// Validate `theme.json` text (`""` or `"null"` means no theme) against assets.
@@ -652,6 +702,62 @@ fn error_json(message: impl std::fmt::Display) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn credits_markdown_is_the_exporter_text() {
+        let project = r#"{"meta":{"format_version":10,"title":"T","start_scene":"s","assets":{"assets/images/a.png":{"licence":"cc_by","author":"Jane"}}},"characters":{},"scenes":{"s":{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}}}"#;
+        let parsed: Project = serde_json::from_str(project).unwrap();
+        let text = credits_markdown(project, Some("Thanks.".into())).unwrap();
+        assert_eq!(
+            Some(text.clone()),
+            vn_core::credits::credits_markdown(&parsed, Some("Thanks."))
+        );
+        assert!(text.contains("- assets/images/a.png — Jane"), "{text}");
+        assert!(text.ends_with("## Other notes\n\nThanks.\n"), "{text}");
+        let none = project.replace(
+            r#","assets":{"assets/images/a.png":{"licence":"cc_by","author":"Jane"}}"#,
+            "",
+        );
+        assert_eq!(credits_markdown(&none, None), None);
+        assert_eq!(credits_markdown("not json", None), None);
+    }
+
+    #[test]
+    fn credit_context_counts_theme_fonts_and_animation_parts_as_credited() {
+        let project = r#"{"meta":{"format_version":10,"title":"T","start_scene":"s","assets":{"assets/images/run.anim.json":{"licence":"own"}}},"characters":{},"scenes":{"s":{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}}}"#;
+        let assets = vec![
+            "assets/fonts/Game.ttf".to_string(),
+            "assets/fonts/Game-LICENSE.txt".to_string(),
+            "assets/images/run.anim.json".to_string(),
+            "assets/images/run/0001.png".to_string(),
+        ];
+        let codes = |json: String| -> Vec<String> {
+            let issues: Vec<vn_core::Issue> = serde_json::from_str(&json).unwrap();
+            issues.iter().map(|issue| issue.code()).collect()
+        };
+        // Without context, the font and the frame are uncredited.
+        assert_eq!(
+            codes(validate_project(project, assets.clone())),
+            ["missing_credits"]
+        );
+        let theme = r#"{"theme_version":4,"fonts":{"dialogue":{"path":"assets/fonts/Game.ttf","license":"assets/fonts/Game-LICENSE.txt"}}}"#;
+        let animations = r#"{"assets/images/run.anim.json":"{\"source\":{\"frames\":[\"assets/images/run/0001.png\"]}}"}"#;
+        assert!(codes(validate_project_with_credit_context(
+            project,
+            theme,
+            assets.clone(),
+            animations
+        ))
+        .is_empty());
+        // Only the theme: the frame still needs a credit.
+        assert_eq!(
+            codes(validate_project_with_credit_context(
+                project, theme, assets, "{}"
+            )),
+            ["missing_credits"]
+        );
+        assert!(validate_project_with_credit_context("{", "", vec![], "{}").contains("error"));
+    }
 
     fn project_json(asset: &str) -> String {
         json!({

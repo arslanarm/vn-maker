@@ -1,7 +1,8 @@
 import init, {
   animated_gif_hint as wasmAnimatedGifHint,
   validate_animation_sidecar as wasmValidateAnimationSidecar,
-  validate_project as wasmValidateProject,
+  validate_project_with_credit_context as wasmValidateProject,
+  credits_markdown as wasmCreditsMarkdown,
   validate_screens as wasmValidateScreens,
   validate_theme as wasmValidateTheme,
   canonical_screens as wasmCanonicalScreens,
@@ -268,7 +269,16 @@ async function validate(
 ): Promise<ValidationReport> {
   await ensureWasm();
   const paths = [...assets.map((asset) => asset.path), ...creditsPathsFor(credits)];
-  const issues = parseIssues(wasmValidateProject(JSON.stringify(project), paths));
+  // Credit context (format v10): theme fonts with licences and animation
+  // parts need no credit entry of their own.
+  const animations: Record<string, string> = {};
+  for (const asset of assets) {
+    const text = asset.path.endsWith(".anim.json") ? contents.get(asset.path) : undefined;
+    if (text) animations[asset.path] = new TextDecoder().decode(new Uint8Array(text));
+  }
+  const issues = parseIssues(
+    wasmValidateProject(JSON.stringify(project), theme ? JSON.stringify(theme) : "", paths, JSON.stringify(animations)),
+  );
   for (const asset of assets) {
     if (asset.kind === "animation") {
       const text = contents.get(asset.path);
@@ -365,7 +375,7 @@ async function emptySnapshot(
   const starter = JSON.parse(wasmStarterProject(lang, baseWidth, baseHeight)) as { scene_title: string; theme: Theme };
   const project: Project = {
     meta: {
-      format_version: 9,
+      format_version: 10,
       title: title.trim() || "Untitled",
       game_id: `mock_${id}`,
       start_scene: "start",
@@ -1395,6 +1405,11 @@ export const mockApi: EditorApi = {
       };
     }
     onProgress?.("Packing the game bundle");
+    // `licenses/CREDITS.md` as vn-export writes it: generated from the asset
+    // credits (the credits file text as "Other notes"), else that file as is.
+    const handWritten = snapshot.credits?.text ?? "";
+    const generated = wasmCreditsMarkdown(JSON.stringify(snapshot.project), handWritten.trim() ? handWritten : undefined);
+    lastExportCredits = generated ?? (handWritten.trim() ? handWritten : null);
     onProgress?.("Writing the web build");
     onProgress?.("Export finished");
     return {
@@ -1655,6 +1670,7 @@ export function resetMock() {
   recent = [];
   lastPath = null;
   creditsPaths = [];
+  lastExportCredits = null;
   savedProject = null;
   savedScreens = null;
   diskHash = "";
@@ -1723,6 +1739,12 @@ export function mockMarkRecoveryOtherInstance(live: boolean, pid = 4321) {
   }
 }
 
+/** `licenses/CREDITS.md` of the last mock export (null: none was written). */
+let lastExportCredits: string | null = null;
+export function mockLastExportCredits(): string | null {
+  return lastExportCredits;
+}
+
 export function mockDiskHash(): string {
   return diskHash;
 }
@@ -1733,11 +1755,13 @@ if (typeof window !== "undefined") {
       __VN_EDITOR_MOCK__?: {
         simulateDiskEdit: (title?: string) => void;
         markRecoveryOtherInstance: (live: boolean, pid?: number) => void;
+        lastExportCredits: () => string | null;
       };
     }
   ).__VN_EDITOR_MOCK__ = {
     simulateDiskEdit: mockSimulateDiskEdit,
     markRecoveryOtherInstance: mockMarkRecoveryOtherInstance,
+    lastExportCredits: mockLastExportCredits,
   };
 }
 

@@ -448,6 +448,34 @@ Click a file to see where it is used, to listen to a sound with **Play**
   (Оставить) leaves it alone. **Delete anyway** (Всё равно удалить) leaves those
   places without a file, and they will show up in **Problems**.
 
+### Author and licence
+
+Each file in the library has an **Author and licence** (Автор и лицензия)
+block. Pick the **Licence** (Лицензия) first: **CC0**, **CC BY 4.0**,
+**CC BY-SA 4.0**, **SIL OFL 1.1** (fonts only), **My own work** (Моя работа) or
+**Other** (Другая). Then fill in the **Author** (Автор) and where the file came
+from, **Source** (Откуда). For **Other**, describe the terms in **Licence text**
+(Текст лицензии). One line under the licence says what it asks of you.
+
+- A card shows its licence in short. An amber dot means no licence yet. The
+  **No licence (N)** (Без лицензии (N)) button above the cards lists all such
+  files, from every tab.
+- **All the rest is my work…** (Это всё моя работа…) marks every file without a
+  licence as your own work. Files that already have a licence don't change.
+  **Undo** takes it back in one step.
+- A **CC BY** or **CC BY-SA** file needs an author. Without one it shows up in
+  **Problems**, and the jump puts you in the **Author** field.
+- A font whose licence file is set in the theme already shows **OFL**. Change it
+  with **Open in theme** (Открыть в теме).
+- Renaming a file keeps its licence. Deleting it removes the licence too;
+  **Undo** brings the licence back without the file, and **Problems** offers
+  **Remove entry** (Убрать запись).
+
+When you export, the game gets `licenses/CREDITS.md` with every file grouped by
+licence. Your own work is not listed. The text from **Project → Credits and
+licences** (Авторы и лицензии) follows as "Other notes". A project with no
+licences filled in exports exactly as before.
+
 ## Screens: how the game looks
 
 **Screens** is where you change the title screen, menus, dialogue box and

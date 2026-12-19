@@ -6,6 +6,7 @@ import { presentIssue, targetActionLabel } from "../problems/present";
 import { filterIssues, issueCategory, problemCounts, type IssueSource } from "../problems/filter";
 import { navigateToTarget, targetIsFixable, targetStepIndex } from "../state/navigate";
 import { useEditor } from "../store";
+import { removeAssetCredit } from "../project/references";
 import { DetailsFold } from "../components/DetailsFold";
 import { cleanAssetName, groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
 import { placeLabel, stepKindName } from "../project/references";
@@ -139,14 +140,20 @@ export function ProblemsPanel({ onClose }: { onClose?: () => void } = {}) {
             {place && <span className="v2-problem-place">{place}</span>}
             {why && <span className="v2-problem-why">{why}</span>}
           </button>
-          {issue.kind === "missing_credits" && (
+          {issue.kind === "missing_credits" && issue.reason === "unknown_asset" && issue.params?.asset && (
+            // The file is gone (e.g. Undo of a delete brought the entry back): drop the entry.
+            <button type="button" className={`v2-repair${active ? " primary" : ""}`} data-testid="problem-remove-credit" onClick={() => { const path = issue.params!.asset; useEditor.getState().mutateProject((project) => removeAssetCredit(project, path)); }}>
+              {t("credits.removeEntry")}
+            </button>
+          )}
+          {issue.kind === "missing_credits" && !issue.reason && (
             // M7: the no-code fix first; "Open project folder" stays second.
             <button type="button" className={`v2-repair${active ? " primary" : ""}`} data-testid="problem-fill-credits" onClick={() => { pick(issue); navigateToTarget(CREDITS_FIELD, {}); }}>
               {t("problems.fillCredits")}
             </button>
           )}
           {p.action && targetIsFixable(target) && (
-            <button type="button" className={`v2-repair${active && issue.kind !== "missing_credits" ? " primary" : ""}`} title={location} data-testid="problem-action" onClick={() => { pick(issue); navigateToTarget(target!, {}); }}>
+            <button type="button" className={`v2-repair${active && !(issue.kind === "missing_credits" && !issue.reason) ? " primary" : ""}`} title={location} data-testid="problem-action" onClick={() => { pick(issue); navigateToTarget(target!, {}); }}>
               {targetActionLabel(target!, locale)}
             </button>
           )}

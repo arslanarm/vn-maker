@@ -447,7 +447,7 @@ pub fn export(
     let font_license = options.font_license.or(owned_license.as_deref());
 
     say("Checking the story");
-    let assets = AssetIndex::from_paths(
+    let mut assets = AssetIndex::from_paths(
         files
             .keys()
             .filter(|path| {
@@ -463,6 +463,8 @@ pub fn export(
             }
         }
     }
+    // Theme fonts with a licence file and animation parts need no credit entry.
+    vn_core::credits::add_credit_context(&mut assets, theme.as_ref(), &anim_texts);
     let mut anim_dims = std::collections::BTreeMap::new();
     let mut anim_extra_issues = Vec::new();
     for (path, text) in &anim_texts {
@@ -709,6 +711,20 @@ pub fn export(
         .into_iter()
         .find(|path| files.contains_key(*path))
         .map(str::to_string);
+    // Per-asset credits (format v10): when any entry has data, the credits
+    // file is generated, with the hand-written text as "Other notes".
+    // Without data the hand-written file is copied byte for byte, as before.
+    let hand_written = credits
+        .as_deref()
+        .and_then(|path| files.get(path))
+        .map(|bytes| String::from_utf8_lossy(bytes).into_owned());
+    let generated_credits: Option<Vec<u8>> =
+        vn_core::credits::credits_markdown(&project, hand_written.as_deref())
+            .map(String::into_bytes);
+    let credits = match (&generated_credits, credits) {
+        (Some(_), None) => Some("CREDITS.md".to_string()),
+        (_, credits) => credits,
+    };
     let bundle = crate::pack_project_with(files, PackOptions { font, font_license })?;
 
     let packed = vn_core::bundle::Bundle::open(&bundle)?;
@@ -769,15 +785,30 @@ pub fn export(
 
     say(&format!("Writing the {} build", target.display_name()));
     let output = match target {
-        ExportTarget::Linux => {
-            export_linux_tar_gz(&template_dir, out_dir, &game_name, &bundle, &packed)?
-        }
-        ExportTarget::Macos => {
-            export_macos_zip(&template_dir, out_dir, &game_name, &bundle, &packed)?
-        }
-        ExportTarget::Windows => {
-            export_windows_zip(&template_dir, out_dir, &game_name, &bundle, &packed)?
-        }
+        ExportTarget::Linux => export_linux_tar_gz(
+            &template_dir,
+            out_dir,
+            &game_name,
+            &bundle,
+            &packed,
+            generated_credits.as_deref(),
+        )?,
+        ExportTarget::Macos => export_macos_zip(
+            &template_dir,
+            out_dir,
+            &game_name,
+            &bundle,
+            &packed,
+            generated_credits.as_deref(),
+        )?,
+        ExportTarget::Windows => export_windows_zip(
+            &template_dir,
+            out_dir,
+            &game_name,
+            &bundle,
+            &packed,
+            generated_credits.as_deref(),
+        )?,
         ExportTarget::Web => export_web_zip(
             &template_dir,
             out_dir,
@@ -788,6 +819,7 @@ pub fn export(
                 .map(|(name, bytes)| (name.as_str(), bytes.as_slice())),
             &bundle,
             &packed,
+            generated_credits.as_deref(),
             &loader,
         )?,
     };
@@ -844,6 +876,7 @@ fn export_linux_tar_gz(
     game_name: &str,
     bundle: &[u8],
     opened: &vn_core::bundle::Bundle,
+    generated_credits: Option<&[u8]>,
 ) -> Result<PathBuf, ExportError> {
     let path = out_dir.join(format!("{game_name}-linux.tar.gz"));
     let file = fs::File::create(&path).map_err(|error| io_error(&path, error))?;
@@ -855,7 +888,7 @@ fn export_linux_tar_gz(
         .map_err(|error| io_error(&template_dir.join("vn-player"), error))?;
     add_tar_entry(&mut tar, &format!("{prefix}/{game_name}"), &binary, 0o755)?;
     add_tar_entry(&mut tar, &format!("{prefix}/game.vnb"), bundle, 0o644)?;
-    for (name, bytes) in license_files(template_dir, opened)? {
+    for (name, bytes) in license_files(template_dir, opened, generated_credits)? {
         add_tar_entry(
             &mut tar,
             &format!("{prefix}/licenses/{name}"),
@@ -902,6 +935,7 @@ fn export_macos_zip(
     game_name: &str,
     bundle: &[u8],
     opened: &vn_core::bundle::Bundle,
+    generated_credits: Option<&[u8]>,
 ) -> Result<PathBuf, ExportError> {
     let path = out_dir.join(format!("{game_name}-macos.zip"));
     let file = fs::File::create(&path).map_err(|error| io_error(&path, error))?;
@@ -934,7 +968,7 @@ fn export_macos_zip(
         bundle,
         0o644,
     )?;
-    for (name, bytes) in license_files(template_dir, opened)? {
+    for (name, bytes) in license_files(template_dir, opened, generated_credits)? {
         add_zip_entry(
             &mut zip,
             &format!("{game_name}.app/Contents/Resources/licenses/{name}"),
@@ -1000,6 +1034,7 @@ fn export_windows_zip(
     game_name: &str,
     bundle: &[u8],
     opened: &vn_core::bundle::Bundle,
+    generated_credits: Option<&[u8]>,
 ) -> Result<PathBuf, ExportError> {
     let path = out_dir.join(format!("{game_name}-windows.zip"));
     let file = fs::File::create(&path).map_err(|error| io_error(&path, error))?;
@@ -1009,7 +1044,7 @@ fn export_windows_zip(
         .map_err(|error| io_error(&template_dir.join("vn-player.exe"), error))?;
     add_zip_entry(&mut zip, &format!("{game_name}.exe"), &exe, 0o755)?;
     add_zip_entry(&mut zip, "game.vnb", bundle, 0o644)?;
-    add_license_entries(&mut zip, template_dir, opened)?;
+    add_license_entries(&mut zip, template_dir, opened, generated_credits)?;
     zip.finish().map_err(archive_error)?;
     Ok(path)
 }
@@ -1023,6 +1058,7 @@ fn export_web_zip(
     favicon: Option<(&str, &[u8])>,
     bundle: &[u8],
     opened: &vn_core::bundle::Bundle,
+    generated_credits: Option<&[u8]>,
     loader: &WebLoaderConfig,
 ) -> Result<PathBuf, ExportError> {
     let path = out_dir.join(format!("{game_name}-web.zip"));
@@ -1052,7 +1088,7 @@ fn export_web_zip(
         add_zip_entry(&mut zip, name, bytes, 0o644)?;
     }
     add_zip_entry(&mut zip, "game.vnb", bundle, 0o644)?;
-    add_license_entries(&mut zip, template_dir, opened)?;
+    add_license_entries(&mut zip, template_dir, opened, generated_credits)?;
     zip.finish().map_err(archive_error)?;
     Ok(path)
 }
@@ -1061,8 +1097,9 @@ fn add_license_entries(
     zip: &mut zip::ZipWriter<fs::File>,
     template_dir: &Path,
     opened: &vn_core::bundle::Bundle,
+    generated_credits: Option<&[u8]>,
 ) -> Result<(), ExportError> {
-    for (name, bytes) in license_files(template_dir, opened)? {
+    for (name, bytes) in license_files(template_dir, opened, generated_credits)? {
         add_zip_entry(zip, &format!("licenses/{name}"), &bytes, 0o644)?;
     }
     Ok(())
@@ -1094,6 +1131,7 @@ fn add_zip_entry(
 fn license_files(
     template_dir: &Path,
     opened: &vn_core::bundle::Bundle,
+    generated_credits: Option<&[u8]>,
 ) -> Result<Vec<(String, Vec<u8>)>, ExportError> {
     let mut files = Vec::new();
 
@@ -1112,9 +1150,12 @@ fn license_files(
     let mut notices_extra: Vec<String> = Vec::new();
     let mut has_credits = false;
     {
-        let credits = match opened.read("CREDITS.md")? {
-            Some(bytes) => Some(bytes),
-            None => opened.read("ASSETS.md")?,
+        let credits = match generated_credits {
+            Some(bytes) => Some(bytes.to_vec()),
+            None => match opened.read("CREDITS.md")? {
+                Some(bytes) => Some(bytes),
+                None => opened.read("ASSETS.md")?,
+            },
         };
         if let Some(bytes) = credits {
             files.push(("CREDITS.md".to_string(), bytes));
@@ -1189,7 +1230,9 @@ fn license_files(
                 bytes.push(b'\n');
             }
         }
-        if has_credits {
+        if generated_credits.is_some() {
+            bytes.extend_from_slice(b"\nAsset credits: see licenses/CREDITS.md.\n");
+        } else if has_credits {
             bytes.extend_from_slice(
                 b"\nAsset credits: see licenses/CREDITS.md (from the project's CREDITS.md or ASSETS.md).\n",
             );

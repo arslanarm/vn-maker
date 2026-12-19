@@ -63,7 +63,16 @@ fn demo_loads_and_round_trips() {
         .map(|(path, text)| (path.clone(), text.clone()))
         .collect();
     let files = project.to_files().unwrap();
-    assert_eq!(files, project_only);
+    // The demo stays a v9 project (#itrtuxc5): saving it changes only the
+    // version line of project.json.
+    let mut expected = project_only.clone();
+    let meta = expected.get_mut("project.json").unwrap();
+    assert!(meta.contains("\"format_version\": 9,"), "{meta}");
+    *meta = meta.replace(
+        "\"format_version\": 9,",
+        &format!("\"format_version\": {},", vn_core::FORMAT_VERSION),
+    );
+    assert_eq!(files, expected);
 
     let reparsed = Project::from_files(files.clone()).unwrap();
     assert_eq!(project, reparsed);

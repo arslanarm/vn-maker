@@ -51,13 +51,16 @@ fn base_files(steps: &str) -> BTreeMap<String, String> {
 fn v7_demo_load_to_v9_only_changes_format_version() {
     let v7 = v7_demo();
     let project = Project::from_files(v7.clone()).unwrap();
-    assert_eq!(project.meta.format_version, 9);
+    assert_eq!(project.meta.format_version, vn_core::FORMAT_VERSION);
     let saved = project.to_files().unwrap();
     // Every scene/character document is untouched; project.json only bumps the version.
     for (path, text) in &v7 {
         if path == "project.json" {
             assert_eq!(
-                text.replace("\"format_version\": 7", "\"format_version\": 9"),
+                text.replace(
+                    "\"format_version\": 7",
+                    &format!("\"format_version\": {}", vn_core::FORMAT_VERSION),
+                ),
                 saved[path]
             );
         } else {
