@@ -70,6 +70,7 @@ function StepCard({ step, index, active, variables, onSelect, onKey, onMenu }: {
       aria-describedby={undefined}
       aria-description={t("stage.stepKeys")}
       data-testid={`strip-step-${index}`}
+      data-step-id={step.id}
       aria-label={`${t("scene.step")} ${index + 1}: ${t(stepKindKey(step.type))}`}
       className={`v2-strip-card${active ? " active" : ""}${isDragging ? " dragging" : ""}`}
       onClick={onSelect}
@@ -198,9 +199,12 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
     }
     const to = moveTarget(index, intent, steps.length);
     if (to === null) return;
+    const card = event.currentTarget;
+    const id = steps[index]?.id;
     onMoveStep?.(index, to);
-    // The card keeps the focus where it went.
-    focusLater(`[data-testid="strip-step-${to}"]`);
+    // The card keeps the focus where it went. Found by its step, not its place:
+    // a frame that comes after a newer move must still find this card.
+    focusLater(id ? `[data-step-id="${CSS.escape(id)}"]` : `[data-testid="strip-step-${to}"]`, card);
   }
   function openStepMenu(event: MouseEvent<HTMLButtonElement>, index: number) {
     event.preventDefault();

@@ -8,8 +8,9 @@ export function mayRefocus(active: Element | null, from: Element | null, body: E
   return active === null || active === body || active === from;
 }
 
-export function focusLater(selector: string) {
-  const from = document.activeElement;
+/** `from` is where the focus was when the action began: read it before the
+ * action, whose own redraw may already move the focus. */
+export function focusLater(selector: string, from: Element | null = document.activeElement) {
   requestAnimationFrame(() => {
     if (!mayRefocus(document.activeElement, from, document.body)) return;
     document.querySelector<HTMLElement>(selector)?.focus();
