@@ -148,6 +148,17 @@ describe("settings inspector", () => {
     expect(materializePath("fonts.player_choices[].id", theme)).toBe("fonts.player_choices[0].id");
   });
 
+  it("writes the selected settings-screen group, not always the first one (#64yhfa38)", () => {
+    const theme = {
+      options: { groups: [{ id: "display", title_key: "A", items: [] }, { id: "sound", title_key: "B", items: [] }] },
+    } as unknown as Theme;
+    expect(materializePath("options.groups[].title_key", theme, "options.group.sound")).toBe("options.groups[1].title_key");
+    const title = settingFor("options.groups[].title_key")!;
+    const changed = updateSettingDocument(theme, title, "Sound", false, "options.group.sound") as any;
+    expect(changed.options.groups[1].title_key).toBe("Sound");
+    expect(changed.options.groups[0].title_key).toBe("A");
+  });
+
   it("writes the selected decoration or caption style, not always the first one", () => {
     const theme = {
       title: { decorations: [{ image: "a.png", opacity: 1 }, { image: "b.png", opacity: 1 }] },
