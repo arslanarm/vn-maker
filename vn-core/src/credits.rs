@@ -137,14 +137,42 @@ pub fn add_credit_context<'a>(
     }
 }
 
-/// The name Library shows for an asset: the file name without folder and
-/// extension (`assets/images/bg_roof.png` → `bg_roof`).
-pub fn asset_display_name(path: &str) -> &str {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    let name = name.strip_suffix(".anim.json").unwrap_or(name);
-    match name.rfind('.') {
-        Some(dot) if dot > 0 => &name[..dot],
-        _ => name,
+/// The name Library shows for an asset, as the editor's `assetDisplayName`:
+/// the file name without folder and extension, runs of `_`/`-` read as one
+/// space (`assets/images/bg_roof.png` → `bg roof`). A name that would be empty
+/// keeps the file name (`.hidden`).
+pub fn asset_display_name(path: &str) -> String {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    let mut base = file;
+    if base.len() >= 10 && base[base.len() - 10..].eq_ignore_ascii_case(".anim.json") {
+        base = &base[..base.len() - 10];
+    }
+    if let Some(dot) = base.rfind('.') {
+        if dot + 1 < base.len() {
+            base = &base[..dot];
+        }
+    }
+    let mut out = String::with_capacity(base.len());
+    let mut gap = false;
+    for ch in base.chars() {
+        if ch == '_' || ch == '-' {
+            gap = true;
+            continue;
+        }
+        if gap {
+            out.push(' ');
+            gap = false;
+        }
+        out.push(ch);
+    }
+    if gap {
+        out.push(' ');
+    }
+    let out = out.trim();
+    if out.is_empty() {
+        file.to_string()
+    } else {
+        out.to_string()
     }
 }
 
@@ -255,12 +283,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn display_name_drops_folder_and_extension() {
-        assert_eq!(asset_display_name("assets/images/bg_roof.png"), "bg_roof");
-        assert_eq!(asset_display_name("assets/images/run.anim.json"), "run");
-        assert_eq!(asset_display_name("assets/audio/.hidden"), ".hidden");
-        assert_eq!(asset_display_name("assets/x"), "x");
+    fn display_name_is_the_library_name() {
+        // Same table as `assetDisplayName` in vn-editor/ui/src/screens/LibraryScreen.test.ts.
+        for (path, name) in DISPLAY_NAMES {
+            assert_eq!(asset_display_name(path), *name, "{path}");
+        }
     }
+
+    pub(crate) const DISPLAY_NAMES: &[(&str, &str)] = &[
+        ("assets/images/bg_roof.png", "bg roof"),
+        ("assets/images/run.anim.json", "run"),
+        ("assets/images/Walk.ANIM.JSON", "Walk"),
+        ("assets/audio/door--open_01.ogg", "door open 01"),
+        ("assets/images/_edge_.png", "edge"),
+        ("assets/audio/.hidden", ".hidden"),
+        ("assets/images/___.png", "___.png"),
+        ("assets/x", "x"),
+        ("assets/images/a.b.png", "a.b"),
+    ];
 
     #[test]
     fn line_text_collapses_breaks_and_escapes_a_leading_mark() {

@@ -60,7 +60,7 @@ export type PendingAsset = { path: string; section: Section };
 
 /**
  * One step of the Library's asset selection (section/selection effect).
- * `pending` is an asset another screen asked to open ("Open Assets"): it wins
+ * `pending` is an asset another screen asked to open ("Open in Library"): it wins
  * over the first-in-section default once its section is shown. Until then the
  * step changes nothing, so an effect running with the old section in the same
  * commit can't clear the requested asset (P6 F4).
@@ -799,7 +799,7 @@ export function LibraryScreen() {
             {missingLicence.length === 0 && <span className="muted library-credit-reason" data-testid="library-all-mine-none">{t("credits.allMineNone")}</span>}
           </div>
           {ownConfirm && missingLicence.length > 0 && (
-            <div className="reference-warning library-own-confirm" role="alertdialog" data-testid="library-all-mine-confirm">
+            <div className="library-own-confirm" role="alertdialog" data-testid="library-all-mine-confirm">
               <p>{tp("credits.allMineConfirm", missingLicence.length)}</p>
               <button type="button" data-testid="library-all-mine-cancel" onClick={() => setOwnConfirm(false)}>{t("common.cancel")}</button>
               <button

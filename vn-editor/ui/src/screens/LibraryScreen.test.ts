@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../store";
 import type { EditorApi } from "../api/types";
-import { LibraryScreen, assetSelectionStep } from "./LibraryScreen";
+import { LibraryScreen, assetDisplayName, assetSelectionStep } from "./LibraryScreen";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -175,5 +175,23 @@ describe("Library requested asset (P6 F4)", () => {
     expect(
       assetSelectionStep({ section: "music", paths: ["assets/audio/chime.ogg"], selected: null, pending }),
     ).toMatchObject({ selected: "assets/audio/chime.ogg", pendingDone: true });
+  });
+});
+
+describe("assetDisplayName", () => {
+  // Same table as `DISPLAY_NAMES` in vn-core/src/credits.rs: Problems name a
+  // file the way its Library card does.
+  it.each([
+    ["assets/images/bg_roof.png", "bg roof"],
+    ["assets/images/run.anim.json", "run"],
+    ["assets/images/Walk.ANIM.JSON", "Walk"],
+    ["assets/audio/door--open_01.ogg", "door open 01"],
+    ["assets/images/_edge_.png", "edge"],
+    ["assets/audio/.hidden", ".hidden"],
+    ["assets/images/___.png", "___.png"],
+    ["assets/x", "x"],
+    ["assets/images/a.b.png", "a.b"],
+  ])("%s → %s", (path, name) => {
+    expect(assetDisplayName(path)).toBe(name);
   });
 });

@@ -311,7 +311,7 @@ export const TARGET_ACTIONS: Record<
   theme_reset: { en: "Reset theme", ru: "Сбросить тему", handler: "resetTheme" },
   screens_field: { en: "Open Screens content", ru: "Открыть содержимое экранов", handler: "focusScreensField" },
   screens_element: { en: "Open screen element", ru: "Открыть элемент экрана", handler: "selectScreensElement" },
-  asset: { en: "Open Assets", ru: "Открыть ресурсы", handler: "openAsset" },
+  asset: { en: "Open in Library", ru: "Открыть в Библиотеке", handler: "openAsset" },
   project_field: { en: "Open Project setting", ru: "Открыть настройку проекта", handler: "focusProjectField" },
   export_target: { en: "Open Export", ru: "Открыть экспорт", handler: "openExportTarget" },
   project_folder: { en: "Open project folder", ru: "Открыть папку проекта", handler: "openProjectFolder" },

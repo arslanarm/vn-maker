@@ -4463,12 +4463,12 @@
     "kind": "missing_credits",
     "reason": "author",
     "field": "assets.assets/images/bg_roof.png.author",
-    "message": "\"bg_roof\" is CC BY 4.0 but has no author. Add the author.",
+    "message": "\"bg roof\" is CC BY 4.0 but has no author. Add the author.",
     "params": {
       "asset": "assets/images/bg_roof.png",
       "field": "assets.assets/images/bg_roof.png.author",
       "licence": "CC BY 4.0",
-      "name": "bg_roof",
+      "name": "bg roof",
       "reason": "author"
     },
     "target": {

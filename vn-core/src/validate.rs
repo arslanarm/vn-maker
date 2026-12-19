@@ -626,7 +626,7 @@ impl<'a> Validator<'a> {
             .map(|(path, credit)| (path.clone(), credit.clone()))
             .collect();
         for (path, credit) in entries {
-            let name = crate::credits::asset_display_name(&path).to_string();
+            let name = crate::credits::asset_display_name(&path);
             let field = format!("assets.{path}");
             if !is_valid_asset_path(&path) {
                 self.push(

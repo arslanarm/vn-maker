@@ -290,7 +290,7 @@ fn missing_credits_reasons_point_at_the_asset_and_use_the_library_name() {
     let author = &issues[1];
     assert_eq!(author.severity, Severity::Warning);
     assert_eq!(author.target, FixTarget::asset("assets/images/bg_roof.png"));
-    assert_eq!(author.params["name"], "bg_roof");
+    assert_eq!(author.params["name"], "bg roof");
     assert_eq!(author.params["licence"], "CC BY 4.0");
     let gone = &issues[0];
     assert_eq!(gone.target, FixTarget::none("credit_entry"));

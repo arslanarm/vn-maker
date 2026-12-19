@@ -235,7 +235,7 @@ for (const locale of LOCALES) {
     await expect(content).toHaveText(plain);
   });
 
-  test(`F4 (${locale}): runtime warning "Open Assets" selects the named sound in Library`, async ({ page }) => {
+  test(`F4 (${locale}): runtime warning "Open in Library" selects the named sound in Library`, async ({ page }) => {
     await openDemo(page, locale);
     await page.locator("header").getByRole("button", { name: ru ? /^Играть отсюда/ : /^Play from here/ }).click();
     const player = page.frameLocator(".preview-overlay iframe.preview-player");
@@ -244,7 +244,7 @@ for (const locale of LOCALES) {
     await openProblems(page);
     const card = page.getByTestId("problem-card").filter({ hasText: ru ? /услыш|звук/i : /hear|sound/i }).first();
     await card.locator(".v2-problem-main").click();
-    await expect(card.getByTestId("problem-action")).toHaveText(ru ? /Открыть «Ресурсы»|Открыть ресурсы|Библиотек/ : /Open Assets/);
+    await expect(card.getByTestId("problem-action")).toHaveText(ru ? "Открыть в Библиотеке" : "Open in Library");
     await card.getByTestId("problem-action").click();
     const active = page.locator(".asset-card.active");
     await expect(active).toHaveCount(1);
