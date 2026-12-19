@@ -89,6 +89,7 @@ for (const locale of ["en", "ru"] as const) {
     const field = "hotspots[0].then.examine.steps[0].speaker";
     await page.evaluate(async ({ stepIndex, field }) => {
       const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+      await store.getState().validateNow();
       store.getState().addIssues([
         {
           severity: "error",
