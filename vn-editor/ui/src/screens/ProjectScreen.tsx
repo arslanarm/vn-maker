@@ -53,6 +53,8 @@ export function ProjectScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   // A new variable: a quiet note with Undo, and its Name field focused.
   const [added, setAdded] = useState<string | null>(null);
+  // Focused once, right after the add (never again when Undo brings the id back).
+  const [focusNew, setFocusNew] = useState<string | null>(null);
   const [gameId, setGameId] = useState(snapshot?.project.meta.game_id ?? "");
   const [gameIdError, setGameIdError] = useState<string | null>(null);
   const historyRevision = useEditor((state) => state.historyRevision);
@@ -219,6 +221,7 @@ export function ProjectScreen() {
                 addVariable({ id, kind: "bool", default: false });
                 setNotice(null);
                 setAdded(id);
+                setFocusNew(id);
               }}
             >
               {t("project.newVariable")}
@@ -265,7 +268,8 @@ export function ProjectScreen() {
                         )
                       }
                       onRemove={() => remove(variable)}
-                      focusName={variable.id === added}
+                      focusName={variable.id === focusNew}
+                      onFocused={() => setFocusNew(null)}
                     />
                   ))}
                 </ul>
@@ -342,8 +346,10 @@ function SortableVariable({
   onDefault,
   onRemove,
   focusName = false,
+  onFocused,
 }: {
   focusName?: boolean;
+  onFocused?: () => void;
   variable: Variable;
   onName: (next: string | null) => void;
   onRename: (next: string) => boolean;
@@ -354,8 +360,10 @@ function SortableVariable({
   const [displayName, setDisplayName] = useState(variable.name ?? "");
   const nameRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (focusName) nameRef.current?.focus();
-  }, [focusName]);
+    if (!focusName) return;
+    nameRef.current?.focus();
+    onFocused?.();
+  }, [focusName, onFocused]);
   const [id, setId] = useState(variable.id);
   useEffect(() => setDisplayName(variable.name ?? ""), [variable.name, variable.id]);
   useEffect(() => setId(variable.id), [variable.id]);

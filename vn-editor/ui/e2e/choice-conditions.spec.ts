@@ -43,7 +43,7 @@ test("answer condition: Remember a value shows or hides answer 2 in the preview,
   }
 
   // Answer 2 is shown only when ready = Yes.
-  await selectStepByText(page, /2 options/);
+  await selectStepByText(page, /2 answers/);
   const editor = await addAnswerCondition(page, 1);
   await answerConditionField(page, 1).selectOption("ready");
   // Yes/No merges the comparison and value into yes | no segments, with no ordering operators.
@@ -66,7 +66,7 @@ test("answer condition: Remember a value shows or hides answer 2 in the preview,
   // ready = No hides answer 2.
   await selectStep(page, indices.choice);
   await panel(page).locator('[data-issue-field="value"]').selectOption("false");
-  await selectStepByText(page, /2 options/);
+  await selectStepByText(page, /2 answers/);
   await expect(player.locator("#still-choices")).toContainText("Ask about school", { timeout: 5000 });
   await expect(player.locator("#still-choices")).not.toContainText("Leave now", { timeout: 5000 });
 

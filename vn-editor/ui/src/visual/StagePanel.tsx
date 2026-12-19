@@ -44,7 +44,7 @@ import { ControlRow, FreePlacePad, HintLine, NumberField, ScopeNote, Segments, S
 import { LineForm, type LineStepData } from "./LineForm";
 import { RichTextField } from "./RichTextField";
 import { swallowNextClick } from "./clickGuard";
-import { openInScene, openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage, type ShelfTab } from "./stageSession";
+import { openInScene, openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, importToShelf, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage, type ShelfTab } from "./stageSession";
 import { guessPictureUse } from "./pictureUse";
 import { shapeOfPicture } from "./pictureShape";
 import { homeOnStage } from "./StageAnswers";
@@ -878,6 +878,7 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
   const [shelfError, setShelfError] = useState<string | null>(null);
   // The desktop app hands over dropped files itself, with a window point.
   const scrollRef = useRef<HTMLDivElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const api = useEditor((state) => state.api);
   useEffect(() => {
     if (tab !== "characters") return;
@@ -930,11 +931,43 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
   const wanted = query.trim().toLowerCase();
   const shown = groups.map((group) => ({ ...group, tiles: group.tiles.filter((tile) => tile.name.toLowerCase().includes(wanted)) }));
   const onStage = charactersAt(snapshot.project, sceneId, stepIndex);
+  // Picked files land on this shelf; on Characters each picture is a character.
+  async function importPicked(files: Array<File | string>) {
+    setShelfError(null);
+    try {
+      if (tab === "characters") await importCharacters(files);
+      else await importToShelf(files);
+    } catch (cause) {
+      setShelfError(errorMessage(cause));
+    }
+  }
+  async function pickAndImport() {
+    if (useEditor.getState().infoMock) {
+      fileInput.current?.click();
+      return;
+    }
+    const paths = await api.pickImportFiles(tab === "sound" ? "audio" : "image");
+    if (paths.length) await importPicked(paths);
+  }
   return (
     <section className="stage-panel stage-shelf" data-testid="stage-shelf">
       <div className="stage-panel-head">
         <h2>{t("shelf.title")}</h2>
-        <button type="button" className="small" onClick={() => useEditor.getState().setTab("library")}>{t("assets.import")}</button>
+        <button type="button" className="small" data-testid="shelf-import" onClick={() => void pickAndImport()}>{t("assets.import")}</button>
+        {/* The browser has no file dialog of the app's own. */}
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          hidden
+          data-testid="shelf-import-input"
+          accept={tab === "sound" ? "audio/*,.ogg,.mp3,.wav" : "image/*,.png,.webp,.jpg,.jpeg"}
+          onChange={(event) => {
+            const files = Array.from(event.target.files ?? []);
+            event.target.value = "";
+            if (files.length) void importPicked(files);
+          }}
+        />
       </div>
       {onStage.length > 0 && (
         <div className="stage-now">

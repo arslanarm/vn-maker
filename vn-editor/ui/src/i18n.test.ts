@@ -23,6 +23,10 @@ describe("i18n", () => {
     expect(tp("problems.count", 2)).toBe("2 проблемы");
     expect(tp("problems.count", 5)).toBe("5 проблем");
     expect(tp("scene.optionCount", 21)).toBe("21 ответ");
+    // The import result (#ns9fqdp9).
+    expect(tp("assets.addedFiles", 1)).toBe("Добавлен 1 файл");
+    expect(tp("assets.addedFiles", 3)).toBe("Добавлено 3 файла");
+    expect(tp("assets.addedFiles", 5)).toBe("Добавлено 5 файлов");
   });
 
   it("says how many places use a file or a character, in both languages", () => {

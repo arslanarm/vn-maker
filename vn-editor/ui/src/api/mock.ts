@@ -669,7 +669,9 @@ export const mockApi: EditorApi = {
       },
       ...recent.filter((entry) => entry.path !== lastPath),
     ];
-    return snapshot;
+    // A copy: the mock's own snapshot changes on import, the editor's must not
+    // change under it (or a refresh sees no new asset).
+    return { ...snapshot };
   },
   async projectSave(req) {
     if (!snapshot) failApp("project.open_first", "Open or create a project first.", { target: noneTarget() });

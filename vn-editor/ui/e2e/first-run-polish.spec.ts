@@ -1,6 +1,11 @@
 // First-run polish (#ns9fqdp9, reports/qa-first-run-v2): the items @designer
 // decided in the task thread. Each runs in English and Russian.
-import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+const images = fileURLToPath(new URL("../../../examples/demo/assets/images/", import.meta.url));
+const PICTURE = readFileSync(`${images}bg_rooftop.png`);
 
 type Lang = "en" | "ru";
 const LANGS: Lang[] = ["en", "ru"];
@@ -155,3 +160,40 @@ test("strip pictures follow a new background and a theme change", async ({ page 
   });
   await expect.poll(src).not.toBe(second);
 });
+
+/** Files dragged in from the computer: a DataTransfer built in the page. */
+async function dropFiles(page: Page, target: Locator, files: { name: string; type: string; bytes: number[] }[]) {
+  const transfer = await page.evaluateHandle((list) => {
+    const data = new DataTransfer();
+    for (const file of list) data.items.add(new File([new Uint8Array(file.bytes)], file.name, { type: file.type }));
+    return data;
+  }, files);
+  const box = (await target.boundingBox())!;
+  const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+  await target.dispatchEvent("dragover", { dataTransfer: transfer, ...at });
+  await target.dispatchEvent("drop", { dataTransfer: transfer, ...at });
+}
+
+for (const lang of LANGS) {
+  test(`the shelf's Import picks files right there; a file dropped beside the stage goes to the shelf too; an empty stage says what to do (${lang})`, async ({ page }) => {
+    const ru = lang === "ru";
+    await newProject(page, lang, ru ? "Полка" : "Shelf");
+    await page.getByRole("button", { name: ru ? "Создать" : "Create" }).click();
+    // No background yet: the stage says what to do.
+    await expect(page.getByTestId("stage-empty-hint")).toHaveText(ru ? "Перетащите сюда картинку с полки" : "Drag a picture here from the shelf");
+    // Import on the shelf: the files land on the shelf, the tab stays Scenes.
+    await page.getByTestId("shelf-import-input").setInputFiles({ name: "bg_one.png", mimeType: "image/png", buffer: PICTURE });
+    await expect(page.getByTestId("stage-note")).toContainText(ru ? "Добавлен 1 файл — он на полке" : "Added 1 file — it's on the shelf");
+    const shelf = page.getByTestId("stage-shelf");
+    await expect(shelf.locator('[data-shelf-item="picture:assets/images/bg_one.png"]')).toBeVisible();
+    await expect(page.getByTestId("library-screen")).toHaveCount(0);
+    // Dropped beside the stage (on the strip): the same import, not the old dialog.
+    await dropFiles(page, page.getByTestId("moment-next"), [{ name: "bg_two.png", type: "image/png", bytes: [...PICTURE] }]);
+    await expect(shelf.locator('[data-shelf-item="picture:assets/images/bg_two.png"]')).toBeVisible();
+    await expect(page.getByTestId("library-screen")).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // A picture from the shelf on the stage: the hint is gone.
+    await shelf.locator('[data-shelf-item="picture:assets/images/bg_one.png"]').click();
+    await expect(page.getByTestId("stage-empty-hint")).toHaveCount(0);
+  });
+}

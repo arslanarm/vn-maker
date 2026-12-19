@@ -87,7 +87,7 @@ describe("LibraryScreen native import", () => {
         { kind: "path", path: "/tmp/qa/b.png" },
       ],
     });
-    expect(container.textContent).toContain("Imported 2; errors 0; skipped 0");
+    expect(container.textContent).toContain("Added 2 files");
   });
 
   it("opens exactly one picker when Import is clicked without choosing first, and imports that selection", async () => {

@@ -343,6 +343,14 @@ export async function importCharacters(files: Array<File | string>): Promise<voi
   undoNote(tp("stage.note.characters", pictures.length));
 }
 
+/** "Import" on the shelf: the files go to the shelf (and the Library), and a
+ * note says how many (QA minor: no detour through the Library). */
+export async function importToShelf(files: Array<File | string>): Promise<string[]> {
+  const imported = await importFiles(files, ["image", "audio"]);
+  if (imported.length > 0) useStage.setState({ note: { text: tp("stage.note.imported", imported.length) } });
+  return imported;
+}
+
 /** Copy files into the project. One file then goes on this moment like a
  * shelf item; several only go to the shelf. The desktop app gives paths. */
 export async function importOntoStage(files: Array<File | string>, place: Placement, shift = false): Promise<void> {

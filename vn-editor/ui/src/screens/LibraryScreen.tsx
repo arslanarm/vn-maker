@@ -932,7 +932,7 @@ export function LibraryScreen() {
             {audioError && <DetailsFold details={{ code: "audio.preview.unavailable", raw: t("audio.unavailable") }} />}
             {report && (
               <div className="notice" role="status">
-                {t("assets.imported", { imported: report.imported.length, errors: report.errors.length, skipped: report.skipped.length })}
+                <span data-testid="import-summary">{tp("assets.addedFiles", report.imported.length)}</span>
                 {report.licences ? `; ${t("assets.licences", { count: report.licences })}` : ""}
                 {report.errors.length > 0 && (
                   <ul>
@@ -948,7 +948,7 @@ export function LibraryScreen() {
                   </ul>
                 )}
                 {report.errors.length > 0 && <DetailsFold details={{ code: "asset.import", raw: report.errors.map((item) => { const p = presentError(item, getLocale()); return `${p.details.code}${p.details.path ? ` path: ${p.details.path}` : ""}${p.details.raw ? ` raw: ${p.details.raw}` : ""}`; }).join("\n") }} />}
-                {report.skipped.length > 0 && <ul>{report.skipped.map((item) => <li key={item}>{item}</li>)}</ul>}
+                {report.skipped.length > 0 && <ul>{report.skipped.map((item) => <li key={item}>{item.split("/").pop()}</li>)}</ul>}
               </div>
             )}
             <div className="row">
