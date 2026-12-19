@@ -132,11 +132,22 @@ for (const lang of ["en", "ru"] as const) {
     expect(count).toBeGreaterThan(1);
     await expect(chip).toHaveText(l.chip(count));
 
-    // The chip lists the files without a licence across sections.
+    // The chip lists the files without a licence across sections. It is a
+    // filter: pressed while on (aria-pressed and a look of its own), released after.
+    const look = () => chip.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return `${style.backgroundColor} ${style.fontWeight}`;
+    });
+    await expect(chip).toHaveAttribute("aria-pressed", "false");
+    const off = await look();
     await chip.click();
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
+    await page.mouse.move(0, 0);
+    expect(await look()).not.toBe(off);
     await expect(page.locator(".library-asset-grid .asset-card")).toHaveCount(count);
     await expect(page.locator(".library-asset-grid [data-testid=asset-credit-badge][data-licence='']")).toHaveCount(count);
     await chip.click();
+    await expect(chip).toHaveAttribute("aria-pressed", "false");
 
     await page.getByTestId("library-all-mine").click();
     await expect(page.getByTestId("library-all-mine-confirm").locator("p")).toHaveText(l.confirm(count));

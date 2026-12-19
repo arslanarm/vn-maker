@@ -52,6 +52,20 @@ pub fn player_facing_project(project: &Project) -> Project {
     player.meta.assets.clear();
     player
 }
+/// Pure projection of the editor theme to the theme stored in `game.vnb`.
+/// Without the asset authors page in the bundle (`has_page` false: the switch
+/// is off, or nothing is listed), the page's switch and words go back to their
+/// defaults, so the canonical writer omits them and older players read the
+/// theme. With the page, the theme is kept as it is (the bundle then needs
+/// `asset_credits_screen_version`).
+pub fn player_facing_theme(theme: &vn_core::theme::Theme, has_page: bool) -> vn_core::theme::Theme {
+    if has_page {
+        theme.clone()
+    } else {
+        theme.without_asset_credits()
+    }
+}
+
 /// Pinned full font cached by `scripts/fetch-font.sh` (gitignored).
 pub const FULL_FONT_PATH: &str = "assets-cache/fonts/NotoSansCJKsc-Regular.otf";
 /// SIL OFL 1.1 text for [`FULL_FONT_PATH`].
@@ -159,8 +173,8 @@ pub fn pack_project_with(
         None => {
             if let Some(stripped) = theme
                 .as_ref()
-                .filter(|theme| theme.uses_asset_credits())
-                .map(vn_core::theme::Theme::without_asset_credits)
+                .map(|theme| player_facing_theme(theme, false))
+                .filter(|stripped| Some(stripped) != theme.as_ref())
             {
                 let text = stripped.to_json().map_err(BundleError::Theme)?;
                 files.insert(vn_core::theme::THEME_FILE.into(), text.into_bytes());
@@ -358,8 +372,9 @@ pub fn collect_theme_text(theme: &vn_core::theme::Theme) -> String {
     if let Ok(mut value) = serde_json::to_value(&theme.strings) {
         // The asset authors page strings are drawn only on that page; its
         // text comes with the page (see [`collect_font_text_with_theme`]).
-        if let Some(map) = value.as_object_mut() {
-            map.remove("credits");
+        if let Some(headings) = value.get_mut("headings").and_then(|v| v.as_object_mut()) {
+            headings.remove("asset_credits");
+            headings.remove("other_licences");
         }
         append_json_strings(&value, &mut text);
     }

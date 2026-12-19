@@ -3328,7 +3328,7 @@ fn asset_credits_project(root: &Path, cc_by: bool) {
     );
 }
 
-const ASSET_CREDITS_ON: &[u8] = br#"{"theme_version":4,"extras":{"credits":{"asset_credits":true}},"strings":{"credits":{"asset_credits_title":"Thanks"}}}"#;
+const ASSET_CREDITS_ON: &[u8] = br#"{"theme_version":4,"extras":{"credits":{"asset_credits":true}},"strings":{"headings":{"asset_credits":"Thanks"}}}"#;
 
 #[test]
 fn asset_credits_page_off_packs_the_bundle_an_older_exporter_writes() {
@@ -3352,7 +3352,7 @@ fn asset_credits_page_off_packs_the_bundle_an_older_exporter_writes() {
     asset_credits_project(&titled, true);
     write(
         &titled.join("theme.json"),
-        br#"{"theme_version":4,"strings":{"credits":{"asset_credits_title":"Thanks"}}}"#,
+        br#"{"theme_version":4,"strings":{"headings":{"asset_credits":"Thanks"}}}"#,
     );
     assert_eq!(vn_export::pack_project_dir(&titled).unwrap(), reference);
 
@@ -3491,7 +3491,7 @@ fn asset_credits_page_text_is_in_the_font_subset_only_with_the_page() {
     }
     let project = vn_core::Project::from_files(files).unwrap();
     let off = vn_core::theme::Theme::from_json(
-        r#"{"theme_version":4,"strings":{"credits":{"asset_credits_title":"Ωmega"}}}"#,
+        r#"{"theme_version":4,"strings":{"headings":{"asset_credits":"Ωmega"}}}"#,
     )
     .unwrap();
     let text = vn_export::collect_font_text_with_theme(&project, Some(&off));
@@ -3511,4 +3511,25 @@ fn asset_credits_page_text_is_in_the_font_subset_only_with_the_page() {
         "{text}"
     );
     std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn player_facing_theme_keeps_the_page_fields_only_with_a_page() {
+    use vn_core::theme::Theme;
+    let edited = Theme::from_json(
+        r#"{"theme_version":4,"extras":{"credits":{"asset_credits":true,"auto_scroll":true}},"strings":{"headings":{"pause":"Пауза","asset_credits":"Авторы материалов","other_licences":"Другие лицензии"}}}"#,
+    )
+    .unwrap();
+    assert_eq!(vn_export::player_facing_theme(&edited, true), edited);
+    let stripped = vn_export::player_facing_theme(&edited, false);
+    let text = stripped.to_json().unwrap();
+    assert!(
+        !text.contains("asset_credits") && !text.contains("other_licences"),
+        "{text}"
+    );
+    // Everything else stays.
+    assert!(stripped.extras.credits.auto_scroll);
+    assert_eq!(stripped.strings.headings.pause, "Пауза");
+    let plain = Theme::default();
+    assert_eq!(vn_export::player_facing_theme(&plain, false), plain);
 }

@@ -15,7 +15,7 @@ const on = JSON.stringify({ theme_version: 4, extras: { credits: { asset_credits
 const ruOn = JSON.stringify({
   theme_version: 4,
   extras: { credits: { asset_credits: true } },
-  strings: { credits: { asset_credits_title: "Авторы материалов", other_licence: "Другие лицензии" } },
+  strings: { headings: { asset_credits: "Авторы материалов", other_licences: "Другие лицензии" } },
 });
 
 describe("asset authors page", () => {
@@ -60,6 +60,6 @@ describe("the registry's screens", () => {
     expect(withAssetCreditsPage(artist, credited, { theme_version: 4 } as never)).toBe(artist);
     const elements = JSON.parse(visual_elements(on, JSON.stringify(shown))) as { id: string; popover: string[]; screens_paths: string[] }[];
     const page = elements.find((element) => element.id === `extras.credits.${ASSET_CREDITS_PAGE_ID}`);
-    expect(page).toMatchObject({ popover: ["strings.credits.asset_credits_title"], screens_paths: [] });
+    expect(page).toMatchObject({ popover: ["strings.headings.asset_credits"], screens_paths: [] });
   });
 });

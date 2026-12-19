@@ -1000,7 +1000,9 @@
       "load_game": "Load game",
       "settings": "Settings",
       "backlog": "Backlog",
-      "the_end": "The End"
+      "the_end": "The End",
+      "asset_credits": "Asset credits",
+      "other_licences": "Other licences"
     },
     "settings": {
       "text_speed": "Text speed",
@@ -1054,10 +1056,6 @@
       "load": "Click a saved slot; wheel to scroll; Esc/right-click to go back",
       "settings": "Click or drag a slider, wheel or Left/Right to adjust; Esc/right-click to go back",
       "end": "Click or press Enter to return to the title"
-    },
-    "credits": {
-      "asset_credits_title": "Asset credits",
-      "other_licence": "Other licences"
     }
   },
   "extras": {

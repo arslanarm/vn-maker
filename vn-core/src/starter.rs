@@ -7,8 +7,8 @@
 //! defaults. Existing projects are never touched.
 
 use crate::theme::{
-    CreditsStrings, Headings, HintStrings, MenuStrings, QuickStrings, SettingsStrings, Strings,
-    Theme, TitleStrings, ToastStrings,
+    Headings, HintStrings, MenuStrings, QuickStrings, SettingsStrings, Strings, Theme,
+    TitleStrings, ToastStrings,
 };
 
 /// The language of a new project's starter words: `"ru"` or English.
@@ -99,6 +99,8 @@ fn russian_strings() -> Strings {
             settings: s("Настройки"),
             backlog: s("История"),
             the_end: s("Конец"),
+            asset_credits: s("Авторы материалов"),
+            other_licences: s("Другие лицензии"),
         },
         settings: SettingsStrings {
             text_speed: s("Скорость текста"),
@@ -152,10 +154,6 @@ fn russian_strings() -> Strings {
                 "Клик или перетаскивание ползунка, колесо или влево/вправо; Esc или правый клик — назад",
             ),
             end: s("Клик или Enter — вернуться в меню"),
-        },
-        credits: CreditsStrings {
-            asset_credits_title: s("Авторы материалов"),
-            other_licence: s("Другие лицензии"),
         },
     }
 }
@@ -218,9 +216,9 @@ mod tests {
     #[test]
     fn russian_starts_with_russian_asset_authors_page_words() {
         let ru = starter_strings("ru");
-        assert_eq!(ru.credits.asset_credits_title, "Авторы материалов");
-        assert_eq!(ru.credits.other_licence, "Другие лицензии");
-        assert_eq!(starter_strings("en").credits, CreditsStrings::default());
+        assert_eq!(ru.headings.asset_credits, "Авторы материалов");
+        assert_eq!(ru.headings.other_licences, "Другие лицензии");
+        assert_eq!(starter_strings("en").headings, Headings::default());
         // The words alone leave the page off: an export packs no page.
         assert!(!starter_theme("ru", 1280, 720).extras.credits.asset_credits);
     }

@@ -167,19 +167,17 @@ impl Theme {
         self.extras.credits.auto_scroll
     }
 
-    /// True when the theme uses the asset authors page fields
-    /// (`extras.credits.asset_credits`, `strings.credits`). Export keeps them
-    /// only when the page has entries (`asset_credits_screen_version` gate) and
-    /// otherwise packs the theme without them ([`Theme::without_asset_credits`]).
-    pub fn uses_asset_credits(&self) -> bool {
-        self.extras.credits.asset_credits || self.strings.credits != CreditsStrings::default()
-    }
-
-    /// This theme with the asset authors page fields back at their defaults.
+    /// This theme with the asset authors page fields back at their defaults:
+    /// the switch `extras.credits.asset_credits` and the words
+    /// `strings.headings.asset_credits` / `other_licences`. Older players do
+    /// not know these keys; export packs the theme this way when the bundle has
+    /// no page (see `vn_export::player_facing_theme`).
     pub fn without_asset_credits(&self) -> Theme {
         let mut theme = self.clone();
+        let defaults = Headings::default();
         theme.extras.credits.asset_credits = false;
-        theme.strings.credits = CreditsStrings::default();
+        theme.strings.headings.asset_credits = defaults.asset_credits;
+        theme.strings.headings.other_licences = defaults.other_licences;
         theme
     }
 
@@ -3147,6 +3145,11 @@ pub struct Headings {
     pub settings: String,
     pub backlog: String,
     pub the_end: String,
+    /// The title of the asset authors page in the credits.
+    pub asset_credits: String,
+    /// The heading of its "Other" licence group (CC and OFL groups use the
+    /// licence names, which are not translated).
+    pub other_licences: String,
 }
 
 impl Default for Headings {
@@ -3158,6 +3161,8 @@ impl Default for Headings {
             settings: "Settings".into(),
             backlog: "Backlog".into(),
             the_end: "The End".into(),
+            asset_credits: "Asset credits".into(),
+            other_licences: "Other licences".into(),
         }
     }
 }
@@ -3310,26 +3315,6 @@ impl Default for HintStrings {
     }
 }
 
-/// Words of the asset authors page in the credits (`extras.credits.asset_credits`).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct CreditsStrings {
-    /// The page title.
-    pub asset_credits_title: String,
-    /// The heading of the "Other" licence group (CC and OFL groups use the
-    /// licence names, which are not translated).
-    pub other_licence: String,
-}
-
-impl Default for CreditsStrings {
-    fn default() -> Self {
-        CreditsStrings {
-            asset_credits_title: "Asset credits".into(),
-            other_licence: "Other licences".into(),
-        }
-    }
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Strings {
@@ -3340,7 +3325,6 @@ pub struct Strings {
     pub toasts: ToastStrings,
     pub title: TitleStrings,
     pub hints: HintStrings,
-    pub credits: CreditsStrings,
 }
 
 // ---------------------------------------------------------------------------
@@ -5079,6 +5063,8 @@ impl<'a> Validator<'a> {
             ("headings.settings", &strings.headings.settings),
             ("headings.backlog", &strings.headings.backlog),
             ("headings.the_end", &strings.headings.the_end),
+            ("headings.asset_credits", &strings.headings.asset_credits),
+            ("headings.other_licences", &strings.headings.other_licences),
             ("settings.text_speed", &strings.settings.text_speed),
             ("settings.instant", &strings.settings.instant),
             ("settings.auto_advance", &strings.settings.auto_advance),
@@ -5125,11 +5111,6 @@ impl<'a> Validator<'a> {
             ("hints.load", &strings.hints.load),
             ("hints.settings", &strings.hints.settings),
             ("hints.end", &strings.hints.end),
-            (
-                "credits.asset_credits_title",
-                &strings.credits.asset_credits_title,
-            ),
-            ("credits.other_licence", &strings.credits.other_licence),
             ("menu.extras", &strings.menu.extras),
             ("menu.help", &strings.menu.help),
             ("menu.credits", &strings.menu.credits),

@@ -161,7 +161,7 @@ fn the_page_takes_its_words_from_the_theme_and_licence_names() {
     );
 
     let ru = Theme::from_json(
-        r#"{"theme_version":4,"strings":{"credits":{"asset_credits_title":"Авторы материалов","other_licence":"Другие лицензии"}}}"#,
+        r#"{"theme_version":4,"strings":{"headings":{"asset_credits":"Авторы материалов","other_licences":"Другие лицензии"}}}"#,
     )
     .unwrap();
     let page = asset_credits_page(&screen, &ru);
@@ -172,19 +172,30 @@ fn the_page_takes_its_words_from_the_theme_and_licence_names() {
 
 #[test]
 fn theme_writer_omits_the_defaults_and_strips_them_for_older_players() {
+    // A theme without the new fields reads and writes as before.
     let plain = Theme::default();
-    assert!(!plain.uses_asset_credits());
-    assert!(!plain.to_json().unwrap().contains("asset_credits"));
+    let text = plain.to_json().unwrap();
+    assert!(!text.contains("asset_credits") && !text.contains("other_licences"));
+    let old = r#"{"theme_version":4,"strings":{"headings":{"pause":"Пауза"}}}"#;
+    let old_theme = Theme::from_json(old).unwrap();
+    assert_eq!(old_theme.strings.headings.asset_credits, "Asset credits");
+    assert!(!old_theme.to_json().unwrap().contains("asset_credits"));
 
     let on = theme_on();
-    assert!(on.uses_asset_credits());
     assert!(on.to_json().unwrap().contains("\"asset_credits\": true"));
     let titled = Theme::from_json(
-        r#"{"theme_version":4,"strings":{"credits":{"asset_credits_title":"Thanks"}}}"#,
+        r#"{"theme_version":4,"strings":{"headings":{"asset_credits":"Thanks","other_licences":"More"}}}"#,
     )
     .unwrap();
-    assert!(titled.uses_asset_credits());
+    let text = titled.to_json().unwrap();
+    assert!(
+        text.contains("\"asset_credits\": \"Thanks\"")
+            && text.contains("\"other_licences\": \"More\""),
+        "{text}"
+    );
+    assert_eq!(Theme::from_json(&text).unwrap(), titled);
     assert_eq!(on.without_asset_credits(), Theme::default());
+    assert_eq!(old_theme.without_asset_credits(), old_theme);
     assert_eq!(titled.without_asset_credits(), Theme::default());
 
     assert!(Theme::from_json(
@@ -192,14 +203,14 @@ fn theme_writer_omits_the_defaults_and_strips_them_for_older_players() {
     )
     .is_err());
     let long = format!(
-        r#"{{"theme_version":4,"strings":{{"credits":{{"other_licence":"{}"}}}}}}"#,
+        r#"{{"theme_version":4,"strings":{{"headings":{{"other_licences":"{}"}}}}}}"#,
         "x".repeat(201)
     );
     let issues = vn_core::theme::validate(&Theme::from_json(&long).unwrap(), &Default::default());
     assert!(
         issues
             .iter()
-            .any(|issue| issue.field == "strings.credits.other_licence"),
+            .any(|issue| issue.field == "strings.headings.other_licences"),
         "{issues:#?}"
     );
 }
@@ -262,6 +273,12 @@ fn a_click_on_the_authors_page_edits_its_title_in_the_theme() {
     )
     .unwrap();
     assert!(element.screens_paths.is_empty());
-    assert_eq!(element.theme_paths, ["strings.credits"]);
-    assert_eq!(element.popover, ["strings.credits.asset_credits_title"]);
+    assert_eq!(
+        element.theme_paths,
+        [
+            "strings.headings.asset_credits",
+            "strings.headings.other_licences"
+        ]
+    );
+    assert_eq!(element.popover, ["strings.headings.asset_credits"]);
 }

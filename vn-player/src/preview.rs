@@ -1335,7 +1335,7 @@ mod tests {
             })
             .to_string(),
             theme_json: Some(
-                r#"{"theme_version":4,"strings":{"credits":{"other_licence":"Другие лицензии"}}}"#
+                r#"{"theme_version":4,"strings":{"headings":{"other_licences":"Другие лицензии"}}}"#
                     .into(),
             ),
             screens_json: Some(screens.into()),

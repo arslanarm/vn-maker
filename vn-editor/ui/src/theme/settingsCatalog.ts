@@ -872,9 +872,9 @@ moving("auto_scroll", tx("Scroll automatically", "Прокручивать ав�
 moving("scroll_speed", tx("Scrolling speed", "Скорость прокрутки"), tx("How fast the credits move", "Насколько быстро движутся титры"), { ...px(1, 500, W.time), unit: tx("px/s", "px/с") }, { onlyWhen: "extras.credits.auto_scroll" });
 const authors = scope("extras.credits", "extras.credits", tx("Asset authors", "Авторы файлов"));
 authors("asset_credits", tx("Show asset authors", "Показывать авторов файлов"), tx("Adds a page at the end of the credits: who made the pictures, sounds and fonts", "В конце титров появится страница: кто сделал картинки, звуки и шрифты"), toggle, { find: ["authors licences credits CC BY", "авторы лицензии титры CC BY"] });
-const authorWords = scope("strings.credits", "extras.credits", tx("Asset authors", "Авторы файлов"));
-authorWords("asset_credits_title", tx("Page title", "Заголовок страницы"), tx("The title of the page with the authors of the files", "Заголовок страницы с авторами файлов"), typed(200), { onlyWhen: "extras.credits.asset_credits", find: ["authors credits", "авторы титры"] });
-authorWords("other_licence", tx("Heading for other licences", "Заголовок других лицензий"), tx("Stands above the files whose licence is “Other”", "Стоит над файлами с лицензией «Другая»"), typed(200), { onlyWhen: "extras.credits.asset_credits", find: ["authors licences", "авторы лицензии"] });
+const authorWords = scope("strings.headings", "extras.credits", tx("Asset authors", "Авторы файлов"));
+authorWords("asset_credits", tx("Page title", "Заголовок страницы"), tx("The title of the page with the authors of the files", "Заголовок страницы с авторами файлов"), typed(200), { onlyWhen: "extras.credits.asset_credits", find: ["authors credits", "авторы титры"] });
+authorWords("other_licences", tx("Heading for other licences", "Заголовок других лицензий"), tx("Stands above the files whose licence is “Other”", "Стоит над файлами с лицензией «Другая»"), typed(200), { onlyWhen: "extras.credits.asset_credits", find: ["authors licences", "авторы лицензии"] });
 
 tabs("help.tabs", "help.tabs", { items: false });
 const helpRow = scope("help.row", "help.rows", tx("Rows", "Строки"));

@@ -36,7 +36,7 @@ const store = (page: Page) =>
     const state = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
     return {
       on: state.snapshot.theme?.extras?.credits?.asset_credits === true,
-      strings: state.snapshot.theme?.strings?.credits ?? null,
+      strings: { asset_credits: state.snapshot.theme?.strings?.headings?.asset_credits, other_licences: state.snapshot.theme?.strings?.headings?.other_licences },
     };
   });
 
@@ -95,15 +95,15 @@ for (const lang of ["en", "ru"] as const) {
     await page.getByTestId("all-settings-search").fill(l.search);
     const all = page.getByTestId("v2-all-settings");
     await expect(all.getByTestId("all-setting-extras.credits.asset_credits")).toContainText(l.hint);
-    await expect(all.getByTestId("all-setting-strings.credits.asset_credits_title")).toBeVisible();
+    await expect(all.getByTestId("all-setting-strings.headings.asset_credits")).toBeVisible();
     if (lang === "ru") {
-      const title = all.getByTestId("all-setting-strings.credits.asset_credits_title").locator("input");
+      const title = all.getByTestId("all-setting-strings.headings.asset_credits").locator("input");
       await title.fill(l.title);
       await title.press("Tab");
-      const other = all.getByTestId("all-setting-strings.credits.other_licence").locator("input");
+      const other = all.getByTestId("all-setting-strings.headings.other_licences").locator("input");
       await other.fill(l.other);
       await other.press("Tab");
-      await expect.poll(async () => (await store(page)).strings).toEqual({ asset_credits_title: l.title, other_licence: l.other });
+      await expect.poll(async () => (await store(page)).strings).toEqual({ asset_credits: l.title, other_licences: l.other });
     }
     await page.getByTestId("close-all-settings").click();
 

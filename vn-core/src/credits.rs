@@ -445,13 +445,13 @@ pub fn screen_credit_line(entry: &ScreenCreditEntry) -> String {
 pub fn asset_credits_page(screen: &AssetCreditsScreen, theme: &Theme) -> CreditSection {
     CreditSection {
         id: ASSET_CREDITS_PAGE_ID.into(),
-        title: theme.strings.credits.asset_credits_title.clone(),
+        title: theme.strings.headings.asset_credits.clone(),
         sections: screen
             .groups
             .iter()
             .map(|group| CreditBlock {
                 heading: match group.licence {
-                    Licence::Other => theme.strings.credits.other_licence.clone(),
+                    Licence::Other => theme.strings.headings.other_licences.clone(),
                     licence => licence.label().into(),
                 },
                 body: group

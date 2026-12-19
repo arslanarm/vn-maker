@@ -1005,7 +1005,11 @@ pub fn base_elements() -> Vec<VisualElement> {
         "extras.credits",
         "extras",
         "credits",
-        &["extras.credits", "strings.credits"],
+        &[
+            "extras.credits",
+            "strings.headings.asset_credits",
+            "strings.headings.other_licences",
+        ],
         &["credits[]"],
         &[
             "extras.credits.heading_style.font",
@@ -1495,9 +1499,12 @@ pub fn screen_id_elements(screens: &Screens) -> Vec<VisualElement> {
                 id: format!("extras.credits.{id}"),
                 screen: "extras".into(),
                 kind: "credits".into(),
-                theme_paths: vec!["strings.credits".into()],
+                theme_paths: vec![
+                    "strings.headings.asset_credits".into(),
+                    "strings.headings.other_licences".into(),
+                ],
                 screens_paths: vec![],
-                popover: vec!["strings.credits.asset_credits_title".into()],
+                popover: vec!["strings.headings.asset_credits".into()],
                 move_fields: vec![],
                 resize_fields: vec![],
                 geometry: "credits_geometry.page".into(),
