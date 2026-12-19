@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { contentActionsNow } from "../project/screensContentNow";
+import { storedScreens } from "../v2/storedNow";
 import type { AssetEntry } from "../api/types";
 import type { Issue } from "../gen/Issue";
 import type { Screens } from "../gen/Screens";
@@ -190,7 +192,7 @@ function AchievementIdField({
   const error = idError(screen, "achievements", index, draft);
   const commit = () => {
     if (draft === value || error) return;
-    useEditor.getState().renameAchievement(index, draft);
+    contentActionsNow(useEditor.getState(), screen, storedScreens).renameAchievement(index, draft);
   };
   return (
     <div className="field">
@@ -405,7 +407,8 @@ export function ScreensContentScreen() {
   const achievements = current.achievements ?? [];
   const extras = effectiveExtrasOrder(current);
   const hasExtrasContent = screensHaveContent(current);
-  const store = useEditor.getState();
+  // Each action finds the drawn entry again in the store's screens (#n4dmst45).
+  const store = contentActionsNow(useEditor.getState(), screens, storedScreens);
 
   const fieldProps = (base: string) => ({
     "data-screens-field": base,
