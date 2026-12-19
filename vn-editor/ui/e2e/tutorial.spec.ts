@@ -10,6 +10,19 @@ async function clickStep(page: Page, id: string) {
   await page.getByTestId(`tutorial-step-${id}`).locator("button.tutorial-step").click();
 }
 
+/** The task's title only opens it; "Show me" does what it says (QA M1). */
+async function showMe(page: Page, id: string) {
+  await clickStep(page, id);
+  await page.getByTestId(`tutorial-show-${id}`).click();
+}
+
+async function lineText(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const steps = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().snapshot.project.scenes.welcome.steps;
+    return steps.find((step: { id: string }) => step.id === "intro_line").text;
+  });
+}
+
 test("tutorial: first run, all 8 steps, style_floor, persistence, reset", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("welcome-tutorial-card")).toBeVisible();
@@ -23,43 +36,51 @@ test("tutorial: first run, all 8 steps, style_floor, persistence, reset", async 
   expect(historyBefore.canUndo).toBe(false);
   expect(historyBefore.dirty).toBe(false);
 
-  await clickStep(page, "change_line");
-  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
-  await page.getByLabel("Text").fill("My very first line");
+  // T1: "Show me" types on the stage's line, after its last letter (QA M1).
+  await showMe(page, "change_line");
+  const lineField = page.locator(".stage-text-field");
+  await expect(lineField).toBeFocused({ timeout: 15_000 });
+  await expect(page.getByTestId("stage-text")).toHaveAttribute("data-ready", "true");
+  const before = await lineText(page);
+  await page.keyboard.type(" Mine.");
+  await expect.poll(() => lineText(page)).toBe(`${before} Mine.`);
   await expect(page.getByTestId("tutorial-step-change_line")).toHaveAttribute("data-done", "1");
+  await page.keyboard.press("Escape");
 
-  await clickStep(page, "add_choice");
-  await page.getByRole("button", { name: "+ Option" }).click();
-  const optionForm = page.locator(".inspector div.form").first();
-  await optionForm.locator('[data-issue-field="options[2].label"]').fill("A new choice");
-  await expect(page.getByTestId("tutorial-step-add_choice")).toHaveAttribute("data-done", "1");
-
-  await clickStep(page, "swap_background");
-  await page.evaluate(() => {
-    const store = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState();
-    store.mutateProject((project: any) => ({
-      ...project,
-      scenes: {
-        ...project.scenes,
-        welcome: {
-          ...project.scenes.welcome,
-          steps: project.scenes.welcome.steps.map((step: any) =>
-            step.id === "bg" ? { ...step, asset: "assets/images/bg_hallway.png" } : step,
-          ),
-        },
-      },
-    }));
+  // T2: the choice's last answer is typed on the stage; Enter adds the next.
+  await showMe(page, "add_choice");
+  const answerField = page.getByTestId("stage-answer-text").locator(".stage-text-field");
+  await expect(answerField).toBeFocused({ timeout: 15_000 });
+  await expect(page.getByTestId("stage-answer-text")).toHaveAttribute("data-ready", "true");
+  // The cursor is after the answer's last letter: what is typed goes at its end.
+  const options = () => page.evaluate(() => {
+    const steps = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().snapshot.project.scenes.workshop.steps;
+    return steps.find((step: { id: string }) => step.id === "branch").options.map((option: { label: string }) => option.label);
   });
+  const answersBefore = await options();
+  await page.keyboard.type("!");
+  await expect.poll(options).toEqual([...answersBefore.slice(0, -1), `${answersBefore.at(-1)}!`]);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("A new choice");
+  await expect(page.getByTestId("tutorial-step-add_choice")).toHaveAttribute("data-done", "1");
+  await page.keyboard.press("Escape");
+
+  // T3: the background's moment with the shelf on Pictures; a click swaps it.
+  await showMe(page, "swap_background");
+  const shelf = page.getByTestId("stage-shelf");
+  await expect(shelf.getByRole("radio", { checked: true })).toHaveText("Pictures");
+  await expect(page.getByTestId("story-stage")).toHaveAttribute("data-stage-mode", "live", { timeout: 15_000 });
+  await shelf.locator('[data-shelf-item="picture:assets/images/bg_hallway.png"]').click();
   await expect(page.getByTestId("tutorial-step-swap_background")).toHaveAttribute("data-done", "1");
 
-  await clickStep(page, "apply_style");
+  await showMe(page, "apply_style");
   await expect(page.getByTestId("style-gallery")).toBeVisible();
   await page.getByTestId("style-card-paper").locator("button.style-card-main").click();
   await page.getByTestId("style-apply").click();
   await expect(page.getByTestId("tutorial-step-apply_style")).toHaveAttribute("data-done", "1");
   await expect(page.getByTestId("tutorial-step-change_box_colour")).toHaveAttribute("data-done", "0");
 
-  await clickStep(page, "change_box_colour");
+  await showMe(page, "change_box_colour");
   // The step opens Design on the game screen; pick the dialogue box and
   // change its colour in the inspector.
   await expect(page.getByTestId("strip-card-game")).toHaveClass(/active/);
@@ -74,7 +95,7 @@ test("tutorial: first run, all 8 steps, style_floor, persistence, reset", async 
   await inspector.getByTestId("inspector-setting-dialogue.box.color").locator('input[type="color"]').fill("#ff00aa");
   await expect(page.getByTestId("tutorial-step-change_box_colour")).toHaveAttribute("data-done", "1");
 
-  await clickStep(page, "move_quick_bar");
+  await showMe(page, "move_quick_bar");
   const overlay = page.getByTestId("visual-overlay");
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
   const overlayBox = await overlay.boundingBox();
@@ -93,11 +114,15 @@ test("tutorial: first run, all 8 steps, style_floor, persistence, reset", async 
   await page.keyboard.up("Alt");
   await expect(page.getByTestId("tutorial-step-move_quick_bar")).toHaveAttribute("data-done", "1");
 
-  await clickStep(page, "press_play");
+  // Opening the task or "Show me" points at Play; only pressing it counts.
+  await showMe(page, "press_play");
+  await expect(page.getByTestId("play-from-here")).toBeFocused();
+  await expect(page.getByTestId("tutorial-step-press_play")).toHaveAttribute("data-done", "0");
+  await page.getByTestId("play-from-here").click();
   await expect(page.getByTestId("tutorial-step-press_play")).toHaveAttribute("data-done", "1");
   await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().closePreview());
 
-  await clickStep(page, "export_web");
+  await showMe(page, "export_web");
   await page.getByRole("button", { name: "Choose folder…" }).click();
   await page.getByRole("button", { name: "Export for browser" }).click();
   await expect(page.locator(".export-result[role=\"status\"]")).toContainText("Export finished", { timeout: 15000 });
@@ -121,6 +146,74 @@ test("tutorial: first run, all 8 steps, style_floor, persistence, reset", async 
   await expect(page.getByTestId("tutorial-progress")).toHaveAttribute("data-done", "0");
   await expect(page.getByTestId("tutorial-step-change_box_colour")).toHaveAttribute("data-done", "0");
   await expect(page.locator(".notice[role=\"status\"]")).toContainText("Tutorial reset");
+});
+
+test("tutorial: T1 to T8 in order ends at All done; applying a style keeps the box colour ticked (QA M1, M2)", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("welcome-start-tutorial").click();
+  await expect(page.getByTestId("tutorial-progress")).toContainText("0 of 8");
+  const done = (id: string) => expect(page.getByTestId(`tutorial-step-${id}`)).toHaveAttribute("data-done", "1");
+
+  await showMe(page, "change_line");
+  await expect(page.locator(".stage-text-field")).toBeFocused({ timeout: 15_000 });
+  await page.keyboard.type(" Mine.");
+  await done("change_line");
+  await page.keyboard.press("Escape");
+
+  await showMe(page, "add_choice");
+  await expect(page.getByTestId("stage-answer-text").locator(".stage-text-field")).toBeFocused({ timeout: 15_000 });
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("A new choice");
+  await done("add_choice");
+  await page.keyboard.press("Escape");
+
+  await showMe(page, "swap_background");
+  await expect(page.getByTestId("story-stage")).toHaveAttribute("data-stage-mode", "live", { timeout: 15_000 });
+  await page.getByTestId("stage-shelf").locator('[data-shelf-item="picture:assets/images/bg_hallway.png"]').click();
+  await done("swap_background");
+
+  // T4 before T6, as the list goes.
+  await showMe(page, "change_box_colour");
+  await expect(page.getByTestId("strip-card-game")).toHaveClass(/active/);
+  await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().setVisualSelectedId("game.dialogue.box"));
+  await page.getByTestId("v2-inspector").getByTestId("inspector-setting-dialogue.box.color").locator('input[type="color"]').fill("#ff00aa");
+  await done("change_box_colour");
+
+  await showMe(page, "move_quick_bar");
+  const overlay = page.getByTestId("visual-overlay");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const box = (await overlay.boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.96);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.inline");
+  const drag = (await page.getByTestId("visual-drag-move").boundingBox())!;
+  await page.keyboard.down("Alt");
+  await page.mouse.move(drag.x + drag.width / 2, drag.y + drag.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(drag.x + drag.width / 2 + 24, drag.y + drag.height / 2 - 24, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up("Alt");
+  await done("move_quick_bar");
+
+  // The style brings its own box colour: the box colour task stays done.
+  await showMe(page, "apply_style");
+  await page.getByTestId("style-card-paper").locator("button.style-card-main").click();
+  await page.getByTestId("style-apply").click();
+  await done("apply_style");
+  await done("change_box_colour");
+  await done("move_quick_bar");
+
+  await showMe(page, "press_play");
+  await page.getByTestId("play-from-here").click();
+  await done("press_play");
+  await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().closePreview());
+
+  await showMe(page, "export_web");
+  await page.getByRole("button", { name: "Choose folder…" }).click();
+  await page.getByRole("button", { name: "Export for browser" }).click();
+  await expect(page.locator(".export-result[role=\"status\"]")).toContainText("Export finished", { timeout: 15000 });
+  await done("export_web");
+  await expect(page.getByTestId("tutorial-progress")).toContainText("All done");
+  await expect(page.getByTestId("tutorial-progress")).toHaveAttribute("data-done", "8");
 });
 
 test("tutorial: Help menu opens tutorial, reset dialog is Escape-dismissable, ru UI uses «вы»", async ({ page }) => {

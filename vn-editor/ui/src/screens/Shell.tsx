@@ -467,6 +467,7 @@ export function Shell() {
             disabled={saving}
             title={playLabel}
             aria-label={playLabel}
+            data-testid="play-from-here"
             onClick={() => void startPreview()}
           >
             {t("shell.playFromHere")}

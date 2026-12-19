@@ -2507,3 +2507,9 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .scene-change-override { display: flex; align-items: flex-start; gap: 8px; }
 .scene-change-override small { flex: 1 1 auto; min-width: 0; }
 .scene-change-override .v2-button { flex: none; height: 26px; }
+/* QA N1: only the task list scrolls; the head with "Collapse" and the reset
+   stay put, so a scrollbar never lies over the collapse button. */
+.v2-shell .v2-panel .tutorial-panel { display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
+.v2-shell .v2-panel .tutorial-panel > .tutorial-head, .v2-shell .v2-panel .tutorial-panel > .tutorial-reset, .v2-shell .v2-panel .tutorial-panel > .tutorial-updated { flex: none; }
+.v2-shell .v2-panel .tutorial-panel > .tutorial-steps { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.v2-shell .v2-panel .tutorial-panel > .tutorial-reset { align-self: flex-start; }

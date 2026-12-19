@@ -84,3 +84,31 @@ for (const locale of ["en", "ru"] as const) {
     await expect(note).toHaveCount(0);
   });
 }
+
+for (const locale of ["en", "ru"] as const) {
+  test(`N1: at 1280×720 only the tutorial's task list scrolls, never over Collapse (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.addInitScript((lang) => localStorage.setItem("vn-editor-locale", lang), locale);
+    await page.goto("/");
+    await page.getByTestId("welcome-start-tutorial").click();
+    await expect(page.getByTestId("tutorial-panel")).toBeVisible();
+    // Open the longest task so the list has to scroll.
+    await page.getByTestId("tutorial-step-add_choice").locator("button.tutorial-step").click();
+    const layout = await page.evaluate(() => {
+      const panel = document.querySelector<HTMLElement>('[data-testid="tutorial-panel"]')!;
+      const list = panel.querySelector<HTMLElement>(".tutorial-steps")!;
+      const collapse = document.querySelector<HTMLElement>('[data-testid="tutorial-collapse"]')!.getBoundingClientRect();
+      const box = list.getBoundingClientRect();
+      const top = document.elementFromPoint(collapse.left + collapse.width / 2, collapse.top + collapse.height / 2);
+      return {
+        panelScrolls: panel.scrollHeight > panel.clientHeight + 1,
+        collapseOutsideList: collapse.bottom <= box.top + 0.5,
+        collapseOnTop: top === document.querySelector('[data-testid="tutorial-collapse"]'),
+        listOverflow: getComputedStyle(list).overflowY,
+      };
+    });
+    expect(layout).toEqual({ panelScrolls: false, collapseOutsideList: true, collapseOnTop: true, listOverflow: "auto" });
+    await page.getByTestId("tutorial-collapse").click();
+    await expect(page.getByTestId("tutorial-expand")).toBeVisible();
+  });
+}

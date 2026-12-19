@@ -114,7 +114,9 @@ test("answer condition stays usable at 1280×720 with the tutorial open", async 
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/");
   await page.getByTestId("welcome-start-tutorial").click();
+  // The task's title only opens it; "Show me" goes to the choice (QA M1).
   await page.getByTestId("tutorial-step-add_choice").locator("button.tutorial-step").click();
+  await page.getByTestId("tutorial-show-add_choice").click();
   await expect(panel(page)).toHaveAttribute("data-choice", "step");
   await panel(page).getByTestId("stage-answer-condition-0").click();
   const editor = panel(page).getByTestId("stage-answer-condition-editor-0");

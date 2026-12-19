@@ -299,9 +299,10 @@ whole picture with a blue frame: what the player sees when the camera stops.
 **Show moments** (Показать моменты) turns it back. This changes only the view;
 your scene stays the same.
 
-The panel always has the full list under **Steps** (Шаги). Drag a step by its
-handle to move it, or use **⧉** to duplicate it and **×** to delete it. Below the
-list are the settings of the selected step, and under **After the last step**
+Lower in the panel, below **Scenes** (Сцены), is the full list under **Steps**
+(Шаги). Drag a step by its handle to move it, or use **⧉** to duplicate it and
+**×** to delete it; in **Show every step** the strip's cards do the same. Below
+the list are the settings of the selected step, and under **After the last step**
 (После последнего шага) you choose how the scene ends.
 
 ### The step preview
