@@ -460,6 +460,9 @@ licence. Your own work is not listed. The text from **Project → Credits and
 licences** (Авторы и лицензии) follows as "Other notes". A project with no
 licences filled in exports exactly as before.
 
+To show the authors inside the game too, turn on **Show asset authors** in the
+Credits inspector: see [Asset authors page](authoring-screens.md#asset-authors-page).
+
 ## Screens: how the game looks
 
 **Screens** is where you change the title screen, menus, dialogue box and

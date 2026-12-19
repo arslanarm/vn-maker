@@ -357,6 +357,30 @@ on. The credits start two seconds after they open and stop at the end. When the
 player scrolls with the wheel, the keys or by dragging, the credits wait two
 seconds and go on. They stay still for players who turn on **Reduce motion**.
 
+#### Asset authors page
+
+Turn on **Show asset authors** (Показывать авторов файлов) under **Asset authors**
+(Авторы файлов) in the Credits inspector. A page follows your own credits pages:
+who made the pictures, sounds and fonts. It lists the files you marked in the
+**Library** as **CC BY**, **CC BY-SA**, **OFL** (fonts) or **Other**, grouped by
+licence. Each line is the author, the file's name as the Library shows it, and
+the source (for **Other**, the licence terms), for example
+"Jane Doe — bg roof — example.org/roof". Empty parts are left out. **CC0**, your
+own work and files without a licence are not listed, nor are theme fonts whose
+licence is set in the theme.
+
+The page uses the credits look: its title looks like your page titles, the
+licence names like headings and the lines like names. It scrolls with the rest,
+also when the credits move by themselves. In **All settings** (search for
+*authors*) you can change the **Page title** (Заголовок страницы, "Asset
+credits") and the **Heading for other licences** (Заголовок других лицензий,
+"Other licences"). A click on the page title in the preview edits it too.
+
+While no file has a credit the page would list, the inspector says **Nothing to
+show yet** (Пока пусто) and the game shows no page. A game with this page needs
+a player template that supports it; an older template is refused at export with
+a plain message. With the switch off, the export is the same as before.
+
 ## Styles
 
 A style is a ready-made look: colours, letters, frames and places. It never

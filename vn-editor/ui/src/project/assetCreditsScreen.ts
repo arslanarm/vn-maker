@@ -1,4 +1,9 @@
 import { asset_credits_page, asset_credits_screen } from "../wasm/vn_core_wasm.js";
+import type { Screens } from "../gen/Screens";
+import type { Theme } from "../api/types";
+
+/** The player's id of the page it appends (vn-core `ASSET_CREDITS_PAGE_ID`). */
+export const ASSET_CREDITS_PAGE_ID = "asset-credits";
 
 /**
  * The `asset_credits.json` text the exporter packs for the in-game asset
@@ -22,6 +27,7 @@ export function assetCreditsEmpty(projectJson: string, themeJson: string, on: bo
 }
 
 export interface AssetCreditsPage {
+  id: string;
   title: string;
   sections?: { heading: string; body: string }[];
 }
@@ -34,4 +40,16 @@ export function assetCreditsPage(assetCreditsText: string, themeJson: string): A
   } catch {
     return null;
   }
+}
+
+/**
+ * `screens` as the player shows them: with the asset authors page after the
+ * artist's credits pages when the theme turns it on and it has lines.
+ */
+export function withAssetCreditsPage(screens: Screens | null, projectJson: string, theme: Theme | null): Screens | null {
+  const themeJson = JSON.stringify(theme ?? null);
+  const page = assetCreditsPage(assetCreditsJson(projectJson, themeJson), themeJson);
+  if (!page) return screens;
+  const base = screens ?? ({ screens_version: 1 } as Screens);
+  return { ...base, credits: [...(base.credits ?? []), { id: page.id, title: page.title, sections: page.sections ?? [] }] } as Screens;
 }

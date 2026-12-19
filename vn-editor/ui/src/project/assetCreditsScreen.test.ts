@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { initSync } from "../wasm/vn_core_wasm.js";
-import { assetCreditsEmpty, assetCreditsJson, assetCreditsPage } from "./assetCreditsScreen";
+import { initSync, visual_elements } from "../wasm/vn_core_wasm.js";
+import { ASSET_CREDITS_PAGE_ID, assetCreditsEmpty, assetCreditsJson, assetCreditsPage, withAssetCreditsPage } from "./assetCreditsScreen";
 
 initSync({ module: fs.readFileSync(new URL("../wasm/vn_core_wasm_bg.wasm", import.meta.url)) });
 
@@ -47,5 +47,19 @@ describe("asset authors page", () => {
       sections: [{ heading: "Другие лицензии", body: "Kim — logo — Ask first" }],
     });
     expect(assetCreditsPage("null", ruOn)).toBeNull();
+  });
+});
+
+describe("the registry's screens", () => {
+  it("get the page after the artist's pages, as the player shows them", () => {
+    const credited = project({ "assets/images/bg_roof.png": { licence: "cc_by", author: "Jane Doe" } });
+    const theme = JSON.parse(on);
+    const artist = { screens_version: 1, credits: [{ id: "main", title: "Credits", sections: [] }] } as never;
+    const shown = withAssetCreditsPage(artist, credited, theme);
+    expect(shown?.credits?.map((page) => page.id)).toEqual(["main", ASSET_CREDITS_PAGE_ID]);
+    expect(withAssetCreditsPage(artist, credited, { theme_version: 4 } as never)).toBe(artist);
+    const elements = JSON.parse(visual_elements(on, JSON.stringify(shown))) as { id: string; popover: string[]; screens_paths: string[] }[];
+    const page = elements.find((element) => element.id === `extras.credits.${ASSET_CREDITS_PAGE_ID}`);
+    expect(page).toMatchObject({ popover: ["strings.credits.asset_credits_title"], screens_paths: [] });
   });
 });
