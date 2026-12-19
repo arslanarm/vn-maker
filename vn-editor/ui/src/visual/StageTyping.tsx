@@ -148,12 +148,19 @@ export function StageTyping({
     const stage = node?.parentElement;
     if (!node || !stage) return;
     const place = () => {
+      const tag = stage.querySelector<HTMLElement>(".stage-outline.selected .stage-tag");
+      const stageBox = stage.getBoundingClientRect();
+      const tagBox = tag?.getBoundingClientRect();
+      const avoid = tagBox && tagBox.width > 0 && tagBox.height > 0
+        ? { left: tagBox.left - stageBox.left, top: tagBox.top - stageBox.top, width: tagBox.width, height: tagBox.height }
+        : undefined;
       const spot = barPlace({
         stage: { width: stage.clientWidth, height: stage.clientHeight },
         bar: { width: node.offsetWidth, height: node.offsetHeight },
         x: anchor,
         top: lineTop,
         bottom: lineBottom,
+        avoid,
       });
       node.style.left = `${spot.left}px`;
       node.style.top = `${spot.top}px`;

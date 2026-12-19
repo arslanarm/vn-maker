@@ -35,6 +35,19 @@ describe("the formatting bar's place", () => {
     expect(barPlace({ stage, bar, x: 0.98, top: 0.7, bottom: 0.95 }).left).toBe(1000 - 300 - 6);
   });
 
+  it("moves under the line when the selected line's label is above it", () => {
+    const spot = barPlace({
+      stage, bar, x: 0.5, top: 0.1, bottom: 0.2,
+      avoid: { left: 620, top: 10, width: 56, height: 20 },
+    });
+    expect(spot).toEqual({ left: 350, top: 0.2 * 560 + 6, below: true });
+    const clear = barPlace({
+      stage, bar, x: 0.2, top: 0.1, bottom: 0.2,
+      avoid: { left: 620, top: 10, width: 56, height: 20 },
+    });
+    expect(clear.below).toBe(false);
+  });
+
   it("goes under the box when there is no room above", () => {
     const spot = barPlace({ stage, bar, x: 0.5, top: 0.03, bottom: 0.3 });
     expect(spot).toEqual({ left: 350, top: 0.3 * 560 + 6, below: true });

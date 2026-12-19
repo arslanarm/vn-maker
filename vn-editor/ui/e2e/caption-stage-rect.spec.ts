@@ -18,6 +18,13 @@ function overlaps(a: Box, b: Box): boolean {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
+function contains(outer: Box, inner: Box, tolerance = 4): boolean {
+  return outer.x <= inner.x + tolerance
+    && outer.x + outer.width >= inner.x + inner.width - tolerance
+    && outer.y <= inner.y + tolerance
+    && outer.y + outer.height >= inner.y + inner.height - tolerance;
+}
+
 for (const locale of ["en", "ru"] as const) {
   test(`caption frame, hit-test and text field follow the caption's rect; switching to Dialogue box moves them to the box (${locale})`, async ({ page }) => {
     const t = TEXT[locale];
@@ -34,24 +41,33 @@ for (const locale of ["en", "ru"] as const) {
     const field = page.locator(".stage-text-field");
     await expect(field).toBeFocused({ timeout: 10_000 });
     await page.keyboard.type("Caption at top");
+    const selected = page.getByTestId("stage-selected");
+    await expect(selected).toHaveAttribute("data-stage-id", "game.dialogue.caption");
+    const bar = page.getByTestId("stage-format-bar");
+    const tag = selected.locator(".stage-tag");
+    await expect(bar).toBeVisible();
+    await expect(tag).toBeVisible();
+    // The formatting bar never covers the selected line's label.
+    await expect.poll(async () => overlaps(await boxOf(bar), await boxOf(tag))).toBe(false);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("stage-text")).toHaveCount(0);
 
     const player = page.frameLocator('iframe[data-testid="preview-frame"]');
     const captionDrawn = player.locator("#still-line.caption");
+    const captionText = player.locator("#still-line.caption .still-text");
     await expect(captionDrawn).toBeVisible();
-    const selected = page.getByTestId("stage-selected");
-    await expect(selected).toHaveAttribute("data-stage-id", "game.dialogue.caption");
-    const captionBox = await boxOf(captionDrawn);
-    const selectedCaption = await boxOf(selected);
-    expect(overlaps(selectedCaption, captionBox)).toBe(true);
+    await expect(captionText).toBeVisible();
+    // The frame contains the drawn caption text (not just a few pixels of it).
+    await expect.poll(async () => contains(await boxOf(selected), await boxOf(captionText))).toBe(true);
     // The caption is in the top half of the stage, not on the dialogue box.
-    const stageBox = (await boxOf(page.getByTestId("story-stage")))!;
+    const stageBox = await boxOf(page.getByTestId("story-stage"));
+    const selectedCaption = await boxOf(selected);
     expect(selectedCaption.y + selectedCaption.height / 2).toBeLessThan(stageBox.y + stageBox.height / 2);
     await expect(page.locator('[data-stage-item="game.dialogue.caption"]')).toBeAttached();
     await expect(page.locator('[data-stage-item="game.dialogue.box"]')).toHaveCount(0);
 
-    // Dialogue box: the line is now the box's text, and its frame moves there.
+    // Dialogue box: the line is now the box's text, its frame moves there, and
+    // the mock no longer draws the caption.
     const inspector = panel(page);
     const showAs = inspector.getByRole("radiogroup", { name: t.showAs });
     await showAs.getByRole("radio", { name: t.box }).click();
@@ -59,17 +75,20 @@ for (const locale of ["en", "ru"] as const) {
     const boxText = page.locator('[data-stage-item="game.dialogue.text"]');
     await expect(boxText).toBeAttached({ timeout: 10_000 });
     await expect(selected).toHaveAttribute("data-stage-id", "game.dialogue.text");
+    await expect(player.locator("#still-line.caption")).toHaveCount(0);
     const dialogueDrawn = player.locator("#still-line:not(.caption)");
     await expect(dialogueDrawn).toBeVisible();
-    const dialogueBox = await boxOf(dialogueDrawn);
+    const dialogueText = player.locator("#still-line:not(.caption) .still-text");
+    await expect(dialogueText).toBeVisible();
+    await expect.poll(async () => contains(await boxOf(selected), await boxOf(dialogueText))).toBe(true);
     const selectedDialogue = await boxOf(selected);
-    expect(overlaps(selectedDialogue, dialogueBox)).toBe(true);
     expect(selectedDialogue.y + selectedDialogue.height / 2).toBeGreaterThan(stageBox.y + stageBox.height / 2);
 
-    // Back to Caption: selection follows the line again.
+    // Back to Caption: selection follows the line again and the frame contains it.
     await showAs.getByRole("radio", { name: t.caption }).click();
     await expect(page.locator('[data-stage-item="game.dialogue.caption"]')).toBeAttached({ timeout: 10_000 });
     await expect(selected).toHaveAttribute("data-stage-id", "game.dialogue.caption");
-    expect(overlaps(await boxOf(selected), await boxOf(captionDrawn))).toBe(true);
+    await expect(captionText).toBeVisible();
+    await expect.poll(async () => contains(await boxOf(selected), await boxOf(captionText))).toBe(true);
   });
 }

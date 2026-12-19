@@ -95,6 +95,10 @@ pub struct TemplateMeta {
     /// Export never refuses a template for it.
     #[serde(default)]
     pub still_lead_in_version: u32,
+    /// Preview-only gate for typing captions on the editor's stage.
+    /// Export never refuses a template for it.
+    #[serde(default)]
+    pub caption_text_version: u32,
     pub player_version: String,
 }
 
@@ -119,6 +123,7 @@ impl TemplateMeta {
             effect_scrub_version: SUPPORTED_EFFECT_SCRUB_VERSION,
             scene_transition_scrub_version: SUPPORTED_SCENE_TRANSITION_SCRUB_VERSION,
             still_lead_in_version: SUPPORTED_STILL_LEAD_IN_VERSION,
+            caption_text_version: SUPPORTED_CAPTION_TEXT_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }
