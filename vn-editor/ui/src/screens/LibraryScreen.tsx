@@ -15,6 +15,8 @@ import { errorMessage, errorPresentation } from "../errors";
 import { presentError } from "../problems/present";
 import { assetDeleteStep, assetReferences, formatAssetReference } from "../project/references";
 import { CharactersScreen } from "./CharactersScreen";
+import { gameLookImages } from "../project/themeImages";
+import { useThemeImageSlices } from "../project/useThemeImages";
 import { loadAudioSupport, startAudioPreview } from "../assets/audio";
 
 type Section = "characters" | "backgrounds" | "pictures" | "music" | "fonts";
@@ -295,6 +297,7 @@ function AssetDetail({
 
 export function LibraryScreen() {
   const { snapshot, api, infoMock, applyAssetRename, mutateProject } = useEditor();
+  const themeSlices = useThemeImageSlices();
   const [section, setSection] = useState<Section>("characters");
   const [query, setQuery] = useState("");
   const [importMenuOpen, setImportMenuOpen] = useState(false);
@@ -414,6 +417,7 @@ export function LibraryScreen() {
   }, [section, sectionAssets, selectedAsset]);
 
   if (!snapshot || !project) return null;
+  const gameLook = themeSlices.slices ? gameLookImages(themeSlices.slices, themeSlices.earlier) : new Set<string>();
   const needle = query.trim().toLowerCase();
   const filteredCharacters = characters.filter(
     (character) =>
@@ -656,6 +660,43 @@ export function LibraryScreen() {
     ? selectedCharacter
     : null;
 
+  // The artist's own pictures first, then the game's look in its own group (QA N2).
+  const ownAssets = filteredAssets.filter((asset) => !gameLook.has(asset.path));
+  const lookAssets = filteredAssets.filter((asset) => gameLook.has(asset.path));
+  const assetCard = (asset: AssetEntry) => (
+              <li key={asset.path} className={`asset-card${selectedAsset === asset.path ? " active" : ""}`} data-asset-path={asset.path}>
+                <button
+                  type="button"
+                  className="asset-card-pick"
+                  onClick={() => {
+                    setSelectedAsset(asset.path);
+                    setSelectedCharacter(null);
+                  }}
+                >
+                  {asset.kind === "animation" ? (
+                    <AnimatedImage asset={asset.path} className="thumb" />
+                  ) : asset.kind === "image" ? (
+                    <Thumb path={asset.path} />
+                  ) : (
+                    <div className="thumb kind" title={assetKindLabel(asset.kind, asset.animation_source)} aria-label={assetKindLabel(asset.kind, asset.animation_source)}>{kindIcon(asset.kind)}</div>
+                  )}
+                  <strong>{assetDisplayName(asset.path)}</strong>
+                  <span className="muted asset-size">{asset.kind === "animation" ? assetKindLabel(asset.kind) : humanSize(asset.bytes)}</span>
+                </button>
+                {asset.kind === "audio" && (
+                  <button
+                    type="button"
+                    className="small asset-card-play"
+                    aria-label={`${t("assets.play")}: ${assetDisplayName(asset.path)}`}
+                    onClick={() => void playAsset(asset)}
+                  >
+                    ▶
+                  </button>
+                )}
+                {asset.kind === "animation" && <AnimationSummary asset={asset.path} />}
+              </li>
+  );
+
   return (
     <div className="library-layout" data-testid="library-screen">
       <main className="library-main">
@@ -757,41 +798,19 @@ export function LibraryScreen() {
         ) : filteredAssets.length === 0 ? (
           emptyResult()
         ) : (
-          <ul className="asset-grid library-asset-grid">
-            {filteredAssets.map((asset) => (
-              <li key={asset.path} className={`asset-card${selectedAsset === asset.path ? " active" : ""}`} data-asset-path={asset.path}>
-                <button
-                  type="button"
-                  className="asset-card-pick"
-                  onClick={() => {
-                    setSelectedAsset(asset.path);
-                    setSelectedCharacter(null);
-                  }}
-                >
-                  {asset.kind === "animation" ? (
-                    <AnimatedImage asset={asset.path} className="thumb" />
-                  ) : asset.kind === "image" ? (
-                    <Thumb path={asset.path} />
-                  ) : (
-                    <div className="thumb kind" title={assetKindLabel(asset.kind, asset.animation_source)} aria-label={assetKindLabel(asset.kind, asset.animation_source)}>{kindIcon(asset.kind)}</div>
-                  )}
-                  <strong>{assetDisplayName(asset.path)}</strong>
-                  <span className="muted asset-size">{asset.kind === "animation" ? assetKindLabel(asset.kind) : humanSize(asset.bytes)}</span>
-                </button>
-                {asset.kind === "audio" && (
-                  <button
-                    type="button"
-                    className="small asset-card-play"
-                    aria-label={`${t("assets.play")}: ${assetDisplayName(asset.path)}`}
-                    onClick={() => void playAsset(asset)}
-                  >
-                    ▶
-                  </button>
-                )}
-                {asset.kind === "animation" && <AnimationSummary asset={asset.path} />}
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="asset-grid library-asset-grid">
+              {ownAssets.map(assetCard)}
+            </ul>
+            {lookAssets.length > 0 && (
+              <section className="library-game-look" data-testid="library-game-look">
+                <h3>{t("assets.gameLook")}</h3>
+                <ul className="asset-grid library-asset-grid">
+                  {lookAssets.map(assetCard)}
+                </ul>
+              </section>
+            )}
+          </>
         )}
         <ErrorNotice error={error} />
         {audioError && !open && <DetailsFold details={{ code: "audio.preview.unavailable", raw: t("audio.unavailable") }} />}

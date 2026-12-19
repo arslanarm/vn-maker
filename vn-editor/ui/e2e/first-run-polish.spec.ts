@@ -43,3 +43,35 @@ for (const lang of LANGS) {
     }
   });
 }
+
+for (const lang of LANGS) {
+  test(`N2: after a style, the old theme's frames stay off the shelf and sit under Game look in the Library (${lang})`, async ({ page }) => {
+    await page.addInitScript((locale) => localStorage.setItem("vn-editor-locale", locale), lang);
+    await page.goto("/");
+    await page.getByTestId("welcome-start-tutorial").click();
+    const shelf = page.getByTestId("stage-shelf");
+    const button = shelf.locator('[data-shelf-item="picture:assets/images/theme_button.png"]');
+    // The tutorial's theme uses its button frames: never on the shelf.
+    await page.getByTestId("tutorial-step-swap_background").locator("button.tutorial-step").click();
+    await page.getByTestId("tutorial-show-swap_background").click();
+    await expect(shelf.locator('[data-shelf-item="picture:assets/images/bg_hallway.png"]')).toBeVisible();
+    await expect(button).toHaveCount(0);
+    // A style replaces that theme; the frames still don't spill onto the shelf.
+    await page.getByTestId("tutorial-step-apply_style").locator("button.tutorial-step").click();
+    await page.getByTestId("tutorial-show-apply_style").click();
+    await page.getByTestId("style-card-paper").locator("button.style-card-main").click();
+    await page.getByTestId("style-apply").click();
+    await expect(page.getByTestId("tutorial-step-apply_style")).toHaveAttribute("data-done", "1");
+    await page.getByTestId("tutorial-step-swap_background").locator("button.tutorial-step").click();
+    await page.getByTestId("tutorial-show-swap_background").click();
+    await expect(shelf.locator('[data-shelf-item="picture:assets/images/bg_hallway.png"]')).toBeVisible();
+    await expect(shelf.locator('[data-shelf-item^="picture:assets/images/theme_"]')).toHaveCount(0);
+    // The Library keeps them, after the artist's own pictures, in their own group.
+    await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().setTab("library"));
+    await page.getByTestId("library-tab-pictures").click();
+    const look = page.getByTestId("library-game-look");
+    await expect(look.getByRole("heading")).toHaveText(lang === "ru" ? "Оформление игры" : "Game look");
+    await expect(look.locator('[data-asset-path="assets/images/theme_button.png"]')).toBeVisible();
+    await expect(page.locator('.library-asset-grid:not(.library-game-look *) [data-asset-path="assets/images/theme_button.png"]')).toHaveCount(0);
+  });
+}

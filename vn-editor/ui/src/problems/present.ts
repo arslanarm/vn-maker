@@ -72,8 +72,8 @@ add("invalid_game_id", "The save ID “{id}” is invalid or reserved. Choose an
 add("duplicate_id", "The ID “{id}” is used more than once. Give each item a unique ID.", "ID «{id}» используется несколько раз. Дайте каждому элементу уникальный ID.");
 add("unreachable_scene", "Scene “{scene}” can’t be reached from the start. Add a choice or jump that leads to it.", "Сцену «{scene}» нельзя достичь из стартовой. Добавьте выбор или переход, который ведёт к ней.");
 addFamily("dead_end", "This path ends without an ending. Add a jump, choice or ending step.", "Этот путь заканчивается без финала. Добавьте переход, выбор или шаг «Конец».", [
-  ["no_options", "A choice has no options. Add at least one option.", "У выбора нет вариантов. Добавьте хотя бы один вариант."],
-  ["only_conditional", "Only conditional choices are available, so the story may stop. Add an option without a condition as a fallback.", "Есть только условные варианты, поэтому история может остановиться. Добавьте вариант без условия как запасной."],
+  ["no_options", "A choice has no answers. Add at least one answer.", "У выбора нет ответов. Добавьте хотя бы один ответ."],
+  ["only_conditional", "Only conditional answers are available, so the story may stop. Add an answer without a condition as a fallback.", "Есть только условные ответы, поэтому история может остановиться. Добавьте ответ без условия как запасной."],
   ["missing_target", "A jump points to missing scene “{target}”. Choose an existing scene.", "Переход указывает на несуществующую сцену «{target}». Выберите существующую сцену."],
   ["steps_after_jump", "Steps after an unconditional jump never run. Remove them or make the jump conditional.", "Шаги после безусловного перехода никогда не выполняются. Удалите их или сделайте переход условным."],
 ]);
@@ -181,7 +181,7 @@ const insertTransitionReasons: Array<[string, string, string]> = [
   ["phase", "Transition phase is only allowed on full-frame fade transitions. Remove it or choose a fade.", "Фаза перехода доступна только для полноэкранного затухания. Уберите её или выберите затухание."],
   ["color", "Transition colour must be a colour like #rrggbb. Choose a valid colour.", "Цвет перехода должен быть цветом вида #rrggbb. Выберите корректный цвет."],
   ["direction", "Transition direction isn’t valid for this transition type. Choose another direction.", "Направление перехода не подходит к этому типу. Выберите другое направление."],
-  ["continue_transition", "A transition on a “continue” choice option is ignored. Remove it.", "Переход у варианта «Продолжить» игнорируется. Уберите его."],
+  ["continue_transition", "A transition on an answer that continues here is ignored. Remove it.", "Переход у ответа, который продолжает здесь, не используется. Уберите его."],
 ];
 addFamily("insert_value", "An insert setting is invalid. Check its position, size and transition.", "Настройка вставки некорректна. Проверьте положение, размер и переход.", [
   ["asset_and_character", "A character-linked insert can’t also choose its own image. Remove the extra image.", "Вставка, привязанная к персонажу, не может также выбирать своё изображение. Уберите лишнее изображение."],
@@ -259,7 +259,7 @@ addFamily("rich_text_bad_value", "A rich text tag has an invalid value. Check it
   ["invalid_shake", "The shake amount “{value}” isn’t valid. Use 1 to 25.", "Сила тряски «{value}» некорректна. Используйте от 1 до 25."],
   ["invalid_wave", "The wave amount “{value}” isn’t valid. Use 1 to 50.", "Сила волны «{value}» некорректна. Используйте от 1 до 50."],
 ]);
-addMany(["text_control_in_choice", "text_control_in_choice.control_in_choice"], "Choice labels can’t contain timing tags. Remove the timing tag from the choice.", "В подписях вариантов нельзя использовать теги задержки. Уберите тег задержки из варианта.");
+addMany(["text_control_in_choice", "text_control_in_choice.control_in_choice"], "Choice labels can’t contain timing tags. Remove the timing tag from the answer.", "В подписях ответов нельзя использовать теги задержки. Уберите тег задержки из ответа.");
 addFamily("font_fallback", "A font doesn’t cover all the text, so a fallback may be used. Choose a font that covers your text.", "Шрифт покрывает не весь текст, поэтому может использоваться запасной. Выберите шрифт, который покрывает ваш текст.", [
   ["detail", "The full font isn’t available for export, so some characters may not display. Use a font that covers your text.", "Полный шрифт недоступен для экспорта, поэтому часть символов может не отобразиться. Используйте шрифт, который покрывает ваш текст."],
   ["faux", "A custom font is missing the {style} style, so a simulated style will be used. Choose a font with that style if it matters.", "У пользовательского шрифта нет начертания «{style}», поэтому оно будет сымитировано. Выберите шрифт с таким начертанием, если это важно."],

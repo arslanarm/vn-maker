@@ -14,7 +14,8 @@ import type { Easing } from "../gen/Easing";
 import { cleanPatch, themeCategory, useForEvery, withPatch, withThemeDefault, type EffectChip, type EffectPatch, type ThemeTransition } from "./effectChoice";
 import { effectField } from "./effectTarget";
 import { useI18n } from "../I18nProvider";
-import { assetReferences } from "../project/references";
+import { shelfPictures } from "../project/themeImages";
+import { useThemeImageSlices } from "../project/useThemeImages";
 import { characterName, cleanAssetName, groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
 import { StillImage } from "./StillImage";
 import { stillCard } from "./stillRules";
@@ -857,7 +858,7 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
       <button type="button" className="small" data-issue-field="options" onClick={() => change((current) => addAnswer(current, home, list.length - 1))} data-testid="stage-add-answer">
         + {t("stage.addAnswer")}
       </button>
-      {list.length <= 1 && <p className="stage-format-hint">{t("stage.lastAnswer")}</p>}
+      {list.length <= 1 && <p className="stage-format-hint" data-testid="stage-one-answer">{t("stage.oneAnswer")}</p>}
       <p className="stage-format-hint">{t("stage.answerKeys")}</p>
       {home.kind === "step" && (() => {
         const index = project.scenes[sceneId]?.steps.findIndex((item) => item.id === home.stepId) ?? -1;
@@ -891,6 +892,7 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
       }
     });
   }, [api, tab]);
+  const { earlier: earlierTheme } = useThemeImageSlices();
   const groups = useMemo<{ title: string | null; tiles: Tile[] }[]>(() => {
     if (!snapshot) return [];
     const { assets, project, theme, screens } = snapshot;
@@ -918,23 +920,12 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
         { title: t("shelf.sounds"), tiles: tiles("sound") },
       ];
     }
-    const faces = new Set(
-      Object.values(project.characters).flatMap((character) => [
-        ...Object.values(character.expressions),
-        ...Object.values(character.talk ?? {}),
-      ]),
-    );
-    // Pictures of characters are on their own tab, and parts of the game's
-    // look (buttons, frames) are not backgrounds.
-    const tiles = assets
-      .filter((asset) => (asset.kind === "image" || asset.kind === "animation") && !faces.has(asset.path))
-      .filter((asset) => {
-        const used = assetReferences(project, theme, screens, asset.path);
-        return used.length === 0 || used.some((reference) => reference.kind === "scene") || /(^|\/)bg|background/i.test(asset.path);
-      })
+    // Pictures of characters are on their own tab, and the game's look
+    // (buttons, frames) never goes into a moment (QA N2).
+    const tiles = shelfPictures({ project, theme, screens, assets }, earlierTheme)
       .map((asset): Tile => ({ item: { kind: "picture", asset: asset.path }, name: cleanAssetName(asset.path), thumb: asset }));
     return [{ title: null, tiles }];
-  }, [snapshot, tab]);
+  }, [snapshot, tab, earlierTheme]);
   if (!snapshot) return null;
   const wanted = query.trim().toLowerCase();
   const shown = groups.map((group) => ({ ...group, tiles: group.tiles.filter((tile) => tile.name.toLowerCase().includes(wanted)) }));
