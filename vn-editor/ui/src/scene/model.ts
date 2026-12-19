@@ -502,17 +502,28 @@ export function plainWords(text: string): string {
   return text.replace(/\{\{/g, "\u0000").replace(/\{[^}]*\}/g, "").replace(/\u0000/g, "{");
 }
 
-export function stepSummary(step: Step, variables: Variable[] = []): string {
+/** The names the artist gave: characters' names and scenes' titles. */
+export type SummaryNames = { characters?: Project["characters"]; scenes?: Project["scenes"] };
+
+/** A file's name without its folder and extension: "bg_rooftop". */
+function fileName(path: string): string {
+  return (path.split("/").pop() ?? path).replace(/\.anim\.json$/, "").replace(/\.[^.]+$/, "");
+}
+
+/** A step in a few plain words, by the names the artist gave, never ids or
+ * paths (QA minor: "Анна · спокойная", not "anna_neutral · neutral"). */
+export function stepSummary(step: Step, variables: Variable[] = [], names: SummaryNames = {}): string {
+  const who = (id: string | null | undefined) => (id ? names.characters?.[id]?.display_name || id : "");
   switch (step.type) {
     case "background":
-      return step.asset || t("summary.noImage");
+      return step.asset ? fileName(step.asset) : t("summary.noImage");
     case "show":
-      return `${step.character || "?"} · ${step.expression || "?"}`;
+      return `${who(step.character) || "?"} · ${step.expression || "?"}`;
     case "choice":
       return `? ${tp("scene.optionCount", step.options.length)}`;
     case "jump": {
       const condition = formatCondition(step.when, { meta: { variables } });
-      return `→ ${step.to}${condition ? ` ${t("summary.if", { condition })}` : ""}`;
+      return `→ ${names.scenes?.[step.to]?.title || step.to}${condition ? ` ${t("summary.if", { condition })}` : ""}`;
     }
     case "camera": {
       const num = (value: number) => String(Math.round(value * 100) / 100);
@@ -529,13 +540,13 @@ export function stepSummary(step: Step, variables: Variable[] = []): string {
         duration: step.duration_ms,
       });
     case "hide":
-      return step.character || "?";
+      return who(step.character) || "?";
     case "line":
-      return step.text ? `${step.speaker ?? t("summary.narration")}: ${plainWords(step.text).slice(0, 40)}` : t("summary.emptyLine");
+      return step.text ? `${step.speaker ? who(step.speaker) : t("summary.narration")}: ${plainWords(step.text).slice(0, 40)}` : t("summary.emptyLine");
     case "music":
-      return step.asset ? `${step.asset}${step.loop ? ` ${t("summary.loop")}` : ""}` : t("summary.stopMusic");
+      return step.asset ? `${fileName(step.asset)}${step.loop ? ` ${t("summary.loop")}` : ""}` : t("summary.stopMusic");
     case "sound":
-      return step.asset || t("summary.noSound");
+      return step.asset ? fileName(step.asset) : t("summary.noSound");
     case "scene_effect": {
       const parts: string[] = [];
       if (step.blur != null) parts.push(`blur ${Math.round(step.blur * 10) / 10}`);

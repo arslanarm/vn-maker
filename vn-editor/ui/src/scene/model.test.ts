@@ -479,3 +479,19 @@ describe("defaultSpeaker (#ns9fqdp9)", () => {
     expect(createStep("line", project, scene, 0)).toMatchObject({ type: "line", speaker: null });
   });
 });
+
+describe("stepSummary names things as the artist does (#ns9fqdp9)", () => {
+  const names = {
+    characters: { anna_neutral: { id: "anna_neutral", display_name: "Анна", expressions: { спокойная: "assets/images/anna_neutral.png" } } },
+    scenes: { hall: { id: "hall", title: "Коридор" } },
+  } as unknown as Pick<Project, "characters" | "scenes">;
+  it("shows the character's name and the expression the artist typed, never ids or paths", () => {
+    expect(stepSummary({ type: "show", id: "a", character: "anna_neutral", expression: "спокойная", position: "center" } as Scene["steps"][number], [], names)).toBe("Анна · спокойная");
+    expect(stepSummary({ type: "hide", id: "b", character: "anna_neutral" } as Scene["steps"][number], [], names)).toBe("Анна");
+    expect(stepSummary({ type: "background", id: "c", asset: "assets/images/bg_rooftop.png" } as Scene["steps"][number])).toBe("bg_rooftop");
+    expect(stepSummary({ type: "sound", id: "d", asset: "assets/audio/door.ogg" } as Scene["steps"][number])).toBe("door");
+    expect(stepSummary({ type: "jump", id: "e", to: "hall" } as Scene["steps"][number], [], names)).toBe("→ Коридор");
+    // Without names (a character since deleted) the id is still something to go on.
+    expect(stepSummary({ type: "hide", id: "f", character: "ghost" } as Scene["steps"][number], [], names)).toBe("ghost");
+  });
+});
