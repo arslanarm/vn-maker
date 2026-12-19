@@ -346,7 +346,7 @@ describe("scene model", () => {
     };
     expect(stepSummary(step.steps[0])).toBe("? 2 answers");
     const withChoice: Project = { ...project, scenes: { ...project.scenes, start: step } };
-    expect(sceneReferences(withChoice, "next")).toContain("Start → step 1, option 2");
+    expect(sceneReferences(withChoice, "next")).toContain("Start → step 1, answer 2");
   });
 });
 
