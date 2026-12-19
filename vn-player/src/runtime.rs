@@ -292,10 +292,16 @@ async fn run_loaded(
         }
         camera_snap(story.visual().camera);
     } else if start_scene.is_some() && crate::preview::still() {
+        // The page's own `?lead_in=`, when it asked for this scene.
+        let lead_in = crate::preview::requested()
+            .filter(|asked| Some(&asked.scene) == start_scene.as_ref())
+            .map(|asked| asked.lead_in)
+            .unwrap_or_default();
         match still_story_at(
             project,
             start_scene.as_deref().unwrap_or_default(),
             start_step.as_deref(),
+            &lead_in,
             &fonts,
             &theme,
             &layout,
@@ -4731,6 +4737,7 @@ fn still_story_at<'a>(
     project: &'a vn_core::Project,
     scene: &str,
     step_id: Option<&str>,
+    lead_in: &[String],
     fonts: &FontRoles,
     theme: &Theme,
     layout: &UiLayout,
@@ -4746,13 +4753,14 @@ fn still_story_at<'a>(
             .ok_or_else(|| format!("unknown step `{id}` in scene `{scene}`"))?,
         None => 0,
     };
-    still_story_at_index(project, scene_ref, index, fonts, theme, layout)
+    still_story_at_index(project, scene_ref, index, lead_in, fonts, theme, layout)
 }
 
 /// The choice a scene ends with, one past its last step.
 fn still_exit_choice<'a>(
     project: &'a vn_core::Project,
     scene: &str,
+    lead_in: &[String],
     fonts: &FontRoles,
     theme: &Theme,
     layout: &UiLayout,
@@ -4761,7 +4769,15 @@ fn still_exit_choice<'a>(
         .scene(scene)
         .filter(|scene| matches!(scene.exit, vn_core::model::Exit::Choice { .. }))
         .ok_or_else(|| format!("scene `{scene}` does not end with a choice"))?;
-    still_story_at_index(project, scene, scene.steps.len(), fonts, theme, layout)
+    still_story_at_index(
+        project,
+        scene,
+        scene.steps.len(),
+        lead_in,
+        fonts,
+        theme,
+        layout,
+    )
 }
 
 /// `index` one past the last step is the choice the scene ends with.
@@ -4769,11 +4785,12 @@ fn still_story_at_index<'a>(
     project: &'a vn_core::Project,
     scene_ref: &vn_core::model::Scene,
     index: usize,
+    lead_in: &[String],
     fonts: &FontRoles,
     theme: &Theme,
     layout: &UiLayout,
 ) -> Result<StillMoment<'a>, String> {
-    let (story, at) = settled_story_at(project, scene_ref, index, &theme.transitions)?;
+    let (story, at) = settled_story_at(project, scene_ref, index, lead_in, &theme.transitions)?;
     let screen = make_still_screen(at.line, at.choice, fonts, theme, layout);
     Ok(StillMoment {
         story,
@@ -4784,14 +4801,20 @@ fn still_story_at_index<'a>(
 
 /// The story standing settled at step `index` of a scene, and what the
 /// player sees there. `index` one past the last step is the scene's end.
+/// `lead_in`: the scenes leading into this one, oldest first; the scene opens
+/// on the stage they leave (empty: a clean stage).
 fn settled_story_at<'a>(
     project: &'a vn_core::Project,
     scene_ref: &vn_core::model::Scene,
     index: usize,
+    lead_in: &[String],
     transitions: &vn_core::theme::Transitions,
 ) -> Result<(Story<'a>, vn_core::story::StateAt), String> {
     let scene = scene_ref.id.as_str();
-    let at = vn_core::story::visual_state_at(project, scene, index)
+    let chain: Vec<&str> = lead_in.iter().map(String::as_str).collect();
+    let start =
+        vn_core::story::carried_visual(project, &chain).map_err(|error| error.to_string())?;
+    let at = vn_core::story::visual_state_from(project, scene, index, start.as_ref())
         .map_err(|error| error.to_string())?;
     let base = Story::start_at(project, scene).map_err(|error| error.to_string())?;
     let mut state = base.state().clone();
@@ -5298,16 +5321,20 @@ fn still_scene<'a>(
 ) -> Result<StillScene<'a>, String> {
     use crate::preview::PreviewScreen;
     use crate::stage::StillSubject;
-    let moment_at = |scene: &str, step: Option<&str>| {
-        still_story_at(project, scene, step, fonts, theme, layout)
+    let moment_at = |scene: &str, step: Option<&str>, lead_in: &[String]| {
+        still_story_at(project, scene, step, lead_in, fonts, theme, layout)
     };
     let mut has_quick_save = true;
     let mut toast = false;
     let mut drawer = DrawerState::default();
     let (moment, screen) = match subject {
-        StillSubject::Moment { scene, step } => (moment_at(scene, step.as_deref())?, None),
-        StillSubject::ExitChoice { scene } => (
-            still_exit_choice(project, scene, fonts, theme, layout)?,
+        StillSubject::Moment {
+            scene,
+            step,
+            lead_in,
+        } => (moment_at(scene, step.as_deref(), lead_in)?, None),
+        StillSubject::ExitChoice { scene, lead_in } => (
+            still_exit_choice(project, scene, lead_in, fonts, theme, layout)?,
             None,
         ),
         StillSubject::Screen { screen, state } => {
@@ -5327,7 +5354,7 @@ fn still_scene<'a>(
                 }
                 PreviewScreen::Pause | PreviewScreen::Backlog => {
                     let step = crate::preview::first_narrative_step_id(project, start);
-                    moment_at(start, step.as_deref())?
+                    moment_at(start, step.as_deref(), &[])?
                 }
                 _ => StillMoment {
                     story: Story::new(project)
@@ -5653,12 +5680,20 @@ fn apply_still_request<'a>(
     // Another moment: the scrubbed effect is over.
     scrub_clear();
     let moment = if request.exit {
-        still_exit_choice(project, &request.scene, fonts, theme, layout)
+        still_exit_choice(
+            project,
+            &request.scene,
+            &request.lead_in,
+            fonts,
+            theme,
+            layout,
+        )
     } else {
         still_story_at(
             project,
             &request.scene,
             request.step.as_deref(),
+            &request.lead_in,
             fonts,
             theme,
             layout,
@@ -6014,7 +6049,7 @@ fn scene_scrub_moment<'a>(
             to_index,
             transitions,
         )?,
-        None => settled_story_at(project, to_scene, to_index, transitions)?.0,
+        None => settled_story_at(project, to_scene, to_index, &[], transitions)?.0,
     };
 
     // Settle whatever was running, then stand in the incoming moment.
@@ -6077,7 +6112,7 @@ fn scene_change_into<'a>(
     to_index: usize,
     transitions: &vn_core::theme::Transitions,
 ) -> Result<Story<'a>, String> {
-    let (mut story, _) = settled_story_at(project, from, from_index, transitions)?;
+    let (mut story, _) = settled_story_at(project, from, from_index, &[], transitions)?;
     let mut crossed = false;
     for _ in 0..4096 {
         if crossed && story.state().step > to_index {
@@ -6121,7 +6156,7 @@ fn scene_change_into<'a>(
         }
     }
     if !crossed || story.current_scene() != to.id {
-        return Ok(settled_story_at(project, to, to_index, transitions)?.0);
+        return Ok(settled_story_at(project, to, to_index, &[], transitions)?.0);
     }
     let mut state = story.state().clone();
     state.pending = None;
@@ -18653,6 +18688,32 @@ mod tests {
 
     fn held_composite() -> Option<crate::player_transitions::Composite> {
         SCENE_TRANSITION.with(|cell| cell.borrow().as_ref().map(|p| p.composite()))
+    }
+
+    #[test]
+    fn a_still_with_its_lead_in_opens_on_the_stage_those_scenes_left() {
+        // `n` sets no background: led in by `c` (itself led in by `a`, `b`),
+        // its still shows `c`'s animated background and Anna from `a`.
+        let project = scene_scrub_project();
+        let theme = Theme::default();
+        let n = project.scene("n").unwrap();
+        let lead_in: Vec<String> = ["a", "b", "c"].map(String::from).to_vec();
+        let (story, at) = settled_story_at(&project, n, 0, &lead_in, &theme.transitions).unwrap();
+        assert_eq!(
+            story.visual().background.as_deref(),
+            Some("assets/images/test.anim.json")
+        );
+        assert!(story.visual().sprite("anna").is_some());
+        assert_eq!(at.line.map(|line| line.text), Some("Night".into()));
+        // Without it (an older editor, or the start scene) the stage is clean.
+        let (alone, _) = settled_story_at(&project, n, 0, &[], &theme.transitions).unwrap();
+        assert_eq!(alone.visual().background, None);
+        assert!(alone.visual().sprite("anna").is_none());
+        // A scene with a background of its own keeps it.
+        let b = project.scene("b").unwrap();
+        let (own, _) =
+            settled_story_at(&project, b, 1, &["a".to_string()], &theme.transitions).unwrap();
+        assert_eq!(own.visual().background.as_deref(), Some("bg_b.png"));
     }
 
     #[test]

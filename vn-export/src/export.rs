@@ -91,6 +91,10 @@ pub struct TemplateMeta {
     /// Export never refuses a template for it.
     #[serde(default)]
     pub scene_transition_scrub_version: u32,
+    /// Preview-only gate for stills that carry over the scene leading in.
+    /// Export never refuses a template for it.
+    #[serde(default)]
+    pub still_lead_in_version: u32,
     pub player_version: String,
 }
 
@@ -114,6 +118,7 @@ impl TemplateMeta {
             control_sounds_version: SUPPORTED_CONTROL_SOUNDS_VERSION,
             effect_scrub_version: SUPPORTED_EFFECT_SCRUB_VERSION,
             scene_transition_scrub_version: SUPPORTED_SCENE_TRANSITION_SCRUB_VERSION,
+            still_lead_in_version: SUPPORTED_STILL_LEAD_IN_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }

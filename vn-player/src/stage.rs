@@ -536,10 +536,16 @@ pub fn referenced_assets<'a>(
 /// What a still shows.
 #[derive(Clone, Debug, PartialEq)]
 pub enum StillSubject {
-    /// A story step; without one the first step of the scene.
-    Moment { scene: String, step: Option<String> },
+    /// A story step; without one the first step of the scene. `lead_in`
+    /// (`still_lead_in_version`): the scenes leading into `scene`, oldest
+    /// first, whose stage the scene opens on; empty for a clean stage.
+    Moment {
+        scene: String,
+        step: Option<String>,
+        lead_in: Vec<String>,
+    },
     /// The choice a scene ends with.
-    ExitChoice { scene: String },
+    ExitChoice { scene: String, lead_in: Vec<String> },
     /// A whole screen as the editor preview shows it; `state` is for the game.
     Screen {
         screen: PreviewScreen,
@@ -557,7 +563,23 @@ pub struct StillRequest {
     pub large: bool,
 }
 
-/// Read `{scene, step?}`, `{scene, exit: true}` or `{screen, state?}`, each with `theme?` and `large?`.
+/// `lead_in?`: the scene ids leading into the still's scene, oldest first.
+fn lead_in_of(request: &serde_json::Value) -> Result<Vec<String>, String> {
+    match request.get("lead_in") {
+        None | Some(serde_json::Value::Null) => Ok(Vec::new()),
+        Some(serde_json::Value::Array(items)) => items
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .map(str::to_string)
+                    .ok_or_else(|| "`lead_in` lists scene ids".to_string())
+            })
+            .collect(),
+        Some(_) => Err("`lead_in` lists scene ids".into()),
+    }
+}
+
+/// Read `{scene, step?, lead_in?}`, `{scene, exit: true, lead_in?}` or `{screen, state?}`, each with `theme?` and `large?`.
 /// `theme: null` is the default theme, like in a project swap.
 pub fn parse_still(
     request: &serde_json::Value,
@@ -575,10 +597,12 @@ pub fn parse_still(
         },
         None if request["exit"] == true => StillSubject::ExitChoice {
             scene: request["scene"].as_str().unwrap_or_default().to_string(),
+            lead_in: lead_in_of(request)?,
         },
         None => StillSubject::Moment {
             scene: request["scene"].as_str().unwrap_or_default().to_string(),
             step: request["step"].as_str().map(str::to_string),
+            lead_in: lead_in_of(request)?,
         },
     };
     let theme = match request.get("theme") {
@@ -963,7 +987,8 @@ mod tests {
             StillRequest {
                 subject: StillSubject::Moment {
                     scene: "s".into(),
-                    step: Some("l1".into())
+                    step: Some("l1".into()),
+                    lead_in: Vec::new(),
                 },
                 theme: None,
                 large: true
@@ -971,8 +996,33 @@ mod tests {
         );
         assert_eq!(
             parse(json!({"scene": "s", "exit": true})).unwrap().subject,
-            StillSubject::ExitChoice { scene: "s".into() }
+            StillSubject::ExitChoice {
+                scene: "s".into(),
+                lead_in: Vec::new()
+            }
         );
+        // `lead_in` (still_lead_in_version): the scenes leading in, oldest first.
+        assert_eq!(
+            parse(json!({"scene": "c", "step": "l1", "lead_in": ["a", "b"]}))
+                .unwrap()
+                .subject,
+            StillSubject::Moment {
+                scene: "c".into(),
+                step: Some("l1".into()),
+                lead_in: vec!["a".into(), "b".into()],
+            }
+        );
+        assert_eq!(
+            parse(json!({"scene": "c", "exit": true, "lead_in": ["a"]}))
+                .unwrap()
+                .subject,
+            StillSubject::ExitChoice {
+                scene: "c".into(),
+                lead_in: vec!["a".into()]
+            }
+        );
+        assert!(parse(json!({"scene": "c", "lead_in": "a"})).is_err());
+        assert!(parse(json!({"scene": "c", "lead_in": [1]})).is_err());
         let screen = |screen, state| StillSubject::Screen { screen, state };
         assert_eq!(
             parse(json!({"screen": "pause"})).unwrap().subject,

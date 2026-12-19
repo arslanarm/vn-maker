@@ -191,6 +191,9 @@
           // A scene change part-way (`vn-preview-scrub` with `to_scene`,
           // scene_transition_scrub_version 1).
           payload.scene_transition_scrub = 1;
+          // A still opens on the stage the scenes leading in left (`lead_in`,
+          // still_lead_in_version 1).
+          payload.still_lead_in = 1;
         }
         var target = VISUAL_EDIT && VISUAL_EXPECTED_ORIGIN ? VISUAL_EXPECTED_ORIGIN : "*";
         window.parent.postMessage(payload, target);
