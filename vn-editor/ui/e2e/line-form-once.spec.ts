@@ -42,7 +42,7 @@ for (const locale of ["en", "ru"] as const) {
     await expect(showAs.getByRole("radio", { name: t.caption })).toHaveAttribute("aria-checked", "true");
   });
 
-  test(`new Caption moment: typing from the stage line keeps Show as and Caption style once (${locale})`, async ({ page }) => {
+  test(`new Caption moment: typing right after creating it keeps Show as and Caption style once (${locale})`, async ({ page }) => {
     const t = TEXT[locale];
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.addInitScript((l) => localStorage.setItem("vn-editor-locale", l), locale);
@@ -58,22 +58,15 @@ for (const locale of ["en", "ru"] as const) {
     await expect(showAs).toHaveCount(1);
     await expect(inspector.getByTestId("stage-caption-style")).toHaveCount(1);
 
-    // Open the caption's text from its line on the stage; a caption is not
-    // drawn in the dialogue box, so the caret goes to the panel's own box and
-    // typing continues there without pressing "Edit as text".
+    // A new Caption is selected on the stage and opens its field over the
+    // caption itself; typing begins there, without pressing "Edit as text".
     const stage = page.getByTestId("story-stage");
     await expect(stage).toHaveAttribute("data-stage-mode", "live", { timeout: 30_000 });
-    const item = page.locator('[data-stage-item="game.dialogue.text"]');
-    await expect(item).toBeAttached({ timeout: 30_000 });
-    await item.focus();
-    await page.keyboard.press("Enter");
-    const area = inspector.getByTestId("stage-line-text");
-    await expect(area).toBeFocused();
-    await expect(page.getByTestId("stage-note")).toContainText(
-      locale === "ru" ? "не в окне диалога" : "isn't drawn in the dialogue box",
-    );
+    const field = page.locator(".stage-text-field");
+    await expect(field).toBeFocused({ timeout: 10_000 });
+    await expect(page.getByTestId("stage-text")).toHaveAttribute("data-ready", "true");
     await page.keyboard.type("Ten chars!");
-    await expect(area).toHaveValue("Ten chars!");
+    await expect(field).toHaveText("Ten chars!");
     await expect.poll(() => page.evaluate(() => {
       const state = (window as unknown as {
         __VN_EDITOR_STORE__: { getState(): { sceneId: string; snapshot: { project: { scenes: Record<string, { steps: Array<{ type: string; presentation?: string; text?: string }> }> } } } };

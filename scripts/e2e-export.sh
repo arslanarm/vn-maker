@@ -158,6 +158,12 @@ if "still_lead_in_version" not in template:
 if int(template["still_lead_in_version"]) != 1:
     print(f"template.json declares still lead-in v{template['still_lead_in_version']}, expected 1")
     sys.exit(1)
+if "caption_text_version" not in template:
+    print("template.json has no caption_text_version")
+    sys.exit(1)
+if int(template["caption_text_version"]) != 1:
+    print(f"template.json declares caption text v{template['caption_text_version']}, expected 1")
+    sys.exit(1)
 theme_version = int(template["theme_version"])
 if format_version < project:
     print(f"template.json supports format v{format_version}, project is v{project}")
@@ -317,15 +323,16 @@ print("web zip structure and title: ok")
 PYEOF
 fi
 
-# The editor's scrub bar is preview-only (`effect_scrub_version`,
-# `scene_transition_scrub_version`): a real player template from before both
-# must still export, not be refused.
+# The editor's scrub bar and stage caption typing are preview-only
+# (`effect_scrub_version`, `scene_transition_scrub_version`,
+# `still_lead_in_version`, `caption_text_version`): a real player template
+# from before them must still export, not be refused.
 OLD_TARGET=""
 for candidate in web linux; do
     if wants "$candidate"; then OLD_TARGET="$candidate"; break; fi
 done
 if [ -n "$OLD_TARGET" ]; then
-    echo "==> export with a $OLD_TARGET template from before effect_scrub_version, scene_transition_scrub_version and still_lead_in_version"
+    echo "==> export with a $OLD_TARGET template from before effect_scrub_version, scene_transition_scrub_version, still_lead_in_version and caption_text_version"
     OLD_TEMPLATES="$OUT/old-scrub-templates"
     OLD_OUT="$OUT/old-scrub-out"
     rm -rf "$OLD_TEMPLATES" "$OLD_OUT"
@@ -338,12 +345,13 @@ meta = json.load(open(path, encoding="utf-8"))
 assert meta.pop("effect_scrub_version", None) == 1, "built template should declare effect_scrub_version 1"
 assert meta.pop("scene_transition_scrub_version", None) == 1, "built template should declare scene_transition_scrub_version 1"
 assert meta.pop("still_lead_in_version", None) == 1, "built template should declare still_lead_in_version 1"
+assert meta.pop("caption_text_version", None) == 1, "built template should declare caption_text_version 1"
 json.dump(meta, open(path, "w", encoding="utf-8"))
 PYEOF
     "$CLI" examples/demo --target "$OLD_TARGET" --templates "$OLD_TEMPLATES" --out "$OLD_OUT"
     OLD_GAME=$(find "$OLD_OUT" -maxdepth 1 \( -name "*-$OLD_TARGET.zip" -o -name "*-$OLD_TARGET.tar.gz" \) | head -n 1)
     [ -n "$OLD_GAME" ] || { echo "export with a template without effect_scrub_version produced nothing" >&2; exit 1; }
-    echo "old template without effect_scrub_version, scene_transition_scrub_version and still_lead_in_version: export ok ($(basename "$OLD_GAME"))"
+    echo "old template without effect_scrub_version, scene_transition_scrub_version, still_lead_in_version and caption_text_version: export ok ($(basename "$OLD_GAME"))"
     rm -rf "$OLD_TEMPLATES" "$OLD_OUT"
 fi
 

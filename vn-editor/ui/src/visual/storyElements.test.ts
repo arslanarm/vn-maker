@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "../gen/Project";
 import type { Step } from "../gen/Step";
-import { cycleHit, dropOnMoment, hitsAt, outlineRect, placeCharacter, placeInsert, placementAt, positionFor, reachOf, setupEnd } from "./storyElements";
+import { cycleHit, dropOnMoment, hitsAt, outlineRect, placeCharacter, placeInsert, placementAt, positionFor, reachOf, remapLineSelection, setupEnd } from "./storyElements";
 import type { VisualElementHit } from "./types";
 
 const hits: VisualElementHit[] = [
@@ -43,6 +43,19 @@ describe("selecting on the stage", () => {
     const stack = hitsAt(hits, 0.5, 0.78);
     expect(cycleHit(stack, "game.dialogue.text", false)!.id).toBe("game.dialogue.text");
     expect(cycleHit([], "game.dialogue.text", true)).toBeNull();
+  });
+
+  it("keeps a line selected when its presentation changes the player's element id", () => {
+    const captionHits = [
+      { id: "game.background", source: "scene" as const },
+      { id: "game.dialogue.caption", source: "theme" as const },
+    ];
+    expect(remapLineSelection("game.dialogue.text", captionHits)).toBe("game.dialogue.caption");
+    expect(remapLineSelection("game.dialogue.caption", captionHits)).toBe("game.dialogue.caption");
+    expect(remapLineSelection("game.dialogue.caption", hits)).toBe("game.dialogue.text");
+    expect(remapLineSelection("game.sprite.mars", captionHits)).toBe("game.sprite.mars");
+    expect(remapLineSelection(null, captionHits)).toBeNull();
+    expect(remapLineSelection("game.dialogue.caption", [])).toBe("game.dialogue.caption");
   });
 
   it("marks story things blue and the dialogue box violet", () => {

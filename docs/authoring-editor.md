@@ -187,7 +187,7 @@ the stage says why:
 - the line is longer than one page of the dialogue box;
 - the game's font could not be loaded here;
 - the line has tags the stage cannot show as formatting;
-- the line is a caption rather than a line in the dialogue box.
+- the line is a caption and the player template is from before captions could be typed on the stage.
 
 A line above the box says why too. The box shares the stage's **Undo**, and
 **Selected words** is greyed out there, since formatting works on the stage.
@@ -253,7 +253,8 @@ groups:
 The new step goes right after the moment you chose and is selected at once, so
 you can fill it in in the panel. A new **Line** is typed right on the stage: the
 cursor waits in the empty dialogue box with **Type the line here** (Напишите
-реплику здесь).
+реплику здесь). A **Caption** opens its text field over the caption itself, and
+the selection frame follows the caption wherever its style places it.
 
 ### Effects on the stage
 

@@ -69,6 +69,13 @@ pub const SUPPORTED_EFFECT_SCRUB_VERSION: u32 = 1;
 #[allow(dead_code)]
 pub const SUPPORTED_SCENE_TRANSITION_SCRUB_VERSION: u32 = 1;
 
+/// Narrow gate for typing a caption on the editor's stage: the preview reports
+/// the caption's text rect (`game.dialogue.caption`, `op: "text"`).
+/// Preview-only: export never requires it; an older template types the caption
+/// in the panel as before.
+#[allow(dead_code)]
+pub const SUPPORTED_CAPTION_TEXT_VERSION: u32 = 1;
+
 /// Narrow gate for stills that open on the stage the scenes leading in left
 /// (`lead_in` on a moment still and on a stage moment). Preview-only: export
 /// never requires it; an older template ignores `lead_in`, and the editor does
