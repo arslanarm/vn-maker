@@ -90,7 +90,12 @@ interface StageSession {
   cameraView: "aim" | "watch";
   /** The frame being dragged, before it is written. */
   cameraDraft: CameraValues | null;
+  /** The shelf's open tab. Kept here, not in the shelf, because a selection
+   * that goes away (Undo of a new character) swaps one shelf for another. */
+  shelfTab: ShelfTab;
 }
+
+export type ShelfTab = "pictures" | "characters" | "sound";
 
 export const useStage = create<StageSession>(() => ({
   client: null,
@@ -114,6 +119,7 @@ export const useStage = create<StageSession>(() => ({
   sceneScrub: false,
   cameraView: "aim",
   cameraDraft: null,
+  shelfTab: "pictures",
 }));
 
 /** Open a chip's effect: its moment is selected and nothing on the stage is. */

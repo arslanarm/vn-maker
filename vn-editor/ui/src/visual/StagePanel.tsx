@@ -41,7 +41,7 @@ import { inspectorRows } from "../theme/inspector";
 import { themeForEditing } from "../theme/defaults";
 import { ControlRow, FreePlacePad, HintLine, NumberField, ScopeNote, Segments, SliderNumber, Switch, TimeSlider } from "../v2/controls";
 import { swallowNextClick } from "./clickGuard";
-import { openInScene, openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage } from "./stageSession";
+import { openInScene, openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage, type ShelfTab } from "./stageSession";
 import { guessPictureUse } from "./pictureUse";
 import { shapeOfPicture } from "./pictureShape";
 import { homeOnStage } from "./StageAnswers";
@@ -521,7 +521,6 @@ function InsertPanel({ insert, sceneId, stepIndex }: { insert: string; sceneId: 
   );
 }
 
-type ShelfTab = "pictures" | "characters" | "sound";
 interface Tile {
   item: ShelfItem;
   name: string;
@@ -979,7 +978,8 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
 function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
   const snapshot = useEditor((state) => state.snapshot);
   const select = useEditor((state) => state.setVisualSelectedId);
-  const [tab, setTab] = useState<ShelfTab>("pictures");
+  const tab = useStage((state) => state.shelfTab);
+  const setTab = (shelfTab: ShelfTab) => useStage.setState({ shelfTab });
   const [query, setQuery] = useState("");
   const [filesOver, setFilesOver] = useState(false);
   const [shelfError, setShelfError] = useState<string | null>(null);
