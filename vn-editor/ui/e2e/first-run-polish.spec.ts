@@ -126,3 +126,32 @@ for (const lang of LANGS) {
     await expect(note).toHaveCount(0);
   });
 }
+
+test("strip pictures follow a new background and a theme change", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  const still = page.getByTestId("moment-0").locator(".v2-moment-still");
+  await expect(still).toHaveAttribute("data-still", "1");
+  const src = () => still.locator("img").getAttribute("src");
+  const first = await src();
+  // Another picture behind the first moment.
+  await page.evaluate(() => {
+    const store = (window as any).__VN_EDITOR_STORE__.getState();
+    store.mutateProject((project: any) => {
+      const scene = project.scenes[store.sceneId];
+      const at = scene.steps.findIndex((step: any) => step.type === "background");
+      const steps = scene.steps.map((step: any, index: number) => (index === at ? { ...step, asset: "assets/images/bg_hallway.png" } : step));
+      return { ...project, scenes: { ...project.scenes, [scene.id]: { ...scene, steps } } };
+    });
+  });
+  await expect.poll(src).not.toBe(first);
+  const second = await src();
+  // A theme change (the dialogue box colour) redraws it too.
+  await page.evaluate(() => {
+    const store = (window as any).__VN_EDITOR_STORE__.getState();
+    const theme = structuredClone(store.snapshot.theme ?? {});
+    theme.dialogue = { ...theme.dialogue, box: { ...theme.dialogue?.box, color: "#ff00ff" } };
+    store.updateTheme(theme);
+  });
+  await expect.poll(src).not.toBe(second);
+});
