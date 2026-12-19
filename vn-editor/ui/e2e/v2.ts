@@ -2,7 +2,8 @@ import { expect, type Page } from "@playwright/test";
 
 /** Switch the moment strip to one card per step. */
 export async function everyStep(page: Page) {
-  if (!(await page.getByTestId("strip-steps").isVisible().catch(() => false))) {
+  await expect(page.getByTestId("strip-steps").or(page.getByTestId("strip-moments"))).toBeVisible();
+  if (!(await page.getByTestId("strip-steps").isVisible())) {
     await page.getByTestId("strip-mode-toggle").click();
   }
   await expect(page.getByTestId("strip-steps")).toBeVisible();
@@ -17,7 +18,9 @@ export async function selectStep(page: Page, index: number) {
 
 /** Back to one card per moment (closes a step panel, as the shell does). */
 export async function showMoments(page: Page) {
-  if (await page.getByTestId("strip-steps").isVisible().catch(() => false)) {
+  // The strip may not be drawn yet: decide only once it shows either mode (#3wk99z9q).
+  await expect(page.getByTestId("strip-steps").or(page.getByTestId("strip-moments"))).toBeVisible();
+  if (await page.getByTestId("strip-steps").isVisible()) {
     await page.getByTestId("strip-mode-toggle").click();
   }
   await expect(page.getByTestId("strip-moments")).toBeVisible();
