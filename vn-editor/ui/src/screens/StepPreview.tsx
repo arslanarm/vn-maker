@@ -9,7 +9,7 @@ import { useEditor } from "../store";
 import { visualStateAt, type VisualStateAt } from "../scene/visual-state";
 import { parseRichText, type RichRun } from "../rich/rich-text";
 import { DEFAULT_THEME } from "../theme/defaults";
-import { useHotspotEdit } from "../scene/hotspot-edit";
+import { endsHotspotEdit, hotspotsStepShown, useHotspotEdit, type StageSelection } from "../scene/hotspot-edit";
 import { stillRequestKey, stillSettled } from "../scene/stillSettled";
 import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
@@ -108,6 +108,17 @@ export function StepPreview({
   const [exitSelected] = useSceneExitSelected();
   const exit = showsExitChoice(groupSceneMoments(scene.steps, scene.exit), stepIndex, exitSelected);
   const shownIndex = exit ? scene.steps.length : stepIndex;
+  // The zones moment on the stage (not the end choice that shares its index),
+  // and the zone edit session ends when the selection leaves it (F3).
+  const shownSelection: StageSelection = { sceneId: scene.id, stepId: step?.id ?? null, stepType: step?.type ?? null, exitShown: exit };
+  const zonesShown = hotspotsStepShown(shownSelection) != null;
+  const editScene = useRef(scene.id);
+  useEffect(() => {
+    const editing = useHotspotEdit.getState();
+    if (endsHotspotEdit({ sceneId: editScene.current, stepId: editing.stepId }, shownSelection)) editing.clear();
+    editScene.current = scene.id;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scene.id, step?.id, step?.type, exit]);
   const exitRef = useRef(exit);
   exitRef.current = exit;
   // The effect opened from a chip of this moment (frame 08).
@@ -238,7 +249,7 @@ export function StepPreview({
         }
         return;
       }
-      if (data.type === "hotspot_nav" && step?.type === "hotspots") {
+      if (data.type === "hotspot_nav" && step?.type === "hotspots" && !exitRef.current) {
         const hs = step as unknown as { views?: Array<{ id: string; nav?: { left?: string | null; right?: string | null; up?: string | null; down?: string | null } }> };
         if (!hs.views?.length) return;
         const current = hs.views[Math.min(hotspotViewIndex, hs.views.length - 1)];
@@ -322,7 +333,7 @@ export function StepPreview({
               }),
             );
           }
-          if (step?.type === "hotspots") {
+          if (step?.type === "hotspots" && !exit) {
             const hs = step as unknown as {
               hotspots?: VisualStateAt["hotspots"];
               views?: Array<{ id: string; background?: string | null; camera?: { zoom: number; x: number; y: number } | null; nav?: { left?: string | null; right?: string | null; up?: string | null; down?: string | null } | null; hotspots: VisualStateAt["hotspots"] }>;
@@ -625,7 +636,7 @@ export function StepPreview({
                 />
               ) : null,
             )}
-            {step?.type === "hotspots" && (
+            {zonesShown && step?.type === "hotspots" && (
               <HotspotEditOverlay
                 scene={scene}
                 step={step}
@@ -634,7 +645,7 @@ export function StepPreview({
                 stateAt={stateAt}
               />
             )}
-            {step?.type !== "hotspots" && (
+            {!zonesShown && (
               <StoryStage
                 sceneId={scene.id}
                 stepIndex={stepIndex}
@@ -644,12 +655,12 @@ export function StepPreview({
                 frameUrl={slotUrls[visibleSlot] ? `${visibleSlot}:${slotUrls[visibleSlot]}` : ""}
               />
             )}
-            {effect?.kind === "camera" && step?.type !== "hotspots" && (
+            {effect?.kind === "camera" && !zonesShown && (
               cameraView === "aim"
                 ? <CameraOnStage sceneId={scene.id} stepId={effect.stepId} revision={stateAt} />
                 : <button type="button" className="camera-aim-again" data-testid="camera-aim-again" onClick={() => useStage.setState({ cameraView: "aim" })}>{t("camera.aimAgain")}</button>
             )}
-            {effect && step?.type !== "hotspots" && (
+            {effect && !zonesShown && (
               <EffectStage sceneId={scene.id} effect={effect} revision={stateAt} onPlay={() => playEffect(effect)}
                 idle={aiming}
                 knownDurationMs={effect.kind === "camera" ? Number((scene.steps.find((item) => item.id === effect.stepId) as { duration_ms?: number | null } | undefined)?.duration_ms ?? 0) : 0}

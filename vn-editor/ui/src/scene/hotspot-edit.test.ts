@@ -39,3 +39,27 @@ describe("hotspot list edits (stage drawing)", () => {
     expect(hotspotList(flat, "views[9].hotspots")).toEqual([]);
   });
 });
+
+import { endsHotspotEdit, hotspotsStepShown } from "./hotspot-edit";
+
+describe("the zone edit session follows the selection (#nxnj7eyy F3)", () => {
+  const zones = { sceneId: "rooftop", stepId: "step_7", stepType: "hotspots", exitShown: false };
+
+  it("edits the zones moment only while the stage shows it, not the end choice sharing its index", () => {
+    expect(hotspotsStepShown(zones)).toBe("step_7");
+    expect(hotspotsStepShown({ ...zones, exitShown: true })).toBeNull();
+    expect(hotspotsStepShown({ ...zones, stepId: "s5", stepType: "line" })).toBeNull();
+  });
+
+  it("ends on another moment, the end choice or another scene; keeps on the same zones moment", () => {
+    const editing = { sceneId: "rooftop", stepId: "step_7" };
+    expect(endsHotspotEdit(editing, zones)).toBe(false);
+    expect(endsHotspotEdit(editing, { ...zones, exitShown: true })).toBe(true);
+    expect(endsHotspotEdit(editing, { ...zones, stepId: "s5", stepType: "line" })).toBe(true);
+    expect(endsHotspotEdit(editing, { ...zones, stepId: "step_9" })).toBe(true);
+    // A zones step with the same id in another scene is another moment.
+    expect(endsHotspotEdit(editing, { ...zones, sceneId: "talk" })).toBe(true);
+    // Nothing in edit: nothing to end.
+    expect(endsHotspotEdit({ sceneId: "rooftop", stepId: null }, { ...zones, sceneId: "talk" })).toBe(false);
+  });
+});
