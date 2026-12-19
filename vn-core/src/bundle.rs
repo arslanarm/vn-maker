@@ -483,6 +483,7 @@ fn is_cached_file(path: &str) -> bool {
         || path == crate::theme::THEME_FILE
         || path == crate::screens::SCREENS_FILE
         || path == crate::animation::manifest::ANIMATIONS_FILE
+        || path == crate::credits::ASSET_CREDITS_FILE
 }
 
 /// Read only `manifest.json` from a bundle, before opening (and decompressing)
@@ -693,6 +694,34 @@ impl Bundle {
             None => None,
         };
 
+        // The asset authors page (`asset_credits.json`, written by export when
+        // the theme turns it on) joins the credits after the artist's pages.
+        let screens = match cached.get(crate::credits::ASSET_CREDITS_FILE) {
+            Some(bytes) => {
+                let text =
+                    std::str::from_utf8(bytes).map_err(|_| BundleError::InvalidManifest {
+                        message: format!(
+                            "{} is not valid UTF-8",
+                            crate::credits::ASSET_CREDITS_FILE
+                        ),
+                    })?;
+                let page = crate::credits::parse_asset_credits_screen(text)
+                    .map_err(|message| BundleError::InvalidManifest { message })?;
+                let default_theme;
+                let look = match &theme {
+                    Some(theme) => theme,
+                    None => {
+                        default_theme = Theme::default();
+                        &default_theme
+                    }
+                };
+                Some(crate::credits::screens_with_asset_credits(
+                    screens, &page, look,
+                ))
+            }
+            None => screens,
+        };
+
         Ok(Bundle {
             manifest,
             project,
@@ -717,7 +746,9 @@ impl Bundle {
         self.theme.as_ref()
     }
 
-    /// Parsed `screens.json`, or `None` when the bundle has no screen content.
+    /// Parsed `screens.json` (with the asset authors page from
+    /// `asset_credits.json` after the credits, when packed), or `None` when
+    /// the bundle has no screen content.
     pub fn screens(&self) -> Option<&crate::screens::Screens> {
         self.screens.as_ref()
     }

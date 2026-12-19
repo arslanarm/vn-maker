@@ -167,6 +167,22 @@ impl Theme {
         self.extras.credits.auto_scroll
     }
 
+    /// True when the theme uses the asset authors page fields
+    /// (`extras.credits.asset_credits`, `strings.credits`). Export keeps them
+    /// only when the page has entries (`asset_credits_screen_version` gate) and
+    /// otherwise packs the theme without them ([`Theme::without_asset_credits`]).
+    pub fn uses_asset_credits(&self) -> bool {
+        self.extras.credits.asset_credits || self.strings.credits != CreditsStrings::default()
+    }
+
+    /// This theme with the asset authors page fields back at their defaults.
+    pub fn without_asset_credits(&self) -> Theme {
+        let mut theme = self.clone();
+        theme.extras.credits.asset_credits = false;
+        theme.strings.credits = CreditsStrings::default();
+        theme
+    }
+
     /// True when tabs and small controls play their own sounds and need the
     /// `control_sounds_version` template gate.
     pub fn has_control_sounds(&self) -> bool {
@@ -2454,6 +2470,9 @@ pub struct CreditsStyle {
     /// Speed of the automatic scroll in theme px per second; used only when
     /// `auto_scroll` is on.
     pub scroll_speed: f64,
+    /// Add a page listing asset authors (format v10 `assets`) after the
+    /// artist's credits. Off when absent: the credits stay as typed.
+    pub asset_credits: bool,
 }
 
 impl Default for CreditsStyle {
@@ -2463,6 +2482,7 @@ impl Default for CreditsStyle {
             body_style: text_style(FontRole::Ui, "#cddcf5", 22.0),
             auto_scroll: false,
             scroll_speed: 40.0,
+            asset_credits: false,
         }
     }
 }
@@ -3290,6 +3310,26 @@ impl Default for HintStrings {
     }
 }
 
+/// Words of the asset authors page in the credits (`extras.credits.asset_credits`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CreditsStrings {
+    /// The page title.
+    pub asset_credits_title: String,
+    /// The heading of the "Other" licence group (CC and OFL groups use the
+    /// licence names, which are not translated).
+    pub other_licence: String,
+}
+
+impl Default for CreditsStrings {
+    fn default() -> Self {
+        CreditsStrings {
+            asset_credits_title: "Asset credits".into(),
+            other_licence: "Other licences".into(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Strings {
@@ -3300,6 +3340,7 @@ pub struct Strings {
     pub toasts: ToastStrings,
     pub title: TitleStrings,
     pub hints: HintStrings,
+    pub credits: CreditsStrings,
 }
 
 // ---------------------------------------------------------------------------
@@ -5084,6 +5125,11 @@ impl<'a> Validator<'a> {
             ("hints.load", &strings.hints.load),
             ("hints.settings", &strings.hints.settings),
             ("hints.end", &strings.hints.end),
+            (
+                "credits.asset_credits_title",
+                &strings.credits.asset_credits_title,
+            ),
+            ("credits.other_licence", &strings.credits.other_licence),
             ("menu.extras", &strings.menu.extras),
             ("menu.help", &strings.menu.help),
             ("menu.credits", &strings.menu.credits),

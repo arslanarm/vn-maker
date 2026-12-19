@@ -4,7 +4,10 @@
 //! I/O-free like the rest of the core: callers pass the project, the asset
 //! paths ([`crate::AssetIndex`]) and the hand-written credits text.
 
+use serde::{Deserialize, Serialize};
+
 use crate::model::{AssetCredit, Licence, Project};
+use crate::screens::{CreditBlock, CreditSection, Screens};
 use crate::theme::Theme;
 
 /// Licences in the order the generated file lists them (and the editor shows them).
@@ -291,6 +294,181 @@ pub fn credits_markdown(project: &Project, hand_written: Option<&str>) -> Option
         }
     }
     Some(out)
+}
+
+/// Bundle entry the exporter writes for the in-game asset authors page
+/// (`extras.credits.asset_credits`): the player-facing project carries no
+/// `assets`, so the page's ready-to-show lines travel here. Reserved name.
+pub const ASSET_CREDITS_FILE: &str = "asset_credits.json";
+pub const ASSET_CREDITS_VERSION: u32 = 1;
+/// Id of the page appended to the credits. Not a valid slug, so it never
+/// meets an artist's page.
+pub const ASSET_CREDITS_PAGE_ID: &str = "asset-credits";
+
+/// `asset_credits.json`: groups and lines in [`asset_credit_groups`] order.
+/// No paths, URLs or English labels: the licence is its wire id, and the
+/// headings come from the theme (or are licence names) when drawn.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AssetCreditsScreen {
+    pub asset_credits_version: u32,
+    pub groups: Vec<ScreenCreditGroup>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenCreditGroup {
+    pub licence: Licence,
+    pub entries: Vec<ScreenCreditEntry>,
+}
+
+/// One line of the page, ready to show; empty parts are left out.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenCreditEntry {
+    /// The file as the Library names it ([`asset_display_name`]).
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// The artist's own words for an "Other" licence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terms: Option<String>,
+}
+
+/// Licences the in-game page lists: the ones that ask for credit, plus
+/// "Other". CC0 and the artist's own work need none; entries without a
+/// licence are unfinished work and stay in Problems.
+pub fn shown_in_game(licence: Option<Licence>) -> bool {
+    matches!(
+        licence,
+        Some(Licence::CcBy | Licence::CcBySa | Licence::Ofl | Licence::Other)
+    )
+}
+
+/// Free text on one line for the screen: control characters and runs of
+/// whitespace become one space; empty is `None`.
+fn screen_text(value: &Option<String>) -> Option<String> {
+    let text = value
+        .as_deref()?
+        .split(|ch: char| ch.is_control() || ch.is_whitespace())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    (!text.is_empty()).then_some(text)
+}
+
+/// The groups of the in-game asset authors page (see [`shown_in_game`]).
+pub fn screen_credit_groups(project: &Project) -> Vec<ScreenCreditGroup> {
+    asset_credit_groups(project)
+        .into_iter()
+        .filter(|group| shown_in_game(group.licence))
+        .filter_map(|group| {
+            Some(ScreenCreditGroup {
+                licence: group.licence?,
+                entries: group
+                    .entries
+                    .iter()
+                    .map(|(path, credit)| ScreenCreditEntry {
+                        name: asset_display_name(path),
+                        author: screen_text(&credit.author),
+                        source: screen_text(&credit.source),
+                        terms: if credit.licence == Some(Licence::Other) {
+                            screen_text(&credit.licence_text)
+                        } else {
+                            None
+                        },
+                    })
+                    .collect(),
+            })
+        })
+        .collect()
+}
+
+/// The `asset_credits.json` text export packs and the editor preview sends:
+/// `Some` only when the theme turns the page on and it has lines. The same
+/// bytes for both (canonical, 2-space, trailing newline).
+pub fn asset_credits_screen(project: &Project, theme: Option<&Theme>) -> Option<String> {
+    if !theme.is_some_and(|theme| theme.extras.credits.asset_credits) {
+        return None;
+    }
+    let groups = screen_credit_groups(project);
+    if groups.is_empty() {
+        return None;
+    }
+    let screen = AssetCreditsScreen {
+        asset_credits_version: ASSET_CREDITS_VERSION,
+        groups,
+    };
+    let mut text = serde_json::to_string_pretty(&screen).ok()?;
+    text.push('\n');
+    Some(text)
+}
+
+/// Read `asset_credits.json`; a newer version or unknown key is an error.
+pub fn parse_asset_credits_screen(text: &str) -> Result<AssetCreditsScreen, String> {
+    let screen: AssetCreditsScreen =
+        serde_json::from_str(text).map_err(|error| format!("{ASSET_CREDITS_FILE}: {error}"))?;
+    if screen.asset_credits_version != ASSET_CREDITS_VERSION {
+        return Err(format!(
+            "{ASSET_CREDITS_FILE}: asset_credits_version {} is not supported; expected {ASSET_CREDITS_VERSION}.",
+            screen.asset_credits_version
+        ));
+    }
+    Ok(screen)
+}
+
+/// One line as the player shows it: author first, then the file, then the
+/// source (or the terms of an "Other" licence).
+pub fn screen_credit_line(entry: &ScreenCreditEntry) -> String {
+    [
+        entry.author.as_deref(),
+        Some(entry.name.as_str()),
+        entry.terms.as_deref().or(entry.source.as_deref()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" — ")
+}
+
+/// The page as an ordinary credits page, so the player draws, scrolls and
+/// focuses it like the artist's own: the theme's title, one block per
+/// licence (CC/OFL headings are licence names; "Other" is a theme string).
+pub fn asset_credits_page(screen: &AssetCreditsScreen, theme: &Theme) -> CreditSection {
+    CreditSection {
+        id: ASSET_CREDITS_PAGE_ID.into(),
+        title: theme.strings.credits.asset_credits_title.clone(),
+        sections: screen
+            .groups
+            .iter()
+            .map(|group| CreditBlock {
+                heading: match group.licence {
+                    Licence::Other => theme.strings.credits.other_licence.clone(),
+                    licence => licence.label().into(),
+                },
+                body: group
+                    .entries
+                    .iter()
+                    .map(screen_credit_line)
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            })
+            .collect(),
+    }
+}
+
+/// The screens the player shows: the artist's, with the asset authors page
+/// after their credits pages.
+pub fn screens_with_asset_credits(
+    screens: Option<Screens>,
+    screen: &AssetCreditsScreen,
+    theme: &Theme,
+) -> Screens {
+    let mut screens = screens.unwrap_or_default();
+    screens.credits.push(asset_credits_page(screen, theme));
+    screens
 }
 
 #[cfg(test)]
