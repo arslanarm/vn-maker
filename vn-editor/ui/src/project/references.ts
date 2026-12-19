@@ -204,8 +204,6 @@ function replaceStrings<T>(value: T, from: string, to: string, counter: { count:
   return value;
 }
 
-/** Rewrite one asset path in every reference kind: characters, scenes (incl.
- * nested hotspots), theme and screens. Pure: returns new slices. */
 /** The asset's credit entry (`meta.assets`, format v10) follows its file on a
  * rename (#itrtuxc5). It is a key, not a reference, so it isn't counted. */
 export function moveAssetCredit(project: Project, from: string, to: string): Project {
@@ -230,6 +228,8 @@ export function removeAssetCredit(project: Project, path: string): Project {
   return { ...project, meta };
 }
 
+/** Rewrite one asset path in every reference kind: characters, scenes (incl.
+ * nested hotspots), theme and screens. Pure: returns new slices. */
 export function rewriteAssetReferences(
   project: Project,
   theme: Theme | null,

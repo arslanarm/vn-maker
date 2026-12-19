@@ -105,6 +105,23 @@ for (const lang of ["en", "ru"] as const) {
         .filter((issue: { kind: string }) => issue.kind === "missing_credits").length)).toBe(0);
   });
 
+  test(`asset credits: leaving a field trims its edges; spaces alone keep the problem (${lang})`, async ({ page }) => {
+    await openLibrary(page, lang);
+    await pickCard(page, "backgrounds", ROOFTOP);
+    const block = page.getByTestId("asset-credit");
+    await block.locator("[data-credit-field=licence]").selectOption("cc_by");
+    const author = block.locator("[data-credit-field=author]");
+    await author.fill("   ");
+    await block.locator("[data-credit-field=source]").click();
+    await expect(page.getByTestId("asset-credit-issue-author")).toHaveText(l.authorIssue);
+    expect(await credits(page)).toEqual({ [ROOFTOP]: { licence: "cc_by" } });
+    await author.fill("  Jane Doe ");
+    await block.locator("[data-credit-field=source]").click();
+    await expect(author).toHaveValue("Jane Doe");
+    await expect(page.getByTestId("asset-credit-issue-author")).toHaveCount(0);
+    expect(await credits(page)).toEqual({ [ROOFTOP]: { licence: "cc_by", author: "Jane Doe" } });
+  });
+
   test(`asset credits: "all the rest is my work" asks with the count, marks only files without a licence, one Undo (${lang})`, async ({ page }) => {
     await openLibrary(page, lang);
     await pickCard(page, "backgrounds", ROOFTOP);
