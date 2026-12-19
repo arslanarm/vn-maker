@@ -92,12 +92,7 @@ test("tutorial: first run, all 8 steps, style_floor, persistence, reset", async 
   // The step opens Design on the game screen; pick the dialogue box and
   // change its colour in the inspector.
   await expect(page.getByTestId("strip-card-game")).toHaveClass(/active/);
-  await page.evaluate(() => {
-    const store = (window as unknown as {
-      __VN_EDITOR_STORE__: { getState(): { setVisualSelectedId(id: string): void } };
-    }).__VN_EDITOR_STORE__;
-    store.getState().setVisualSelectedId("game.dialogue.box");
-  });
+  // "Show me" selects the dialogue box itself: only the colour is left (#ns9fqdp9).
   const inspector = page.getByTestId("v2-inspector");
   await expect(inspector).toHaveAttribute("data-owner", "game.dialogue.box");
   await inspector.getByTestId("inspector-setting-dialogue.box.color").locator('input[type="color"]').fill("#ff00aa");
@@ -183,7 +178,6 @@ test("tutorial: T1 to T8 in order ends at All done; applying a style keeps the b
   // T4 before T6, as the list goes.
   await showMe(page, "change_box_colour");
   await expect(page.getByTestId("strip-card-game")).toHaveClass(/active/);
-  await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().setVisualSelectedId("game.dialogue.box"));
   await page.getByTestId("v2-inspector").getByTestId("inspector-setting-dialogue.box.color").locator('input[type="color"]').fill("#ff00aa");
   await done("change_box_colour");
 

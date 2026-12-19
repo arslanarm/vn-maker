@@ -197,3 +197,15 @@ for (const lang of LANGS) {
     await expect(page.getByTestId("stage-empty-hint")).toHaveCount(0);
   });
 }
+
+for (const lang of LANGS) {
+  test(`T4 Show me selects the dialogue box at once (${lang})`, async ({ page }) => {
+    await page.addInitScript((locale) => localStorage.setItem("vn-editor-locale", locale), lang);
+    await page.goto("/");
+    await page.getByTestId("welcome-start-tutorial").click();
+    await page.getByTestId("tutorial-step-change_box_colour").locator("button.tutorial-step").click();
+    await page.getByTestId("tutorial-show-change_box_colour").click();
+    await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "game.dialogue.box");
+    await expect(page.getByTestId("v2-inspector").getByTestId("inspector-setting-dialogue.box.color")).toBeVisible();
+  });
+}

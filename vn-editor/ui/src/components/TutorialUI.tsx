@@ -63,6 +63,11 @@ function runStepAction(step: TutorialStepId) {
       break;
     }
     case "change_box_colour":
+      // The dialogue box is selected at once, as T1–T3 show their thing:
+      // only the colour is left to pick.
+      state.requestThemeView({ workspace: "design", previewScreen: "game" });
+      state.setVisualSelectedId("game.dialogue.box");
+      break;
     case "move_quick_bar":
       state.requestThemeView({ workspace: "design", previewScreen: "game" });
       break;
