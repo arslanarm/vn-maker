@@ -17,3 +17,19 @@ describe("stillSettled", () => {
     expect(stillRequestKey(["ab", "c"])).not.toBe(stillRequestKey(["a", "bc"]));
   });
 });
+
+import { pointerMayDrag } from "./stillSettled";
+
+describe("the still waits only on pointers that may drag (#nxnj7eyy F3)", () => {
+  const element = (tagName: string, inSelect = false) => ({ tagName, closest: (selector: string) => (selector === "select" && inSelect ? {} : null) });
+  it("never waits on a drop-down list, its options or what is inside it", () => {
+    expect(pointerMayDrag(element("select"))).toBe(false);
+    expect(pointerMayDrag(element("OPTION"))).toBe(false);
+    expect(pointerMayDrag(element("span", true))).toBe(false);
+  });
+  it("waits on anything else, a row that may be dragged", () => {
+    expect(pointerMayDrag(element("div"))).toBe(true);
+    expect(pointerMayDrag(element("BUTTON"))).toBe(true);
+    expect(pointerMayDrag(null)).toBe(true);
+  });
+});
