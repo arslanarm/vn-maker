@@ -6,7 +6,7 @@ import { previewFor } from "../assets/preview";
 import { t, type MessageKey } from "../i18n";
 import { EffectPanel, PacePicker } from "./EffectPanel";
 import { HotspotsFields } from "./HotspotFields";
-import { hotspotList, useHotspotEdit } from "../scene/hotspot-edit";
+import { hotspotList, hotspotsStepShown, useHotspotEdit } from "../scene/hotspot-edit";
 import { CAMERA_ZOOM_MAX, CAMERA_ZOOM_MIN, cameraOfStep, clampCamera, USUAL_CAMERA, type CameraValues } from "./cameraFrame";
 import { useCameraBefore, writeCamera } from "./CameraStage";
 import { EFFECT_MS_MAX, msOfSeconds, secondsOf } from "./scrub";
@@ -16,7 +16,7 @@ import { effectField } from "./effectTarget";
 import { useI18n } from "../I18nProvider";
 import { shelfPictures } from "../project/themeImages";
 import { useThemeImageSlices } from "../project/useThemeImages";
-import { characterName, cleanAssetName, groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
+import { characterName, cleanAssetName, groupSceneMoments, momentForStep, showsExitChoice, stepForMoment } from "../scene/moments";
 import { StillImage } from "./StillImage";
 import { stillCard } from "./stillRules";
 import {
@@ -79,6 +79,10 @@ export function StagePanel({ sceneId, stepIndex, forms }: { sceneId: string; ste
   const target = selectedId ? storyTarget({ id: selectedId, source: "scene" }) : null;
   const effect = useStage((state) => state.effect);
   const shownType = useEditor((state) => state.snapshot?.project.scenes[sceneId]?.steps[stepIndex]?.type);
+  // The end choice shares the last step's index; it is not that zones moment (F3).
+  const [exitSelected] = useSceneExitSelected();
+  const shownScene = useEditor((state) => state.snapshot?.project.scenes[sceneId]);
+  const exitShown = shownScene ? showsExitChoice(groupSceneMoments(shownScene.steps, shownScene.exit), stepIndex, exitSelected) : false;
   if (target?.kind === "sprite") return <CharacterPanel character={target.character} sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "insert") return <InsertPanel insert={target.insert} sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "text") return <LinePanel sceneId={sceneId} stepIndex={stepIndex} />;
@@ -92,7 +96,7 @@ export function StagePanel({ sceneId, stepIndex, forms }: { sceneId: string; ste
       ? <ChoicePanel sceneId={sceneId} stepIndex={stepIndex} ending />
       : <EndingPanel sceneId={sceneId} form={forms.ending} />;
   }
-  if (shownType === "hotspots" && !effect) return <HotspotPanel sceneId={sceneId} stepIndex={stepIndex} />;
+  if (shownType === "hotspots" && !effect && hotspotsStepShown({ sceneId, stepId: step?.id ?? null, stepType: shownType, exitShown })) return <HotspotPanel sceneId={sceneId} stepIndex={stepIndex} />;
   if (kind === "form" && step?.type === "camera") return <CameraSettings sceneId={sceneId} stepId={step.id} stepIndex={stepIndex} />;
   if (kind === "line") return <LinePanel sceneId={sceneId} stepIndex={stepIndex} />;
   if (kind === "choice") return <ChoicePanel sceneId={sceneId} stepIndex={stepIndex} />;

@@ -12,6 +12,7 @@ import {
   setAssetCredit,
   themeFontLicence,
   themeFontLicenceField,
+  trimAssetCredit,
 } from "./assetCredits";
 import { moveAssetCredit, removeAssetCredit, rewriteAssetReferences } from "./references";
 
@@ -100,5 +101,13 @@ describe("asset credits", () => {
     const removed = removeAssetCredit(removeAssetCredit(project, "assets/images/a.png"), "assets/images/z.png");
     expect("assets" in removed.meta).toBe(false);
     expect(removeAssetCredit(base, "assets/images/a.png")).toBe(base);
+  });
+
+  it("trims the edges of author, source and terms; spaces alone are empty", () => {
+    const project = withCredits({ "assets/images/a.png": { licence: "other", author: "  Jane Doe ", source: "   ", licence_text: "Free\n" } });
+    const trimmed = trimAssetCredit(project, "assets/images/a.png");
+    expect(trimmed.meta.assets).toEqual({ "assets/images/a.png": { licence: "other", author: "Jane Doe", licence_text: "Free" } });
+    expect(trimAssetCredit(trimmed, "assets/images/a.png")).toBe(trimmed);
+    expect(trimAssetCredit(base, "assets/images/a.png")).toBe(base);
   });
 });

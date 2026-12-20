@@ -448,3 +448,49 @@ fn credits_markdown_keeps_free_text_on_one_line_with_no_heading() {
     }
     assert_eq!(text.matches("\n# ").count(), 0, "{text}");
 }
+
+#[test]
+fn credit_groups_follow_the_licence_table_skip_own_work_and_end_with_unset() {
+    use vn_core::credits::asset_credit_groups;
+    use vn_core::model::Licence;
+    let project = project_with(
+        r#"{
+        "assets/images/z.png":{"licence":"cc_by","author":"Zed"},
+        "assets/images/a.png":{"licence":"cc_by","author":"Ann"},
+        "assets/images/mine.png":{"licence":"own"},
+        "assets/audio/rain.ogg":{"licence":"cc0"},
+        "assets/images/later.png":{"author":"Kim"},
+        "assets/images/terms.png":{"licence":"other","licence_text":"Ask first"}}"#,
+    );
+    let groups = asset_credit_groups(&project);
+    let shape: Vec<(Option<Licence>, &str, Vec<&str>)> = groups
+        .iter()
+        .map(|group| {
+            (
+                group.licence,
+                group.label(),
+                group.entries.iter().map(|(path, _)| *path).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shape,
+        [
+            (Some(Licence::Cc0), "CC0", vec!["assets/audio/rain.ogg"]),
+            (
+                Some(Licence::CcBy),
+                "CC BY 4.0",
+                vec!["assets/images/a.png", "assets/images/z.png"]
+            ),
+            (
+                Some(Licence::Other),
+                "Other",
+                vec!["assets/images/terms.png"]
+            ),
+            (None, "Licence not set", vec!["assets/images/later.png"]),
+        ]
+    );
+    let only_own = project_with(r#"{"assets/images/mine.png":{"licence":"own"}}"#);
+    assert!(asset_credit_groups(&only_own).is_empty());
+    assert!(asset_credit_groups(&project_with("{}")).is_empty());
+}

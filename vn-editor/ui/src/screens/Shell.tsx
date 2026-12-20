@@ -646,7 +646,11 @@ export function Shell() {
                           setScenePanel("step");
                         }
                       }}
-                      onMode={(next) => { setStripMode(next); if (next === "moments") setScenePanel(null); }}
+                      onMode={() => setStripMode((current) => {
+                        const next = current === "moments" ? "steps" : "moments";
+                        if (next === "moments") setScenePanel(null);
+                        return next;
+                      })}
                     />
                   ) : tab === "theme" || tab === "scenes" ? (
                     <>

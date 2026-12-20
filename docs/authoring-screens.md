@@ -253,8 +253,18 @@ touches anyone's saves; Save and Load show sample cards.
 
 In **Design**, click anything on the stage: the dialogue box, a button, the
 background. It gets a violet outline, and the panel shows its main settings. The
-line **Changes every scene** (Каждая сцена игры) means the change is for the
-whole game, not only for the screen you are looking at.
+violet line under the panel title says where the change shows in the game:
+
+- **In-game, every scene** (В игре, в каждой сцене): things you see while
+  playing, such as the dialogue box, choices, the quick menu, captions and
+  transitions.
+- A screen from the strip under the preview, such as **On the Title screen**
+  (На экране «Титул»), **On Extras › Credits** (На экране «Дополнительно» ›
+  «Титры») or **On the Save and Load screens** (На экранах «Сохранение» и
+  «Загрузка»): only there.
+- **On all screens** (На всех экранах): the shared look of the menus (buttons,
+  headings, sliders, switches), short messages such as "Quick saved", fonts and
+  the game window.
 
 - Point at a setting to read what it does at the bottom of the panel.
 - A changed setting has a reset button that returns it to the original look.
@@ -356,6 +366,31 @@ automatically** (Прокручивать автоматически) under **Mo
 on. The credits start two seconds after they open and stop at the end. When the
 player scrolls with the wheel, the keys or by dragging, the credits wait two
 seconds and go on. They stay still for players who turn on **Reduce motion**.
+
+#### Asset authors page
+
+Turn on **Show asset authors** (Показывать авторов файлов) under **Asset authors**
+(Авторы файлов) in the Credits inspector. A page follows your own credits pages:
+who made the pictures, sounds and fonts. It lists the files you marked in the
+**Library** as **CC BY**, **CC BY-SA**, **OFL** (fonts) or **Other**, grouped by
+licence. Each line is the author, the file's name as the Library shows it, and
+the source (for **Other**, the licence terms), for example
+"Jane Doe — bg roof — example.org/roof". Empty parts are left out. **CC0**, your
+own work and files without a licence are not listed, nor are theme fonts whose
+licence is set in the theme.
+
+The page uses the credits look: its title looks like your page titles, the
+licence names like headings and the lines like names. It scrolls with the rest,
+also when the credits move by themselves. In **All settings** (search for
+*authors*) you can change the **Page title** (Заголовок страницы, "Asset
+credits") and the **Heading for other licences** (Заголовок других лицензий,
+"Other licences"). A click on the credits in the preview opens the Credits inspector
+with the switch.
+
+While no file has a credit the page would list, the inspector says **Nothing to
+show yet** (Пока пусто) and the game shows no page. A game with this page needs
+a player template that supports it; an older template is refused at export with
+a plain message. With the switch off, the export is the same as before.
 
 ## Styles
 

@@ -52,6 +52,20 @@ pub fn player_facing_project(project: &Project) -> Project {
     player.meta.assets.clear();
     player
 }
+/// Pure projection of the editor theme to the theme stored in `game.vnb`.
+/// Without the asset authors page in the bundle (`has_page` false: the switch
+/// is off, or nothing is listed), the page's switch and words go back to their
+/// defaults, so the canonical writer omits them and older players read the
+/// theme. With the page, the theme is kept as it is (the bundle then needs
+/// `asset_credits_screen_version`).
+pub fn player_facing_theme(theme: &vn_core::theme::Theme, has_page: bool) -> vn_core::theme::Theme {
+    if has_page {
+        theme.clone()
+    } else {
+        theme.without_asset_credits()
+    }
+}
+
 /// Pinned full font cached by `scripts/fetch-font.sh` (gitignored).
 pub const FULL_FONT_PATH: &str = "assets-cache/fonts/NotoSansCJKsc-Regular.otf";
 /// SIL OFL 1.1 text for [`FULL_FONT_PATH`].
@@ -125,10 +139,52 @@ pub fn pack_project_with(
     mut files: BTreeMap<String, Vec<u8>>,
     options: PackOptions<'_>,
 ) -> Result<Vec<u8>, BundleError> {
+    if files.contains_key(vn_core::credits::ASSET_CREDITS_FILE) {
+        return Err(BundleError::ReservedPath {
+            path: vn_core::credits::ASSET_CREDITS_FILE.into(),
+        });
+    }
     let renamed = transcode_mp3s(&mut files)?;
-    let project = load_project(&files)?;
-    let player_project = player_facing_project(&project);
-    let player_project_changed = player_project != project;
+    let full_project = load_project(&files)?;
+    let mut theme = match files.get(vn_core::theme::THEME_FILE) {
+        Some(bytes) => Some(
+            vn_core::theme::Theme::from_json(std::str::from_utf8(bytes).map_err(|_| {
+                BundleError::Theme(vn_core::FormatError::Parse {
+                    path: vn_core::theme::THEME_FILE.into(),
+                    message: "theme.json is not valid UTF-8".into(),
+                })
+            })?)
+            .map_err(BundleError::Theme)?,
+        ),
+        None => None,
+    };
+    // The asset authors page is built from the editor-only `assets` credits,
+    // so before `player_facing_project` strips them. Without a page the
+    // theme loses the page's fields: the bundle stays as an older exporter
+    // wrote it and older players open it.
+    let asset_credits = vn_core::credits::asset_credits_screen(&full_project, theme.as_ref());
+    match &asset_credits {
+        Some(text) => {
+            files.insert(
+                vn_core::credits::ASSET_CREDITS_FILE.into(),
+                text.clone().into_bytes(),
+            );
+        }
+        None => {
+            if let Some(stripped) = theme
+                .as_ref()
+                .map(|theme| player_facing_theme(theme, false))
+                .filter(|stripped| Some(stripped) != theme.as_ref())
+            {
+                let text = stripped.to_json().map_err(BundleError::Theme)?;
+                files.insert(vn_core::theme::THEME_FILE.into(), text.into_bytes());
+                theme = Some(stripped);
+            }
+        }
+    }
+
+    let player_project = player_facing_project(&full_project);
+    let player_project_changed = player_project != full_project;
     let mut project = player_project;
 
     if player_project_changed || !renamed.is_empty() {
@@ -143,19 +199,6 @@ pub fn pack_project_with(
         }
     }
 
-    let theme = match files.get(vn_core::theme::THEME_FILE) {
-        Some(bytes) => Some(
-            vn_core::theme::Theme::from_json(std::str::from_utf8(bytes).map_err(|_| {
-                BundleError::Theme(vn_core::FormatError::Parse {
-                    path: vn_core::theme::THEME_FILE.into(),
-                    message: "theme.json is not valid UTF-8".into(),
-                })
-            })?)
-            .map_err(BundleError::Theme)?,
-        ),
-        None => None,
-    };
-
     if let Some(font_bytes) = options.font {
         let Some(license) = options.font_license else {
             return Err(BundleError::Media {
@@ -163,7 +206,7 @@ pub fn pack_project_with(
                 message: "the OFL licence text is required when embedding the font".into(),
             });
         };
-        let mut text = collect_font_text_with_theme(&project, theme.as_ref());
+        let mut text = collect_font_text_with_theme(&full_project, theme.as_ref());
         if let Some(bytes) = files.get(vn_core::screens::SCREENS_FILE) {
             let text_screens = std::str::from_utf8(bytes).map_err(|_| {
                 BundleError::Screens(vn_core::FormatError::Parse {
@@ -326,7 +369,13 @@ pub fn collect_font_text(project: &Project) -> String {
 /// label in the theme.
 pub fn collect_theme_text(theme: &vn_core::theme::Theme) -> String {
     let mut text = String::new();
-    if let Ok(value) = serde_json::to_value(&theme.strings) {
+    if let Ok(mut value) = serde_json::to_value(&theme.strings) {
+        // The asset authors page strings are drawn only on that page; its
+        // text comes with the page (see [`collect_font_text_with_theme`]).
+        if let Some(headings) = value.get_mut("headings").and_then(|v| v.as_object_mut()) {
+            headings.remove("asset_credits");
+            headings.remove("other_licences");
+        }
         append_json_strings(&value, &mut text);
     }
     for button in &theme.title.buttons {
@@ -364,7 +413,9 @@ fn append_json_strings(value: &serde_json::Value, out: &mut String) {
     }
 }
 
-/// [`collect_font_text`] plus the theme's UI strings.
+/// [`collect_font_text`] plus the theme's UI strings and, when the theme turns
+/// it on, the asset authors page. `project` is the editor project, with its
+/// `assets` credits.
 pub fn collect_font_text_with_theme(
     project: &Project,
     theme: Option<&vn_core::theme::Theme>,
@@ -372,6 +423,23 @@ pub fn collect_font_text_with_theme(
     let mut text = font_text(project);
     if let Some(theme) = theme {
         text.push_str(&collect_theme_text(theme));
+        text.push_str(&asset_credits_text(project, theme));
+    }
+    text
+}
+
+/// Every character on the asset authors page, or "" when there is no page.
+pub fn asset_credits_text(project: &Project, theme: &vn_core::theme::Theme) -> String {
+    let Some(screen) = vn_core::credits::asset_credits_screen_data(project, Some(theme)) else {
+        return String::new();
+    };
+    let page = vn_core::credits::asset_credits_page(&screen, theme);
+    let mut text = format!("{}\n", page.title);
+    for block in &page.sections {
+        text.push_str(&block.heading);
+        text.push('\n');
+        text.push_str(&block.body);
+        text.push('\n');
     }
     text
 }
@@ -492,6 +560,9 @@ fn should_pack(path: &str) -> bool {
         || path.starts_with("assets/")
         || path == "CREDITS.md"
         || path == "ASSETS.md"
+        // Reserved for the asset authors page: read so the pack refuses it
+        // with a plain message instead of dropping it unseen.
+        || path == vn_core::credits::ASSET_CREDITS_FILE
 }
 
 /// OS metadata that artists' machines drop into asset folders.

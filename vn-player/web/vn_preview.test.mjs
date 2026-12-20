@@ -37,13 +37,13 @@ function load(search) {
 
 test("swap_project hands the screens to the player, so it needs no reload", () => {
   const page = load("?scene=start&still=1");
-  page.send({ type: "swap_project", project_json: "{\"title\":\"Ж\"}", theme_json: "{}", screens_json: "{\"help\":[]}" });
-  assert.deepEqual(page.read(), { project_json: "{\"title\":\"Ж\"}", theme_json: "{}", screens_json: "{\"help\":[]}" });
+  page.send({ type: "swap_project", project_json: "{\"title\":\"Ж\"}", theme_json: "{}", screens_json: "{\"help\":[]}", asset_credits_json: "{\"groups\":[]}" });
+  assert.deepEqual(page.read(), { project_json: "{\"title\":\"Ж\"}", theme_json: "{}", screens_json: "{\"help\":[]}", asset_credits_json: "{\"groups\":[]}" });
   assert.equal(page.read(), null);
 });
 
 test("swap_project without screens says so explicitly", () => {
   const page = load("?scene=start&still=1");
   page.send({ type: "swap_project", project_json: "{}" });
-  assert.deepEqual(page.read(), { project_json: "{}", theme_json: "null", screens_json: "null" });
+  assert.deepEqual(page.read(), { project_json: "{}", theme_json: "null", screens_json: "null", asset_credits_json: "null" });
 });

@@ -5,6 +5,7 @@ import type { Project } from "../gen/Project";
 import type { Screens } from "../gen/Screens";
 import type { Setting, Text } from "../theme/settingsCatalog";
 import { settingFor, shownValue } from "../theme/settingsCatalog";
+import { settingScope, settingScopeLabel } from "../theme/settingScope";
 import { getLocale } from "../i18n";
 import { emptyScreens } from "../project/screens";
 import { storedScreens, storedTheme } from "./storedNow";
@@ -49,6 +50,7 @@ import {
 } from "./controls";
 import { AssetPicker } from "../components/AssetPicker";
 import { useEditor } from "../store";
+import { assetCreditsEmpty } from "../project/assetCreditsScreen";
 import type { Issue } from "../gen/Issue";
 import { matchesIssueField, rowIssueMessage, rowIssues, type RowNumberShape } from "../problems/fieldIssues";
 import { presentIssue } from "../problems/present";
@@ -905,6 +907,23 @@ function focusFirstControl(node: HTMLElement) {
   (control ?? node).focus({ preventScroll: true });
 }
 
+const ASSET_CREDITS_SWITCH = "extras.credits.asset_credits";
+
+/** Under "Show asset authors": the page is on but no file has a credit it lists. */
+function AssetCreditsEmptyNote({ theme, project, ru }: { theme: Theme; project: Project | null; ru: boolean }) {
+  const on = getValueAtPath(theme, ASSET_CREDITS_SWITCH) === true;
+  const projectJson = useMemo(() => JSON.stringify(project ?? null), [project]);
+  const themeJson = useMemo(() => JSON.stringify(theme), [theme]);
+  if (!project || !assetCreditsEmpty(projectJson, themeJson, on)) return null;
+  return (
+    <p className="v2-setting-hint" data-testid="asset-credits-empty">
+      {ru
+        ? "Пока пусто: ни у одного файла не указан автор. Укажите его в Библиотеке."
+        : "Nothing to show yet: no file has an author. Add one in the Library."}
+    </p>
+  );
+}
+
 function groupInspectorRows(owner: string, rows: InspectorRow[], ru: boolean) {
   const groups: { label: string; rows: InspectorRow[] }[] = [];
   for (const row of rows) {
@@ -1005,7 +1024,9 @@ export function InspectorPanel({
           <h3>{inspectorOwnerLabel(owner, ru)}</h3>
         </header>
       )}
-      <div className="v2-scope-band">{ru ? "Каждая сцена игры" : "Changes every scene"}</div>
+      <div className="v2-scope-band" data-testid="v2-scope-band" data-scope={settingScope(owner) ?? "all"}>
+        {settingScopeLabel(owner, ru)}
+      </div>
       <div className="v2-inspector-scroll">
         <ThemeListBlocks
           owner={owner}
@@ -1028,7 +1049,10 @@ export function InspectorPanel({
               <h4>{group.label}</h4>
               {group.rows.map((row) => {
                 const isScreens = row.settings[0].file === "screens";
-                return (
+                const authorsNote = !isScreens && row.settings.some((setting) => setting.path === ASSET_CREDITS_SWITCH) && (
+                  <AssetCreditsEmptyNote key={`${row.key}:empty`} theme={theme} project={project} ru={ru} />
+                );
+                return [
                   <SettingRow
                     key={row.key}
                     testId={`inspector-setting-${row.key}`}
@@ -1045,8 +1069,9 @@ export function InspectorPanel({
                     onReset={(paths) => edit(isScreens, (now) => resetPaths({ paths, setting: row.settings[0], document: now, isScreens, owner }))}
                     onFocusPath={focus}
                     highlighted={row.key === focusKey}
-                  />
-                );
+                  />,
+                  authorsNote,
+                ];
               })}
               {captionFrame?.framed && group.rows.every((row) => row.settings.some((setting) => isCaptionFramePath(setting.path))) && (
                 <CaptionFrameControl theme={theme} id={captionFrame.id} onTheme={onTheme} />
