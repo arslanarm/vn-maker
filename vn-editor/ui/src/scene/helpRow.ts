@@ -31,6 +31,12 @@ export function helpRowFromPath(path: string | null | undefined): HelpRowSelecti
   return match ? { section: Number(match[1]), row: Number(match[2]) } : null;
 }
 
+/** The help section named by a `help[1]...` path, when there is one. */
+export function helpTabFromPath(path: string | null | undefined): number | null {
+  const match = /^help\[(\d+)\](?:\.|$)/.exec(path ?? "");
+  return match ? Number(match[1]) : null;
+}
+
 /** The row under a normalized point, from the player's row rectangles. */
 export function helpRowAtPoint(
   rects: ReadonlyArray<{ x: number; y: number; w: number; h: number }>,
@@ -65,4 +71,11 @@ export function helpRowGroupTitle(row: number, total: number, ru: boolean): stri
   const n = Number.isFinite(row) ? Math.floor(row) + 1 : 1;
   const m = Number.isFinite(total) ? Math.floor(total) : 0;
   return ru ? `Строка ${n} из ${m}` : `Row ${n} of ${m}`;
+}
+
+/** Group heading for the help tab being edited. */
+export function helpTabGroupTitle(tab: number, total: number, ru: boolean): string {
+  const n = Number.isFinite(tab) ? Math.floor(tab) + 1 : 1;
+  const m = Number.isFinite(total) ? Math.floor(total) : 0;
+  return ru ? `Страница ${n} из ${m}` : `Page ${n} of ${m}`;
 }

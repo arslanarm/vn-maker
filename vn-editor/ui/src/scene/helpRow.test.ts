@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   helpPreviewSection,
   helpRowAtPoint,
+  helpTabFromPath,
+  helpTabGroupTitle,
   helpRowFocusPath,
   helpRowFromPath,
   helpRowGroupTitle,
@@ -31,6 +33,8 @@ describe("help row selection (#vjzk27xc)", () => {
   it("reads the row from a concrete field path and names its section for the preview", () => {
     expect(helpRowFromPath("help[1].rows[3].action")).toEqual({ section: 1, row: 3 });
     expect(helpRowFromPath("help[0]")).toBeNull();
+    expect(helpTabFromPath("help[1].title")).toBe(1);
+    expect(helpTabFromPath("credits[0]")).toBeNull();
     expect(helpRowFromPath("credits[0].sections[1]")).toBeNull();
     expect(helpPreviewSection(screens, { section: 1, row: 0 })).toBe(1);
     expect(helpPreviewSection(screens, { section: 9, row: 0 })).toBe(0);
@@ -59,5 +63,7 @@ describe("help row selection (#vjzk27xc)", () => {
     expect(helpRowAtPoint([], { x: 0.5, y: 0.5 })).toBeNull();
     expect(helpRowGroupTitle(2, 5, false)).toBe("Row 3 of 5");
     expect(helpRowGroupTitle(2, 5, true)).toBe("Строка 3 из 5");
+    expect(helpTabGroupTitle(1, 2, false)).toBe("Page 2 of 2");
+    expect(helpTabGroupTitle(1, 2, true)).toBe("Страница 2 из 2");
   });
 });

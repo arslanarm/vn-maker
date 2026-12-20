@@ -882,7 +882,6 @@ export function createEditorStore(api: EditorApi) {
         visualSelectedId: id,
         // The row belongs to the help rows element only; the tab to the tabs element.
         ...(id === "help.rows" ? {} : { visualHelpRow: null }),
-        ...(id === "help.tabs" ? {} : { visualHelpTab: 0 }),
         ...(id ? {} : { visualSelectedPlace: null }),
       });
     },

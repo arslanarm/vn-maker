@@ -45,6 +45,7 @@ export function ThemeScreen() {
   const visualSelectedId = useEditor((state) => state.visualSelectedId);
   const setVisualSelectedId = useEditor((state) => state.setVisualSelectedId);
   const setVisualHelpRow = useEditor((state) => state.setVisualHelpRow);
+  const setVisualHelpTab = useEditor((state) => state.setVisualHelpTab);
   const [theme, setTheme] = useState<Theme>(() => themeForEditing(snapshot?.theme ?? null));
   const themeRef = useRef<Theme>(theme);
   const [previewTheme, setPreviewTheme] = useState<Theme>(theme);
@@ -320,7 +321,12 @@ export function ThemeScreen() {
     if (!row) return;
     const current = useEditor.getState().visualHelpRow;
     if (!current || current.section !== row.section || current.row !== row.row) setVisualHelpRow(row);
-  }, [activeHintPath, requestedScreensField, setVisualHelpRow]);
+    setVisualHelpTab(row.section);
+  }, [activeHintPath, requestedScreensField, setVisualHelpRow, setVisualHelpTab]);
+  // The help tab lives while the Help screen is open; leaving it returns to the first.
+  useEffect(() => {
+    if (previewScreen !== "help") setVisualHelpTab(0);
+  }, [previewScreen, setVisualHelpTab]);
   useEffect(() => {
     const themeNow = snapshot?.theme ?? null;
     const screensNow = screens ?? null;

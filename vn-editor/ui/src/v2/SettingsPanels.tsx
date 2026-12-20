@@ -8,7 +8,7 @@ import { settingFor, shownValue } from "../theme/settingsCatalog";
 import { settingScope, settingScopeLabel } from "../theme/settingScope";
 import { getLocale } from "../i18n";
 import { emptyScreens } from "../project/screens";
-import { helpRowFocusPath, helpRowFromPath, helpRowGroupTitle, helpRowIndex, helpSectionIndex } from "../scene/helpRow";
+import { helpRowFocusPath, helpRowFromPath, helpRowGroupTitle, helpRowIndex, helpSectionIndex, helpTabFromPath, helpTabGroupTitle } from "../scene/helpRow";
 import { storedScreens, storedTheme } from "./storedNow";
 import { resetPaths, settingsEditor } from "./settingsEdit";
 import { defaultAt } from "../theme/defaults";
@@ -959,6 +959,10 @@ function groupInspectorRows(
       const total = sections[section]?.rows?.length ?? 0;
       const rowIndex = helpRowIndex(total, picked?.row ?? 0);
       if (rowIndex != null) label = helpRowGroupTitle(rowIndex, total, ru);
+    } else if (owner === "help.tabs" && first?.file === "screens" && first.path.startsWith("help[]")) {
+      const sections = (documents.screens as { help?: Array<{ rows?: unknown[] }> } | null)?.help ?? [];
+      const tab = helpSectionIndex(sections.length, helpTabFromPath(materializePath(first.path, documents.screens, owner, focusPath)) ?? 0);
+      label = helpTabGroupTitle(tab, sections.length, ru);
     }
     let last = groups[groups.length - 1];
     if (!last || last.label !== label) {
@@ -1000,8 +1004,13 @@ export function InspectorPanel({
   const edit = settingsEditor(theme, currentScreens, onTheme, onScreens, STORED);
   const snapshotIssues = useEditor((state) => state.snapshot?.issues ?? NO_ISSUES);
   const visualHelpRow = useEditor((state) => state.visualHelpRow);
+  const visualHelpTab = useEditor((state) => state.visualHelpTab);
   const selectedHelpPath = owner === "help.rows" ? helpRowFocusPath(currentScreens, visualHelpRow) : null;
-  const activeFocusPath = selectedHelpPath ?? focusPath ?? null;
+  const helpSections = currentScreens.help ?? [];
+  const selectedHelpTabPath = owner === "help.tabs" && helpSections.length > 0
+    ? `help[${helpSectionIndex(helpSections.length, visualHelpTab)}].title`
+    : null;
+  const activeFocusPath = selectedHelpPath ?? selectedHelpTabPath ?? focusPath ?? null;
   const hideHelpRows = owner === "help.rows" && !selectedHelpPath;
   // As in All settings: the field a problem points at, or one with an error,
   // shows even with its switch off.
@@ -1171,8 +1180,13 @@ export function AllSettingsPanel({
   const edit = settingsEditor(theme, currentScreens, onTheme, onScreens, STORED);
   const snapshotIssues = useEditor((state) => state.snapshot?.issues ?? NO_ISSUES);
   const visualHelpRow = useEditor((state) => state.visualHelpRow);
+  const visualHelpTab = useEditor((state) => state.visualHelpTab);
   const selectedHelpPath = owner === "help.rows" ? helpRowFocusPath(currentScreens, visualHelpRow) : null;
-  const activeFocusPath = selectedHelpPath ?? focusPath ?? null;
+  const helpSections = currentScreens.help ?? [];
+  const selectedHelpTabPath = owner === "help.tabs" && helpSections.length > 0
+    ? `help[${helpSectionIndex(helpSections.length, visualHelpTab)}].title`
+    : null;
+  const activeFocusPath = selectedHelpPath ?? selectedHelpTabPath ?? focusPath ?? null;
   const hideHelpRows = owner === "help.rows" && !selectedHelpPath;
   const grouped = useMemo(() => {
     const found = query.trim() ? searchSettings(query, ru, owner) : allSettingsForFocus(owner, activeFocusPath);
@@ -1307,6 +1321,11 @@ export function AllSettingsPanel({
         const total = sections[section]?.rows?.length ?? 0;
         const rowIndex = helpRowIndex(total, picked?.row ?? 0);
         if (rowIndex != null) part = helpRowGroupTitle(rowIndex, total, ru);
+      } else if (owner === "help.tabs" && first.file === "screens" && first.path.startsWith("help[]")) {
+        const sections = currentScreens.help ?? [];
+        const concrete = materializePath(first.path, currentScreens, materialOwner, activeFocusPath);
+        const tab = helpSectionIndex(sections.length, helpTabFromPath(concrete) ?? 0);
+        part = helpTabGroupTitle(tab, sections.length, ru);
       }
       const showPart = !query.trim() && part && part !== lastPart;
       if (showPart) lastPart = part;

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 type Store = {
   getState: () => {
-    snapshot: { screens: { help: Array<{ rows: Array<{ keys: string; action: string }> }> } } | null;
+    snapshot: { screens: { help: Array<{ title: string; rows: Array<{ keys: string; action: string }> }> } } | null;
     dirty: boolean;
     canUndo: boolean;
     visualHelpRow: { section: number; row: number } | null;
@@ -119,12 +119,24 @@ test("en: clicking the Tips tab in the preview switches the help tab and edits i
   await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", /help_tab=1/);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "help.tabs");
   await expect(page.getByTestId("visual-outline-row")).toHaveCount(0);
+  const inspector = page.getByTestId("v2-inspector");
+  await expect(inspector.locator(".v2-inspector-group h4").filter({ hasText: "Page 2 of 2" })).toHaveText("Page 2 of 2");
+  const before = await screens(page);
+  const pageName = inspector.locator('[data-setting-path="help[].title"] input, [data-setting-path="help[].title"] textarea').first();
+  await expect(pageName).toHaveValue(before.help[1].title);
+  await pageName.fill("Tips renamed");
+  await expect.poll(async () => (await screens(page)).help[1].title).toBe("Tips renamed");
+  expect((await screens(page)).help[0].title).toBe(before.help[0].title);
+  // Choosing another element on Help resets the row but keeps the tab.
+  const boxAfter = (await overlay.boundingBox())!;
+  await page.mouse.click(boxAfter.x + boxAfter.width * 0.15, boxAfter.y + boxAfter.height * 0.88);
+  await expect.poll(async () => (await view(page)).visualHelpRow).toBeNull();
+  await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", /help_tab=1/);
   // After the tab1 preview loads, its third row is row 3 of 4 and has the thin frame.
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
   const box2 = (await overlay.boundingBox())!;
   await page.mouse.click(box2.x + box2.width * 0.5, box2.y + box2.height * 0.545);
   await expect.poll(async () => (await view(page)).visualHelpRow).toEqual({ section: 1, row: 2 });
-  const inspector = page.getByTestId("v2-inspector");
   await expect(inspector.locator(".v2-inspector-group h4").filter({ hasText: "Row 3 of 4" })).toHaveText("Row 3 of 4");
   await expect(page.getByTestId("visual-outline-row")).toHaveAttribute("data-visual-row", "2");
 });

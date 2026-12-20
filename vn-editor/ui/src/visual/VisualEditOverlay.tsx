@@ -469,7 +469,10 @@ export function VisualEditOverlay({
       const resolved = resolveHit(hit, registryRef.current, rectsRef.current);
       if (hit && resolved?.element.id === "help.rows" && hit.item_rects) {
         const row = helpRowAtPoint(hit.item_rects, point);
-        if (row != null) setVisualHelpRow({ section: hit.item_section ?? 0, row });
+        if (row != null) {
+          setVisualHelpRow({ section: hit.item_section ?? 0, row });
+          setVisualHelpTab(hit.item_section ?? 0);
+        }
       }
       selectResolved(resolved);
       if (hit && resolved?.element.id === "help.tabs" && hit.item_rects) {
