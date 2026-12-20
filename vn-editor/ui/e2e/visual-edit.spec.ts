@@ -543,7 +543,8 @@ test("drawer drag writes side and margin", async ({ page }) => {
   const frame = page.locator('iframe[title="player-preview"]');
   await expect(frame).toHaveAttribute("src", /drawer=1/);
   await expect(frame).toHaveAttribute("data-preview-ready", "1");
-  const point = await pointOn(overlay, 0.8, 0.5);
+  // The drawer frame itself, clear of its quick-bar item buttons.
+  const point = await pointOn(overlay, 0.97, 0.04);
   await page.mouse.move(point.x, point.y);
   await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.drawer");

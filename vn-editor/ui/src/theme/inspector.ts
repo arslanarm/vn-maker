@@ -81,20 +81,23 @@ export function inspectorRows(owner: string): InspectorRow[] {
   const byKey = new Map<string, InspectorRow>();
   const matchOwner = normalizeOwner(owner);
   const titleButton = /^title\.button\./.test(owner);
+  const quickButton = /^game\.quick\.button\./.test(owner);
+  const indexedButton = titleButton || quickButton;
+  const indexedPrefix = titleButton ? "title.buttons[]" : "quick_bar.buttons[]";
   let matched = SETTINGS.filter(
     (setting) =>
       ownerPatternMatches(setting.owner, matchOwner) &&
-      (setting.top !== undefined || (titleButton && setting.path.startsWith("title.buttons[]"))),
+      (setting.top !== undefined || (indexedButton && setting.path.startsWith(indexedPrefix))),
   ).sort((a, b) => (a.top ?? 999) - (b.top ?? 999));
-  if (titleButton) {
+  if (indexedButton) {
     // The clicked button's own fields (its word, action, visibility) come
     // before the shared button group, inside the inspector's row limit.
     matched = [
-      ...matched.filter((setting) => setting.path.startsWith("title.buttons[]")),
-      ...matched.filter((setting) => !setting.path.startsWith("title.buttons[]")),
+      ...matched.filter((setting) => setting.path.startsWith(indexedPrefix)),
+      ...matched.filter((setting) => !setting.path.startsWith(indexedPrefix)),
     ];
-  } else if (owner === "title.buttons") {
-    matched = matched.filter((setting) => !setting.path.startsWith("title.buttons[]"));
+  } else if (owner === "title.buttons" || owner === "game.quick.inline") {
+    matched = matched.filter((setting) => !setting.path.startsWith(indexedPrefix));
   }
   for (const setting of matched) {
     if (setting.inactive) continue;

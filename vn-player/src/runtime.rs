@@ -13792,7 +13792,7 @@ fn draw_settings(
 // Quick menu
 // ---------------------------------------------------------------------------
 
-fn quick_buttons(theme: &Theme) -> Vec<&QuickButton> {
+pub(crate) fn quick_buttons(theme: &Theme) -> Vec<&QuickButton> {
     if !theme.quick_bar.enabled {
         return Vec::new();
     }

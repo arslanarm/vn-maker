@@ -1346,9 +1346,10 @@ fn game_screen(
             mark_story_field(out, view, line_step.clone(), "text".into());
         }
     }
-    // Quick bar: inline or the preview-opened drawer.
-    let buttons = &theme.quick_bar.buttons;
-    if theme.quick_bar.enabled && theme.quick_bar.mode == vn_core::theme::QuickMode::Inline {
+    // Quick bar: only the buttons the player draws (enabled, not hidden mode,
+    // show: true, and not the actions drawn elsewhere).
+    let buttons = crate::runtime::quick_buttons(theme);
+    if theme.quick_bar.mode == vn_core::theme::QuickMode::Inline && !buttons.is_empty() {
         let rects = crate::layout::quick_menu_rects(theme, layout, buttons.len());
         let areas: Vec<Area> = rects.clone();
         if !areas.is_empty() {
@@ -1362,6 +1363,9 @@ fn game_screen(
                 state_name,
                 None,
             );
+            if let Some(last) = out.last_mut() {
+                last.item_rects = Some(areas.clone());
+            }
             for (i, button) in buttons.iter().enumerate() {
                 if let Some(area) = areas.get(i) {
                     let key = serde_json::to_value(button.action)
@@ -1381,7 +1385,7 @@ fn game_screen(
                 }
             }
         }
-    } else if theme.quick_bar.enabled && theme.quick_bar.mode == vn_core::theme::QuickMode::Drawer {
+    } else if theme.quick_bar.mode == vn_core::theme::QuickMode::Drawer && !buttons.is_empty() {
         let geometry = crate::layout::quick_drawer_geometry(theme, layout, buttons.len(), 1.0);
         push(
             out,
@@ -1393,6 +1397,9 @@ fn game_screen(
             state_name,
             None,
         );
+        if let Some(last) = out.last_mut() {
+            last.item_rects = Some(geometry.items.clone());
+        }
         push(
             out,
             "game.quick.drawer.handle",
@@ -5303,6 +5310,127 @@ mod tests {
         assert!(!achievements
             .iter()
             .any(|id| id.starts_with("extras.jukebox") || id.starts_with("extras.credits")));
+    }
+
+    #[test]
+    fn quick_bar_elements_cover_only_the_drawn_buttons_inline_and_drawer() {
+        let project = demo_project();
+        let screens = demo_screens();
+        let queries = |theme: &Theme| -> Vec<VisualElementRect> {
+            visual_query(
+                theme,
+                &project,
+                Some(&screens),
+                "game",
+                "normal",
+                (1280.0, 720.0),
+                VisualOp::Rects,
+                None,
+                None,
+                None,
+            )
+            .elements
+        };
+        let key = |action: vn_core::theme::QuickAction| {
+            serde_json::to_value(action)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_string))
+                .unwrap()
+        };
+        let mut theme = Theme::default();
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let elements = queries(&theme);
+        let quick: Vec<&VisualElementRect> = elements
+            .iter()
+            .filter(|e| e.id.starts_with("game.quick."))
+            .collect();
+        let parent = quick
+            .iter()
+            .find(|e| e.id == "game.quick.inline")
+            .expect("inline quick bar");
+        let inline_rects = crate::layout::quick_menu_rects(&theme, &layout, 8);
+        assert_eq!(parent.item_rects.as_deref(), Some(inline_rects.as_slice()));
+        let buttons: Vec<&&VisualElementRect> = quick
+            .iter()
+            .filter(|e| e.id.starts_with("game.quick.button."))
+            .collect();
+        assert_eq!(buttons.len(), 8);
+        for (i, action) in theme.quick_bar.buttons.iter().map(|b| b.action).enumerate() {
+            let id = format!("game.quick.button.{}", key(action));
+            let button = quick.iter().find(|e| e.id == id).expect(&id);
+            assert_eq!(button.rect, inline_rects[i], "{id}");
+            assert_eq!(button.child_of.as_deref(), Some("game.quick.inline"));
+        }
+
+        // Hidden buttons and actions drawn elsewhere are not reported; the
+        // remaining buttons keep their drawn order and geometry.
+        theme.quick_bar.buttons[1].show = false;
+        theme.quick_bar.buttons.push(vn_core::theme::QuickButton {
+            action: vn_core::theme::QuickAction::ShowHotspots,
+            label: None,
+            show: true,
+        });
+        theme.quick_bar.buttons.push(vn_core::theme::QuickButton {
+            action: vn_core::theme::QuickAction::Hint,
+            label: None,
+            show: true,
+        });
+        let elements = queries(&theme);
+        let quick: Vec<&VisualElementRect> = elements
+            .iter()
+            .filter(|e| e.id.starts_with("game.quick."))
+            .collect();
+        assert!(!quick.iter().any(|e| e.id == "game.quick.button.skip"));
+        assert!(!quick
+            .iter()
+            .any(|e| e.id == "game.quick.button.show_hotspots"));
+        assert!(!quick.iter().any(|e| e.id == "game.quick.button.hint"));
+        assert_eq!(
+            quick
+                .iter()
+                .filter(|e| e.id.starts_with("game.quick.button."))
+                .count(),
+            7
+        );
+        let parent = quick.iter().find(|e| e.id == "game.quick.inline").unwrap();
+        let inline_rects = crate::layout::quick_menu_rects(&theme, &layout, 7);
+        assert_eq!(parent.item_rects.as_deref(), Some(inline_rects.as_slice()));
+
+        // Disabled or hidden quick bar draws nothing.
+        theme.quick_bar.enabled = false;
+        assert!(!queries(&theme)
+            .iter()
+            .any(|e| e.id.starts_with("game.quick.")));
+        theme.quick_bar.enabled = true;
+        theme.quick_bar.mode = vn_core::theme::QuickMode::Hidden;
+        assert!(!queries(&theme)
+            .iter()
+            .any(|e| e.id.starts_with("game.quick.")));
+
+        // Drawer: items follow quick_drawer_geometry, top to bottom.
+        theme.quick_bar.mode = vn_core::theme::QuickMode::Drawer;
+        let elements = queries(&theme);
+        let drawer = elements
+            .iter()
+            .find(|e| e.id == "game.quick.drawer")
+            .expect("drawer frame");
+        let geometry = crate::layout::quick_drawer_geometry(&theme, &layout, 7, 1.0);
+        assert_eq!(
+            drawer.item_rects.as_deref(),
+            Some(geometry.items.as_slice())
+        );
+        assert!(elements.iter().any(|e| e.id == "game.quick.drawer.handle"));
+        let buttons: Vec<&VisualElementRect> = elements
+            .iter()
+            .filter(|e| e.id.starts_with("game.quick.button."))
+            .collect();
+        assert_eq!(buttons.len(), 7);
+        assert!(!buttons.iter().any(|e| e.id == "game.quick.button.skip"));
+        for (i, item) in geometry.items.iter().enumerate() {
+            assert_eq!(buttons[i].rect, *item, "drawer item {i}");
+            assert_eq!(buttons[i].child_of.as_deref(), Some("game.quick.drawer"));
+        }
+        let _ = key(vn_core::theme::QuickAction::Backlog);
     }
 
     #[test]

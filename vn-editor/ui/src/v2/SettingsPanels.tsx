@@ -26,6 +26,7 @@ import {
   splashFromPath,
   type ItemKind,
 } from "../scene/helpRow";
+import { quickButtonFocusPath, quickButtonGroupTitle } from "../scene/quickBar";
 import { storedScreens, storedTheme } from "./storedNow";
 import { resetPaths, settingsEditor } from "./settingsEdit";
 import { defaultAt } from "../theme/defaults";
@@ -1001,6 +1002,9 @@ function itemGroupHeading(
     const total = (documents.screens as { achievements?: unknown[] } | null)?.achievements?.length ?? 0;
     return heading("achievement", helpRowIndex(total, Number(/achievements\[(\d+)\]/.exec(concrete)?.[1] ?? 0)), total);
   }
+  if (first.path.startsWith("quick_bar.buttons[]")) {
+    return quickButtonGroupTitle(documents.theme as Parameters<typeof quickButtonGroupTitle>[0], owner, ru);
+  }
   if (first.path.startsWith("title.buttons[]")) {
     const buttons = (documents.theme as { title?: { buttons?: unknown[] } } | null)?.title?.buttons ?? [];
     const id = /^title\.button\.(.+)$/.exec(owner)?.[1];
@@ -1104,7 +1108,8 @@ export function InspectorPanel({
     ? splashFocusPath(currentScreens, visualSplashEntry)
     : null;
   const selectedTitleButtonPath = titleButtonFocusPath(theme, owner);
-  const activeFocusPath = selectedHelpPath ?? selectedHelpTabPath ?? selectedCreditsPath ?? selectedSplashPath ?? selectedTitleButtonPath ?? focusPath ?? null;
+  const selectedQuickButtonPath = quickButtonFocusPath(theme, owner);
+  const activeFocusPath = selectedHelpPath ?? selectedHelpTabPath ?? selectedCreditsPath ?? selectedSplashPath ?? selectedTitleButtonPath ?? selectedQuickButtonPath ?? focusPath ?? null;
   const hideHelpRows = owner === "help.rows" && !selectedHelpPath;
   const hideCreditsEntries = owner.startsWith("extras.credits") && creditsPart != null && creditsEntryCount(currentScreens, creditsPart) === 0;
   // As in All settings: the field a problem points at, or one with an error,
@@ -1321,7 +1326,8 @@ export function AllSettingsPanel({
     ? splashFocusPath(currentScreens, visualSplashEntry)
     : null;
   const selectedTitleButtonPath = titleButtonFocusPath(theme, owner);
-  const activeFocusPath = selectedHelpPath ?? selectedHelpTabPath ?? selectedCreditsPath ?? selectedSplashPath ?? selectedTitleButtonPath ?? focusPath ?? null;
+  const selectedQuickButtonPath = quickButtonFocusPath(theme, owner);
+  const activeFocusPath = selectedHelpPath ?? selectedHelpTabPath ?? selectedCreditsPath ?? selectedSplashPath ?? selectedTitleButtonPath ?? selectedQuickButtonPath ?? focusPath ?? null;
   const hideHelpRows = owner === "help.rows" && !selectedHelpPath;
   const hideCreditsEntries = owner.startsWith("extras.credits") && creditsPart != null && creditsEntryCount(currentScreens, creditsPart) === 0;
   const grouped = useMemo(() => {
