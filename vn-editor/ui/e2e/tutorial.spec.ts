@@ -101,10 +101,14 @@ test("tutorial: first run, all 8 steps, style_floor, persistence, reset", async 
   await showMe(page, "move_quick_bar");
   const overlay = page.getByTestId("visual-overlay");
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
-  const overlayBox = await overlay.boundingBox();
-  if (!overlayBox) throw new Error("no overlay");
-  const point = { x: overlayBox.x + overlayBox.width * 0.5, y: overlayBox.y + overlayBox.height * 0.96 };
-  await page.mouse.click(point.x, point.y);
+  await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", /screen=game/);
+  await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
+  const player = page.frameLocator('iframe[title="player-preview"]');
+  // Click a drawn button, then its parent label to select the bar itself.
+  const buttonBox = (await player.locator('[data-mock-quick-button="auto"]').boundingBox())!;
+  await page.mouse.click(buttonBox.x + buttonBox.width * 0.5, buttonBox.y + buttonBox.height * 0.5);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.button.auto");
+  await page.getByTestId("visual-parent-label").click();
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.inline");
   const drag = page.getByTestId("visual-drag-move");
   const dragBox = await drag.boundingBox();
@@ -184,8 +188,13 @@ test("tutorial: T1 to T8 in order ends at All done; applying a style keeps the b
   await showMe(page, "move_quick_bar");
   const overlay = page.getByTestId("visual-overlay");
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
-  const box = (await overlay.boundingBox())!;
-  await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.96);
+  await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", /screen=game/);
+  await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
+  const player = page.frameLocator('iframe[title="player-preview"]');
+  const buttonBox = (await player.locator('[data-mock-quick-button="auto"]').boundingBox())!;
+  await page.mouse.click(buttonBox.x + buttonBox.width * 0.5, buttonBox.y + buttonBox.height * 0.5);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.button.auto");
+  await page.getByTestId("visual-parent-label").click();
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.inline");
   const drag = (await page.getByTestId("visual-drag-move").boundingBox())!;
   await page.keyboard.down("Alt");

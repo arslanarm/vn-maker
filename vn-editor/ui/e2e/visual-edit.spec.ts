@@ -265,9 +265,12 @@ test("drop refreshes the preview and swallows the release click", async ({ page 
   const overlay = await openThemePreview(page);
   await page.getByTestId("strip-card-game").click();
   await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
-  const point = await pointOn(overlay, 0.5, 0.96);
-  await page.mouse.move(point.x, point.y);
-  await page.mouse.click(point.x, point.y);
+  const player = page.frameLocator('iframe[title="player-preview"]');
+  const buttonBox = (await player.locator('[data-mock-quick-button="auto"]').boundingBox())!;
+  await page.mouse.move(buttonBox.x + buttonBox.width * 0.5, buttonBox.y + buttonBox.height * 0.5);
+  await page.mouse.click(buttonBox.x + buttonBox.width * 0.5, buttonBox.y + buttonBox.height * 0.5);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.button.auto");
+  await page.getByTestId("visual-parent-label").click();
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.inline");
   await expectOverlayChromeSeparated(page, "game.quick.inline");
   const drag = page.getByTestId("visual-drag-move");
