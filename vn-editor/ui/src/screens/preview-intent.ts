@@ -35,8 +35,9 @@ export function showsCreditsTab(screen: PreviewScreenId, selectedId: string | nu
   return screen === "extras" && /^extras\.credits(\.|$)/.test(selectedId ?? "");
 }
 
-export function previewQuery(screen: PreviewScreenId, state: PreviewGameState, creditsTab = false): string {
+export function previewQuery(screen: PreviewScreenId, state: PreviewGameState, creditsTab = false, helpTab = 0): string {
   if (screen === "extras" && creditsTab) return "screen=extras&tab=credits";
+  if (screen === "help" && helpTab > 0) return `screen=help&help_tab=${helpTab}`;
   return screen === "game" ? `screen=game&state=${state}` : `screen=${screen}`;
 }
 
@@ -69,6 +70,7 @@ export function screenPreviewBase(parts: {
   screen: string;
   gameState: string;
   creditsTab: boolean;
+  helpTab?: number;
   projectJson: string;
   /** The project's theme, not the style being tried on. */
   themeJson: string;
@@ -80,6 +82,7 @@ export function screenPreviewBase(parts: {
     parts.screen,
     parts.gameState,
     parts.creditsTab,
+    parts.helpTab ?? 0,
     parts.projectJson,
     parts.themeJson,
     parts.screensJson,

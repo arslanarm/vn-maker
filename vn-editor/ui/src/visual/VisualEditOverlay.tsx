@@ -23,6 +23,7 @@ import { commitThemePatches } from "./gesture";
 import { useSelectedPlace } from "./useSelectedPlace";
 import { visualElementLabel } from "./elementLabel";
 import { VisualPopover } from "./VisualPopover";
+import { helpRowAtPoint, helpRowIndex } from "../scene/helpRow";
 import type {
   VisualElementHit,
   VisualElementInfo,
@@ -133,7 +134,10 @@ export function VisualEditOverlay({
   useI18n();
   const snapshot = useEditor((store) => store.snapshot);
   const visualSelectedId = useEditor((store) => store.visualSelectedId);
+  const visualHelpRow = useEditor((store) => store.visualHelpRow);
   const setVisualSelectedId = useEditor((store) => store.setVisualSelectedId);
+  const setVisualHelpRow = useEditor((store) => store.setVisualHelpRow);
+  const setVisualHelpTab = useEditor((store) => store.setVisualHelpTab);
   const [registry, setRegistry] = useState<VisualElementInfo[]>([]);
   const [rects, setRects] = useState<VisualElementHit[]>([]);
   const [layout, setLayout] = useState<VisualLayout | null>(null);
@@ -461,8 +465,23 @@ export function VisualEditOverlay({
     if (!point || !sendRef.current) return;
     void sendRef.current("element_at", point).then((result) => {
       if (!result || result.op !== "element_at") return;
-      const resolved = resolveHit(result.element ?? null, registryRef.current, rectsRef.current);
+      const hit = result.element ?? null;
+      const resolved = resolveHit(hit, registryRef.current, rectsRef.current);
+      if (hit && resolved?.element.id === "help.rows" && hit.item_rects) {
+        const row = helpRowAtPoint(hit.item_rects, point);
+        if (row != null) {
+          setVisualHelpRow({ section: hit.item_section ?? 0, row });
+          setVisualHelpTab(hit.item_section ?? 0);
+        }
+      }
       selectResolved(resolved);
+      if (hit && resolved?.element.id === "help.tabs" && hit.item_rects) {
+        const tab = helpRowAtPoint(hit.item_rects, point);
+        if (tab != null) {
+          setVisualHelpRow(null);
+          setVisualHelpTab(tab);
+        }
+      }
     });
   }
 
@@ -494,6 +513,18 @@ export function VisualEditOverlay({
   }
 
   if (!active) return null;
+  const helpRowsHit = screen === "help" && visualHelpRow
+    ? rects.find((hit) => hit.id === "help.rows") ?? (selected?.element.id === "help.rows" ? selected.hit : null)
+    : null;
+  const selectedHelpRow = helpRowsHit && visualHelpRow && helpRowsHit.item_rects &&
+    (helpRowsHit.item_section == null || helpRowsHit.item_section === visualHelpRow.section)
+      ? helpRowIndex(helpRowsHit.item_rects.length, visualHelpRow.row)
+      : null;
+  const selectedHelpRect = selectedHelpRow != null && helpRowsHit?.item_rects ? helpRowsHit.item_rects[selectedHelpRow] : null;
+  const selectedOutlineHit = selectedHelpRect ? helpRowsHit! : selected?.hit;
+  const selectedOutlineLabel = selectedHelpRect
+    ? visualElementLabel(registryRef.current.find((element) => element.id === "help.rows") ?? selected!.element)
+    : selected ? visualElementLabel(selected.element) : "";
   const showOutOfBox = outOfBox && barDragged && selected?.element.id === "game.quick.inline";
   const parent = movableParent(selected, registryRef.current, rects);
   const reverseHit = reverse
@@ -528,12 +559,25 @@ export function VisualEditOverlay({
           testId="visual-outline-reverse"
         />
       )}
-      {selected && (
+      {selected && selectedOutlineHit && (
         <FaceOutline
-          hit={selected.hit}
-          label={visualElementLabel(selected.element)}
+          hit={selectedOutlineHit}
+          label={selectedOutlineLabel}
           className="selected"
           testId="visual-outline-selected"
+        />
+      )}
+      {selectedHelpRow != null && selectedHelpRect && (
+        <div
+          className="visual-item-frame"
+          style={{
+            left: `${selectedHelpRect.x * 100}%`,
+            top: `${selectedHelpRect.y * 100}%`,
+            width: `${selectedHelpRect.w * 100}%`,
+            height: `${selectedHelpRect.h * 100}%`,
+          }}
+          data-testid="visual-outline-row"
+          data-visual-row={selectedHelpRow}
         />
       )}
       {parent && (

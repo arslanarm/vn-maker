@@ -87,6 +87,8 @@ function parseElementHit(value: unknown): VisualElementHit | null {
   if (hit.visible_rect != null && !isFiniteRect(hit.visible_rect)) return null;
   if (hit.hit_rect != null && !isValidRect(hit.hit_rect)) return null;
   if (hit.place_rect != null && !isFiniteRect(hit.place_rect)) return null;
+  if (hit.item_rects != null && (!Array.isArray(hit.item_rects) || hit.item_rects.some((rect) => !isFiniteRect(rect)))) return null;
+  if (hit.item_section != null && (typeof hit.item_section !== "number" || !Number.isInteger(hit.item_section) || hit.item_section < 0)) return null;
   return hit as VisualElementHit;
 }
 

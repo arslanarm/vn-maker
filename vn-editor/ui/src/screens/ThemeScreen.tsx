@@ -18,6 +18,7 @@ import type { VisualElementInfo } from "../visual/types";
 import { emptyScreens } from "../project/screens";
 import { themeNow } from "../theme/editNow";
 import { storedTheme } from "../v2/storedNow";
+import { helpRowFromPath } from "../scene/helpRow";
 
 function previewScreenForElement(element: VisualElementInfo, current: PreviewScreenId): PreviewScreenId {
   const screen = element.screen === "options" ? "settings" : element.screen;
@@ -43,6 +44,8 @@ export function ThemeScreen() {
   const setScreens = useEditor((state) => state.setScreens);
   const visualSelectedId = useEditor((state) => state.visualSelectedId);
   const setVisualSelectedId = useEditor((state) => state.setVisualSelectedId);
+  const setVisualHelpRow = useEditor((state) => state.setVisualHelpRow);
+  const setVisualHelpTab = useEditor((state) => state.setVisualHelpTab);
   const [theme, setTheme] = useState<Theme>(() => themeForEditing(snapshot?.theme ?? null));
   const themeRef = useRef<Theme>(theme);
   const [previewTheme, setPreviewTheme] = useState<Theme>(theme);
@@ -310,6 +313,20 @@ export function ThemeScreen() {
       focusPathIsCurrent(screensDocument, highlightPath.path))
       ? highlightPath.path
       : null;
+  // A help row opened from Problems / Add element / All settings also selects
+  // that row for the inspector and the preview tab; a preview click sets it
+  // directly in the overlay.
+  useEffect(() => {
+    const row = helpRowFromPath(activeHintPath) ?? helpRowFromPath(requestedScreensField);
+    if (!row) return;
+    const current = useEditor.getState().visualHelpRow;
+    if (!current || current.section !== row.section || current.row !== row.row) setVisualHelpRow(row);
+    setVisualHelpTab(row.section);
+  }, [activeHintPath, requestedScreensField, setVisualHelpRow, setVisualHelpTab]);
+  // The help tab lives while the Help screen is open; leaving it returns to the first.
+  useEffect(() => {
+    if (previewScreen !== "help") setVisualHelpTab(0);
+  }, [previewScreen, setVisualHelpTab]);
   useEffect(() => {
     const themeNow = snapshot?.theme ?? null;
     const screensNow = screens ?? null;
