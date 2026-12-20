@@ -684,7 +684,7 @@ async fn run_loaded(
                     &mut story,
                     &theme,
                     &layout,
-                    &bundle,
+                    bundle,
                     &mut ui.textures,
                 )),
                 crate::preview::StillInput::Ignore => Intent::None,
