@@ -56,6 +56,13 @@ test("title preview: hover, select, form highlight, reverse highlight and Esc", 
     "data-visual-element-id",
     "title.background",
   );
+  // Tab follows the query's stacking order: the divider line sits above the
+  // background and below the logo, title and subtitle.
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute(
+    "data-visual-element-id",
+    "title.divider",
+  );
   await page.keyboard.press("Tab");
   await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute(
     "data-visual-element-id",
