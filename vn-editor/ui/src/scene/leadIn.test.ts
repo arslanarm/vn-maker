@@ -106,4 +106,18 @@ describe("playerLeadIn (#f7na4bzp)", () => {
     // The start scene opens clean either way.
     expect(playerLeadIn(p, "a", true)).toEqual([]);
   });
+
+  it("two paths into one moment: the player's lead-in and the note's scene are one chain", () => {
+    // a branches to c and b; both lead to d. Story order puts c before b.
+    const p = project("a", { a: choice("c", "b"), b: goto("d"), c: goto("d"), d: end });
+    expect(inboundScenes(p, "d")).toEqual(["c", "b"]);
+    const chain = playerLeadIn(p, "d", true);
+    expect(chain).toEqual(leadInChain(p, "d"));
+    expect(chain).toEqual(["a", "c"]);
+    // The moment card's «Показано: …» note names the last scene of this chain.
+    expect(chain.at(-1)).toBe(leadInScene(p, "d"));
+    // A loop away from the start still guards the same chain for the player.
+    const loop = project("a", { a: end, x: goto("y"), y: goto("x") });
+    expect(playerLeadIn(loop, "y", true)).toEqual(["x"]);
+  });
 });

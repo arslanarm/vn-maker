@@ -3,6 +3,7 @@ import type { EditorApi, ProjectSnapshot, ValidationReport } from "../api/types"
 import { createEditorStore } from "./editor";
 import { DEFAULT_THEME } from "../theme/defaults";
 import { setPlayerTakesLeadIn } from "../visual/playerLeadInSupport";
+import { leadInChain, leadInScene, playerLeadIn } from "../scene/leadIn";
 
 const snapshot: ProjectSnapshot = {
   project: {
@@ -443,6 +444,48 @@ describe("save before export", () => {
     await store.getState().startPreview();
     expect(client.previewStart).toHaveBeenLastCalledWith(expect.not.objectContaining({ lead_in: expect.anything() }));
     setPlayerTakesLeadIn(false);
+  });
+
+  it("Play from a moment with two paths sends the same lead-in its «Показано» note names (#f7na4bzp nit)", async () => {
+    const client = api();
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    store.getState().mutateProject((project) => ({
+      ...project,
+      meta: { ...project.meta, start_scene: "a" },
+      scenes: {
+        a: {
+          id: "a", title: "A", graph_pos: { x: 0, y: 0 }, steps: [],
+          exit: { type: "choice", options: [{ text: "to c", target: "c" }, { text: "to b", target: "b" }] },
+        },
+        b: { id: "b", title: "B", graph_pos: { x: 1, y: 0 }, steps: [], exit: { type: "goto", scene: "d" } },
+        c: { id: "c", title: "C", graph_pos: { x: 2, y: 0 }, steps: [], exit: { type: "goto", scene: "d" } },
+        d: {
+          id: "d", title: "D", graph_pos: { x: 3, y: 0 },
+          steps: [{ type: "line", id: "l1", text: "Here" }], exit: { type: "end" },
+        },
+      },
+    }) as never);
+    const project = store.getState().snapshot!.project;
+    const chain = leadInChain(project, "d");
+    const noteScene = leadInScene(project, "d");
+    // Two paths reach d; the note names the first in story order, c.
+    expect(chain).toEqual(["a", "c"]);
+    expect(noteScene).toBe("c");
+    expect(chain.at(-1)).toBe(noteScene);
+
+    store.getState().selectScene("d");
+    client.previewStart = vi.fn(async () => ({ url: "/mock-player/index.html?scene=d", mock: true }));
+    setPlayerTakesLeadIn(true);
+    try {
+      await store.getState().startPreview();
+      expect(client.previewStart).toHaveBeenLastCalledWith(expect.objectContaining({ start_scene: "d", lead_in: chain }));
+      const sent = vi.mocked(client.previewStart).mock.calls.at(-1)?.[0].lead_in;
+      expect(sent).toEqual(playerLeadIn(project, "d", true));
+      expect(sent?.at(-1)).toBe(leadInScene(project, "d"));
+    } finally {
+      setPlayerTakesLeadIn(false);
+    }
   });
 
   it("patchScreens updates the unsaved snapshot seen by live previews", async () => {
