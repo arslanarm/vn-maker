@@ -1494,25 +1494,28 @@ export const mockApi: EditorApi = {
     );
     const adv = typedTheme?.dialogue?.mode === "adv";
     const drawer = typedTheme?.quick_bar?.mode === "drawer";
-    const offsetParam = (offset: { x?: number; y?: number } | undefined) => {
-      const x = Number(offset?.x ?? 0);
-      const y = Number(offset?.y ?? 0);
-      return Number.isFinite(x) && Number.isFinite(y) ? `&off=${x},${y}` : "";
+    // `x,y,anchor` of a theme positioning; nothing when the element keeps
+    // its default place (the mock mirrors `layout::placed_rect`, #ct5qqije).
+    const placeParam = (positioning: { anchor?: string; offset?: { x?: number; y?: number } } | undefined) => {
+      if (!positioning) return "";
+      const x = Number(positioning.offset?.x ?? 0);
+      const y = Number(positioning.offset?.y ?? 0);
+      return Number.isFinite(x) && Number.isFinite(y) ? `${x},${y},${positioning.anchor ?? "center"}` : "";
     };
-    const dlgOff = offsetParam(typedTheme?.dialogue?.box?.positioning?.offset);
-    const qbOff = offsetParam(typedTheme?.quick_bar?.positioning?.offset);
-    const logoOff = offsetParam(typedTheme?.title?.logo_positioning?.offset);
-    const titleOff = offsetParam(typedTheme?.title?.title_positioning?.offset);
-    const subtitleOff = offsetParam(typedTheme?.title?.subtitle_positioning?.offset);
-    const gridOff = offsetParam(typedTheme?.save_slots?.grid_positioning?.offset);
+    const dlgOff = placeParam(typedTheme?.dialogue?.box?.positioning);
+    const qbOff = placeParam(typedTheme?.quick_bar?.positioning);
+    const logoOff = placeParam(typedTheme?.title?.logo_positioning);
+    const titleOff = placeParam(typedTheme?.title?.title_positioning);
+    const subtitleOff = placeParam(typedTheme?.title?.subtitle_positioning);
+    const gridOff = placeParam(typedTheme?.save_slots?.grid_positioning);
     return {
       url:
         `/mock-player/index.html?still=1&audio=0${gen}` +
         `&has_choice=${hasChoice ? 1 : 0}&has_end=${hasEnd ? 1 : 0}` +
         `&adv=${adv ? 1 : 0}&drawer=${drawer ? 1 : 0}` +
-        `${dlgOff ? `&dlg_off=${dlgOff.slice(5)}` : ""}${qbOff ? `&qb_off=${qbOff.slice(5)}` : ""}` +
-        `${logoOff ? `&logo_off=${logoOff.slice(5)}` : ""}${titleOff ? `&title_off=${titleOff.slice(5)}` : ""}` +
-        `${subtitleOff ? `&subtitle_off=${subtitleOff.slice(5)}` : ""}${gridOff ? `&grid_off=${gridOff.slice(5)}` : ""}`,
+        `${dlgOff ? `&dlg_off=${dlgOff}` : ""}${qbOff ? `&qb_off=${qbOff}` : ""}` +
+        `${logoOff ? `&logo_off=${logoOff}` : ""}${titleOff ? `&title_off=${titleOff}` : ""}` +
+        `${subtitleOff ? `&subtitle_off=${subtitleOff}` : ""}${gridOff ? `&grid_off=${gridOff}` : ""}`,
       mock: true,
     };
   },
