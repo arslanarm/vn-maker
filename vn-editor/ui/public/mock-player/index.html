@@ -830,6 +830,34 @@
         });
         stage.appendChild(wrap);
       }
+      function drawMockAchievements() {
+        const sp = new URLSearchParams(location.search);
+        if (sp.get("screen") !== "extras" || sp.get("tab") !== "achievements") return;
+        const stage = document.getElementById("still-stage");
+        if (!stage) return;
+        const screens = window.__mockScreens || {};
+        const list = Array.isArray(screens.achievements) ? screens.achievements : [];
+        stage.innerHTML = "";
+        const wrap = document.createElement("div");
+        wrap.className = "mock-achievements";
+        wrap.style.cssText = "position:absolute;left:32%;top:17%;width:62%;height:50%;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start;color:#e7eefc;font:13px system-ui,sans-serif;text-align:left";
+        list.forEach((item) => {
+          const card = document.createElement("div");
+          card.className = "mock-achievement-card";
+          card.dataset.id = String(item.id || "");
+          card.style.cssText = "box-sizing:border-box;padding:8px 10px;border:1px solid #36507d;border-radius:8px;background:#141c2e";
+          const title = document.createElement("div");
+          title.style.cssText = "font-weight:700;margin-bottom:2px";
+          title.textContent = item.title || item.id || "";
+          const desc = document.createElement("div");
+          desc.style.cssText = "color:#9fb4d8;font-size:12px";
+          desc.textContent = item.description || "";
+          card.appendChild(title);
+          card.appendChild(desc);
+          wrap.appendChild(card);
+        });
+        stage.appendChild(wrap);
+      }
       function acceptSwap(data, project, theme) {
         lastGoodProject = project;
         lastGoodTheme = theme;
@@ -845,6 +873,7 @@
         mockScreensFrom(data);
         drawMockSplash();
         drawMockCredits();
+        drawMockAchievements();
         drawAssetCredits(data, typeof data.theme_json === "string" ? data.theme_json : "null");
         if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
         try {
@@ -1066,7 +1095,7 @@
         const centered = "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;padding:4%;text-align:center;color:#e7eefc;font-family:system-ui,sans-serif";
         const titleBtn = "padding:1.5% 3%;margin:0.5%;border:1px solid #6f8fc9;border-radius:5px;background:#1b2740;color:#fff;font-size:clamp(7px,1.5vw,13px);display:inline-block";
         if (screen === "title") {
-          html = `<div style="${centered}"><h1 data-mock-text="title.title" style="font-size:clamp(14px,5vw,46px);margin:0 0 1%">Крыша</h1><p data-mock-text="title.subtitle" style="color:#9fb4d8;font-size:clamp(8px,1.8vw,16px);margin:0 0 2%">Демо VN-Maker</p><div style="display:flex;flex-wrap:wrap;justify-content:center;gap:1%"><div style="${titleBtn}">New game</div><div style="${titleBtn}">Continue</div><div style="${titleBtn}">Load</div><div style="${titleBtn}">Settings</div><div style="${titleBtn}">Extras</div></div></div>`;
+          html = `<div style="${centered}"><h1 data-mock-text="title.title" style="font-size:clamp(14px,5vw,46px);margin:0 0 1%">Крыша</h1><p data-mock-text="title.subtitle" style="color:#9fb4d8;font-size:clamp(8px,1.8vw,16px);margin:0 0 2%">Демо VN-Maker</p><div style="display:flex;flex-wrap:wrap;justify-content:center;gap:1%"><div data-mock-title-button="new_game" style="${titleBtn}">New game</div><div data-mock-title-button="continue" style="${titleBtn}">Continue</div><div data-mock-title-button="load" style="${titleBtn}">Load</div><div data-mock-title-button="settings" style="${titleBtn}">Settings</div><div data-mock-title-button="extras" style="${titleBtn}">Extras</div></div></div>`;
         } else if (screen === "settings") {
           html = `<div style="${box}"><h2>Settings</h2><div style="${panel}"><div>Text speed <span style="float:right">50</span></div><div style="height:8px;background:#2a3b5c;border-radius:4px;margin:6px 0 14px"><div style="width:50%;height:8px;background:#8fb7ff;border-radius:4px"></div></div><div>Master volume <span style="float:right">100%</span></div><div style="height:8px;background:#2a3b5c;border-radius:4px;margin:6px 0 14px"><div style="width:100%;height:8px;background:#8fb7ff;border-radius:4px"></div></div><div>Text scale <span style="float:right">1.25×</span></div><div>Fullscreen <span style="float:right">Off</span></div><div style="margin-top:16px"><span style="${btn}">Back</span></div></div></div>`;
         } else if (screen === "load" || screen === "save") {
@@ -1344,6 +1373,9 @@
               el("title.subtitle", texts.subtitle),
               el("title.buttons", r(0.32, 0.55, 0.36, 0.22)),
             ];
+            for (const node of document.querySelectorAll("#still-stage [data-mock-title-button]")) {
+              items.push(el("title.button." + node.dataset.mockTitleButton, screenRect(node), { child_of: "title.buttons" }));
+            }
             const line = titleDivider(lastGoodTheme);
             // Click target as vn-player's `hit_area`: at least 12 reference px,
             // centred on the drawn line; `rect` stays the line itself.
@@ -1418,15 +1450,14 @@
             return items;
           }
           if (screen === "extras") {
+            const tab = params.get("tab");
             const items = [
               el("menus.background", r(0, 0, 1, 1)),
               el("menus.heading", r(0.25, 0.05, 0.5, 0.08)),
               el("extras.tabs", r(0.06, 0.17, 0.2, 0.42)),
-              el("extras.jukebox", r(0.32, 0.17, 0.62, 0.5)),
-              el("extras.achievements", r(0.32, 0.17, 0.62, 0.5)),
-              el("extras.credits", r(0.32, 0.17, 0.62, 0.5)),
             ];
-            if (params.get("tab") === "credits") {
+            if (tab === "credits") {
+              items.push(el("extras.credits", r(0.32, 0.17, 0.62, 0.5)));
               const entries = Array.from(document.querySelectorAll("#still-stage .mock-credit-entry"));
               const byPart = new Map();
               for (const node of entries) {
@@ -1445,6 +1476,13 @@
                 const bottom = Math.max(...rects.map((x) => x.y + x.h));
                 items.push(el("extras.credits." + part.id, r(left, top, right - left, bottom - top), { item_rects: rects, item_section: index }));
               });
+            } else if (tab === "achievements") {
+              items.push(el("extras.achievements", r(0.32, 0.17, 0.62, 0.5)));
+              for (const node of document.querySelectorAll("#still-stage .mock-achievement-card")) {
+                items.push(el("extras.achievement." + node.dataset.id, screenRect(node), { child_of: "extras.achievements" }));
+              }
+            } else {
+              items.push(el("extras.jukebox", r(0.32, 0.17, 0.62, 0.5)));
             }
             items.push(el("menus.buttons", r(0.05, 0.84, 0.22, 0.08)));
             return items;

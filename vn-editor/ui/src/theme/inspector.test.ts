@@ -261,6 +261,20 @@ describe("screens inspector focus routing", () => {
   });
 });
 
+describe("title button inspector", () => {
+  it("keeps the selected button's own fields inside the row limit, before the shared group", () => {
+    const rows = inspectorRows("title.button.continue");
+    expect(rows.length).toBeLessThanOrEqual(12);
+    const paths = rows.flatMap((row) => row.settings.map((setting) => setting.path));
+    expect(paths).toContain("title.buttons[].action");
+    expect(paths).toContain("title.buttons[].label");
+    expect(paths).toContain("title.buttons[].show");
+    expect(paths.slice(0, 3)).toEqual(["title.buttons[].action", "title.buttons[].label", "title.buttons[].show"]);
+    const groupPaths = inspectorRows("title.buttons").flatMap((row) => row.settings.map((setting) => setting.path));
+    expect(groupPaths).not.toContain("title.buttons[].label");
+  });
+});
+
 describe("screens record indices", () => {
   it("materializes every array index from the focused field and selected element id", () => {
     const screens = emptyScreens();

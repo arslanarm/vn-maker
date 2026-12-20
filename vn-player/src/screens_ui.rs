@@ -1324,14 +1324,20 @@ pub(super) fn preview_credits_scroll(
 }
 
 /// Extras tab the editor preview opens: the asked one, else the first.
-pub(crate) fn preview_extras_tab(collections: &[ExtraCollection], credits: bool) -> usize {
-    credits
-        .then(|| {
-            collections
-                .iter()
-                .position(|kind| *kind == ExtraCollection::Credits)
-        })
-        .flatten()
+pub(crate) fn preview_extras_tab(
+    collections: &[ExtraCollection],
+    credits: bool,
+    achievements: bool,
+) -> usize {
+    let wanted = if credits {
+        Some(ExtraCollection::Credits)
+    } else if achievements {
+        Some(ExtraCollection::Achievements)
+    } else {
+        None
+    };
+    wanted
+        .and_then(|kind| collections.iter().position(|item| *item == kind))
         .unwrap_or(0)
 }
 
@@ -3312,12 +3318,16 @@ mod tests {
     }
 
     #[test]
-    fn preview_opens_the_credits_tab_only_when_asked() {
+    fn preview_opens_the_asked_credits_or_achievements_tab_only_when_present() {
         use ExtraCollection::{Achievements, Credits, Jukebox};
         let all = [Jukebox, Achievements, Credits];
-        assert_eq!(preview_extras_tab(&all, false), 0);
-        assert_eq!(preview_extras_tab(&all, true), 2);
-        assert_eq!(preview_extras_tab(&[Jukebox], true), 0);
-        assert_eq!(preview_extras_tab(&[], true), 0);
+        assert_eq!(preview_extras_tab(&all, false, false), 0);
+        assert_eq!(preview_extras_tab(&all, true, false), 2);
+        assert_eq!(preview_extras_tab(&all, false, true), 1);
+        assert_eq!(preview_extras_tab(&[Jukebox], true, false), 0);
+        assert_eq!(preview_extras_tab(&[Jukebox], false, true), 0);
+        assert_eq!(preview_extras_tab(&[], true, false), 0);
+        assert_eq!(preview_extras_tab(&[], false, true), 0);
+        assert_eq!(preview_extras_tab(&[Jukebox, Credits], false, true), 0);
     }
 }

@@ -726,33 +726,31 @@ pub fn requested_screen_intent() -> Option<ScreenIntent> {
     None
 }
 
-/// Whether the Extras preview opens its Credits tab (`?screen=extras&tab=credits`).
-pub fn credits_tab_requested(query: &str) -> bool {
+fn extras_tab_requested(query: &str, tab: &str) -> bool {
     let query = query.strip_prefix('?').unwrap_or(query);
     let has = |wanted: &str| query.split('&').any(|pair| pair == wanted);
-    has("screen=extras") && has("tab=credits")
+    has("screen=extras") && has(&format!("tab={tab}"))
+}
+
+/// Whether the Extras preview opens its Credits tab (`?screen=extras&tab=credits`).
+pub fn credits_tab_requested(query: &str) -> bool {
+    extras_tab_requested(query, "credits")
+}
+
+/// Whether the Extras preview opens its Achievements tab
+/// (`?screen=extras&tab=achievements`).
+pub fn achievements_tab_requested(query: &str) -> bool {
+    extras_tab_requested(query, "achievements")
 }
 
 /// True when the editor preview asks for the Credits tab; always false natively.
 pub fn credits_tab() -> bool {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let len = unsafe { ffi::vn_preview_query_len() };
-        if len <= 0 {
-            return false;
-        }
-        let mut buf = vec![0u8; len as usize];
-        let written = unsafe { ffi::vn_preview_query(buf.as_mut_ptr(), buf.len() as u32) };
-        if written < 0 {
-            return false;
-        }
-        buf.truncate(written as usize);
-        credits_tab_requested(&String::from_utf8_lossy(&buf))
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        false
-    }
+    credits_tab_requested(&preview_query_text())
+}
+
+/// True when the editor preview asks for the Achievements tab; always false natively.
+pub fn achievements_tab() -> bool {
+    achievements_tab_requested(&preview_query_text())
 }
 
 /// The help section the preview asks for (`?screen=help&help_tab=<n>`); 0
@@ -1163,14 +1161,23 @@ mod tests {
     }
 
     #[test]
-    fn credits_tab_opens_only_in_the_extras_preview() {
+    fn credits_and_achievements_tabs_open_only_in_the_extras_preview() {
         assert!(credits_tab_requested(
             "?screen=extras&tab=credits&still=1&audio=0"
         ));
+        assert!(!credits_tab_requested("?screen=extras&tab=achievements"));
         assert!(!credits_tab_requested("?screen=extras&still=1"));
         assert!(!credits_tab_requested("?screen=help&tab=credits"));
         assert!(!credits_tab_requested(""));
         assert!(!credits_tab());
+        assert!(achievements_tab_requested(
+            "?screen=extras&tab=achievements&still=1&audio=0"
+        ));
+        assert!(!achievements_tab_requested("?screen=extras&tab=credits"));
+        assert!(!achievements_tab_requested("?screen=extras&still=1"));
+        assert!(!achievements_tab_requested("?screen=help&tab=achievements"));
+        assert!(!achievements_tab_requested(""));
+        assert!(!achievements_tab());
     }
 
     #[test]

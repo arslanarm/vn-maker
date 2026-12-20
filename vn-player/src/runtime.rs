@@ -365,6 +365,7 @@ async fn run_loaded(
                 &theme,
                 &story,
                 crate::preview::credits_tab(),
+                crate::preview::achievements_tab(),
                 crate::preview::help_tab(),
                 crate::preview::splash_entry(),
             )
@@ -393,7 +394,7 @@ async fn run_loaded(
         _,
     )) = preview_screen
     {
-        ui.menu = preview_menu(screen, bundle, &theme, &story, false, 0, 0);
+        ui.menu = preview_menu(screen, bundle, &theme, &story, false, false, 0, 0);
     }
 
     preload_scene_animations(bundle, project, story.current_scene(), &mut ui.textures);
@@ -1187,6 +1188,9 @@ fn visual_preview_context(
                 crate::preview::PreviewScreen::Extras if crate::preview::credits_tab() => {
                     "credits".to_string()
                 }
+                crate::preview::PreviewScreen::Extras if crate::preview::achievements_tab() => {
+                    "achievements".to_string()
+                }
                 crate::preview::PreviewScreen::Help if help_tab > 0 => {
                     format!("tab.{help_tab}")
                 }
@@ -1858,12 +1862,14 @@ fn preview_scroll_to_credits_entry(
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn preview_menu(
     screen: crate::preview::PreviewScreen,
     bundle: &Bundle,
     theme: &Theme,
     story: &Story,
     credits_tab: bool,
+    achievements_tab: bool,
     help_tab: usize,
     splash_entry: usize,
 ) -> Option<Menu> {
@@ -1907,6 +1913,7 @@ fn preview_menu(
                 screens_ui::preview_extras_tab(
                     &screens_ui::extras_collections(screens),
                     credits_tab,
+                    achievements_tab,
                 )
             }),
             page: 0,
@@ -5133,6 +5140,7 @@ fn apply_swap_request(
             theme,
             story,
             crate::preview::credits_tab(),
+            crate::preview::achievements_tab(),
             crate::preview::help_tab(),
             crate::preview::splash_entry(),
         )
@@ -5803,7 +5811,7 @@ fn render_still(
         textures.preload_animation(bundle, path);
     }
     let menu = still.screen.and_then(|screen| {
-        let menu = preview_menu(screen, bundle, theme, story, false, 0, 0)?;
+        let menu = preview_menu(screen, bundle, theme, story, false, false, 0, 0)?;
         prewarm_slot_pages_text(&menu, fonts, theme, layout);
         screens_ui::prewarm_menu_text(&menu, bundle.screens(), fonts, theme, layout);
         Some(menu)

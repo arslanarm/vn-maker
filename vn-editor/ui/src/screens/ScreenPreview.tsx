@@ -19,6 +19,7 @@ import {
   screenPreviewBase,
   screenPreviewPlan,
   screenSwapStep,
+  showsAchievementsTab,
   showsCreditsTab,
   type PreviewGameState,
   type PreviewScreenId,
@@ -58,6 +59,7 @@ export function ScreenPreview({
   const api = useEditor((state) => state.api);
   const visualEditMode = useEditor((state) => state.visualEditMode);
   const creditsTab = useEditor((state) => showsCreditsTab(screen, state.visualSelectedId));
+  const achievementsTab = useEditor((state) => showsAchievementsTab(screen, state.visualSelectedId));
   const visualHelpRow = useEditor((state) => state.visualHelpRow);
   const visualHelpTab = useEditor((state) => state.visualHelpTab);
   const visualCredits = useEditor((state) => state.visualCredits);
@@ -94,7 +96,7 @@ export function ScreenPreview({
     : null;
   // What the loaded player was built for. An edit of the project or its theme
   // loads a new player as before; only a tried style comes and goes in place.
-  const base = screenPreviewBase({ screen, gameState, creditsTab, helpTab, splashEntry, creditsEntry, projectJson, themeJson: realThemeJson, screensJson, assetSignature, startScene });
+  const base = screenPreviewBase({ screen, gameState, creditsTab, achievementsTab, helpTab, splashEntry, creditsEntry, projectJson, themeJson: realThemeJson, screensJson, assetSignature, startScene });
   const loadedBase = useRef<string | null>(null);
   // The theme last handed to the player ("" until its first swap).
   const frameContent = useRef("");
@@ -154,7 +156,7 @@ export function ScreenPreview({
           setReady(false);
           setSwaps(0);
           setMock(Boolean(info.mock));
-          setUrl(`${info.url}${sep}${previewQuery(screen, gameState, creditsTab, helpTab, splashEntry, creditsEntry)}&still=1&audio=0&visual_edit=1`);
+          setUrl(`${info.url}${sep}${previewQuery(screen, gameState, creditsTab, helpTab, splashEntry, creditsEntry, achievementsTab)}&still=1&audio=0&visual_edit=1`);
           setError(null);
         } catch (err) {
           if (!cancelled) setError(err);

@@ -1200,12 +1200,12 @@ export function InspectorPanel({
             // Keyed by the first row, not the localized label: an en↔ru switch
             // keeps the rows (and their open Details folds) mounted.
             <section className="v2-inspector-group" key={`${index}:${group.rows[0]?.key ?? ""}`}>
-              <h4>
-                {group.label}
+              <h4 className={splashGroup ? "v2-group-heading" : undefined}>
+                <span>{group.label}</span>
                 {splashGroup && splashTotal > 0 && (
                   <span className="v2-group-nav">
-                    <button type="button" className="small v2-icon" data-testid="splash-entry-prev" aria-label={ru ? "Предыдущая запись" : "Previous entry"} title={ru ? "Предыдущая запись" : "Previous entry"} disabled={splashAt <= 0} onClick={() => moveSplash(splashAt - 1)}>‹</button>
-                    <button type="button" className="small v2-icon" data-testid="splash-entry-next" aria-label={ru ? "Следующая запись" : "Next entry"} title={ru ? "Следующая запись" : "Next entry"} disabled={splashAt >= splashTotal - 1} onClick={() => moveSplash(splashAt + 1)}>›</button>
+                    <button type="button" className="small v2-icon" data-testid="splash-entry-prev" aria-label={ru ? "Предыдущая запись" : "Previous entry"} title={ru ? "Предыдущая запись" : "Previous entry"} disabled={splashAt <= 0} aria-disabled={splashAt <= 0} onClick={() => moveSplash(splashAt - 1)}>‹</button>
+                    <button type="button" className="small v2-icon" data-testid="splash-entry-next" aria-label={ru ? "Следующая запись" : "Next entry"} title={ru ? "Следующая запись" : "Next entry"} disabled={splashAt >= splashTotal - 1} aria-disabled={splashAt >= splashTotal - 1} onClick={() => moveSplash(splashAt + 1)}>›</button>
                   </span>
                 )}
               </h4>
