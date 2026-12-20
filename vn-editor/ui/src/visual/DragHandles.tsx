@@ -3,6 +3,8 @@ import { t } from "../i18n";
 import { RESIZE_HANDLES, useDragGesture } from "./useDragGesture";
 import { shouldShowResizeHandles, type Rect, type VisualLayout } from "./geometry";
 import type { DragElementHit, DragElementInfo } from "./overlayTypes";
+import { positionIsDefault } from "./gesture";
+import { useEditor } from "../store";
 
 /** Handles, snap guides, drag/resize gestures, keyboard nudge and Reset
  * position for the selected visual element (Wave 8 C-editor).
@@ -34,6 +36,7 @@ export function DragHandles({
   onCommit?: (patches: import("./gesture").ThemePatch[]) => void;
 }) {
   const drag = useDragGesture({ active, element, hit, layout, others, iframeRef, onDraft, onCommit, clickThrough });
+  const theme = useEditor((store) => store.snapshot?.theme);
   const [frameSize, setFrameSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
     const measure = () => {
@@ -78,13 +81,19 @@ export function DragHandles({
           tabIndex={0}
         />
       )}
-      {drag.canMove && showReset && (
+      {drag.canMove && showReset && !positionIsDefault(element, theme) && (
         <button
           type="button"
           className="small visual-reset-position"
           data-testid="visual-reset-position"
           style={{ right: 4, top: 4, left: "auto", transform: "none" }}
-          onClick={drag.resetPosition}
+          // A click on the button is not a click on the stage under it: it
+          // must not select what lies there once the button is gone.
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            drag.resetPosition();
+          }}
         >
           {t("visual.resetPosition")}
         </button>

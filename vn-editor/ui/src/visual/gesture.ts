@@ -29,6 +29,19 @@ function isPositioningPath(path: string): boolean {
   return path.endsWith(".positioning") || path.endsWith("_positioning");
 }
 
+/** The placement box for a dragged frame: the element's layout box moved by
+ * as much as its frame (`startFrame` → `frame`). Without a separate box the
+ * frame is the box. Canvas pixels. */
+export function placeRectOf(frame: Rect, startFrame: Rect, startPlace?: Rect | null): Rect {
+  if (!startPlace) return frame;
+  return {
+    x: startPlace.x + (frame.x - startFrame.x),
+    y: startPlace.y + (frame.y - startFrame.y),
+    w: startPlace.w,
+    h: startPlace.h,
+  };
+}
+
 /** Theme patches that move `element` to `draftRect` (canvas pixels). */
 export function movePatch(element: VisualElementInfo, draftRect: Rect, layout: VisualLayout): ThemePatch[] | null {
   const paths = activeFields(element, "move");
@@ -154,6 +167,25 @@ export function applyThemePatches(theme: Theme, patches: ThemePatch[]): Theme {
 
 /** Reset-position patches: optional positioning fields are removed (undefined),
  * while existing position fields return to their theme defaults. */
+/** A saved value that changes nothing: absent, or equal to the default key by
+ * key (keys left out of the theme fall back to the default, as in the player). */
+function matchesDefault(stored: unknown, fallback: unknown): boolean {
+  if (stored === undefined || stored === null) return true;
+  if (typeof stored !== "object") return stored === fallback;
+  if (fallback === undefined || fallback === null || typeof fallback !== "object") return false;
+  if (Array.isArray(stored) !== Array.isArray(fallback)) return false;
+  const saved = stored as Record<string, unknown>;
+  const base = fallback as Record<string, unknown>;
+  return Object.keys(saved).every((key) => matchesDefault(saved[key], base[key]));
+}
+
+/** True when every place the element can be dragged to is still at its
+ * default (absent or equal to the starter theme), i.e. "Reset position" would
+ * change nothing. One rule for every movable element (#6ht9abd8). */
+export function positionIsDefault(element: VisualElementInfo, theme: Theme | null | undefined): boolean {
+  return activeFields(element, "move").every((path) => matchesDefault(getPath(theme ?? {}, path), defaultAt(path)));
+}
+
 export function resetMovePatches(element: VisualElementInfo, theme: Theme): ThemePatch[] {
   const out: ThemePatch[] = [];
   for (const path of activeFields(element, "move")) {

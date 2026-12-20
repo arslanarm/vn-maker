@@ -73,6 +73,10 @@ pub struct VisualElementRect {
     /// Click/hover target when it is larger than `rect` (a thin line); `rect`
     /// stays the drawn shape the selection frame outlines.
     pub hit_rect: Option<Area>,
+    /// The box the element's placement (anchor + offset) positions, when the
+    /// frame differs from it: a text's frame is its glyphs, while its place is
+    /// the layout box above the baseline. Editor drags convert through it.
+    pub place_rect: Option<Area>,
     pub shape: Option<&'static str>,
     pub points: Option<Vec<(f32, f32)>>,
     pub z: usize,
@@ -92,6 +96,14 @@ pub struct VisualElementRect {
     pub values: Option<serde_json::Value>,
 }
 
+/// The texts `draw_title` writes, each in its own font and size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TitleText {
+    Title,
+    Subtitle,
+    Version,
+}
+
 /// What the running player adds to the pure geometry. Everything is optional so
 /// native tests can leave out what they do not need.
 #[derive(Clone, Copy, Default)]
@@ -100,6 +112,9 @@ pub struct QueryEnv<'a> {
     /// start of the project.
     pub view: Option<&'a StageView>,
     pub measure_name: Option<&'a dyn Fn(&str) -> NameMetrics>,
+    /// Width, ascent and descent of a title-screen text in the font and size
+    /// `draw_title` uses, so its frame encloses the drawn glyphs.
+    pub measure_title_text: Option<&'a dyn Fn(TitleText, &str) -> NameMetrics>,
     /// Logical size of an image or animation asset.
     pub asset_dims: Option<&'a dyn Fn(&str) -> Option<(f32, f32)>>,
     pub sprite_bounds: Option<&'a dyn Fn(&str) -> Option<crate::layout::OpaqueBounds>>,
@@ -274,6 +289,24 @@ pub fn hit_area(drawn: Area, min_h: f32) -> Area {
         w: drawn.w,
         h: min_h,
     }
+}
+
+/// The drawn glyphs of a one-line text whose layout box puts the baseline at
+/// `layout_box.y + font_size` (`draw_title`): from the tallest capital to the
+/// lowest descender of the font, as wide as the measured text.
+pub fn text_ink_area(layout_box: Area, font_size: f32, metrics: NameMetrics) -> Area {
+    let baseline = layout_box.y + font_size;
+    Area {
+        x: layout_box.x,
+        y: baseline - metrics.ascent,
+        w: metrics.width.max(1.0),
+        h: (metrics.ascent + metrics.descent).max(1.0),
+    }
+}
+
+/// The text of the title screen's version label.
+pub fn version_text() -> String {
+    format!("v{}", env!("CARGO_PKG_VERSION"))
 }
 
 /// Version label rectangle (only when `title.version_label.show`).
@@ -469,6 +502,7 @@ fn push(
         rect,
         visible_rect: None,
         hit_rect: None,
+        place_rect: None,
         shape: None,
         points: None,
         z,
@@ -627,6 +661,44 @@ fn menu_chrome(
     );
 }
 
+/// Push a title-screen text: its frame is the drawn glyphs, its place the
+/// layout box (`place_rect`) the theme's positioning moves.
+#[allow(clippy::too_many_arguments)]
+fn push_title_text(
+    out: &mut Vec<VisualElementRect>,
+    id: &str,
+    layout_box: Area,
+    font_size: f32,
+    metrics: Option<NameMetrics>,
+    theme: &Theme,
+    screens: Option<&Screens>,
+    screen: &str,
+    state: &str,
+) {
+    let frame = metrics.map_or(layout_box, |m| text_ink_area(layout_box, font_size, m));
+    push(out, id, frame, theme, screens, screen, state, None);
+    if frame != layout_box {
+        if let Some(last) = out.last_mut() {
+            last.place_rect = Some(layout_box);
+        }
+    }
+}
+
+/// The text's metrics from the running player. Without them (native tests)
+/// the width is estimated and the frame stays the layout box.
+fn title_text_metrics(
+    measure: Option<&dyn Fn(TitleText, &str) -> NameMetrics>,
+    kind: TitleText,
+    text: &str,
+    estimated_width: f32,
+) -> (f32, Option<NameMetrics>) {
+    match measure.map(|m| m(kind, text)) {
+        Some(metrics) => (metrics.width, Some(metrics)),
+        None => (estimated_width, None),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn title_screen(
     out: &mut Vec<VisualElementRect>,
     theme: &Theme,
@@ -634,6 +706,7 @@ fn title_screen(
     screens: Option<&Screens>,
     layout: &UiLayout,
     logo_dims: Option<(f32, f32)>,
+    measure: Option<&dyn Fn(TitleText, &str) -> NameMetrics>,
 ) {
     let screen = "title";
     let state = "title";
@@ -690,42 +763,41 @@ fn title_screen(
             Some(area.y + area.h)
         } else {
             let size = layout.font_size(theme.title.title_text.size) as f32;
-            let area = title_text_area(
-                theme,
-                &project.meta.title,
-                layout,
-                label_width(&project.meta.title, size),
-                size,
-            );
-            push(
+            let text = &project.meta.title;
+            let (width, metrics) =
+                title_text_metrics(measure, TitleText::Title, text, label_width(text, size));
+            let area = title_text_area(theme, text, layout, width, size);
+            push_title_text(
                 out,
                 "title.title",
                 area,
+                size,
+                metrics,
                 theme,
                 screens,
                 screen,
                 state,
-                None,
             );
             None
         };
     let sub_size = layout.font_size(theme.title.subtitle_text.size) as f32;
     let subtitle = &theme.strings.title.subtitle;
-    push(
+    let (sub_width, sub_metrics) = title_text_metrics(
+        measure,
+        TitleText::Subtitle,
+        subtitle,
+        label_width(subtitle, sub_size),
+    );
+    push_title_text(
         out,
         "title.subtitle",
-        title_subtitle_area(
-            theme,
-            layout,
-            logo_bottom,
-            label_width(subtitle, sub_size),
-            sub_size,
-        ),
+        title_subtitle_area(theme, layout, logo_bottom, sub_width, sub_size),
+        sub_size,
+        sub_metrics,
         theme,
         screens,
         screen,
         state,
-        None,
     );
     let actions = crate::runtime::title_actions(theme, true, true, screens);
     let rects = crate::runtime::title_rects(theme, layout, actions.len());
@@ -760,21 +832,20 @@ fn title_screen(
             }
         }
     }
-    if let Some(area) = title_version_area(
-        theme,
-        layout,
-        42.0,
-        layout.font_size(theme.title.version_label.style.size) as f32,
-    ) {
-        push(
+    let version_size = layout.font_size(theme.title.version_label.style.size) as f32;
+    let (version_width, version_metrics) =
+        title_text_metrics(measure, TitleText::Version, &version_text(), 42.0);
+    if let Some(area) = title_version_area(theme, layout, version_width, version_size) {
+        push_title_text(
             out,
             "title.version_label",
             area,
+            version_size,
+            version_metrics,
             theme,
             screens,
             screen,
             state,
-            None,
         );
     }
     for (i, deco) in theme.title.decorations.iter().enumerate() {
@@ -888,6 +959,7 @@ fn story_elements(
             rect,
             visible_rect,
             hit_rect: None,
+            place_rect: None,
             shape: None,
             points: None,
             z,
@@ -1969,7 +2041,15 @@ pub fn visual_query_with_env(
     };
     let mut elements = Vec::new();
     match normalized_screen {
-        "title" => title_screen(&mut elements, theme, project, screens, &layout, logo_dims),
+        "title" => title_screen(
+            &mut elements,
+            theme,
+            project,
+            screens,
+            &layout,
+            logo_dims,
+            env.measure_title_text,
+        ),
         "splash" => splash_screen(&mut elements, theme, screens, &layout),
         "game" => game_screen(&mut elements, theme, project, screens, &layout, state, env),
         "pause" => {
@@ -2084,6 +2164,9 @@ fn response_element(element: &VisualElementRect, layout: &UiLayout) -> serde_jso
     }
     if let Some(hit_rect) = element.hit_rect {
         value["hit_rect"] = norm_area(hit_rect, layout);
+    }
+    if let Some(place_rect) = element.place_rect {
+        value["place_rect"] = norm_area(place_rect, layout);
     }
     if let Some(shape) = element.shape {
         value["shape"] = serde_json::json!(shape);
@@ -2873,6 +2956,146 @@ mod tests {
             at(20.0, line.y - layout.h(4.0)).as_deref(),
             Some("title.divider")
         );
+    }
+
+    #[test]
+    fn text_ink_area_runs_from_the_tallest_capital_to_the_lowest_descender() {
+        // Layout box of a 72 px title: baseline at y + 72.
+        let layout_box = Area {
+            x: 100.0,
+            y: 50.0,
+            w: 200.0,
+            h: 72.0,
+        };
+        let metrics = NameMetrics {
+            width: 210.0,
+            ascent: 60.0,
+            descent: 18.0,
+        };
+        let ink = text_ink_area(layout_box, 72.0, metrics);
+        assert_eq!(
+            ink,
+            Area {
+                x: 100.0,
+                y: 62.0,
+                w: 210.0,
+                h: 78.0,
+            }
+        );
+        // The descenders below the baseline are inside; the box alone missed them.
+        let baseline = layout_box.y + 72.0;
+        assert!(ink.y + ink.h >= baseline + 18.0);
+        assert!(layout_box.y + layout_box.h < baseline + 18.0);
+    }
+
+    #[test]
+    fn title_texts_are_framed_by_their_glyphs_and_placed_by_their_layout_box() {
+        let project = demo_project();
+        let screens = demo_screens();
+        let mut theme = Theme::default();
+        theme.title.version_label.show = true;
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        // A font whose glyphs reach 0.8 of the size above the baseline and
+        // 0.25 below it (Cyrillic «р», «у»), measured 0.5 of the size per letter.
+        let measure = |kind: TitleText, text: &str| {
+            let style = match kind {
+                TitleText::Title => &theme.title.title_text,
+                TitleText::Subtitle => &theme.title.subtitle_text,
+                TitleText::Version => &theme.title.version_label.style,
+            };
+            let size = layout.font_size(style.size) as f32;
+            NameMetrics {
+                width: text.chars().count() as f32 * size * 0.5,
+                ascent: size * 0.8,
+                descent: size * 0.25,
+            }
+        };
+        let query = |op, x, y| {
+            visual_query_with_env(
+                &theme,
+                &project,
+                Some(&screens),
+                "title",
+                "title",
+                (1280.0, 720.0),
+                op,
+                x,
+                y,
+                None,
+                QueryEnv {
+                    measure_title_text: Some(&measure),
+                    ..Default::default()
+                },
+            )
+        };
+        let snap = query(VisualOp::Rects, None, None);
+        let find = |id: &str| snap.elements.iter().find(|e| e.id == id).unwrap().clone();
+        let size = |style: &vn_core::theme::TextStyle| layout.font_size(style.size) as f32;
+        let title_size = size(&theme.title.title_text);
+        let title_metrics = measure(TitleText::Title, &project.meta.title);
+        // The same box `draw_title` draws in (measured width, baseline at y + size).
+        let title_box = title_text_area(
+            &theme,
+            &project.meta.title,
+            &layout,
+            title_metrics.width,
+            title_size,
+        );
+        let title = find("title.title");
+        assert_eq!(title.place_rect, Some(title_box));
+        assert_eq!(
+            title.rect,
+            text_ink_area(title_box, title_size, title_metrics)
+        );
+        let baseline = title_box.y + title_size;
+        assert!(title.rect.y + title.rect.h >= baseline + title_metrics.descent - 0.01);
+        assert!(title.rect.y <= baseline - title_metrics.ascent + 0.01);
+        // A click on a descender, below the old box, picks the title.
+        let below_box = title_box.y + title_box.h + title_metrics.descent * 0.5;
+        let at = query(
+            VisualOp::ElementAt,
+            Some(title.rect.x + title.rect.w * 0.5),
+            Some(below_box),
+        );
+        assert_eq!(at.at.map(|e| e.id).as_deref(), Some("title.title"));
+        // The subtitle and the version label share the rule.
+        for (id, style) in [
+            ("title.subtitle", &theme.title.subtitle_text),
+            ("title.version_label", &theme.title.version_label.style),
+        ] {
+            let element = find(id);
+            let placed = element.place_rect.expect("layout box");
+            let font_size = size(style);
+            assert!(
+                (element.rect.y + element.rect.h - (placed.y + font_size + font_size * 0.25)).abs()
+                    < 0.01,
+                "{id} frame ends at the descenders"
+            );
+            assert_eq!(element.rect.x, placed.x);
+        }
+        // The editor gets both rectangles.
+        let json = response_element(&title, &layout);
+        assert!(json["place_rect"].is_object());
+        assert!(json["rect"]["h"].as_f64().unwrap() > json["place_rect"]["h"].as_f64().unwrap());
+        // Without the running player's fonts (native tests) nothing changes.
+        let plain = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "title",
+            "title",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            None,
+        );
+        let plain_title = plain
+            .elements
+            .iter()
+            .find(|e| e.id == "title.title")
+            .unwrap();
+        assert_eq!(plain_title.place_rect, None);
     }
 
     #[test]

@@ -41,6 +41,10 @@ export interface VisualElementHit {
   visible_rect?: VisualRect;
   /** Click/hover target when larger than `rect` (a thin line). `rect` is what the selection frame outlines. */
   hit_rect?: VisualRect;
+  /** The box the element's placement (anchor + offset) positions, when the frame
+   * differs from it (a text: frame = glyphs, place = layout box). Drags write the
+   * position from it so the element does not jump (#6ht9abd8). */
+  place_rect?: VisualRect;
   shape?: string;
   points?: Array<{ x: number; y: number }>;
   z?: number;

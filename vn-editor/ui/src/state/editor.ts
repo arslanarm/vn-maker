@@ -104,6 +104,9 @@ export interface EditorState {
   visualEditMode: boolean;
   /// Selected visual element id in the preview; view state, not history.
   visualSelectedId: string | null;
+  /// The selected element's move fields and the «Sticks to» cell it sits at
+  /// when no anchor is saved (computed from the preview; never written).
+  visualSelectedPlace: { fields: string[]; anchor: string } | null;
   /// Non-null while the crash-recovery Restore/Discard prompt blocks editing.
   recoveryPrompt: RecoveryPromptState | null;
   saving: boolean;
@@ -161,6 +164,7 @@ export interface EditorState {
   setEditingBlocked(blocked: boolean): void;
   setVisualEditMode(active: boolean): void;
   setVisualSelectedId(id: string | null): void;
+  setVisualSelectedPlace(place: { fields: string[]; anchor: string } | null): void;
   beginHistoryGroup(): void;
   endHistoryGroup(): void;
   flushRecovery(): Promise<void>;
@@ -536,7 +540,7 @@ export function createEditorStore(api: EditorApi) {
         ...historyFlags(),
         historyRevision: get().historyRevision + 1,
         visualEditMode: false,
-        visualSelectedId: null,
+        visualSelectedId: null, visualSelectedPlace: null,
         requestedThemeWorkspace: null,
         requestedPreviewScreen: null,
         requestedStep: null,
@@ -579,7 +583,7 @@ export function createEditorStore(api: EditorApi) {
     canRedo: false,
     historyRevision: 0,
     visualEditMode: false,
-    visualSelectedId: null,
+    visualSelectedId: null, visualSelectedPlace: null,
     recoveryPrompt: null,
     saving: false,
     editingBlocked: false,
@@ -757,7 +761,7 @@ export function createEditorStore(api: EditorApi) {
           ...historyFlags(),
           historyRevision: get().historyRevision + 1,
           visualEditMode: false,
-          visualSelectedId: null,
+          visualSelectedId: null, visualSelectedPlace: null,
           requestedThemeWorkspace: null,
           requestedPreviewScreen: null,
           tutorialResetConfirm: false,
@@ -792,7 +796,7 @@ export function createEditorStore(api: EditorApi) {
           ...historyFlags(),
           historyRevision: get().historyRevision + 1,
           visualEditMode: false,
-          visualSelectedId: null,
+          visualSelectedId: null, visualSelectedPlace: null,
           requestedThemeWorkspace: null,
           requestedPreviewScreen: null,
           tutorialResetConfirm: false,
@@ -864,10 +868,13 @@ export function createEditorStore(api: EditorApi) {
       set({ editingBlocked: blocked });
     },
     setVisualEditMode(active) {
-      set({ visualEditMode: active, ...(active ? {} : { visualSelectedId: null }) });
+      set({ visualEditMode: active, ...(active ? {} : { visualSelectedId: null, visualSelectedPlace: null }) });
     },
     setVisualSelectedId(id) {
-      set({ visualSelectedId: id });
+      set({ visualSelectedId: id, ...(id ? {} : { visualSelectedPlace: null }) });
+    },
+    setVisualSelectedPlace(place) {
+      set({ visualSelectedPlace: place });
     },
     beginHistoryGroup() {
       history.beginGroup();
