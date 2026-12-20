@@ -1,7 +1,8 @@
 // #ct5qqije: the web mock places a positioned element as vn-player's
 // `layout::placed_rect` does: the element's `anchor` point sits on the same
 // point of the screen, moved by `offset` theme units, clamped on screen.
-// - A drag by (dx, dy) moves the drawn element and its frame by (dx, dy).
+// - A drag by (dx, dy) moves the drawn element and its frame by (dx, dy);
+//   «Reset position» puts both back.
 // - An explicit non-default anchor in the theme draws where the player
 //   computes it (numbers worked out from `placed_rect` below).
 // Each runs in English and Russian.
@@ -81,12 +82,14 @@ type Case = {
   at?: [number, number];
   dx: number;
   dy: number;
+  /** Has «Reset position» (a dragged quick menu offers its own way back instead). */
+  reset: boolean;
 };
 
 const CASES: Case[] = [
-  { id: "title.title", card: "title", read: (t) => t?.title?.title_positioning, node: '[data-mock-text="title.title"]', ink: true, dx: 60, dy: 40 },
-  { id: "game.dialogue.box", card: "game", read: (t) => t?.dialogue?.box?.positioning, node: '[data-mock-place="game.dialogue.box"]', at: [0.95, 0.8], dx: -24, dy: -50 },
-  { id: "game.quick.inline", card: "game", read: (t) => t?.quick_bar?.positioning, node: '[data-mock-place="game.quick.inline"]', at: [0.5, 0.5], dx: 40, dy: -80 },
+  { id: "title.title", card: "title", read: (t) => t?.title?.title_positioning, node: '[data-mock-text="title.title"]', ink: true, dx: 60, dy: 40, reset: true },
+  { id: "game.dialogue.box", card: "game", read: (t) => t?.dialogue?.box?.positioning, node: '[data-mock-place="game.dialogue.box"]', at: [0.95, 0.8], dx: -24, dy: -50, reset: true },
+  { id: "game.quick.inline", card: "game", read: (t) => t?.quick_bar?.positioning, node: '[data-mock-place="game.quick.inline"]', at: [0.5, 0.5], dx: 40, dy: -80, reset: false },
 ];
 
 for (const lang of ["en", "ru"] as Lang[]) {
@@ -98,10 +101,9 @@ for (const lang of ["en", "ru"] as Lang[]) {
       await expect(overlay).toHaveAttribute("data-visual-supported", "1");
       expect(c.read(await store(page)) ?? null).toBeNull();
       const before = await drawn(page, c.node, c.ink);
-      const where = before;
       const fx = c.at ? c.at[0] : 0.5;
       const fy = c.at ? c.at[1] : 0.5;
-      await page.mouse.click(where.x + where.width * fx, where.y + where.height * fy);
+      await page.mouse.click(before.x + before.width * fx, before.y + before.height * fy);
       const selected = page.getByTestId("visual-outline-selected");
       await expect(selected).toHaveAttribute("data-visual-element-id", c.id);
       const frameBefore = await box(selected);
@@ -115,9 +117,9 @@ for (const lang of ["en", "ru"] as Lang[]) {
       await expect
         .poll(async () => {
           const moved = await box(selected);
-          return [Math.round(moved.x - frameBefore.x), Math.round(moved.y - frameBefore.y)];
+          return Math.abs(moved.x - frameBefore.x - c.dx) <= 1 && Math.abs(moved.y - frameBefore.y - c.dy) <= 1;
         })
-        .toEqual([c.dx, c.dy]);
+        .toBe(true);
       const frame = await box(selected);
       near(frame.x - frameBefore.x, c.dx, "frame dx");
       near(frame.y - frameBefore.y, c.dy, "frame dy");
@@ -125,6 +127,19 @@ for (const lang of ["en", "ru"] as Lang[]) {
       const after = await drawn(page, c.node, c.ink);
       near(after.x - before.x, c.dx, "drawn dx");
       near(after.y - before.y, c.dy, "drawn dy");
+
+      // «Reset position» puts both back.
+      if (!c.reset) return;
+      await page.getByTestId("visual-reset-position").click();
+      await expect.poll(async () => c.read(await store(page)) ?? null).toBeNull();
+      await expect.poll(async () => Math.abs((await drawn(page, c.node, c.ink)).y - before.y) <= 1).toBe(true);
+      const reset = await drawn(page, c.node, c.ink);
+      near(reset.x, before.x, "reset drawn x");
+      near(reset.y, before.y, "reset drawn y");
+      await expect.poll(async () => Math.abs((await box(selected)).y - frameBefore.y) <= 1).toBe(true);
+      const frameReset = await box(selected);
+      near(frameReset.x, frameBefore.x, "reset frame x");
+      near(frameReset.y, frameBefore.y, "reset frame y");
     });
   }
 

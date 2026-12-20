@@ -77,6 +77,7 @@
       <div id="still-choices" class="still-choices"></div>
       <div class="still-line" id="still-line"></div>
     </div>
+    <script src="placed-rect.js"></script>
     <script>
       const params = new URLSearchParams(location.search);
       const scene = params.get("scene") || "";
@@ -1201,15 +1202,8 @@
             place = { anchor: parts[2] || "center", offset: { x: Number(parts[0]) || 0, y: Number(parts[1]) || 0 } };
           }
           if (!place) return base;
-          const anchor = String(place.anchor || "center");
-          const [row, col] = anchor === "center" ? ["center", "center"] : anchor.split("_");
-          const fx = col === "left" ? 0 : col === "right" ? 1 : 0.5;
-          const fy = row === "top" ? 0 : row === "bottom" ? 1 : 0.5;
-          const offset = place.offset || {};
-          const px = fx + (Number(offset.x) || 0) / layout.base_width;
-          const py = fy + (Number(offset.y) || 0) / layout.base_height;
-          const clamp = (v, size) => (size >= 1 ? 0 : Math.min(Math.max(v, 0), 1 - size));
-          return { x: clamp(px - base.w * fx, base.w), y: clamp(py - base.h * fy, base.h), w: base.w, h: base.h };
+          // The stage in fractions: area 0..1, one theme unit = 1/1280 × 1/720.
+          return window.vnMockPlacedRect(r(0, 0, 1, 1), { x: 1 / layout.base_width, y: 1 / layout.base_height }, place, base.w, base.h);
         }
         // Drawn part of a picture, as fractions of it (the player does the same).
         const bounds = new Map();
