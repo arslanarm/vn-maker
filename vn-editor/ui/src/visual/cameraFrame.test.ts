@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aimText, cameraFrameRect, cameraFromFrameRect, cameraOfStep, clampCamera, clampToView, moveFrame, nudgeCamera, tidyCamera, withCamera, zoomFromCorner, zoomText, USUAL_CAMERA } from "./cameraFrame";
+import { aimText, backgroundToFrame, frameToBackground, cameraFrameRect, cameraFromFrameRect, cameraOfStep, clampCamera, clampToView, moveFrame, nudgeCamera, tidyCamera, withCamera, zoomFromCorner, zoomText, USUAL_CAMERA } from "./cameraFrame";
 
 const frame = { width: 1280, height: 720 };
 
@@ -130,5 +130,66 @@ describe("tidy camera numbers", () => {
         expect(camera.y).toBeLessThanOrEqual(1 - half + 1e-9);
       }
     }
+  });
+});
+
+describe("zone coordinates: picture <-> game frame (#4nnjevcw)", () => {
+  // The player's `hotspots::world_to_screen`, written out separately so the
+  // editor's maths is checked against it, not against itself.
+  const player = (p: { x: number; y: number }, camera: { zoom: number; x: number; y: number }, bg: { width: number; height: number } | null, frame: { width: number; height: number }) => {
+    const cam = clampToView(camera, bg, frame);
+    const scale = bg ? Math.max(frame.width / bg.width, frame.height / bg.height) : 1;
+    const ww = bg ? bg.width * scale : frame.width;
+    const wh = bg ? bg.height * scale : frame.height;
+    return { x: (frame.width * 0.5 + (p.x * ww - cam.x * ww) * cam.zoom) / frame.width, y: (frame.height * 0.5 + (p.y * wh - cam.y * wh) * cam.zoom) / frame.height };
+  };
+  const frame = { width: 1280, height: 720 };
+  const wide = { width: 1920, height: 1080 };
+  const tall = { width: 1000, height: 1000 };
+  const cases = [
+    { name: "zoom 1", camera: { zoom: 1, x: 0.5, y: 0.5 }, bg: wide },
+    { name: "×1.48 off-centre", camera: { zoom: 1.48, x: 0.38, y: 0.42 }, bg: wide },
+    { name: "×3 at the edge (clamped)", camera: { zoom: 3, x: 0.99, y: 0.01 }, bg: tall },
+    { name: "×2 without a background", camera: { zoom: 2, x: 0.3, y: 0.7 }, bg: null },
+  ];
+  const pointers = [{ x: 0, y: 0 }, { x: 0.1, y: 0.2 }, { x: 0.34, y: 0.6 }, { x: 0.5, y: 0.5 }, { x: 1, y: 1 }];
+
+  for (const { name, camera, bg } of cases) {
+    it(`${name}: pointer -> picture -> game frame lands on the pointer`, () => {
+      for (const pointer of pointers) {
+        const stored = frameToBackground(pointer, camera, bg, frame);
+        const shown = player(stored, camera, bg, frame);
+        expect(shown.x).toBeCloseTo(pointer.x, 9);
+        expect(shown.y).toBeCloseTo(pointer.y, 9);
+        const back = backgroundToFrame(stored, camera, bg, frame);
+        expect(back.x).toBeCloseTo(pointer.x, 9);
+        expect(back.y).toBeCloseTo(pointer.y, 9);
+      }
+    });
+  }
+
+  it("zoom 1 on a picture of the frame's shape changes nothing", () => {
+    const same = frameToBackground({ x: 0.1, y: 0.34 }, USUAL_CAMERA, wide, frame);
+    expect(same.x).toBeCloseTo(0.1, 12);
+    expect(same.y).toBeCloseTo(0.34, 12);
+  });
+
+  it("QA F1: a zone drawn at x 0.10..0.34 under ×1.48 is stored inside the camera's window", () => {
+    const camera = { zoom: 1.48, x: 0.38, y: 0.42 };
+    const left = frameToBackground({ x: 0.1, y: 0.5 }, camera, wide, frame).x;
+    const right = frameToBackground({ x: 0.34, y: 0.5 }, camera, wide, frame).x;
+    // The window is 1/1.48 of the picture wide, starting at 0.38 - 0.5/1.48.
+    const windowLeft = 0.38 - 0.5 / 1.48;
+    expect(left).toBeCloseTo(windowLeft + 0.1 / 1.48, 9);
+    expect(right).toBeCloseTo(windowLeft + 0.34 / 1.48, 9);
+  });
+
+  it("the edge camera is clamped first, like the player", () => {
+    const camera = { zoom: 3, x: 0.99, y: 0.01 };
+    const corner = frameToBackground({ x: 1, y: 0 }, camera, tall, frame);
+    // A square picture covering 1280×720 is 1280×1280: the window's top-right
+    // corner sits on the picture's top-right corner.
+    expect(corner.x).toBeCloseTo(1, 9);
+    expect(corner.y).toBeCloseTo(0, 9);
   });
 });

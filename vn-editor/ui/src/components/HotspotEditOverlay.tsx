@@ -5,7 +5,8 @@ import type { VisualStateAt } from "../scene/visual-state";
 import { useEditor } from "../store";
 import { useHotspotEdit } from "../scene/hotspot-edit";
 import { addHotspotToStep, hotspotName, newHotspot, removeHotspotFromStep, updateHotspotInStep } from "../scene/hotspot-edit";
-import { clientPointToNormalized, deletePolygonVertex, insertVertex, moveArea, normalizedRect, polygonFromStroke, stampBounds, type NormalizedPoint } from "../scene/hotspot-geometry";
+import { areaInFrame, areaOnPicture, clientPointToNormalized, deletePolygonVertex, insertVertex, moveArea, normalizedRect, polygonFromStroke, stampBounds, type HotspotAreaValue, type NormalizedPoint } from "../scene/hotspot-geometry";
+import { useZoneSpace } from "../scene/zoneSpace";
 import { t } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { characterName } from "../scene/moments";
@@ -63,7 +64,13 @@ export function HotspotEditOverlay({
   const selectedIndex = active?.index ?? null;
   const tool = edit.stepId === step.id && edit.path === listPrefix ? edit.tool : "select";
   const selected = selectedIndex != null ? list[selectedIndex] : null;
-  const selectedArea = selected?.area ?? null;
+  // Zones are stored on the picture; everything here (drawing, dragging,
+  // handles) works on the game frame and converts on the way in and out.
+  const space = useZoneSpace(stateAt, stage);
+  const inFrame = (area: HotspotAreaData | null | undefined): HotspotAreaData | null =>
+    area ? (areaInFrame(area as HotspotAreaValue, space) as HotspotAreaData) : null;
+  const onPicture = (area: HotspotAreaData): HotspotAreaData => areaOnPicture(area as HotspotAreaValue, space) as HotspotAreaData;
+  const selectedArea = inFrame(selected?.area);
   const stageBounds = () => stage.current?.getBoundingClientRect();
   const norm = (clientX: number, clientY: number): NormalizedPoint => {
     const bounds = stageBounds();
@@ -80,10 +87,12 @@ export function HotspotEditOverlay({
     const current = useEditor.getState().snapshot?.project.scenes[scene.id]?.steps[stepIndex];
     return current?.type === "hotspots" ? current : null;
   };
+  /** `patch.area` comes in game-frame coordinates and is stored on the picture. */
   const commit = (index: number, patch: Record<string, unknown>) => {
     const current = currentStep();
     if (!current) return;
-    useEditor.getState().updateStep(scene.id, stepIndex, updateHotspotInStep(current, listPrefix, index, patch));
+    const stored = patch.area ? { ...patch, area: onPicture(patch.area as HotspotAreaData) } : patch;
+    useEditor.getState().updateStep(scene.id, stepIndex, updateHotspotInStep(current, listPrefix, index, stored));
     updatePreview(null);
   };
 
@@ -91,7 +100,8 @@ export function HotspotEditOverlay({
   const create = (place: { area: HotspotAreaData } | { target: unknown }) => {
     const current = currentStep();
     if (!current) return;
-    const added = addHotspotToStep(current, listPrefix, newHotspot((hasViews ? current.views?.[viewIndex]?.hotspots : current.hotspots) ?? [], place));
+    const stored = "area" in place ? { area: onPicture(place.area) } : place;
+    const added = addHotspotToStep(current, listPrefix, newHotspot((hasViews ? current.views?.[viewIndex]?.hotspots : current.hotspots) ?? [], stored));
     useEditor.getState().updateStep(scene.id, stepIndex, added.step);
     updatePreview(null);
     select(step.id, listPrefix, added.index);
@@ -126,13 +136,13 @@ export function HotspotEditOverlay({
   }, [edit.stepId, edit.path, step.id, listPrefix, select]);
   if (edit.stepId !== step.id) return null;
 
-  const shapeArea = (index: number) => (preview?.index === index ? preview.area : list[index]?.area);
+  const shapeArea = (index: number) => (preview?.index === index ? preview.area : inFrame(list[index]?.area));
   const drawing = preview && preview.index < 0 ? preview.area : null;
   const keyOnZone = (index: number) => (event: React.KeyboardEvent<HTMLButtonElement>) => {
     const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); remove(index); return; }
     const arrow = arrows[event.key];
-    const area = list[index]?.area;
+    const area = inFrame(list[index]?.area);
     if (!arrow || !area) return;
     event.preventDefault();
     const step = event.shiftKey ? 0.1 : 0.01;
@@ -302,6 +312,7 @@ export function HotspotEditOverlay({
       className={`hotspot-edit-overlay${interactive ? " drawing" : ""}${playerView ? " player-view" : ""}`}
       data-testid="hotspot-edit-overlay"
       data-tool={tool}
+      data-zone-space={space.ready && stateAt?.scene === scene.id && stateAt?.step === stepIndex ? "ready" : "loading"}
       onPointerDown={beginRectDraw}
       onDoubleClick={(event) => {
         // Double-click on a chosen free shape's edge adds a point there.

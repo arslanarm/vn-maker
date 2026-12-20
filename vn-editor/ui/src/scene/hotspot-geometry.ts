@@ -192,3 +192,35 @@ export function polygonFromStroke(stroke: NormalizedPoint[], minSize = 0.02): No
   }
   return result.length >= POLYGON_MIN_POINTS ? result : null;
 }
+
+// ---- Zones live on the picture, the pointer on the game frame (#4nnjevcw). ----
+
+/** How the stage maps picture points (what a zone stores, `spec/hotspots`)
+ * to 0..1 of the game frame the artist draws on, and back. */
+export interface ZoneSpace {
+  toFrame: (point: NormalizedPoint) => NormalizedPoint;
+  toPicture: (point: NormalizedPoint) => NormalizedPoint;
+}
+
+/** No camera, or a picture of the frame's shape at zoom 1. */
+export const SAME_SPACE: ZoneSpace = { toFrame: (point) => point, toPicture: (point) => point };
+
+/** A stored zone as the game frame shows it. A rectangle stays a rectangle:
+ * the camera only scales and shifts. */
+export function areaInFrame(area: HotspotAreaValue, space: ZoneSpace): HotspotAreaValue {
+  if (area.kind === "polygon") return { kind: "polygon", points: area.points.map(space.toFrame) };
+  const a = space.toFrame({ x: area.x, y: area.y });
+  const b = space.toFrame({ x: area.x + area.w, y: area.y + area.h });
+  return { kind: "rect", x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
+}
+
+/** A zone drawn on the game frame as the project stores it: picture
+ * coordinates, tidy to 3 places and kept on the picture. */
+export function areaOnPicture(area: HotspotAreaValue, space: ZoneSpace): HotspotAreaValue {
+  if (area.kind === "polygon") return { kind: "polygon", points: area.points.map((point) => tidyPoint(space.toPicture(point))) };
+  const a = tidyPoint(space.toPicture({ x: area.x, y: area.y }));
+  const b = tidyPoint(space.toPicture({ x: area.x + area.w, y: area.y + area.h }));
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return { kind: "rect", x, y, w: tidy(Math.max(a.x, b.x) - x), h: tidy(Math.max(a.y, b.y) - y) };
+}
