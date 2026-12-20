@@ -37,6 +37,18 @@ export function creditIsEmpty(credit: AssetCredit): boolean {
   return !credit.licence && blank(credit.author) && blank(credit.source) && blank(credit.licence_text);
 }
 
+/** An entry with only its edges trimmed (author, source, terms): what the
+ * field keeps once the artist leaves it. Spaces alone become empty. */
+export function trimAssetCredit(project: Project, path: string): Project {
+  const credit = creditFor(project, path);
+  const patch: Partial<AssetCredit> = {};
+  for (const key of ["author", "source", "licence_text"] as const) {
+    const value = credit[key];
+    if (typeof value === "string" && value.trim() !== value) patch[key] = value.trim();
+  }
+  return Object.keys(patch).length ? setAssetCredit(project, path, patch) : project;
+}
+
 /** The project with `patch` applied to the asset's entry. An entry left with
  * no data is removed, and so is the map when it empties (the writer omits it). */
 export function setAssetCredit(project: Project, path: string, patch: Partial<AssetCredit>): Project {

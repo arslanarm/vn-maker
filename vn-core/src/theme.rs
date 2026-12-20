@@ -173,6 +173,20 @@ impl Theme {
         self.title.divider != TitleDivider::default()
     }
 
+    /// This theme with the asset authors page fields back at their defaults:
+    /// the switch `extras.credits.asset_credits` and the words
+    /// `strings.headings.asset_credits` / `other_licences`. Older players do
+    /// not know these keys; export packs the theme this way when the bundle has
+    /// no page (see `vn_export::player_facing_theme`).
+    pub fn without_asset_credits(&self) -> Theme {
+        let mut theme = self.clone();
+        let defaults = Headings::default();
+        theme.extras.credits.asset_credits = false;
+        theme.strings.headings.asset_credits = defaults.asset_credits;
+        theme.strings.headings.other_licences = defaults.other_licences;
+        theme
+    }
+
     /// True when tabs and small controls play their own sounds and need the
     /// `control_sounds_version` template gate.
     pub fn has_control_sounds(&self) -> bool {
@@ -2500,6 +2514,9 @@ pub struct CreditsStyle {
     /// Speed of the automatic scroll in theme px per second; used only when
     /// `auto_scroll` is on.
     pub scroll_speed: f64,
+    /// Add a page listing asset authors (format v10 `assets`) after the
+    /// artist's credits. Off when absent: the credits stay as typed.
+    pub asset_credits: bool,
 }
 
 impl Default for CreditsStyle {
@@ -2509,6 +2526,7 @@ impl Default for CreditsStyle {
             body_style: text_style(FontRole::Ui, "#cddcf5", 22.0),
             auto_scroll: false,
             scroll_speed: 40.0,
+            asset_credits: false,
         }
     }
 }
@@ -3173,6 +3191,11 @@ pub struct Headings {
     pub settings: String,
     pub backlog: String,
     pub the_end: String,
+    /// The title of the asset authors page in the credits.
+    pub asset_credits: String,
+    /// The heading of its "Other" licence group (CC and OFL groups use the
+    /// licence names, which are not translated).
+    pub other_licences: String,
 }
 
 impl Default for Headings {
@@ -3184,6 +3207,8 @@ impl Default for Headings {
             settings: "Settings".into(),
             backlog: "Backlog".into(),
             the_end: "The End".into(),
+            asset_credits: "Asset credits".into(),
+            other_licences: "Other licences".into(),
         }
     }
 }
@@ -5094,6 +5119,8 @@ impl<'a> Validator<'a> {
             ("headings.settings", &strings.headings.settings),
             ("headings.backlog", &strings.headings.backlog),
             ("headings.the_end", &strings.headings.the_end),
+            ("headings.asset_credits", &strings.headings.asset_credits),
+            ("headings.other_licences", &strings.headings.other_licences),
             ("settings.text_speed", &strings.settings.text_speed),
             ("settings.instant", &strings.settings.instant),
             ("settings.auto_advance", &strings.settings.auto_advance),

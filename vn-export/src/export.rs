@@ -86,6 +86,9 @@ pub struct TemplateMeta {
     /// Narrow gate for the title divider line set from the theme.
     #[serde(default)]
     pub title_divider_version: u32,
+    /// Narrow gate for the asset authors page (`asset_credits.json`).
+    #[serde(default)]
+    pub asset_credits_screen_version: u32,
     /// Preview-only gate for the editor's scrub bar (effects part-way).
     /// Export never refuses a template for it.
     #[serde(default)]
@@ -124,6 +127,7 @@ impl TemplateMeta {
             credits_autoscroll_version: SUPPORTED_CREDITS_AUTOSCROLL_VERSION,
             control_sounds_version: SUPPORTED_CONTROL_SOUNDS_VERSION,
             title_divider_version: SUPPORTED_TITLE_DIVIDER_VERSION,
+            asset_credits_screen_version: SUPPORTED_ASSET_CREDITS_SCREEN_VERSION,
             effect_scrub_version: SUPPORTED_EFFECT_SCRUB_VERSION,
             scene_transition_scrub_version: SUPPORTED_SCENE_TRANSITION_SCRUB_VERSION,
             still_lead_in_version: SUPPORTED_STILL_LEAD_IN_VERSION,
@@ -681,6 +685,14 @@ pub fn export(
     } else {
         0
     };
+    // Only a page with lines needs the gate: with the option off, or nothing
+    // to list, the bundle is the one an older exporter writes.
+    let asset_credits_screen_version =
+        if vn_core::credits::asset_credits_screen_data(&project, theme.as_ref()).is_some() {
+            SUPPORTED_ASSET_CREDITS_SCREEN_VERSION
+        } else {
+            0
+        };
     let character_placement_version = if project.scenes.values().any(|scene| {
         scene.steps.iter().any(|step| match step {
             vn_core::Step::Show {
@@ -722,6 +734,7 @@ pub fn export(
         credits_autoscroll_version,
         control_sounds_version,
         title_divider_version,
+        asset_credits_screen_version,
     )?;
 
     say("Packing the game bundle");
@@ -1300,6 +1313,7 @@ pub fn check_template(
     project_credits_autoscroll: u32,
     project_control_sounds: u32,
     project_title_divider: u32,
+    project_asset_credits_screen: u32,
 ) -> Result<(), ExportError> {
     let template_dir = templates_dir.join(target.as_str());
     let path = template_dir.join(TEMPLATE_META_FILE);
@@ -1377,6 +1391,12 @@ pub fn check_template(
                 "it supports the title divider v{} but the project uses title divider v{}; player {}",
                 meta.title_divider_version, project_title_divider, meta.player_version
             )),
+            Ok(meta) if meta.asset_credits_screen_version < project_asset_credits_screen => {
+                Some(format!(
+                    "it cannot show the asset authors page in the credits (the project turns on \"Show asset authors\"); player {}",
+                    meta.player_version
+                ))
+            }
             Ok(_) => None,
             Err(error) => Some(format!("`{}` is invalid: {error}", path.display())),
         },

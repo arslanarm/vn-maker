@@ -1005,7 +1005,9 @@
       "load_game": "Load game",
       "settings": "Settings",
       "backlog": "Backlog",
-      "the_end": "The End"
+      "the_end": "The End",
+      "asset_credits": "Asset credits",
+      "other_licences": "Other licences"
     },
     "settings": {
       "text_speed": "Text speed",
@@ -1317,7 +1319,8 @@
         "line_spacing": 0.0
       },
       "auto_scroll": false,
-      "scroll_speed": 40.0
+      "scroll_speed": 40.0,
+      "asset_credits": false
     }
   },
   "help": {

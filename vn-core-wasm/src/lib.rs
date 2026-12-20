@@ -77,6 +77,35 @@ pub fn credits_markdown(project_json: &str, hand_written: Option<String>) -> Opt
     vn_core::credits::credits_markdown(&project, hand_written.as_deref())
 }
 
+/// The `asset_credits.json` text the exporter packs for the in-game asset
+/// authors page; the editor preview sends it with each swap. `None` when the
+/// theme leaves the page off, nothing is listed, or the input is invalid.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn asset_credits_screen(project_json: &str, theme_json: &str) -> Option<String> {
+    let project: Project = serde_json::from_str(project_json).ok()?;
+    let text = theme_json.trim();
+    if text.is_empty() || text == "null" {
+        return None;
+    }
+    let theme = vn_core::theme::Theme::from_json(text).ok()?;
+    vn_core::credits::asset_credits_screen(&project, Some(&theme))
+}
+
+/// The credits page (`CreditSection` JSON: title, headings, lines) the player
+/// appends for an `asset_credits.json` text, with the theme's words. Used by
+/// the browser mock player, which draws what the real player draws.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn asset_credits_page(asset_credits_json: &str, theme_json: &str) -> Option<String> {
+    let screen = vn_core::credits::parse_asset_credits_screen(asset_credits_json).ok()?;
+    let text = theme_json.trim();
+    let theme = if text.is_empty() || text == "null" {
+        vn_core::theme::Theme::default()
+    } else {
+        vn_core::theme::Theme::from_json(text).ok()?
+    };
+    serde_json::to_string(&vn_core::credits::asset_credits_page(&screen, &theme)).ok()
+}
+
 /// Validate `theme.json` text (`""` or `"null"` means no theme) against assets.
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn validate_theme(theme_json: &str, assets: Vec<String>) -> String {
@@ -720,6 +749,33 @@ mod tests {
         );
         assert_eq!(credits_markdown(&none, None), None);
         assert_eq!(credits_markdown("not json", None), None);
+    }
+
+    #[test]
+    fn asset_credits_screen_is_the_exporter_file() {
+        let project = r#"{"meta":{"format_version":10,"title":"T","start_scene":"s","assets":{"assets/images/a.png":{"licence":"cc_by","author":"Jane"}}},"characters":{},"scenes":{"s":{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}}}"#;
+        let on = r#"{"theme_version":4,"extras":{"credits":{"asset_credits":true}}}"#;
+        let parsed: Project = serde_json::from_str(project).unwrap();
+        let theme = vn_core::theme::Theme::from_json(on).unwrap();
+        let text = asset_credits_screen(project, on).unwrap();
+        assert_eq!(
+            Some(text.clone()),
+            vn_core::credits::asset_credits_screen(&parsed, Some(&theme))
+        );
+        assert!(text.contains(r#""author": "Jane""#), "{text}");
+        assert_eq!(
+            asset_credits_screen(project, r#"{"theme_version":4}"#),
+            None
+        );
+        assert_eq!(asset_credits_screen(project, "null"), None);
+        assert_eq!(asset_credits_screen("not json", on), None);
+
+        let page: serde_json::Value =
+            serde_json::from_str(&asset_credits_page(&text, "null").unwrap()).unwrap();
+        assert_eq!(page["title"], "Asset credits");
+        assert_eq!(page["sections"][0]["heading"], "CC BY 4.0");
+        assert_eq!(page["sections"][0]["body"], "Jane — a");
+        assert_eq!(asset_credits_page("{}", "null"), None);
     }
 
     #[test]
