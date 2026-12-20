@@ -8,6 +8,7 @@ import { assetCreditsJson } from "../project/assetCreditsScreen";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import { VisualEditOverlay } from "../visual/VisualEditOverlay";
 import { connectStills, disconnectStills } from "../visual/stills";
+import { helpPreviewSection } from "../scene/helpRow";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 import {
   PREVIEW_GAME_STATES,
@@ -57,6 +58,7 @@ export function ScreenPreview({
   const api = useEditor((state) => state.api);
   const visualEditMode = useEditor((state) => state.visualEditMode);
   const creditsTab = useEditor((state) => showsCreditsTab(screen, state.visualSelectedId));
+  const visualHelpRow = useEditor((state) => state.visualHelpRow);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [size, setSize] = useState<"1280x720" | "1920x1080">("1280x720");
   const [url, setUrl] = useState("");
@@ -72,9 +74,10 @@ export function ScreenPreview({
   const realThemeJson = JSON.stringify(realTheme);
   const screensJson = JSON.stringify(snapshot?.screens ?? null);
   const assetSignature = previewAssetSignature(snapshot?.assets ?? []);
+  const helpTab = screen === "help" ? helpPreviewSection(snapshot?.screens, visualHelpRow) : 0;
   // What the loaded player was built for. An edit of the project or its theme
   // loads a new player as before; only a tried style comes and goes in place.
-  const base = screenPreviewBase({ screen, gameState, creditsTab, projectJson, themeJson: realThemeJson, screensJson, assetSignature, startScene });
+  const base = screenPreviewBase({ screen, gameState, creditsTab, helpTab, projectJson, themeJson: realThemeJson, screensJson, assetSignature, startScene });
   const loadedBase = useRef<string | null>(null);
   // The theme last handed to the player ("" until its first swap).
   const frameContent = useRef("");
@@ -134,7 +137,7 @@ export function ScreenPreview({
           setReady(false);
           setSwaps(0);
           setMock(Boolean(info.mock));
-          setUrl(`${info.url}${sep}${previewQuery(screen, gameState, creditsTab)}&still=1&audio=0&visual_edit=1`);
+          setUrl(`${info.url}${sep}${previewQuery(screen, gameState, creditsTab, helpTab)}&still=1&audio=0&visual_edit=1`);
           setError(null);
         } catch (err) {
           if (!cancelled) setError(err);

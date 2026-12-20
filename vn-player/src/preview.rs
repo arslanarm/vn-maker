@@ -709,6 +709,51 @@ pub fn credits_tab() -> bool {
     }
 }
 
+/// The help section the preview asks for (`?screen=help&help_tab=<n>`); 0
+/// when absent, not a help preview, or not a number.
+pub fn help_tab_requested(query: &str) -> usize {
+    let query = query.strip_prefix('?').unwrap_or(query);
+    let mut help = false;
+    let mut tab = 0usize;
+    for pair in query.split('&') {
+        let Some((key, value)) = pair.split_once('=') else {
+            continue;
+        };
+        match key {
+            "screen" if value == "help" => help = true,
+            "help_tab" => tab = value.parse().unwrap_or(0),
+            _ => {}
+        }
+    }
+    if help {
+        tab
+    } else {
+        0
+    }
+}
+
+/// The help section requested by the running preview; always 0 natively.
+pub fn help_tab() -> usize {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let len = unsafe { ffi::vn_preview_query_len() };
+        if len <= 0 {
+            return 0;
+        }
+        let mut buf = vec![0u8; len as usize];
+        let written = unsafe { ffi::vn_preview_query(buf.as_mut_ptr(), buf.len() as u32) };
+        if written < 0 {
+            return 0;
+        }
+        buf.truncate(written as usize);
+        help_tab_requested(&String::from_utf8_lossy(&buf))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        0
+    }
+}
+
 /// Whether the page URL asks for any editor preview (scene or screen).
 pub fn preview_active() -> bool {
     requested().is_some() || requested_screen_intent().is_some()
@@ -945,6 +990,17 @@ mod tests {
         assert!(!credits_tab_requested("?screen=help&tab=credits"));
         assert!(!credits_tab_requested(""));
         assert!(!credits_tab());
+    }
+
+    #[test]
+    fn help_tab_comes_from_the_help_preview_query_only() {
+        assert_eq!(help_tab_requested("?screen=help&help_tab=1&still=1"), 1);
+        assert_eq!(help_tab_requested("screen=help&help_tab=2"), 2);
+        assert_eq!(help_tab_requested("?screen=help&help_tab=x"), 0);
+        assert_eq!(help_tab_requested("?screen=help"), 0);
+        assert_eq!(help_tab_requested("?screen=extras&help_tab=1"), 0);
+        assert_eq!(help_tab_requested(""), 0);
+        assert_eq!(help_tab(), 0);
     }
 
     #[test]

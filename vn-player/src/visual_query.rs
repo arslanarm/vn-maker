@@ -77,6 +77,11 @@ pub struct VisualElementRect {
     /// frame differs from it: a text's frame is its glyphs, while its place is
     /// the layout box above the baseline. Editor drags convert through it.
     pub place_rect: Option<Area>,
+    /// Per-item row rectangles for list elements whose content is edited by
+    /// item (`help.rows`), in order; the element frame stays the union.
+    pub item_rects: Option<Vec<Area>>,
+    /// The list section the item rectangles belong to (the help tab).
+    pub item_section: Option<usize>,
     pub shape: Option<&'static str>,
     pub points: Option<Vec<(f32, f32)>>,
     pub z: usize,
@@ -506,6 +511,8 @@ fn push(
         visible_rect: None,
         hit_rect: None,
         place_rect: None,
+        item_rects: None,
+        item_section: None,
         shape: None,
         points: None,
         z,
@@ -965,6 +972,8 @@ fn story_elements(
             visible_rect,
             hit_rect: None,
             place_rect: None,
+            item_rects: None,
+            item_section: None,
             shape: None,
             points: None,
             z,
@@ -1706,11 +1715,19 @@ fn save_screen(
     }
 }
 
+fn help_tab_from_state(state: &str) -> usize {
+    state
+        .strip_prefix("tab.")
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0)
+}
+
 fn help_screen(
     out: &mut Vec<VisualElementRect>,
     theme: &Theme,
     screens: Option<&Screens>,
     layout: &UiLayout,
+    requested_tab: usize,
 ) {
     let screen = "help";
     let state = "help";
@@ -1734,7 +1751,8 @@ fn help_screen(
     let labels: Vec<String> = sections.iter().map(|s| s.title.clone()).collect();
     let size = layout.font_size(theme.help.tabs.style.text.size) as f32;
     let widths: Vec<f32> = labels.iter().map(|l| label_width(l, size)).collect();
-    let rows = sections.first().map(|s| s.rows.len()).unwrap_or(0);
+    let section = crate::runtime::screens_ui::help_preview_tab(sections.len(), requested_tab);
+    let rows = sections.get(section).map(|s| s.rows.len()).unwrap_or(0);
     let geom = crate::runtime::screens_ui::help_geometry(layout, theme, &widths, rows);
     push(
         out,
@@ -1772,6 +1790,10 @@ fn help_screen(
             state,
             None,
         );
+        if let Some(last) = out.last_mut() {
+            last.item_rects = Some(rows);
+            last.item_section = Some(section);
+        }
     }
     push(
         out,
@@ -2106,7 +2128,13 @@ pub fn visual_query_with_env(
         }
         "settings" => settings_screen(&mut elements, theme, screens, &layout),
         "save" | "load" => save_screen(&mut elements, theme, screens, &layout, normalized_screen),
-        "help" => help_screen(&mut elements, theme, screens, &layout),
+        "help" => help_screen(
+            &mut elements,
+            theme,
+            screens,
+            &layout,
+            help_tab_from_state(state),
+        ),
         "extras" => extras_screen(&mut elements, theme, screens, &layout, state == "credits"),
         _ => {}
     }
@@ -2174,6 +2202,15 @@ fn response_element(element: &VisualElementRect, layout: &UiLayout) -> serde_jso
     }
     if let Some(place_rect) = element.place_rect {
         value["place_rect"] = norm_area(place_rect, layout);
+    }
+    if let Some(item_rects) = &element.item_rects {
+        value["item_rects"] = serde_json::json!(item_rects
+            .iter()
+            .map(|rect| norm_area(*rect, layout))
+            .collect::<Vec<_>>());
+    }
+    if let Some(item_section) = element.item_section {
+        value["item_section"] = serde_json::json!(item_section);
     }
     if let Some(shape) = element.shape {
         value["shape"] = serde_json::json!(shape);
@@ -2822,6 +2859,11 @@ mod tests {
         let element = snap.elements.iter().find(|e| e.id == "help.rows").unwrap();
         let all: Vec<Area> = geom.rows.iter().map(|row| row.row).collect();
         assert_eq!(element.rect, union(&all));
+        assert_eq!(element.item_rects.as_deref(), Some(all.as_slice()));
+        assert_eq!(element.item_section, Some(0));
+        let json = response_element(element, &snap.layout);
+        assert_eq!(json["item_section"], 0);
+        assert_eq!(json["item_rects"].as_array().map(Vec::len), Some(rows));
         for row in &geom.rows {
             let r = row.row;
             assert!(r.x >= element.rect.x && r.y >= element.rect.y);
@@ -2842,6 +2884,77 @@ mod tests {
             );
             assert_eq!(hit.at.unwrap().id, "help.rows");
         }
+    }
+
+    #[test]
+    fn help_tab_state_picks_the_section_and_clamps_out_of_range_to_first() {
+        let theme = Theme::default();
+        let project = demo_project();
+        let screens = demo_screens();
+        assert!(screens.help.len() >= 2);
+        let tabs: Vec<usize> = (0..screens.help.len())
+            .map(|index| screens.help[index].rows.len())
+            .collect();
+        let second = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "help",
+            "tab.1",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            None,
+        );
+        assert_eq!(second.state, "help", "the protocol state stays the screen");
+        let element = second
+            .elements
+            .iter()
+            .find(|e| e.id == "help.rows")
+            .unwrap();
+        assert_eq!(element.item_section, Some(1));
+        assert_eq!(
+            element.item_rects.as_ref().map(Vec::len),
+            Some(tabs[1]),
+            "the row rectangles are the second section's rows"
+        );
+        let first = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "help",
+            "help",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            None,
+        );
+        let first_rows = first.elements.iter().find(|e| e.id == "help.rows").unwrap();
+        assert_eq!(first_rows.item_section, Some(0));
+        let clamped = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "help",
+            "tab.99",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            None,
+        );
+        let clamped_rows = clamped
+            .elements
+            .iter()
+            .find(|e| e.id == "help.rows")
+            .unwrap();
+        assert_eq!(clamped_rows.item_section, Some(0));
+        assert_eq!(
+            clamped_rows.item_rects.as_ref().map(Vec::len),
+            Some(tabs[0])
+        );
     }
 
     #[test]

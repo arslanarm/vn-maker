@@ -401,6 +401,16 @@ pub(crate) struct HelpGeometry {
     pub back: Area,
 }
 
+/// The help section the preview shows: the requested one when it exists,
+/// otherwise the first (out-of-range section falls back to 0).
+pub(crate) fn help_preview_tab(section_count: usize, requested: usize) -> usize {
+    if section_count > 0 && requested < section_count {
+        requested
+    } else {
+        0
+    }
+}
+
 pub(crate) fn help_geometry(
     layout: &UiLayout,
     theme: &Theme,

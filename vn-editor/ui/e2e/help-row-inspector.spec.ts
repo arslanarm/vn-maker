@@ -1,0 +1,99 @@
+import { expect, test, type Page } from "@playwright/test";
+
+type Store = {
+  getState: () => {
+    snapshot: { screens: { help: Array<{ rows: Array<{ keys: string; action: string }> }> } } | null;
+    dirty: boolean;
+    canUndo: boolean;
+    visualHelpRow: { section: number; row: number } | null;
+  };
+};
+
+const screens = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().snapshot!.screens);
+const view = (page: Page) =>
+  page.evaluate(() => {
+    const s = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState();
+    return { dirty: s.dirty, canUndo: s.canUndo, visualHelpRow: s.visualHelpRow };
+  });
+
+for (const lang of ["en", "ru"] as const) {
+  test(`${lang}: clicking a help row edits that row with "Row N of M" and a thin frame (no dirty/undo)`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/");
+    if (lang === "ru") await page.getByTestId("language-switch").selectOption("ru");
+    await page.getByRole("button", { name: lang === "ru" ? "Открыть демо-проект" : "Open demo project" }).click();
+    await page.getByRole("button", { name: lang === "ru" ? "Экраны" : "Screens", exact: true }).click();
+    await page.getByTestId("strip-card-help").click();
+    const overlay = page.getByTestId("visual-overlay");
+    await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+    const before = await screens(page);
+    const beforeView = await view(page);
+    expect(beforeView.dirty).toBe(false);
+    expect(beforeView.canUndo).toBe(false);
+
+    // Third of the mock's five help rows (the player's row rectangles: 0.32 + row * 0.09).
+    const box = (await overlay.boundingBox())!;
+    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.545);
+    await expect.poll(async () => (await view(page)).visualHelpRow).toEqual({ section: 0, row: 2 });
+    const inspector = page.getByTestId("v2-inspector");
+    await expect(inspector).toHaveAttribute("data-owner", "help.rows");
+    await expect(inspector.locator(".v2-inspector-group h4").filter({ hasText: lang === "ru" ? "Строка 3 из 5" : "Row 3 of 5" })).toHaveText(
+      lang === "ru" ? "Строка 3 из 5 — Клавиша / Что делает" : "Row 3 of 5 — Key / What it does",
+    );
+    await expect(page.getByTestId("visual-outline-row")).toHaveAttribute("data-visual-row", "2");
+    await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "help.rows");
+    // Selecting a row is view state only: the project is not dirty and Undo stays empty.
+    const afterClick = await view(page);
+    expect(afterClick.dirty).toBe(false);
+    expect(afterClick.canUndo).toBe(false);
+
+    const key = inspector.locator('[data-setting-path="help[].rows[].keys"] input, [data-setting-path="help[].rows[].keys"] textarea').first();
+    await expect(key).toHaveValue(before.help[0].rows[2].keys);
+    await key.fill("F5 / F9 edited");
+    await expect.poll(async () => (await screens(page)).help[0].rows[2].keys).toBe("F5 / F9 edited");
+    const after = await screens(page);
+    expect(after.help[0].rows[0]).toEqual(before.help[0].rows[0]);
+    expect(after.help[0].rows[1]).toEqual(before.help[0].rows[1]);
+    expect(after.help[0].rows[3]).toEqual(before.help[0].rows[3]);
+    expect(after.help[0].rows[4]).toEqual(before.help[0].rows[4]);
+    await expect(page.getByTestId("visual-outline-row")).toHaveAttribute("data-visual-row", "2");
+  });
+}
+
+test("ru: a row opened from Problems selects its section tab and row", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await page.getByTestId("language-switch").selectOption("ru");
+  await page.getByRole("button", { name: "Открыть демо-проект" }).click();
+  await page.getByRole("button", { name: "Экраны", exact: true }).click();
+  await page.getByTestId("strip-card-help").click();
+  await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1");
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { focusIssue: (issue: unknown) => void } } }).__VN_EDITOR_STORE__;
+    store.getState().focusIssue({ kind: "screens_invalid", field: "help[1].rows[1].action", severity: "warning", message: "probe" });
+  });
+  await expect.poll(async () => (await view(page)).visualHelpRow).toEqual({ section: 1, row: 1 });
+  const inspector = page.getByTestId("v2-inspector");
+  await expect(inspector.locator(".v2-inspector-group h4").filter({ hasText: "Строка 2 из 4" })).toHaveText("Строка 2 из 4 — Клавиша / Что делает");
+  await expect(page.getByTestId("visual-outline-row")).toHaveAttribute("data-visual-row", "1");
+  await expect(page.frameLocator('iframe[title="player-preview"]').locator("#still-stage")).toBeVisible();
+  await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", /help_tab=1/);
+});
+
+test("en: Add element → Help row selects the new row, switches the preview to its tab and frames it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("strip-card-help").click();
+  await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1");
+  await page.getByTestId("palette-add-help_row").click();
+  await expect.poll(async () => (await view(page)).visualHelpRow).toEqual({ section: 1, row: 4 });
+  const inspector = page.getByTestId("v2-inspector");
+  await expect(inspector.locator(".v2-inspector-group h4").filter({ hasText: "Row 5 of 5" })).toHaveText("Row 5 of 5 — Key / What it does");
+  await expect(page.getByTestId("visual-outline-row")).toHaveAttribute("data-visual-row", "4");
+  await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", /help_tab=1/);
+  const rows = (await screens(page)).help[1].rows;
+  expect(rows[4]).toEqual({ keys: "Enter", action: "Continue" });
+});
