@@ -1,4 +1,4 @@
-# Tutorial project — "Your First VN" / «Твоя первая новелла»
+# Tutorial project — "Your First VN" / «Ваша первая новелла»
 
 A tiny four-scene visual novel that teaches the editor in about ten minutes.
 It is an ordinary VN-Maker project (format 7, theme v3, no positioning/toasts
@@ -7,7 +7,7 @@ baseline) with two language variants that share scene/step IDs and assets:
 ```
 examples/tutorial/
   en/   project "Your First VN"   (game_id tutorial_en, Anna speaks English)
-  ru/   project «Твоя первая новелла» (game_id tutorial_ru, Анна говорит по-русски)
+  ru/   project «Ваша первая новелла» (game_id tutorial_ru, Анна говорит по-русски)
   ASSETS.md   source + licence for every copied asset (also copied into each variant)
 ```
 
