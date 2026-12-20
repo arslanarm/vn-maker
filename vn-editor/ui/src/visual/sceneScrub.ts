@@ -82,6 +82,30 @@ export function sceneChangeWinner(project: ProjectLike, change: SceneChangeScrub
   return "theme";
 }
 
+/** Whether the scene change resolves to a real effect (not `none`/no object),
+ * so a 0 ms bar says to set a time rather than to pick an effect. */
+export function sceneChangeHasEffect(
+  project: ProjectLike,
+  change: SceneChangeScrub,
+  themeScene?: unknown,
+): boolean {
+  const winner = sceneChangeWinner(project, change);
+  const from = change.from ? project.scenes[change.from.scene] : undefined;
+  let transition: unknown;
+  if (winner === "route") {
+    const exit = from?.exit;
+    transition = exit?.type === "choice" ? exit.options[change.option ?? -1]?.transition : undefined;
+  } else if (winner === "exit") {
+    transition = from?.exit_transition;
+  } else if (winner === "enter") {
+    transition = project.scenes[change.to.scene]?.enter_transition;
+  } else {
+    transition = themeScene;
+  }
+  const kind = transition && typeof transition === "object" ? (transition as { kind?: unknown }).kind : undefined;
+  return typeof kind === "string" && kind !== "none";
+}
+
 /** The panel's lines for a scene chip: which scenes the bar blends ("Shown:
  * …"), and, when a setting that comes first plays instead of this chip's, what
  * that is and where to open it. Scene ids; the panel shows their titles. */

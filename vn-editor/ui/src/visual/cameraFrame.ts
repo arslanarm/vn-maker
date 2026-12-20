@@ -141,12 +141,16 @@ export function withCamera<T extends object>(step: T, camera: CameraValues): T {
   return { ...step, zoom: camera.zoom, x: camera.x, y: camera.y };
 }
 
-/** "×1.75" for the zoom, "40%" for an aim number. */
-export function zoomText(zoom: number): string {
-  return `×${Math.round(zoom * 100) / 100}`;
+/** "×1.75" for the zoom, "40.5%" for an aim number, in the language's own
+ * decimal mark (×1,75 / 40,5% in Russian). */
+function localeNumber(value: number, locale: string, maxFractionDigits: number): string {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: maxFractionDigits, useGrouping: false }).format(value);
 }
-export function aimText(value: number): string {
-  return `${Math.round(value * 1000) / 10}%`;
+export function zoomText(zoom: number, locale = "en"): string {
+  return `×${localeNumber(Math.round(zoom * 100) / 100, locale, 2)}`;
+}
+export function aimText(value: number, locale = "en"): string {
+  return `${localeNumber(Math.round(value * 1000) / 10, locale, 1)}%`;
 }
 
 export type FramePoint = { x: number; y: number };

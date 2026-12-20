@@ -771,7 +771,14 @@ pub fn export(
         (Some(_), None) => Some("CREDITS.md".to_string()),
         (_, credits) => credits,
     };
-    let bundle = crate::pack_project_with(files, PackOptions { font, font_license })?;
+    let bundle = crate::pack_project_with(
+        files,
+        PackOptions {
+            font,
+            font_license,
+            preview: false,
+        },
+    )?;
 
     let packed = vn_core::bundle::Bundle::open(&bundle)?;
     let theme = packed.theme().cloned().unwrap_or_default();

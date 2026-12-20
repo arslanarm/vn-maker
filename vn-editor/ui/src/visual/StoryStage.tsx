@@ -20,6 +20,7 @@ import { lineStep, removeStep } from "./stageLines";
 import { currentCharacter, importOntoStage, moveCharacter, moveInsert, undoNote, useStage } from "./stageSession";
 import { panelCaret } from "./stagePages";
 import { scrubModeFor } from "./effectTarget";
+import { hotspotsStepIsEmpty } from "../scene/hotspot-edit";
 import { StageTyping, type LineFallback } from "./StageTyping";
 import { keepsTyping, STAGE_LEAVE_EVENT, type TypingAt } from "./stageLeave";
 import { askAction } from "./stageAsk";
@@ -107,6 +108,8 @@ export function StoryStage({
 }) {
   useI18n();
   const snapshot = useEditor((state) => state.snapshot);
+  const currentStep = snapshot?.project.scenes[sceneId]?.steps[stepIndex];
+  const emptyHotspots = hotspotsStepIsEmpty(currentStep);
   const selectedId = useEditor((state) => state.visualSelectedId);
   const select = useEditor((state) => state.setVisualSelectedId);
   const historyRevision = useEditor((state) => state.historyRevision);
@@ -997,7 +1000,10 @@ export function StoryStage({
           iframeRef={iframeRef}
         />
       )}
-      {!dropLabel && !dropBox && stateAt && !stateAt.visual.background && mode === "live" && (
+      {!dropLabel && !dropBox && emptyHotspots && mode === "live" && (
+        <p className="stage-empty-hint" data-testid="stage-hotspots-hint">{t("stage.emptyHotspotsHint")}</p>
+      )}
+      {!dropLabel && !dropBox && !emptyHotspots && stateAt && !stateAt.visual.background && mode === "live" && (
         // An empty stage says what to do first (QA minor); gone once there is a background.
         <p className="stage-empty-hint" data-testid="stage-empty-hint">{t("stage.emptyHint")}</p>
       )}

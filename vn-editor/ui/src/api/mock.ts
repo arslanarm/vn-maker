@@ -12,6 +12,7 @@ import init, {
   starter_project as wasmStarterProject,
   play_start_stage as wasmPlayStartStage,
 } from "../wasm/vn_core_wasm.js";
+import { issueBlocksPreview } from "../problems/preview";
 import { assetCreditsPage } from "../project/assetCreditsScreen";
 import { t } from "../i18n";
 import { screensHaveContent } from "../project/screens";
@@ -1396,7 +1397,7 @@ export const mockApi: EditorApi = {
     onProgress?.("Checking the story");
     const report = await validate(snapshot.project, snapshot.theme, snapshot.screens, snapshot.assets ?? []);
     const errors = [...report.issues, ...report.theme_issues, ...report.screens_issues].filter(
-      (issue) => issue.severity === "error",
+      (issue) => issue.severity === "error" && issueBlocksPreview(issue),
     );
     if (errors.length > 0) {
       throw {
@@ -1452,7 +1453,7 @@ export const mockApi: EditorApi = {
     }
     const report = await validate(project, theme, screens, snapshot?.assets ?? []);
     const errors = [...report.issues, ...report.theme_issues, ...report.screens_issues].filter(
-      (issue) => issue.severity === "error",
+      (issue) => issue.severity === "error" && issueBlocksPreview(issue),
     );
     if (errors.length > 0) {
       throw {

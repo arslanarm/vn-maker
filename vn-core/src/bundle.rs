@@ -305,6 +305,20 @@ pub fn validate_entry_path(path: &str) -> Result<(), BundleError> {
 /// Pack a project (map of relative path → bytes) into a bundle. The project is
 /// loaded first, so a broken project is refused with a readable error.
 pub fn pack(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, BundleError> {
+    pack_with_preview(files, false)
+}
+
+/// Pack a project for the editor's preview: the same bundle as [`pack`], but an
+/// empty hotspots step does not block the frame (the preview skips it; export
+/// still refuses the project).
+pub fn pack_preview(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, BundleError> {
+    pack_with_preview(files, true)
+}
+
+fn pack_with_preview(
+    files: &BTreeMap<String, Vec<u8>>,
+    preview: bool,
+) -> Result<Vec<u8>, BundleError> {
     let project = load_project(files)?;
     if let Some(game_id) = &project.meta.game_id {
         if !game_id.is_empty() && !is_valid_game_id(game_id) {
@@ -395,6 +409,9 @@ pub fn pack(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, BundleError> {
                 .into_iter()
                 .filter(|issue| issue.severity == Severity::Error),
         );
+    }
+    if preview {
+        blocking.retain(crate::validate::issue_blocks_preview);
     }
     if !blocking.is_empty() {
         return Err(BundleError::Invalid { issues: blocking });
@@ -1133,5 +1150,34 @@ mod tests {
         );
         assert_eq!(bundle.entry_hash("assets/images/absent.png"), None);
         assert_eq!(bundle.asset("assets/images/logo.png").unwrap(), Some(logo));
+    }
+
+    #[test]
+    fn preview_allows_an_empty_hotspots_step_but_export_keeps_the_error() {
+        let mut files = BTreeMap::new();
+        files.insert(
+            "project.json".to_string(),
+            br#"{"format_version":10,"title":"T","start_scene":"s"}"#.to_vec(),
+        );
+        files.insert(
+            "scenes/s.json".to_string(),
+            br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[
+                {"type":"hotspots","id":"h","complete":"manual"}
+            ],"exit":{"type":"end"}}"#
+                .to_vec(),
+        );
+        let error = pack(&files).unwrap_err();
+        let issues = match error {
+            BundleError::Invalid { issues } => issues,
+            other => panic!("expected validation error, got {other:?}"),
+        };
+        assert!(issues.iter().any(|issue| {
+            issue.kind == crate::validate::IssueKind::HotspotInvalid
+                && issue.reason.as_deref() == Some("empty_hotspots")
+        }));
+        assert!(issues
+            .iter()
+            .any(|issue| !crate::validate::issue_blocks_preview(issue)));
+        assert!(pack_preview(&files).is_ok());
     }
 }

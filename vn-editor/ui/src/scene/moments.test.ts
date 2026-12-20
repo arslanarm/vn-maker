@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Step } from "../gen/Step";
-import { groupMoments, groupSceneMoments, isWaitStep, firstMomentStep, momentForStep, momentSounds, showsExitChoice, soundBadge, stepForMoment } from "./moments";
+import { groupMoments, groupSceneMoments, isWaitStep, firstMomentStep, momentForStep, momentSounds, newMomentPlacement, showsExitChoice, soundBadge, stepForMoment } from "./moments";
 
 const line = (id: string) => ({ id, type: "line", text: "x" }) as Step;
 const bg = (id: string) => ({ id, type: "background", asset: "a" }) as Step;
@@ -180,5 +180,20 @@ describe("Play starts at the selected moment (item 9)", () => {
     expect(playStart({ steps: [], exit: { type: "end" } } as any, 0, false)).toEqual({ stepId: null, moment: null });
     expect(playStart(scene as any, 9, false)).toEqual({ stepId: null, moment: null });
     expect(playStart(scene as any, -1, false)).toEqual({ stepId: null, moment: null });
+  });
+});
+
+describe("new moment placement (F12)", () => {
+  const choice2 = { type: "choice" as const, options: [{ text: "x", target: "one" }, { text: "y", target: "two" }] };
+  it("puts a new moment after the chosen card, or before a closing choice", () => {
+    const end = { type: "end" as const };
+    expect(newMomentPlacement([bg("a"), line("b"), line("c")], end, 2)).toEqual({ index: 3, after: 2 });
+    // The number is the badge the artist sees on the closing choice's card now.
+    const closing = newMomentPlacement([line("a")], choice2, 2);
+    expect(closing).toEqual({ index: 1, beforeChoice: 2 });
+    // A closing choice shares the last step moment: badge 2, not the new card 3.
+    expect(newMomentPlacement([line("a"), bg("b")], choice2, 2)).toEqual({ index: 2, beforeChoice: 2 });
+    // Demo Rooftop: sound + exit choice share card 3; the menu says before card 3.
+    expect(newMomentPlacement([line("a"), line("b"), bg("c")], choice2, 3)).toEqual({ index: 3, beforeChoice: 3 });
   });
 });

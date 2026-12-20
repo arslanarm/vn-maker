@@ -24,7 +24,7 @@ import { ThemeScreen } from "./ThemeScreen";
 import { ScreenPreview } from "./ScreenPreview";
 import { ScreenCards } from "./ScreenCards";
 import { stills } from "../visual/stills";
-import { importToShelf, openEnding, takePendingOpen, useStage } from "../visual/stageSession";
+import { importToShelf, openEffect, openEnding, takePendingOpen, useStage } from "../visual/stageSession";
 import { errorMessage } from "../errors";
 import { deleteStepCard, duplicateStepCard, moveStepCard } from "../visual/stepCommands";
 import { afterInsert } from "../scene/stepActions";
@@ -644,6 +644,8 @@ export function Shell() {
                         if (next === "panel") {
                           useEditor.getState().setVisualSelectedId(null);
                           setScenePanel("step");
+                          // A new camera opens its frame on the stage at once (F7).
+                          if (added?.type === "camera") openEffect({ stepId: added.id, kind: "camera" });
                         }
                       }}
                       onMode={() => setStripMode((current) => {

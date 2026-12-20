@@ -334,9 +334,9 @@ insert.
 
 To move the camera:
 
-1. Add **Camera** (Камера) from **New moment**, then click the **Camera** mark
-   on its card to show the frame. A card that already has a camera move has
-   the same mark.
+1. Add **Camera** (Камера) from **New moment**: its frame is selected on the
+   stage at once. A card that already has a camera move shows the frame from
+   its **Camera** mark.
 2. Drag a corner of the blue frame inward to zoom in.
 3. Drag the frame to aim at what matters.
 4. Press ▶ to watch the move; **Aim the camera** (Навести камеру) brings the

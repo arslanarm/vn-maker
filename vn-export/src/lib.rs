@@ -124,6 +124,9 @@ pub struct PackOptions<'a> {
     pub font: Option<&'a [u8]>,
     /// The OFL licence text; required when `font` is set.
     pub font_license: Option<&'a [u8]>,
+    /// Build for the editor's preview: an empty hotspots step is skipped
+    /// instead of rejecting the bundle (export keeps it as an error).
+    pub preview: bool,
 }
 
 /// Pack a project's files (relative path → bytes) into a `game.vnb` bundle.
@@ -228,7 +231,11 @@ pub fn pack_project_with(
         files.insert(FONT_LICENSE_PATH.into(), license.to_vec());
     }
 
-    vn_core::bundle::pack(&files)
+    if options.preview {
+        vn_core::bundle::pack_preview(&files)
+    } else {
+        vn_core::bundle::pack(&files)
+    }
 }
 
 /// Read a project folder from disk and pack it with [`pack_project`].

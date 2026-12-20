@@ -176,7 +176,8 @@ for (const lang of LANGS) {
     await openDemo(page, lang);
     await addMoment(page, "camera");
     const chip = page.getByTestId("moment-effect-1-camera");
-    await chip.click();
+    // A new camera opens its frame on the stage at once (F7).
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
     const frame = page.getByTestId("camera-frame");
     await expect(frame).toBeVisible();
     await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-effect", "camera");
@@ -205,8 +206,9 @@ for (const lang of LANGS) {
     await expect.poll(async () => (await camera())?.x).toBeGreaterThan(zoomed.x);
     const aimed = await camera();
     expect(aimed.zoom).toBe(zoomed.zoom);
-    // The panel shows the same numbers.
-    await expect(page.getByTestId("camera-zoom").locator("input[type=number]")).toHaveValue(String(aimed.zoom));
+    // The panel shows the same numbers (decimal mark of the language).
+    const shownZoom = lang === "ru" ? String(aimed.zoom).replace(".", ",") : String(aimed.zoom);
+    await expect(page.getByTestId("camera-zoom").locator("input.v2-number")).toHaveValue(shownZoom);
     // Keyboard aims too: 1% per arrow.
     await frame.focus();
     await page.keyboard.press("ArrowLeft");
@@ -242,6 +244,11 @@ for (const lang of LANGS) {
     await expect(zone).toHaveAttribute("aria-label", words[lang].zone);
     await expect(zone).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("hotspot-hotspots[0]")).toHaveClass(/selected/);
+    // Undo has an accessible name, and the ordinary zone panel has no bug-report details (F10/F11).
+    const hotspotUndo = page.getByTestId("hotspot-undo");
+    await expect(hotspotUndo).toHaveAttribute("aria-label", lang === "ru" ? "Отменить" : "Undo");
+    await expect(hotspotUndo).toHaveAttribute("title", lang === "ru" ? "Отменить" : "Undo");
+    await expect(page.getByTestId("stage-inspector").getByTestId("details-fold")).toHaveCount(0);
 
     await page.getByTestId("hotspot-tool-free").click();
     const cx = area.x + area.width * 0.65;
@@ -343,7 +350,7 @@ for (const lang of LANGS) {
     await openDemo(page, lang);
     await addMoment(page, "camera");
     const chip = page.getByTestId("moment-effect-1-camera");
-    await chip.click();
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("camera-frame")).toBeVisible();
     const cameraId = await chip.getAttribute("data-step");
     const time = page.getByTestId("camera-time").locator("input.v2-number");
@@ -355,8 +362,12 @@ for (const lang of LANGS) {
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     // The frame gives way to the player's own picture, half-way through the move.
     await expect(page.getByTestId("camera-frame")).toHaveCount(0);
-    await expect.poll(async () => Number((await mockScrub(page).getAttribute("data-mock-scrub"))?.split("@")[1] ?? 0)).toBeGreaterThan(300);
-    expect((await mockScrub(page).getAttribute("data-mock-scrub"))?.startsWith(`${cameraId}@`)).toBe(true);
+    await expect
+      .poll(async () => {
+        const value = await mockScrub(page).getAttribute("data-mock-scrub");
+        return value?.startsWith(`${cameraId}@`) ? Number(value.split("@")[1]) : 0;
+      })
+      .toBeGreaterThan(300);
     await expect(page.getByTestId("scrub-bar")).toHaveAttribute("data-mode", "scrub");
     await expect.poll(async () => Number(await track.getAttribute("aria-valuenow"))).toBeGreaterThan(0.3);
   });

@@ -1,5 +1,6 @@
 import { stepEffect, type EffectKind } from "../visual/effectTarget";
 import type { Step } from "../gen/Step";
+import type { Exit } from "../gen/Exit";
 import { sceneTargets } from "./targets";
 
 export type Moment = {
@@ -109,6 +110,34 @@ export function playStart(
 
 export function momentPreviewStep(moments: Moment[], momentIndex: number): number {
   return stepForMoment(moments, momentIndex);
+}
+
+export interface NewMomentPlacement {
+  /** Index in `scene.steps` where the new step goes (the same as the insert). */
+  index: number;
+  /** 1-based moment it stands after, when it follows one. */
+  after?: number;
+  /** 1-based closing choice moment it stands before. */
+  beforeChoice?: number;
+}
+
+/** Where a new moment from the menu goes, and how to say it in words. A
+ * waiting step marks the inserted place (every new-moment type is one). */
+export function newMomentPlacement(
+  steps: Step[],
+  exit: Exit,
+  slot: number,
+): NewMomentPlacement {
+  const moments = groupSceneMoments(steps, exit);
+  const index =
+    slot <= 0 ? 0 : Math.min(steps.length, (moments[slot - 1]?.end ?? steps.length - 1) + 1);
+  const probe = [...steps];
+  probe.splice(index, 0, { id: "__new_moment__", type: "hotspots", complete: "manual" } as Step);
+  const after = groupSceneMoments(probe, exit);
+  const mine = momentForStep(after, index);
+  const next = after[mine + 1];
+  if (next?.exitOnly && next.exitChoice) return { index, beforeChoice: moments.length };
+  return mine > 0 ? { index, after: mine } : { index };
 }
 
 /** `step` / `effect`: the chip opens that step's effect on the stage (frame 08). */

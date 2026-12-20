@@ -3,7 +3,7 @@ import type { Exit } from "../gen/Exit";
 import type { Step } from "../gen/Step";
 import { storyOrderedIds } from "../graph/layout";
 import { sceneStoryOrder } from "../scene/storyOrder";
-import { sceneChangeLines, sceneChangeScrub, sceneChangeWinner } from "./sceneScrub";
+import { sceneChangeHasEffect, sceneChangeLines, sceneChangeScrub, sceneChangeWinner } from "./sceneScrub";
 
 const bg = (id: string) => ({ id, type: "background", asset: "a.png" }) as Step;
 const line = (id: string) => ({ id, type: "line", text: "x" }) as Step;
@@ -142,5 +142,25 @@ describe("the first scene that leads in follows the Scenes list, not the Map", (
     const map = storyOrderedIds(Object.keys(branches.scenes), edges, "start");
     expect(map).toEqual(["start", "a", "x", "end", "b"]);
     expect(map.find((id) => id === "x" || id === "b")).toBe("x");
+  });
+});
+
+describe("scene change effect presence (F8)", () => {
+  it("tells a set effect (even at 0 ms) from no effect", () => {
+    const none = { type: "end" as const };
+    const fade = { kind: "fade", duration_ms: 0 };
+    const base: Proj = {
+      meta: { start_scene: "start" },
+      scenes: {
+        start: { id: "start", steps: [line("a")], exit: { type: "goto", scene: "garden" } },
+        garden: { id: "garden", steps: [line("b")], exit: none },
+      },
+    };
+    const into = (p: Proj) => sceneChangeScrub(p, "garden", "sceneIn")!;
+    expect(sceneChangeHasEffect(base, into(base))).toBe(false);
+    expect(sceneChangeHasEffect({ ...base, scenes: { ...base.scenes, garden: { ...base.scenes.garden, enter_transition: fade } } }, into(base))).toBe(true);
+    // A theme effect also counts, and a route answer beats the scene's own.
+    expect(sceneChangeHasEffect(base, into(base), fade)).toBe(true);
+    expect(sceneChangeHasEffect(base, into(base), { kind: "none" })).toBe(false);
   });
 });

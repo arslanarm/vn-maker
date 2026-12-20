@@ -326,10 +326,13 @@ export function HotspotEditOverlay({
     >
       {active && (
         <div className="hotspot-edit-controls hotspot-edit-control">
-          <button type="button" className="small" data-testid="hotspot-undo" disabled={!canUndo} onClick={() => { updatePreview(null); undo(); }}>
+          <button type="button" className="small" data-testid="hotspot-undo" aria-label={t("shell.undo")} title={t("shell.undo")} disabled={!canUndo} onClick={() => { updatePreview(null); undo(); }}>
             ↶
           </button>
         </div>
+      )}
+      {!playerView && list.length === 0 && (
+        <p className="stage-empty-hint" data-testid="stage-hotspots-hint">{t("stage.emptyHotspotsHint")}</p>
       )}
       {!playerView && list.map((hotspot, index) => {
         const area = inFrame(shapeArea(index));

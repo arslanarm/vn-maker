@@ -391,6 +391,13 @@ pub fn validate_with_context(
     issues
 }
 
+/// Whether an issue blocks starting the editor's preview. An empty hotspots
+/// step is only a problem for export: the preview skips it and lets the artist
+/// draw the first zone on the stage.
+pub fn issue_blocks_preview(issue: &Issue) -> bool {
+    !(issue.kind == IssueKind::HotspotInvalid && issue.reason.as_deref() == Some("empty_hotspots"))
+}
+
 /// Every animation asset referenced by the story frame (expressions + backgrounds;
 /// v6 insert/talk references plug in here).
 pub fn animation_references(project: &Project) -> Vec<String> {

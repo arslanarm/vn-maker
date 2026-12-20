@@ -47,6 +47,7 @@ fn full_font_subsets_the_demo_and_measures() {
         PackOptions {
             font: Some(&font),
             font_license: Some(&licence),
+            preview: false,
         },
     )
     .unwrap();

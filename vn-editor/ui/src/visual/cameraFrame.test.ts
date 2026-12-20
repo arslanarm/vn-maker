@@ -107,6 +107,8 @@ describe("camera step values", () => {
       .toEqual({ id: "c", type: "camera", duration_ms: 600, zoom: 1.75, x: 0.4, y: 0.6 });
     expect(zoomText(1.75)).toBe("×1.75");
     expect(aimText(0.405)).toBe("40.5%");
+    expect(zoomText(1.75, "ru")).toBe("×1,75");
+    expect(aimText(0.405, "ru")).toBe("40,5%");
   });
 });
 

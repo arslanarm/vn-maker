@@ -8,7 +8,7 @@ import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import type { StepType } from "./model";
 import { plainWords, stepKindKey, stepSummary } from "./model";
-import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentSounds, momentThumbnail, nextScenes, soundBadge, stepForMoment } from "./moments";
+import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentSounds, momentThumbnail, newMomentPlacement, nextScenes, soundBadge, stepForMoment } from "./moments";
 import { previewFor } from "../assets/preview";
 import { leadInChain } from "./leadIn";
 import { StillImage } from "../visual/StillImage";
@@ -190,8 +190,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
     setMenu({ slot, x: Math.max(8, Math.min(r.left, window.innerWidth - 580)), y: Math.max(8, r.top - 310), trigger: event.currentTarget });
   }
   function insert(slot: number, type: AddType) {
-    const index = slot <= 0 ? 0 : Math.min(steps.length, (moments[slot - 1]?.end ?? steps.length - 1) + 1);
-    onInsert(Math.min(index, steps.length), type);
+    onInsert(newMomentPlacement(steps, scene.exit, slot).index, type);
     setMenu(null);
   }
   function stepKey(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -241,7 +240,12 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
     const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
     items[nextIndex].focus();
   }
-  const menuTitle = (slot: number) => slot >= moments.length ? t("strip.addEnd") : t("strip.addAfter", { number: slot });
+  const menuPlacement = menu ? newMomentPlacement(steps, scene.exit, menu.slot) : null;
+  const menuPlacementText = menuPlacement?.after
+    ? t("strip.goesAfter", { number: menuPlacement.after })
+    : menuPlacement?.beforeChoice
+      ? t("strip.goesBeforeChoice", { number: menuPlacement.beforeChoice })
+      : null;
   return (
     <div className="v2-moments-wrap" data-testid="moment-strip">
       <div className="v2-strip-tools">
@@ -420,8 +424,9 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
         document.body,
       )}
       {menu && createPortal(
-        <div className="v2-add-menu" role="dialog" aria-label={menuTitle(menu.slot)} style={{ left: menu.x, top: menu.y }} data-testid="moment-add-menu" ref={menuRef} onKeyDown={menuKey}>
-          <div className="v2-add-menu-title">{menuTitle(menu.slot)}</div>
+        <div className="v2-add-menu" role="dialog" aria-label={t("strip.newMoment")} style={{ left: menu.x, top: menu.y }} data-testid="moment-add-menu" ref={menuRef} onKeyDown={menuKey}>
+          <div className="v2-add-menu-title">{t("strip.newMoment")}</div>
+          {menuPlacementText && <div className="v2-add-menu-sub" data-testid="moment-add-placement">{menuPlacementText}</div>}
           <div className="v2-add-menu-cols">
             {ADD_GROUPS.map((group) => (
               <div key={group.title}>

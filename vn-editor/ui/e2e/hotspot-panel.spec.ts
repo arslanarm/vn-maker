@@ -105,7 +105,7 @@ for (const locale of ["en", "ru"] as const) {
     await drawFreeShape(page, 0.6, 0.45);
     await expect.poll(async () => (await hotspotsStep(page)).hotspots.length).toBe(2);
 
-    // 3a: «Zone 1, 2…» by order on the cards and on the stage; no ids anywhere but Details.
+    // 3a: «Zone 1, 2…» by order on the cards and on the stage; no ids anywhere.
     const card = (i: number) => panel(page).getByTestId(`hotspot-hotspots[${i}]`);
     await expect(card(0).locator(".hotspot-card-name")).toHaveText(text.zone(1));
     await expect(card(1).locator(".hotspot-card-name")).toHaveText(text.zone(2));
@@ -114,10 +114,8 @@ for (const locale of ["en", "ru"] as const) {
     expect(await page.locator(".stage-hotspots").innerText()).not.toContain("hotspot_");
     for (const input of await panel(page).locator(".stage-hotspots input").all()) expect(await input.inputValue()).not.toMatch(/hotspot_/);
     const fields = panel(page).getByTestId("hotspot-fields");
-    const details = fields.getByTestId("details-fold");
-    await expect(details.locator("summary")).toHaveText(text.details);
-    await details.locator("summary").click();
-    await expect(details.getByTestId("details-text")).toContainText("id: hotspot_2");
+    // F11: an ordinary zone panel has no bug-report details fold.
+    await expect(fields.getByTestId("details-fold")).toHaveCount(0);
     // The hint follows the number on the card and on the stage: «Zone 2 · Door»,
     // plain (no markup) and on one line; a long one ends in … with the full text in the title.
     await expect(fields.locator(".hotspot-note")).toHaveText(text.note);

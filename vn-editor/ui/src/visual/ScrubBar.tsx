@@ -9,15 +9,17 @@ import { playhead, progressAt, scrubLabel, secondsText, stepTime, timeAtPointer 
  * - `noRange`: shake, blur, dim, tint: no start and end to scrub (▶ works);
  * - `old`: an older player template shows the settled still (all greyed);
  * - `instant`: a camera move that takes 0 s jumps at once (▶ works, the track is greyed);
- * - `sceneInstant`: a scrubbable scene change that resolves to no effect (▶ works, the track is greyed). */
-export type ScrubMode = "scrub" | "scene" | "noRange" | "old" | "instant" | "sceneInstant";
+ * - `sceneInstant`: a scrubbable scene change that resolves to no effect (▶ works, the track is greyed);
+ * - `sceneSetTime`: a scene change with an effect at 0 s (▶ works, the track is greyed). */
+export type ScrubMode = "scrub" | "scene" | "noRange" | "old" | "instant" | "sceneInstant" | "sceneSetTime";
 
-const WHY: Record<Exclude<ScrubMode, "scrub">, "scrub.why.scene" | "scrub.why.noRange" | "scrub.why.old" | "scrub.why.instant" | "scrub.why.sceneInstant"> = {
+const WHY: Record<Exclude<ScrubMode, "scrub">, "scrub.why.scene" | "scrub.why.noRange" | "scrub.why.old" | "scrub.why.instant" | "scrub.why.sceneInstant" | "scrub.why.sceneSetTime"> = {
   scene: "scrub.why.scene",
   noRange: "scrub.why.noRange",
   old: "scrub.why.old",
   instant: "scrub.why.instant",
   sceneInstant: "scrub.why.sceneInstant",
+  sceneSetTime: "scrub.why.sceneSetTime",
 };
 
 /** The bar at the bottom of the stage. Editor chrome: never in stills. */

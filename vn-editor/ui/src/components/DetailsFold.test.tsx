@@ -2,13 +2,22 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DetailsFold } from "./DetailsFold";
+import { DetailsFold, showErrorDetails } from "./DetailsFold";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | null = null; let host: HTMLDivElement | null = null;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); root = null; host = null; });
 
 describe("DetailsFold", () => {
+  it("shows only in an error context, never in an ordinary panel", () => {
+    expect(showErrorDetails("error", true)).toBe(true);
+    expect(showErrorDetails("panel", true)).toBe(false);
+    expect(showErrorDetails("error", false)).toBe(false);
+    host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+    act(() => root!.render(<DetailsFold details={{ code: "hotspot", path: "scenes.s.steps[0].hotspots[0]" }} context="panel" />));
+    expect(host.querySelector('[data-testid="details-fold"]')).toBeNull();
+  });
+
   it("is closed by default and copies code/path/raw text", async () => {
     const writeText = vi.fn(async (_text: string) => undefined);
     Object.assign(navigator, { clipboard: { writeText } });

@@ -2745,6 +2745,15 @@ pub fn visual_state_from(
     step_index: usize,
     start: Option<&VisualState>,
 ) -> Result<StateAt, StoryError> {
+    if let Some(scene) = project.scene(scene_id) {
+        if scene
+            .steps
+            .get(step_index)
+            .is_some_and(hotspots_step_is_empty)
+        {
+            return empty_hotspots_state(project, scene, step_index, start);
+        }
+    }
     let (first, first_choice) = replay_to(project, scene_id, step_index, start, false)?;
     if reaches_step(project, scene_id, step_index, &first, first_choice) {
         return Ok(first);
@@ -2770,6 +2779,67 @@ pub fn visual_state_from(
             first
         },
     )
+}
+
+/// A hotspots step with no zone to show: the story consumes it as a silent
+/// step, but the editor's preview still stops at it and shows its scene.
+fn hotspots_step_is_empty(step: &Step) -> bool {
+    let Step::Hotspots {
+        hotspots, views, ..
+    } = step
+    else {
+        return false;
+    };
+    if views.is_empty() {
+        hotspots.is_empty()
+    } else {
+        views.iter().all(|view| view.hotspots.is_empty())
+    }
+}
+
+fn empty_hotspots_state(
+    project: &Project,
+    scene: &crate::model::Scene,
+    step_index: usize,
+    start: Option<&VisualState>,
+) -> Result<StateAt, StoryError> {
+    let mut at = if step_index == 0 {
+        let story = Story::start_at(project, &scene.id)?;
+        StateAt {
+            scene: scene.id.clone(),
+            step: 0,
+            visual: start.cloned().unwrap_or_else(|| story.state.visual.clone()),
+            line: None,
+            choice: None,
+            choice_options: Vec::new(),
+            assumed: Vec::new(),
+            finished: false,
+        }
+    } else {
+        let mut at = visual_state_from(project, &scene.id, step_index - 1, start)?;
+        at.step = step_index;
+        at.line = None;
+        at.choice = None;
+        at.choice_options.clear();
+        at.finished = false;
+        at
+    };
+    at.visual.current_line = None;
+    if let Some(Step::Hotspots { views, .. }) = scene.steps.get(step_index) {
+        if let Some(view) = views.first() {
+            if let Some(background) = &view.background {
+                at.visual.background = Some(background.clone());
+            }
+            if let Some(camera) = &view.camera {
+                at.visual.camera = CameraState {
+                    zoom: camera.zoom,
+                    x: camera.x,
+                    y: camera.y,
+                };
+            }
+        }
+    }
+    Ok(at)
 }
 
 /// The stage a scene opens on when `chain` leads into it, oldest scene first:
