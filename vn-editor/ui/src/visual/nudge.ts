@@ -1,6 +1,7 @@
 // Pure keyboard nudge helpers for Wave 8 C-editor.
 import type { Point, Rect, VisualLayout } from "./geometry";
 import { clampRect, placeByPositioning, type Positioning } from "./geometry";
+import { wholePixels } from "./wholePixels";
 
 export const NUDGE_STEP_THEME_UNITS = 1;
 export const NUDGE_LARGE_STEP_THEME_UNITS = 10;
@@ -57,8 +58,9 @@ export function nudgePositioning(
   return {
     anchor: wanted.anchor,
     offset: {
-      x: round3(positioning.offset.x + (moved.x - current.x) / layout.scale_x),
-      y: round3(positioning.offset.y + (moved.y - current.y) / layout.scale_y),
+      // Whole pixels: from a stored 105.642 (shown 106) → 107 (#43fneev6).
+      x: wholePixels(positioning.offset.x + (moved.x - current.x) / layout.scale_x),
+      y: wholePixels(positioning.offset.y + (moved.y - current.y) / layout.scale_y),
     },
   };
 }
@@ -80,9 +82,6 @@ export function nudgeFraction(
   };
 }
 
-function round3(value: number): number {
-  return Math.round(value * 1000) / 1000;
-}
 
 function round6(value: number): number {
   return Math.round(value * 1_000_000) / 1_000_000;
