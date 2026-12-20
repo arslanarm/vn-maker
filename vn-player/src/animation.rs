@@ -526,7 +526,7 @@ mod tests {
             AnimationMode::Loop,
             AnimationMode::PingPong,
         ] {
-            let d = def(mode.clone(), &[50, 50, 50], 1, Some(2));
+            let d = def(mode, &[50, 50, 50], 1, Some(2));
             let reduced = instant_for(&d, InstantPhase::Running, false, true);
             assert_eq!(reduced.frame, 2, "reduce_motion always uses rest_frame");
             assert!(reduced.done);

@@ -952,7 +952,7 @@ pub(crate) fn sprite_rect(
         .and_then(|a| asset_dims(bundle, textures, a))
         .unwrap_or((1.0, 2.0));
     let _ = theme;
-    let aspect = tw as f32 / th.max(1.0) as f32;
+    let aspect = tw / th.max(1.0);
     let base = crate::layout::sprite_stage_rect(
         sw as f32,
         sh as f32,
@@ -1413,11 +1413,11 @@ fn style_or(style: &vn_core::theme::ButtonStyle) -> String {
 }
 
 /// Which hint-button image to draw for the current enabled/hover state.
-pub(super) fn hint_button_art<'a>(
-    hint: &'a vn_core::theme::HintButton,
+pub(super) fn hint_button_art(
+    hint: &vn_core::theme::HintButton,
     enabled: bool,
     hovered: bool,
-) -> Option<&'a str> {
+) -> Option<&str> {
     if enabled && hovered {
         hint.hover_image.as_deref().or(hint.image.as_deref())
     } else {
@@ -1427,7 +1427,7 @@ pub(super) fn hint_button_art<'a>(
 
 fn shape_bounds(shape: &ScreenShape) -> Rect {
     match shape {
-        ScreenShape::Rect(r) => r.clone(),
+        ScreenShape::Rect(r) => *r,
         ScreenShape::Polygon(points) => {
             let mut min_x = f64::INFINITY;
             let mut min_y = f64::INFINITY;
@@ -1639,8 +1639,8 @@ fn draw_tooltip(text: &str, x: f32, y: f32, theme: &Theme, layout: &UiLayout, fo
     });
     let w = boxed.width;
     let h = boxed.height;
-    let bx = (x + 14.0).min(layout.window_w as f32 - w).max(0.0);
-    let by = (y + 18.0).min(layout.window_h as f32 - h).max(0.0);
+    let bx = (x + 14.0).min(layout.window_w - w).max(0.0);
+    let by = (y + 18.0).min(layout.window_h - h).max(0.0);
     if let Some(bg) = ts.background.as_deref() {
         draw_rectangle(bx, by, w, h, with_opacity(theme_color(bg), ts.opacity));
     }
@@ -1813,9 +1813,11 @@ mod tests {
         // Hint is hidden without an eligible required target.
         assert!(hint_control_visible(true));
         assert!(!hint_control_visible(false));
-        let mut hint = vn_core::theme::HintButton::default();
-        hint.image = Some("assets/images/hint.png".into());
-        hint.hover_image = Some("assets/images/hint_hover.png".into());
+        let mut hint = vn_core::theme::HintButton {
+            image: Some("assets/images/hint.png".into()),
+            hover_image: Some("assets/images/hint_hover.png".into()),
+            ..Default::default()
+        };
         assert_eq!(
             hint_button_art(&hint, true, false),
             Some("assets/images/hint.png")
