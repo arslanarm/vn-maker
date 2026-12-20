@@ -228,6 +228,11 @@ test("tutorial: Help menu opens tutorial, reset dialog is Escape-dismissable, ru
   await page.getByTestId("help-open-tutorial").click();
   await expect(page.getByTestId("tutorial-panel")).toBeVisible();
   await expect(page.getByTestId("tutorial-panel")).toContainText("Ваша первая новелла");
+  // The project the editor names is called the same (#cq8bprge); Anna's own lines stay on «ты».
+  const project = () =>
+    page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().snapshot?.project ?? null);
+  await expect.poll(async () => (await project())?.meta.title).toBe("Ваша первая новелла");
+  expect(JSON.stringify((await project())?.scenes)).toContain("это твоя первая визуальная новелла");
   await page.getByTestId("tutorial-reset").click();
   await expect(page.getByTestId("tutorial-reset-dialog")).toBeVisible();
   await page.keyboard.press("Escape");

@@ -2354,7 +2354,7 @@ fn examples_tutorial_variants_export_as_is_to_web() {
     fake_templates(&templates);
     let out = dir.join("out");
     let tutorial = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../examples/tutorial");
-    for (lang, title) in [("en", "Your First VN"), ("ru", "Твоя первая новелла")] {
+    for (lang, title) in [("en", "Your First VN"), ("ru", "Ваша первая новелла")] {
         let project = tutorial.join(lang);
         let report = export(
             &project,
