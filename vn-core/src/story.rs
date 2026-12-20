@@ -2575,6 +2575,89 @@ mod tests {
         seen.insert(a.clone());
         assert!(seen.contains(&a));
     }
+
+    fn demo_project() -> Project {
+        crate::files::from_files([
+            (
+                "project.json",
+                include_str!("../../examples/demo/project.json"),
+            ),
+            (
+                "characters/anna.json",
+                include_str!("../../examples/demo/characters/anna.json"),
+            ),
+            (
+                "characters/mira.json",
+                include_str!("../../examples/demo/characters/mira.json"),
+            ),
+            (
+                "scenes/rooftop.json",
+                include_str!("../../examples/demo/scenes/rooftop.json"),
+            ),
+            (
+                "scenes/talk.json",
+                include_str!("../../examples/demo/scenes/talk.json"),
+            ),
+            (
+                "scenes/hallway.json",
+                include_str!("../../examples/demo/scenes/hallway.json"),
+            ),
+        ])
+        .expect("demo project")
+    }
+
+    /// QA F2 (#nxnj7eyy): "Play from here" at Rooftop's moment 2 opened on a
+    /// black stage. Started just before a step, the story stands on the
+    /// stage the still of the moment before shows, then runs that step.
+    #[test]
+    fn a_story_started_mid_scene_stands_on_the_stage_the_earlier_steps_built() {
+        let project = demo_project();
+        let at = project
+            .scene("rooftop")
+            .unwrap()
+            .steps
+            .iter()
+            .position(|step| step.id() == "s5")
+            .unwrap();
+        let state = story_state_before(&project, "rooftop", at, None).unwrap();
+        let still = visual_state_at(&project, "rooftop", at).unwrap();
+        assert_eq!(state.step, at);
+        assert_eq!(state.step_id.as_deref(), Some("s5"));
+        assert_eq!(
+            state.visual.background.as_deref(),
+            Some("assets/images/bg_rooftop.png")
+        );
+        assert_eq!(state.visual.background, still.visual.background);
+        assert_eq!(
+            state.visual.sprites_in_draw_order(),
+            still.visual.sprites_in_draw_order()
+        );
+        assert!(
+            state.visual.sprite("anna").is_some(),
+            "Anna is on the stage"
+        );
+        assert_eq!(
+            state
+                .visual
+                .music
+                .as_ref()
+                .map(|music| music.asset.as_str()),
+            Some("assets/audio/theme.ogg")
+        );
+        assert!(state.pending.is_none() && !state.finished);
+
+        // Running it shows the moment's own line on that stage.
+        let mut story = Story::from_state(&project, state).unwrap();
+        assert!(matches!(story.advance(), Event::Line { .. }));
+        assert_eq!(story.state().visual.background, still.visual.background);
+
+        // At the first step: the clean stage, as before.
+        let first = story_state_before(&project, "rooftop", 0, None).unwrap();
+        assert_eq!(first.step, 0);
+        assert!(first.visual.background.is_none());
+        // Past the end of an unknown scene: a plain error.
+        assert!(story_state_before(&project, "nope", 1, None).is_err());
+    }
 }
 
 /// State of the stage at a given step (for the editor's still preview).
@@ -2668,6 +2751,45 @@ pub fn carried_visual(
         carried = Some(visual);
     }
     Ok(carried)
+}
+
+/// The story standing just before step `step_index` of `scene_id`, ready to
+/// run it: the stage the earlier steps built (the same replay as
+/// [`visual_state_from`], so it matches the still of the moment before) and
+/// the last line in the backlog. "Play from here" and the editor's scrub both
+/// start here, so neither opens on a stage the still does not show.
+/// `start` is the stage the scene opens on (`None`: a clean stage). Variables
+/// keep their defaults, as in the still.
+pub fn story_state_before(
+    project: &Project,
+    scene_id: &str,
+    step_index: usize,
+    start: Option<&VisualState>,
+) -> Result<StoryState, StoryError> {
+    let scene = project
+        .scene(scene_id)
+        .ok_or_else(|| StoryError::UnknownScene {
+            id: scene_id.to_string(),
+        })?;
+    let mut state = Story::start_at(project, scene_id)?.state.clone();
+    if let Some(start) = start {
+        state.visual = start.clone();
+    }
+    if step_index == 0 {
+        return Ok(state);
+    }
+    let before = visual_state_from(project, scene_id, step_index - 1, start)?;
+    state.step = step_index.min(scene.steps.len());
+    state.step_id = scene
+        .steps
+        .get(state.step)
+        .map(|step| step.id().to_string())
+        .filter(|id| !id.is_empty());
+    state.visual = before.visual;
+    state.backlog = before.line.into_iter().collect();
+    state.pending = None;
+    state.finished = false;
+    Ok(state)
 }
 
 /// Whether a replay shows the selected step: it is still in the scene and, at
