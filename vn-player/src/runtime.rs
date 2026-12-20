@@ -5877,10 +5877,9 @@ fn apply_still_request<'a>(
             *story = moment.story;
             ui.story_screen = moment.screen;
             ui.still_choice_options = moment.choice_options;
+            // `play` is never set with `exit` (preview::parse_query).
             ui.still_play = request.play;
-            if !request.exit {
-                still_play_hotspots(story, request.play);
-            }
+            still_play_hotspots(story, request.play);
             ui.menu = None;
             ui.auto_wait = 0.0;
             camera_snap(story.visual().camera);

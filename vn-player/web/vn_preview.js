@@ -270,10 +270,13 @@
     if (data.play === true) {
       params.set("play", "1");
       // Keys reach the game only through the focused canvas (macroquad's
-      // `canvas.onkeydown`); the editor focuses this frame, we focus the canvas.
+      // `canvas.onkeydown`). The editor focuses this frame when the mode turns
+      // on; we pass that focus on to the canvas. A frame without focus never
+      // takes it: the mode stays on while the artist types in the editor's
+      // fields, and every edit sends a new still (#hmr64dus review).
       try {
         var canvas = document.getElementById("glcanvas");
-        if (canvas && document.activeElement !== canvas) canvas.focus();
+        if (canvas && document.hasFocus() && document.activeElement !== canvas) canvas.focus();
       } catch (e) {}
     }
     var query = "?" + params.toString();

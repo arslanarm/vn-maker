@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 /** Load the bridge into a stub page and return its message handler and wasm imports. */
-function load(search, canvas = null) {
+function load(search, canvas = null, frameFocus = { has: true }) {
   const listeners = [];
   const env = {};
   const wasm_memory = { buffer: new ArrayBuffer(1 << 16) };
@@ -14,7 +14,12 @@ function load(search, canvas = null) {
   };
   vm.runInNewContext(readFileSync(new URL("./vn_preview.js", import.meta.url), "utf8"), {
     window,
-    document: { referrer: "", activeElement: null, getElementById: (id) => (id === "glcanvas" ? canvas : null) },
+    document: {
+      referrer: "",
+      activeElement: null,
+      hasFocus: () => frameFocus.has,
+      getElementById: (id) => (id === "glcanvas" ? canvas : null),
+    },
     URLSearchParams,
     TextEncoder,
     Uint8Array,
@@ -63,5 +68,22 @@ test("show_state with play asks for «Как видит игрок» and focuses
   assert.equal(focused, 1, "keys reach macroquad only through the focused canvas");
   page.send({ type: "show_state", scene: "rooftop", step: "zones", still: true });
   assert.equal(page.still(), "?scene=rooftop&step=zones&still=1&audio=0");
+  assert.equal(focused, 1);
+});
+
+test("show_state with play never takes the focus from the editor (#hmr64dus review)", () => {
+  // The artist types a zone's tooltip with «Как видит игрок» on: each edit
+  // sends a new still with play while the focus is in the editor's field.
+  let focused = 0;
+  const frameFocus = { has: false };
+  const page = load("?scene=start&still=1", { focus: () => (focused += 1) }, frameFocus);
+  for (let edit = 0; edit < 3; edit += 1) {
+    page.send({ type: "show_state", scene: "rooftop", step: "zones", still: true, play: true });
+    assert.equal(page.still(), "?scene=rooftop&step=zones&still=1&audio=0&play=1");
+  }
+  assert.equal(focused, 0, "a frame without focus leaves the editor's field focused");
+  // The editor focuses the frame when the mode turns on: the canvas follows.
+  frameFocus.has = true;
+  page.send({ type: "show_state", scene: "rooftop", step: "zones", still: true, play: true });
   assert.equal(focused, 1);
 });

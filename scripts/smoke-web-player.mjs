@@ -870,6 +870,33 @@ async function runHotspotsPlaySmoke(browser) {
     if (after.scene !== ZONES.scene || after.step !== step) {
       throw new Error(`hotspots play: the still left its step: ${JSON.stringify(after)}`);
     }
+
+    // The mode stays on while the artist types a zone's tooltip in the editor:
+    // every edit sends a new still with play, and none may take the focus.
+    await page.evaluate(({ scene, step }) => {
+      const field = document.createElement("input");
+      field.id = "zone-tooltip";
+      field.style.cssText = "position:fixed;left:0;top:0;width:200px";
+      field.addEventListener("input", () => {
+        document.querySelector("iframe").contentWindow.postMessage(
+          { type: "show_state", scene, step, still: true, play: true },
+          "*",
+        );
+      });
+      document.body.appendChild(field);
+      field.focus();
+    }, ZONES);
+    for (const letters of ["Do", "or"]) {
+      await page.keyboard.type(letters);
+      await settle();
+    }
+    const typed = await page.evaluate(() => ({
+      value: document.getElementById("zone-tooltip").value,
+      focused: document.activeElement?.id ?? document.activeElement?.tagName,
+    }));
+    if (typed.value !== "Door" || typed.focused !== "zone-tooltip") {
+      throw new Error(`hotspots play: a still with play took the focus from the editor's field: ${JSON.stringify(typed)}`);
+    }
   } finally {
     activePage = null;
     await context.close();
@@ -905,7 +932,7 @@ async function main() {
     await runMenuPreviewSwapSmoke(browser);
     console.log("ok: menu previews stay drawn across swaps and card switches (Title/Settings)");
     await runHotspotsPlaySmoke(browser);
-    console.log("ok: «Как видит игрок» on a zones still (hover tooltip, click visited without its action, Space, Tab, H)");
+    console.log("ok: «Как видит игрок» on a zones still (hover tooltip, click visited without its action, Space, Tab, H, typing in the editor keeps its focus)");
     if (consoleErrors.length > 0) {
       throw new Error(`console errors / glBindTexture warnings:\n${consoleErrors.join("\n")}`);
     }

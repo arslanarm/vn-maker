@@ -402,7 +402,7 @@ pub struct PreviewStart {
     pub exit: bool,
     /// `?play=1` (`still_play_version`): «Как видит игрок» in the editor. The
     /// still takes the player's mouse and keys on its hotspots (see
-    /// [`still_input`]).
+    /// [`still_input`]). Never set together with `exit`.
     pub play: bool,
     /// `?lead_in=a,b` (`still_lead_in_version`): the scenes that lead into
     /// `scene`, oldest first. The still opens on the stage they leave, as in
@@ -615,7 +615,8 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
         audio: audio && !still,
         still,
         exit,
-        play: play && still,
+        // The scene's closing choice has no hotspots step to play.
+        play: play && still && !exit,
         lead_in,
     })
 }
@@ -962,6 +963,9 @@ mod tests {
         assert!(!parse_query("?scene=s&step=h&still=1").unwrap().play);
         // A running preview plays anyway; the flag means nothing there.
         assert!(!parse_query("?scene=s&play=1").unwrap().play);
+        // The closing choice (`exit`) has no zones: the first frame and a
+        // queued still read the same flag, so neither makes a step pending.
+        assert!(!parse_query("?scene=s&still=1&exit=1&play=1").unwrap().play);
     }
 
     #[test]
