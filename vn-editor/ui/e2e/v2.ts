@@ -1,14 +1,23 @@
 import { expect, type Page } from "@playwright/test";
 
+/** Switch the strip to one card per moment or per step, converging even if a
+ * toggle click is lost or the mode changes while the click runs. Waits on the
+ * strip's own mode attribute instead of a one-shot visibility check. */
+export async function setStripMode(page: Page, target: "moments" | "steps") {
+  const strip = page.getByTestId("moment-strip");
+  await expect(strip).toHaveAttribute("data-strip-mode", /^(moments|steps)$/);
+  await expect(async () => {
+    if ((await strip.getAttribute("data-strip-mode")) !== target) {
+      await page.getByTestId("strip-mode-toggle").click();
+    }
+    await expect(strip).toHaveAttribute("data-strip-mode", target, { timeout: 1500 });
+  }).toPass({ timeout: 10_000 });
+  await expect(page.getByTestId(target === "moments" ? "strip-moments" : "strip-steps")).toBeVisible();
+}
+
 /** Switch the moment strip to one card per step. */
 export async function everyStep(page: Page) {
-  await expect(page.getByTestId("strip-steps").or(page.getByTestId("strip-moments"))).toBeVisible();
-  // Click only when the other strip is the one on screen: never trust a
-  // transient false of the target's `isVisible()`.
-  if (await page.getByTestId("strip-moments").isVisible()) {
-    await page.getByTestId("strip-mode-toggle").click();
-  }
-  await expect(page.getByTestId("strip-steps")).toBeVisible();
+  await setStripMode(page, "steps");
 }
 
 /** Select a step card in the strip; opens its v2 panel. */
@@ -20,14 +29,7 @@ export async function selectStep(page: Page, index: number) {
 
 /** Back to one card per moment (closes a step panel, as the shell does). */
 export async function showMoments(page: Page) {
-  // The strip may not be drawn yet: decide only once it shows either mode (#3wk99z9q).
-  await expect(page.getByTestId("strip-steps").or(page.getByTestId("strip-moments"))).toBeVisible();
-  // Click whenever the moments are not the strip on screen: a transient false
-  // of `strip-steps.isVisible()` must not skip the toggle.
-  if (!(await page.getByTestId("strip-moments").isVisible())) {
-    await page.getByTestId("strip-mode-toggle").click();
-  }
-  await expect(page.getByTestId("strip-moments")).toBeVisible();
+  await setStripMode(page, "moments");
 }
 
 /** Select the first/last step card whose summary contains the text. */
