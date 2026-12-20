@@ -52,6 +52,7 @@ import {
 import { AssetPicker } from "../components/AssetPicker";
 import { useEditor } from "../store";
 import { effectiveAnchor, usualAnchorFor } from "../visual/geometry";
+import { editShift, isShiftPath, shownShift, wholePixels } from "../visual/wholePixels";
 import { assetCreditsEmpty } from "../project/assetCreditsScreen";
 import type { Issue } from "../gen/Issue";
 import { matchesIssueField, rowIssueMessage, rowIssues, type RowNumberShape } from "../problems/fieldIssues";
@@ -400,7 +401,8 @@ export function SettingControl({
           onFocus={() => setAutoDraft("")}
           onChange={(event) => {
             setAutoDraft(event.target.value);
-            if (event.target.value !== "" && Number.isFinite(Number(event.target.value))) onChange(Number(event.target.value));
+            const typed = Number(event.target.value);
+            if (event.target.value !== "" && Number.isFinite(typed)) onChange(isShiftPath(setting.path) ? wholePixels(typed) : typed);
           }}
           onBlur={() => setAutoDraft(null)}
         />
@@ -509,10 +511,15 @@ export function SettingControl({
   if (control === "place" && isObject) {
     const point = shown as { x: number; y: number };
     if (setting.show === "percent") return <FreePlacePad value={point} label={label} onChange={onChange} />;
+    // «Сдвиг» is whole pixels: shown rounded, an edit writes an integer, the
+    // other axis keeps what was saved (#43fneev6).
+    const whole = isShiftPath(setting.path);
+    const visible = whole ? shownShift(point) : point;
+    const edit = (axis: "x" | "y", typed: number) => onChange(whole ? editShift(point, axis, typed) : { ...point, [axis]: typed });
     return (
       <span className="v2-field-unit">
-        <NumberField label={`${label} X`} value={point.x ?? 0} min={setting.min ?? -10000} max={setting.max ?? 10000} step={1} onChange={(x) => onChange({ ...point, x })} />
-        <NumberField label={`${label} Y`} value={point.y ?? 0} min={setting.min ?? -10000} max={setting.max ?? 10000} step={1} onChange={(y) => onChange({ ...point, y })} />
+        <NumberField label={`${label} X`} value={visible.x ?? 0} min={setting.min ?? -10000} max={setting.max ?? 10000} step={1} onChange={(x) => edit("x", x)} />
+        <NumberField label={`${label} Y`} value={visible.y ?? 0} min={setting.min ?? -10000} max={setting.max ?? 10000} step={1} onChange={(y) => edit("y", y)} />
         {unit && <em>{unit}</em>}
       </span>
     );

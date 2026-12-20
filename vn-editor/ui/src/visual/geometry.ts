@@ -2,6 +2,8 @@
 // Canvas coordinates are the player's canvas pixels; theme units are converted
 // through the layout reported by the player (`vn-visual-layout`).
 
+import { wholePixels } from "./wholePixels";
+
 export interface Point {
   x: number;
   y: number;
@@ -136,8 +138,9 @@ export function dragRectToPlacement(draftRect: Rect, layout: VisualLayout): Posi
   return {
     anchor,
     offset: {
-      x: round3((elementPoint.x - areaPoint.x) / layout.scale_x),
-      y: round3((elementPoint.y - areaPoint.y) / layout.scale_y),
+      // Whole pixels, as the «Сдвиг» field shows them (#43fneev6).
+      x: wholePixels((elementPoint.x - areaPoint.x) / layout.scale_x),
+      y: wholePixels((elementPoint.y - areaPoint.y) / layout.scale_y),
     },
   };
 }
