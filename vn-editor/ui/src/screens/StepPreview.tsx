@@ -11,6 +11,7 @@ import { visualStateAt, type VisualStateAt } from "../scene/visual-state";
 import { parseRichText, type RichRun } from "../rich/rich-text";
 import { DEFAULT_THEME } from "../theme/defaults";
 import { endsHotspotEdit, hotspotsStepShown, stillPlays, useHotspotEdit, type StageSelection } from "../scene/hotspot-edit";
+import { hotspotClickNote, isHotspotVisit, visitedZone, type HotspotVisit, type ZonesStepLike } from "../scene/hotspotClickNote";
 import { pointerMayDrag, stillRequestKey, stillSettled } from "../scene/stillSettled";
 import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
@@ -136,6 +137,12 @@ export function StepPreview({
     if (play) frameFor(visibleSlotRef.current)?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [play]);
+  // The last zone clicked «Как видит игрок» (still_play_version 2, #zaukrwkt):
+  // the editor says what the game would do. Only the editor's state: the
+  // project is untouched. Gone when the mode ends or another moment is shown;
+  // the next click replaces it.
+  const [zoneVisit, setZoneVisit] = useState<HotspotVisit | null>(null);
+  useEffect(() => setZoneVisit(null), [play, shownKey]);
   // The effect opened from a chip of this moment (frame 08).
   const openedEffect = useStage((state) => state.effect);
   const effect = effectInMoment(openedEffect, scene, stepIndex);
@@ -249,6 +256,10 @@ export function StepPreview({
         swap_project?: boolean; max_swap_bytes?: number;
       } | null;
       if (!data) return;
+      if (isHotspotVisit(data)) {
+        if (playRef.current && data.scene === scene.id && data.step === stepIndex) setZoneVisit(data);
+        return;
+      }
       if (data.type === "vn-preview-capabilities") {
         swapSupported.current = Boolean(data.swap_project);
         swapCapabilities.current = { max: Number(data.max_swap_bytes ?? PREVIEW_SWAP_LIMIT_BYTES) };
@@ -596,6 +607,10 @@ export function StepPreview({
     [project?.scenes],
   );
   const assumedLine = stateAt ? stageAssumedLine(leadIn, stateAt.assumed ?? [], scene, titles) : null;
+  const clickedZone = play && zoneVisit ? visitedZone(scene.steps[zoneVisit.step] as unknown as ZonesStepLike | undefined, zoneVisit) : null;
+  const zoneNote = clickedZone && zoneVisit
+    ? hotspotClickNote(clickedZone, scene.steps[zoneVisit.step] as unknown as ZonesStepLike, zoneVisit, (id) => titles[id] || id)
+    : null;
 
   return (
     <section className={`panel step-preview-panel${visible ? "" : " collapsed"}`} data-testid="step-preview">
@@ -638,6 +653,11 @@ export function StepPreview({
           {assumedLine ? (
             <p className="muted preview-assumed" data-testid="preview-assumed">
               {assumedLine}
+            </p>
+          ) : null}
+          {zoneNote ? (
+            <p className="project-added-note hotspot-click-note" role="status" data-testid="hotspot-click-note" data-hotspot={zoneVisit?.hotspot_id}>
+              {zoneNote}
             </p>
           ) : null}
           {error !== null && (bannerSlot
