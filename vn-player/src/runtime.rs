@@ -132,9 +132,10 @@ fn start_story_at<'a>(
         .iter()
         .position(|step| step.id() == step_id)
         .ok_or_else(|| format!("unknown step `{step_id}` in scene `{scene}`"))?;
-    let mut state = story.state().clone();
-    state.step = index;
-    state.step_id = Some(step_id.to_string());
+    // "Play from here" (#nxnj7eyy F2): stand on the stage the earlier steps
+    // built, the same as the still of the moment before, not a black stage.
+    let state = vn_core::story::story_state_before(project, scene, index, None)
+        .map_err(|error| error.to_string())?;
     Story::from_state(project, state)
         .map_err(|error| error.to_string())
         .map(|story| story.with_transition_defaults(&theme.transitions))
@@ -319,6 +320,9 @@ async fn run_loaded(
         camera_snap(story.visual().camera);
         inserts_reset(story.visual());
     } else if start_scene.is_some() {
+        // "Play from here" starts on the stage the earlier steps built
+        // (#nxnj7eyy F2): draw it and play its music before the first step.
+        stage_restore(story.visual(), &mut audio, &persistent.settings);
         pump(
             &mut story,
             &bundle,
@@ -4058,13 +4062,7 @@ fn load_slot<'a>(
     {
         Ok(restored) => {
             *story = restored;
-            camera_snap(story.visual().camera);
-            inserts_reset(story.visual());
-            sprite_anims_reset();
-            sprites_sync(story.visual());
-            effects_reset(&story.visual().effects);
-            bg_transition_reset();
-            scene_transition_finish();
+            stage_restore(story.visual(), audio, &persistent.settings);
             set_pump_stalled(false);
             anim_reset(AnimPhase::Settled);
             set_menu(ui, None);
@@ -4072,15 +4070,6 @@ fn load_slot<'a>(
             ui.game_thumbnail = None;
             ui.capture_game_frame = false;
             ui.auto_wait = 0.0;
-            if let Some(music) = story.visual().music.as_ref() {
-                audio.set_music(
-                    Some(&music.asset),
-                    music.looping,
-                    music_gain(&persistent.settings),
-                );
-            } else {
-                audio.stop_music();
-            }
             if let Some(line) = story.visual().current_line.clone() {
                 let caption = line.presentation == vn_core::model::LinePresentation::Caption;
                 let speaker_present = line.speaker_name.is_some();
@@ -4292,6 +4281,24 @@ impl SliderSpec {
 }
 
 /// The slider specification for a settings row, or `None` for toggles/Back.
+/// Puts the runtime's stage (camera, background, sprites, inserts, effects,
+/// music) on `visual` at once, with nothing animating. Shared by loading a
+/// save and by "Play from here", which both start on a stage built elsewhere.
+fn stage_restore(visual: &vn_core::story::VisualState, audio: &mut Audio, settings: &Settings) {
+    camera_snap(visual.camera);
+    inserts_reset(visual);
+    sprite_anims_reset();
+    sprites_sync(visual);
+    effects_reset(&visual.effects);
+    bg_transition_reset();
+    scene_transition_finish();
+    if let Some(music) = visual.music.as_ref() {
+        audio.set_music(Some(&music.asset), music.looping, music_gain(settings));
+    } else {
+        audio.stop_music();
+    }
+}
+
 fn music_gain(settings: &Settings) -> f32 {
     crate::audio::effective_volume(
         settings.master_volume,
@@ -5872,23 +5879,12 @@ fn scrub_moment<'a>(
         .iter()
         .position(|step| step.id() == step_id)
         .ok_or_else(|| format!("unknown step `{step_id}`"))?;
-    let base = Story::start_at(project, scene_id).map_err(|error| error.to_string())?;
-    let mut story = if index == 0 {
-        base.with_transition_defaults(transitions)
-    } else {
-        let before = vn_core::story::visual_state_at(project, scene_id, index - 1)
-            .map_err(|error| error.to_string())?;
-        let mut state = base.state().clone();
-        state.step = index;
-        state.step_id = Some(step_id.to_string());
-        state.visual = before.visual;
-        state.backlog = before.line.into_iter().collect();
-        state.pending = None;
-        state.finished = false;
-        Story::from_state(project, state)
-            .map_err(|error| error.to_string())?
-            .with_transition_defaults(transitions)
-    };
+    // The same start as "Play from here": the stage the earlier steps built.
+    let state = vn_core::story::story_state_before(project, scene_id, index, None)
+        .map_err(|error| error.to_string())?;
+    let mut story = Story::from_state(project, state)
+        .map_err(|error| error.to_string())?
+        .with_transition_defaults(transitions);
     // Settle whatever was running, then stand in the moment before.
     let before = story.visual().clone();
     scene_transition_finish();
@@ -16836,6 +16832,36 @@ mod tests {
 
         let missing = start_story_at(&project, "s", Some("nope"), &theme).unwrap_err();
         assert!(missing.contains("unknown step `nope`"), "{missing}");
+    }
+
+    #[test]
+    fn play_from_a_moment_starts_on_the_stage_of_its_still() {
+        // #nxnj7eyy F2: "Play from here" on Rooftop's moment 2 (step s5) stood
+        // on a black stage. It must stand where the still of moment 2 does.
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../examples/demo");
+        let packed = vn_export::pack_project_dir(root).expect("demo packs");
+        let bundle = Bundle::open(&packed).expect("demo bundle opens");
+        let project = bundle.project();
+        let theme = Theme::default();
+        let story = start_story_at(project, "rooftop", Some("s5"), &theme).expect("start at s5");
+        assert_eq!(story.state().step_id.as_deref(), Some("s5"));
+        let still = vn_core::story::visual_state_at(project, "rooftop", story.state().step)
+            .expect("still of s5");
+        let visual = story.visual();
+        assert!(
+            visual.background.is_some(),
+            "a background, not a black stage"
+        );
+        assert_eq!(visual.background, still.visual.background);
+        let ids = |v: &vn_core::story::VisualState| {
+            v.sprites_in_draw_order()
+                .into_iter()
+                .map(|(id, _)| id.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(visual), ids(&still.visual));
+        assert!(!ids(visual).is_empty(), "Anna stands on the stage");
+        assert_eq!(visual.music, still.visual.music);
     }
 
     #[test]
