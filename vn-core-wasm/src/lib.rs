@@ -243,22 +243,34 @@ pub fn visual_state_at(
     .to_string()
 }
 
-/// The stage "Play from here" starts on at `step_id` of `scene` (the one the
-/// earlier steps built, `story_state_before`), for the browser mock's player:
-/// `{"step": n, "background": .., "sprites": [ids in draw order], "music": ..}`.
+/// The stage "Play from here" starts on at `step_id` of `scene` (empty: the
+/// scene's start), on the stage the scenes in `lead_in` left (the chain the
+/// still gets; `play_start_state`, the player's own start), for the browser
+/// mock's player: `{"step": n, "background": .., "sprites": [ids in draw
+/// order], "music": ..}`.
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub fn play_start_stage(project_json: &str, scene: &str, step_id: &str) -> String {
+pub fn play_start_stage(
+    project_json: &str,
+    scene: &str,
+    step_id: &str,
+    lead_in: Vec<String>,
+) -> String {
     let project: Project = match serde_json::from_str(project_json) {
         Ok(project) => project,
         Err(error) => return error_json(error),
     };
-    let Some(index) = project
-        .scene(scene)
-        .and_then(|found| found.steps.iter().position(|step| step.id() == step_id))
-    else {
+    let index = if step_id.is_empty() {
+        Some(0)
+    } else {
+        project
+            .scene(scene)
+            .and_then(|found| found.steps.iter().position(|step| step.id() == step_id))
+    };
+    let Some(index) = index else {
         return error_json(format!("unknown step `{step_id}` in scene `{scene}`"));
     };
-    let state = match vn_core::story::story_state_before(&project, scene, index, None) {
+    let chain: Vec<&str> = lead_in.iter().map(String::as_str).collect();
+    let state = match vn_core::story::play_start_state(&project, scene, index, &chain) {
         Ok(state) => state,
         Err(error) => return error_json(error),
     };

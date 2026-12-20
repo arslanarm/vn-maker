@@ -2610,6 +2610,50 @@ mod tests {
     /// black stage. Started just before a step, the story stands on the
     /// stage the still of the moment before shows, then runs that step.
     #[test]
+    fn play_starts_on_the_stage_the_still_shows_including_the_lead_in() {
+        let project = demo_project();
+        // Talking with Anna opens on Rooftop's stage (its still says so).
+        let still = visual_state_from(
+            &project,
+            "talk",
+            2,
+            carried_visual(&project, &["rooftop"]).unwrap().as_ref(),
+        )
+        .unwrap();
+        assert_eq!(
+            still.visual.background.as_deref(),
+            Some("assets/images/bg_rooftop.png")
+        );
+        // Moment 1 (the scene's start) and a later step stand on that stage.
+        let start = play_start_state(&project, "talk", 0, &["rooftop"]).unwrap();
+        assert_eq!(start.step, 0);
+        assert_eq!(start.visual.background, still.visual.background);
+        let later = play_start_state(&project, "talk", 2, &["rooftop"]).unwrap();
+        assert_eq!(later.visual.background, still.visual.background);
+        let ids = |visual: &VisualState| {
+            visual
+                .sprites_in_draw_order()
+                .into_iter()
+                .map(|(id, _)| id.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(&later.visual), ids(&still.visual));
+        // Without a lead-in nothing changes: the same as before.
+        assert_eq!(
+            play_start_state(&project, "rooftop", 4, &[]).unwrap(),
+            story_state_before(&project, "rooftop", 4, None).unwrap()
+        );
+        assert_eq!(
+            play_start_state(&project, "talk", 0, &[])
+                .unwrap()
+                .visual
+                .background,
+            None
+        );
+        assert!(play_start_state(&project, "talk", 0, &["nowhere"]).is_err());
+    }
+
+    #[test]
     fn a_story_started_mid_scene_stands_on_the_stage_the_earlier_steps_built() {
         let project = demo_project();
         let at = project
@@ -2790,6 +2834,21 @@ pub fn story_state_before(
     state.pending = None;
     state.finished = false;
     Ok(state)
+}
+
+/// The story "Play from here" and the editor's scrub start from: the stage
+/// the scenes leading in left ([`carried_visual`] of `lead_in`, the same chain
+/// and function the still uses), then the steps before `step_index`
+/// ([`story_state_before`]). An empty chain is a clean stage, as before
+/// (#f7na4bzp).
+pub fn play_start_state(
+    project: &Project,
+    scene_id: &str,
+    step_index: usize,
+    lead_in: &[&str],
+) -> Result<StoryState, StoryError> {
+    let start = carried_visual(project, lead_in)?;
+    story_state_before(project, scene_id, step_index, start.as_ref())
 }
 
 /// Whether a replay shows the selected step: it is still in the scene and, at

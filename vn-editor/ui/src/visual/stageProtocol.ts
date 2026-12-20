@@ -191,9 +191,11 @@ export class StageClient {
 
   /** Show `step`'s effect `timeMs` in. Like patches, only the newest waiting
    * scrub is sent, so dragging the bar never builds up a queue. */
-  scrub(scene: string, step: string, timeMs: number): Promise<ScrubAnswer | null> {
+  scrub(scene: string, step: string, timeMs: number, leadIn: string[] = []): Promise<ScrubAnswer | null> {
+    // `lead_in`: the scenes leading in, as the still gets them (#f7na4bzp).
+    const message = { type: "vn-preview-scrub", scene, step, t_ms: timeMs, ...(leadIn.length ? { lead_in: leadIn } : {}) };
     return new Promise((resolve) => {
-      this.nextScrub = { message: { type: "vn-preview-scrub", scene, step, t_ms: timeMs }, done: [...(this.nextScrub?.done ?? []), resolve] };
+      this.nextScrub = { message, done: [...(this.nextScrub?.done ?? []), resolve] };
       void this.pumpScrubs();
     });
   }

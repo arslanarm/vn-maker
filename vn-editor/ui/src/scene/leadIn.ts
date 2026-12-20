@@ -44,6 +44,14 @@ export function leadInChain(project: ProjectLike, sceneId: string): string[] {
   return chain;
 }
 
+/** The lead-in the player gets for `sceneId`: the still, the effect scrub and
+ * "Play from here" all send this one chain, so the stage they start on is the
+ * same (#f7na4bzp). Empty when the player does not take a lead-in
+ * (`still_lead_in_version`). */
+export function playerLeadIn(project: ProjectLike, sceneId: string, playerTakesLeadIn: boolean): string[] {
+  return playerTakesLeadIn ? leadInChain(project, sceneId) : [];
+}
+
 /** What the stage at step `shownIndex` still shows that the scene did not
  * put there itself: the background before its first background step, and
  * characters it has not shown. Null once it has replaced both. */

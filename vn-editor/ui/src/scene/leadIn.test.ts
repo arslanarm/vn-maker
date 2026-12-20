@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Exit } from "../gen/Exit";
-import { carriedOver, inboundScenes, leadInChain, leadInScene } from "./leadIn";
+import { carriedOver, inboundScenes, leadInChain, leadInScene, playerLeadIn } from "./leadIn";
 import type { Step } from "../gen/Step";
 import { sceneChangeScrub } from "../visual/sceneScrub";
 
@@ -94,5 +94,16 @@ describe("carriedOver", () => {
       { type: "line", id: "s3", text: "You came up here too?" },
     ] as unknown as Step[];
     expect(carriedOver(ownCast, 2, { background: "assets/a.png", sprites: { mira: {}, anna: {} } })).toBe("background");
+  });
+});
+
+describe("playerLeadIn (#f7na4bzp)", () => {
+  it("is the still's chain for a player that takes a lead-in, else empty", () => {
+    const p = project("a", { a: goto("b"), b: goto("c"), c: end });
+    expect(playerLeadIn(p, "c", true)).toEqual(leadInChain(p, "c"));
+    expect(playerLeadIn(p, "c", true)).toEqual(["a", "b"]);
+    expect(playerLeadIn(p, "c", false)).toEqual([]);
+    // The start scene opens clean either way.
+    expect(playerLeadIn(p, "a", true)).toEqual([]);
   });
 });

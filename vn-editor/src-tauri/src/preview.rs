@@ -382,14 +382,18 @@ pub fn response_for(data_dir: &Path, path: &str) -> tauri::http::Response<Vec<u8
 /// Write the wrapper page with the preview iframe and bridge forwarding.
 /// The preview page. `step` starts the story at that step of the scene (the
 /// player's `?step=`); without it the scene plays from its start.
+/// `lead_in`: the scenes leading into `scene`, oldest first (the chain its
+/// still gets): the player starts on the stage they left (#f7na4bzp).
 pub fn write_wrapper(
     cache_dir: &Path,
     scene: &str,
     step: Option<&str>,
+    lead_in: &[String],
     audio: bool,
 ) -> Result<(), String> {
     let scene_json = serde_json::to_string(scene).map_err(|error| error.to_string())?;
     let step_json = serde_json::to_string(&step).map_err(|error| error.to_string())?;
+    let lead_in_json = serde_json::to_string(lead_in).map_err(|error| error.to_string())?;
     let audio_query = if audio { "" } else { " + \"&audio=0\"" };
     let html = format!(
         r#"<!doctype html><html><head><meta charset="utf-8"><title>Preview</title>
@@ -399,9 +403,10 @@ pub fn write_wrapper(
 <script>
 const scene = {scene_json};
 const step = {step_json};
+const leadIn = {lead_in_json};
 const frame = document.getElementById("player");
 const status = document.getElementById("status");
-frame.src = "player.html?scene=" + encodeURIComponent(scene) + (step ? "&step=" + encodeURIComponent(step) : ""){audio_query};
+frame.src = "player.html?scene=" + encodeURIComponent(scene) + (step ? "&step=" + encodeURIComponent(step) : "") + (leadIn.length ? "&lead_in=" + leadIn.map(encodeURIComponent).join(",") : ""){audio_query};
 function show(text) {{ status.textContent = text; status.style.display = "block"; }}
 window.addEventListener("message", (event) => {{
   const data = event.data || {{}};
@@ -498,7 +503,7 @@ mod tests {
         std::fs::write(web.join("index.html"), "<title>x</title>").unwrap();
 
         prepare(&project, &templates, &cache).unwrap();
-        write_wrapper(&cache, "s", None, true).unwrap();
+        write_wrapper(&cache, "s", None, &[], true).unwrap();
         assert!(cache.join("game.vnb").is_file());
         let index_html = std::fs::read_to_string(cache.join("index.html")).unwrap();
         assert!(index_html.contains("vn-preview-stuck"));
@@ -508,13 +513,20 @@ mod tests {
         assert!(index_html.contains("vn-preview-audio-warning"));
         assert!(cache.join("player.html").is_file());
         assert!(index_html.contains("const step = null;"));
-        write_wrapper(&cache, "s", None, false).unwrap();
+        write_wrapper(&cache, "s", None, &[], false).unwrap();
         let muted = std::fs::read_to_string(cache.join("index.html")).unwrap();
         assert!(muted.contains("&audio=0"));
         // Play from a moment: the player gets `&step=` with the step id, quoted for JS.
-        write_wrapper(&cache, "s", Some("step \"2\""), true).unwrap();
+        write_wrapper(&cache, "s", Some("step \"2\""), &[], true).unwrap();
         let from_step = std::fs::read_to_string(cache.join("index.html")).unwrap();
         assert!(from_step.contains(r#"const step = "step \"2\"";"#));
+        assert!(from_step.contains("const leadIn = [];"));
+        // A scene with a lead-in: the player gets `&lead_in=` with each id
+        // encoded on its own, as the still does (#f7na4bzp).
+        write_wrapper(&cache, "s", None, &["a".into(), "b,c".into()], true).unwrap();
+        let led = std::fs::read_to_string(cache.join("index.html")).unwrap();
+        assert!(led.contains(r#"const leadIn = ["a","b,c"];"#));
+        assert!(led.contains(r#""&lead_in=" + leadIn.map(encodeURIComponent).join(",")"#));
         assert!(from_step.contains(r#"(step ? "&step=" + encodeURIComponent(step) : "")"#));
         let index = response(&cache, "/index.html");
         assert_eq!(index.status(), 200);

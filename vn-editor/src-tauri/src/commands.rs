@@ -1231,6 +1231,7 @@ pub fn preview_start(
     state: State<'_, AppState>,
     start_scene: String,
     start_step: Option<String>,
+    lead_in: Option<Vec<String>>,
     project_json: String,
     theme_json: Option<String>,
     screens_json: Option<String>,
@@ -1297,9 +1298,13 @@ pub fn preview_start(
         }
         return Err(CommandError::from(error));
     }
-    if let Err(error) =
-        crate::preview::write_wrapper(&cache, &start_scene, start_step.as_deref(), audio.available)
-    {
+    if let Err(error) = crate::preview::write_wrapper(
+        &cache,
+        &start_scene,
+        start_step.as_deref(),
+        lead_in.as_deref().unwrap_or_default(),
+        audio.available,
+    ) {
         if let Some(window) = &existing {
             let _ = window.show();
         }

@@ -63,6 +63,8 @@ import type { Achievement } from "../gen/Achievement";
 import type { SplashEntry } from "../gen/SplashEntry";
 import { leaveStage } from "../visual/stageLeave";
 import { playStart } from "../scene/moments";
+import { playerLeadIn } from "../scene/leadIn";
+import { playerTakesLeadIn } from "../visual/playerLeadInSupport";
 import { getSceneExitSelected, getSceneStepIndex } from "../v2/stage";
 
 export type Tab = "scenes" | "map" | "project" | "library" | "theme" | "problems" | "export";
@@ -1391,10 +1393,13 @@ export function createEditorStore(api: EditorApi) {
       // On Scenes, Play starts at the selected moment (the step index there is this scene's).
       const sceneData = snapshot.project.scenes[scene];
       const start = get().tab === "scenes" && sceneData ? playStart(sceneData, getSceneStepIndex(), getSceneExitSelected()) : null;
+      // The stage the scenes leading in left, as the scene's still shows it (#f7na4bzp).
+      const leadIn = sceneData ? playerLeadIn(snapshot.project, scene, playerTakesLeadIn()) : [];
       try {
         const info = await get().api.previewStart({
           start_scene: scene,
           ...(start?.stepId ? { start_step: start.stepId } : {}),
+          ...(leadIn.length ? { lead_in: leadIn } : {}),
           project_json: JSON.stringify(snapshot.project),
           theme_json: JSON.stringify(snapshot.theme),
           screens_json: JSON.stringify(snapshot.screens),
