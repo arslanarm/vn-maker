@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aimText, backgroundToFrame, frameToBackground, cameraFrameRect, cameraFromFrameRect, cameraOfStep, clampCamera, clampToView, moveFrame, nudgeCamera, tidyCamera, withCamera, zoomFromCorner, zoomText, USUAL_CAMERA } from "./cameraFrame";
+import zoneVectors from "./zone-camera-vectors.json";
 
 const frame = { width: 1280, height: 720 };
 
@@ -191,5 +192,62 @@ describe("zone coordinates: picture <-> game frame (#4nnjevcw)", () => {
     // corner sits on the picture's top-right corner.
     expect(corner.x).toBeCloseTo(1, 9);
     expect(corner.y).toBeCloseTo(0, 9);
+  });
+});
+
+describe("the shared zone/camera vectors (also checked by vn-player, #4nnjevcw)", () => {
+  for (const vector of zoneVectors.cases) {
+    it(`${vector.name}: frame rect and points -> the expected picture values`, () => {
+      const { camera, background, frame } = vector;
+      const r = vector.frame_rect;
+      const a = frameToBackground({ x: r.x, y: r.y }, camera, background, frame);
+      const b = frameToBackground({ x: r.x + r.w, y: r.y + r.h }, camera, background, frame);
+      expect(a.x).toBeCloseTo(vector.picture_rect.x, 5);
+      expect(a.y).toBeCloseTo(vector.picture_rect.y, 5);
+      expect(b.x - a.x).toBeCloseTo(vector.picture_rect.w, 5);
+      expect(b.y - a.y).toBeCloseTo(vector.picture_rect.h, 5);
+      vector.frame_points.forEach((point, i) => {
+        const stored = frameToBackground(point, camera, background, frame);
+        expect(stored.x).toBeCloseTo(vector.picture_points[i].x, 5);
+        expect(stored.y).toBeCloseTo(vector.picture_points[i].y, 5);
+      });
+    });
+  }
+});
+
+describe("zone coordinates: more cameras and frames (#4nnjevcw)", () => {
+  const wide = { width: 1920, height: 1080 };
+  it("×2: picture -> frame -> picture is the same point", () => {
+    const camera = { zoom: 2, x: 0.6, y: 0.45 };
+    for (const p of [{ x: 0.3, y: 0.3 }, { x: 0.55, y: 0.6 }, { x: 0.9, y: 0.1 }]) {
+      const back = frameToBackground(backgroundToFrame(p, camera, wide, { width: 1280, height: 720 }), camera, wide, { width: 1280, height: 720 });
+      expect(back.x).toBeCloseTo(p.x, 9);
+      expect(back.y).toBeCloseTo(p.y, 9);
+    }
+  });
+
+  it("a 4:3 preview shows the same picture point elsewhere; the stored point does not change", () => {
+    const camera = { zoom: 1.48, x: 0.7, y: 0.4 };
+    const stored = { x: 0.5, y: 0.35 };
+    const sixteen = backgroundToFrame(stored, camera, wide, { width: 1280, height: 720 });
+    const four = backgroundToFrame(stored, camera, wide, { width: 960, height: 720 });
+    expect(Math.abs(sixteen.x - four.x)).toBeGreaterThan(0.01);
+    for (const frame of [{ width: 1280, height: 720 }, { width: 960, height: 720 }]) {
+      const back = frameToBackground(backgroundToFrame(stored, camera, wide, frame), camera, wide, frame);
+      expect(back.x).toBeCloseTo(stored.x, 9);
+      expect(back.y).toBeCloseTo(stored.y, 9);
+    }
+  });
+
+  it("a zone partly outside the camera's frame is not cut: frame values may leave 0..1", () => {
+    const camera = { zoom: 2, x: 0.5, y: 0.5 };
+    const frame = { width: 1280, height: 720 };
+    // The window is 0.25..0.75 of the picture; this zone starts left of it.
+    const corner = { x: 0.1, y: 0.4 };
+    const shown = backgroundToFrame(corner, camera, wide, frame);
+    expect(shown.x).toBeLessThan(0);
+    const back = frameToBackground(shown, camera, wide, frame);
+    expect(back.x).toBeCloseTo(0.1, 9);
+    expect(back.y).toBeCloseTo(0.4, 9);
   });
 });

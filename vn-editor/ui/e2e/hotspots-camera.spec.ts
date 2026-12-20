@@ -4,18 +4,21 @@
 // English and Russian.
 import { expect, test, type Page } from "@playwright/test";
 import { addStep } from "./v2";
+import { readFileSync } from "node:fs";
 
 type Lang = "en" | "ru";
 const LANGS: Lang[] = ["en", "ru"];
 const OPEN = { en: "Open demo project", ru: "Открыть демо-проект" } as const;
 
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };
-const CAMERA = { zoom: 1.48, x: 0.38, y: 0.42 };
-// Drawn on the game frame (0..1 of the stage).
-const DRAWN = { x1: 0.1, y1: 0.3, x2: 0.34, y2: 0.6 };
-// The picture point under a frame point: the camera's window is 1/zoom of
-// the picture, centred on the aim (the demo's 16:9 picture covers 16:9 exactly).
-const onPicture = (frame: number, aim: number) => aim + (frame - 0.5) / CAMERA.zoom;
+// The shared vector (also checked by vn-player's Rust test): camera ×1.48
+// aimed at x 0.7, which the player clamps to keep the view on the picture.
+// The demo's 16:9 picture on the 16:9 stage maps like the vector's.
+type Vector = { name: string; camera: { zoom: number; x: number; y: number }; frame_rect: { x: number; y: number; w: number; h: number }; picture_rect: { x: number; y: number; w: number; h: number } };
+const vectors = JSON.parse(readFileSync(new URL("../src/visual/zone-camera-vectors.json", import.meta.url), "utf8")) as { cases: Vector[] };
+const VECTOR = vectors.cases.find((item) => item.name === "16:9 frame")!;
+const CAMERA = VECTOR.camera;
+const DRAWN = { x1: VECTOR.frame_rect.x, y1: VECTOR.frame_rect.y, x2: VECTOR.frame_rect.x + VECTOR.frame_rect.w, y2: VECTOR.frame_rect.y + VECTOR.frame_rect.h };
 
 const steps = (page: Page) =>
   page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().snapshot.project.scenes.rooftop.steps as any[]);
@@ -56,10 +59,7 @@ for (const lang of LANGS) {
     await expect.poll(zone).not.toBeNull();
     const area = await zone();
     expect(area.kind).toBe("rect");
-    expect(Math.abs(area.x - onPicture(DRAWN.x1, CAMERA.x))).toBeLessThan(0.005);
-    expect(Math.abs(area.y - onPicture(DRAWN.y1, CAMERA.y))).toBeLessThan(0.005);
-    expect(Math.abs(area.w - (DRAWN.x2 - DRAWN.x1) / CAMERA.zoom)).toBeLessThan(0.005);
-    expect(Math.abs(area.h - (DRAWN.y2 - DRAWN.y1) / CAMERA.zoom)).toBeLessThan(0.005);
+    for (const key of ["x", "y", "w", "h"] as const) expect(Math.abs(area[key] - VECTOR.picture_rect[key])).toBeLessThan(0.005);
 
     // The stage keeps showing it where it was drawn.
     const shape = overlay.locator("rect.hotspot-shape").first();

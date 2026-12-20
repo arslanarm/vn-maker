@@ -5,19 +5,9 @@
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { useEditor } from "../store";
 import type { VisualStateAt } from "./visual-state";
-import { backgroundToFrame, frameToBackground, USUAL_CAMERA, type CameraValues, type Size } from "../visual/cameraFrame";
+import type { Size } from "../visual/cameraFrame";
 import { useImageSize } from "../visual/CameraStage";
-import { SAME_SPACE, type ZoneSpace } from "./hotspot-geometry";
-
-/** The mapping for one camera, picture and frame. */
-export function zoneSpace(camera: CameraValues | null | undefined, background: Size | null, frame: Size | null): ZoneSpace {
-  if (!frame || frame.width <= 0 || frame.height <= 0) return SAME_SPACE;
-  const view = camera ?? USUAL_CAMERA;
-  return {
-    toFrame: (point) => backgroundToFrame(point, view, background, frame),
-    toPicture: (point) => frameToBackground(point, view, background, frame),
-  };
-}
+import { zoneSpace, type ZoneSpace } from "./hotspot-geometry";
 
 /** The picture a still shows: an animated background's first frame. */
 export function backgroundPicture(stateAt: VisualStateAt | null): string | null {

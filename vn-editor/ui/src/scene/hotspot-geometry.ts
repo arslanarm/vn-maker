@@ -1,3 +1,5 @@
+import { backgroundToFrame, frameToBackground, USUAL_CAMERA, type CameraValues, type Size } from "../visual/cameraFrame";
+
 export interface RectLike {
   left: number;
   top: number;
@@ -205,6 +207,16 @@ export interface ZoneSpace {
 /** No camera, or a picture of the frame's shape at zoom 1. */
 export const SAME_SPACE: ZoneSpace = { toFrame: (point) => point, toPicture: (point) => point };
 
+/** The mapping for one camera, picture and frame. */
+export function zoneSpace(camera: CameraValues | null | undefined, background: Size | null, frame: Size | null): ZoneSpace {
+  if (!frame || frame.width <= 0 || frame.height <= 0) return SAME_SPACE;
+  const view = camera ?? USUAL_CAMERA;
+  return {
+    toFrame: (point) => backgroundToFrame(point, view, background, frame),
+    toPicture: (point) => frameToBackground(point, view, background, frame),
+  };
+}
+
 /** A stored zone as the game frame shows it. A rectangle stays a rectangle:
  * the camera only scales and shifts. */
 export function areaInFrame(area: HotspotAreaValue, space: ZoneSpace): HotspotAreaValue {
@@ -214,13 +226,14 @@ export function areaInFrame(area: HotspotAreaValue, space: ZoneSpace): HotspotAr
   return { kind: "rect", x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
 }
 
-/** A zone drawn on the game frame as the project stores it: picture
- * coordinates, tidy to 3 places and kept on the picture. */
-export function areaOnPicture(area: HotspotAreaValue, space: ZoneSpace): HotspotAreaValue {
-  if (area.kind === "polygon") return { kind: "polygon", points: area.points.map((point) => tidyPoint(space.toPicture(point))) };
-  const a = tidyPoint(space.toPicture({ x: area.x, y: area.y }));
-  const b = tidyPoint(space.toPicture({ x: area.x + area.w, y: area.y + area.h }));
-  const x = Math.min(a.x, b.x);
-  const y = Math.min(a.y, b.y);
-  return { kind: "rect", x, y, w: tidy(Math.max(a.x, b.x) - x), h: tidy(Math.max(a.y, b.y) - y) };
+/** Dragging corner `handle` (0 top-left, clockwise) of a stored rectangle to
+ * `pointer` (picture coordinates). The opposite corner stays exactly where it
+ * was, even when it is outside the camera's frame; only the picture's edges
+ * limit the dragged corner. */
+export function resizeRect(area: { x: number; y: number; w: number; h: number }, handle: number, pointer: NormalizedPoint): { kind: "rect"; x: number; y: number; w: number; h: number } {
+  const corners: [number, number][] = [
+    [area.x, area.y], [area.x + area.w, area.y], [area.x + area.w, area.y + area.h], [area.x, area.y + area.h],
+  ];
+  const [ax, ay] = corners[(handle + 2) % 4];
+  return { kind: "rect", ...normalizedRect(ax, ay, pointer.x, pointer.y, 0.02) };
 }
