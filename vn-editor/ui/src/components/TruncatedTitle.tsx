@@ -20,7 +20,14 @@ export function TruncatedTitle({ text, testId }: { text: string; testId?: string
     return () => observer?.disconnect();
   }, [text]);
   return (
-    <strong ref={ref} data-testid={testId} title={truncated ? text : undefined}>
+    <strong
+      ref={ref}
+      data-testid={testId}
+      role="heading"
+      aria-level={1}
+      title={truncated ? text : undefined}
+      tabIndex={truncated ? 0 : undefined}
+    >
       {text}
     </strong>
   );

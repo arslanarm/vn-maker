@@ -31,15 +31,20 @@ describe("TruncatedTitle", () => {
     document.body.appendChild(host);
     root = createRoot(host);
     act(() => root!.render(createElement(TruncatedTitle, { text: "Ваша первая новелла", testId: "t" })));
-    const title = host.querySelector('[data-testid="t"]')!;
+    const title = host.querySelector<HTMLElement>('[data-testid="t"]')!;
     expect(title.textContent).toBe("Ваша первая новелла");
     expect(title.getAttribute("title")).toBe("Ваша первая новелла");
+    expect(title.getAttribute("role")).toBe("heading");
+    expect(title.tabIndex).toBe(0);
 
     act(() => root!.unmount());
     root = null;
     scrollWidth = 120;
     root = createRoot(host);
     act(() => root!.render(createElement(TruncatedTitle, { text: "VN", testId: "t" })));
-    expect(host.querySelector('[data-testid="t"]')!.getAttribute("title")).toBeNull();
+    const short = host.querySelector('[data-testid="t"]')!;
+    expect(short.getAttribute("title")).toBeNull();
+    expect(short.getAttribute("role")).toBe("heading");
+    expect(short.getAttribute("tabindex")).toBeNull();
   });
 });

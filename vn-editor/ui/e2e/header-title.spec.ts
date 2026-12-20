@@ -20,7 +20,12 @@ for (const lang of ["en", "ru"] as const) {
     await expect(title).toHaveText("Ваша первая новелла");
     await expect.poll(() => title.evaluate((n) => n.scrollWidth > n.clientWidth)).toBe(true);
     await expect(title).toHaveAttribute("title", "Ваша первая новелла");
+    await expect(title).toHaveAccessibleName("Ваша первая новелла");
     await title.hover();
+    await expect(title).toHaveAttribute("title", "Ваша первая новелла");
+    // Keyboard focus reaches the truncated title and keeps its tooltip.
+    await title.focus();
+    await expect(title).toBeFocused();
     await expect(title).toHaveAttribute("title", "Ваша первая новелла");
     // The layout is unchanged: the header title keeps its ellipsis box.
     expect(await title.evaluate((n) => getComputedStyle(n).textOverflow)).toBe("ellipsis");
