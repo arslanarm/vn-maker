@@ -515,6 +515,8 @@ test("small-element resize keeps handles mounted and commits a clamped width", a
   const point = await pointOn(overlay, 0.5, 0.6);
   await page.mouse.move(point.x, point.y);
   await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", /^title\.button\./);
+  await page.getByTestId("visual-parent-label").click();
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "title.buttons");
   const handle = await page.getByTestId("visual-handle-se").boundingBox();
   if (!handle) throw new Error("no title handle");
