@@ -628,6 +628,8 @@
       }
       let lastGoodProject = null;
       let lastGoodTheme = null;
+      // screens.json of the last good swap (the help screen draws its sections).
+      let lastGoodScreens = null;
       // Tests set `vn-mock-old-player` to get a player template from before v2.
       function stageCapable() {
         return params.get("visual_edit") === "1" && localStorage.getItem("vn-mock-old-player") !== "1";
@@ -771,7 +773,14 @@
       function acceptSwap(data, project, theme) {
         lastGoodProject = project;
         lastGoodTheme = theme;
+        if (typeof data.screens_json === "string") {
+          try {
+            lastGoodScreens = JSON.parse(data.screens_json);
+          } catch (e) {}
+        }
         drawTitleDivider(theme);
+        if (window.__mockRenderHelp) window.__mockRenderHelp();
+        if (window.__mockPlaceTitleTexts) window.__mockPlaceTitleTexts();
         window.__mockTextHidden = false;
         drawAssetCredits(data, typeof data.theme_json === "string" ? data.theme_json : "null");
         if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
@@ -1003,7 +1012,8 @@
         } else if (screen === "extras") {
           html = `<div style="${box}"><h2>Extras</h2><div style="${panel}"><h3 style="margin-top:0">Jukebox</h3><div>Demo theme — Track 1</div><div style="margin-top:10px"><span style="${btn}">Play</span></div></div><div style="${panel}"><h3 style="margin-top:0">Gallery</h3><div style="color:#9fb4d8">Sample extra entry</div></div></div>`;
         } else if (screen === "help") {
-          html = `<div style="${box}"><h2>Help</h2><div style="${panel}"><p><b>Controls</b></p><p>Click or Space — next line</p><p>Esc — menu</p><p>PageUp — rollback</p></div></div>`;
+          // Drawn below by `__mockRenderHelp` from the project's help sections.
+          html = "";
         } else if (screen === "splash") {
           html = `<div style="${centered}"><h1 style="font-size:clamp(14px,5vw,42px);margin:0 0 1%">Studio</h1><p style="color:#9fb4d8;font-size:clamp(8px,1.8vw,16px);margin:0">A sample splash screen</p></div>`;
         } else if (screen === "game" && state === "choice" && !hasChoice) {
@@ -1039,7 +1049,35 @@
         } else {
           html = `<div style="${centered}"><h2 style="font-size:clamp(10px,2.6vw,24px)">Unknown screen</h2></div>`;
         }
-        stage.innerHTML = html;
+        // The help screen as the player lays it out (`help_geometry`): the
+        // heading, one tab per section, the shown section's rows (key in the
+        // left 34 %, what it does to the right), the back button. Every rect
+        // the query reports is measured from these nodes (#p3p8bhew).
+        window.__mockRenderHelp = function () {
+          if (screen !== "help") return;
+          let snapshot = {};
+          try {
+            snapshot = window.parent.__vnMockSnapshot || {};
+          } catch (e) {}
+          const screens = lastGoodScreens || snapshot.screens || {};
+          const sections = Array.isArray(screens.help) ? screens.help : [];
+          const asked = Math.max(0, Math.floor(Number(params.get("help_tab")) || 0));
+          // Like the player's `help_preview_tab`: out of range shows the first.
+          const shown = asked < sections.length ? asked : 0;
+          const esc = (value) => String(value == null ? "" : value).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+          const tab = (section, index) =>
+            `<div data-mock-help-tab="${index}" style="padding:1% 2.4%;border:1px solid #6f8fc9;border-radius:5px;white-space:nowrap;${index === shown ? "background:#33507f;color:#fff;font-weight:700" : "background:#1b2740;color:#c9d6ee"}">${esc(section.title || section.id)}</div>`;
+          const row = (item, index) =>
+            `<div data-mock-help-row="${index}" style="display:flex;gap:2%;padding:0.7% 0;border-bottom:1px solid #36507d"><span style="flex:0 0 34%;color:#f6e7cf">${esc(item.keys)}</span><span style="flex:1">${esc(item.action)}</span></div>`;
+          const rows = ((sections[shown] || {}).rows || []).map(row).join("");
+          stage.innerHTML = `<div style="position:absolute;inset:0;background:linear-gradient(#141c2e,#0b1120);color:#e7eefc;font-family:system-ui,sans-serif;font-size:clamp(7px,1.6vw,15px)">`
+            + `<h2 data-mock-help="heading" style="position:absolute;left:25%;width:50%;top:5%;margin:0;text-align:center;font-size:clamp(10px,2.6vw,24px)">Help</h2>`
+            + `<div data-mock-help="tabs" data-mock-help-shown="${shown}" style="position:absolute;left:6%;width:88%;top:15%;display:flex;gap:1%">${sections.map(tab).join("")}</div>`
+            + `<div data-mock-help="rows" style="position:absolute;left:6%;width:88%;top:29%">${rows}</div>`
+            + `<div data-mock-help="back" style="position:absolute;left:5%;top:84%;${titleBtn}">Back</div></div>`;
+        };
+        if (screen === "help") window.__mockRenderHelp();
+        else stage.innerHTML = html;
         stage.style.display = "block";
         if (window.parent && window.parent !== window) {
           window.parent.postMessage({ type: "vn-preview-ready", screen }, "*");
@@ -1095,6 +1133,34 @@
           return r((glyphs.left - stage.left) / stage.width, (glyphs.top - stage.top) / stage.height, glyphs.width / stage.width, glyphs.height / stage.height);
         }
         function el(id, rect, extra) { return Object.assign({ id, rect, interactive: true }, extra || {}); }
+        // A title text where the theme (or a drag, `title_off`) puts it: the
+        // drawn words move with their frame, as in the player (#p3p8bhew).
+        // Measured without the shift, then shifted by the clamped offset.
+        function placeTitleText(id, fallback, positioning, paramName) {
+          const stageNode = document.getElementById("still-stage");
+          const node = stageNode && stageNode.querySelector(`[data-mock-text="${id}"]`);
+          if (node) node.style.transform = "";
+          const base = textBox(id, fallback);
+          const placed = positioned(base, positioning, paramName);
+          if (node) {
+            const stage = stageNode.getBoundingClientRect();
+            const dx = (placed.x - base.x) * stage.width;
+            const dy = (placed.y - base.y) * stage.height;
+            node.style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : "";
+          }
+          return placed;
+        }
+        function placeTitleTexts() {
+          const title = lastGoodTheme && lastGoodTheme.title ? lastGoodTheme.title : null;
+          return {
+            title: placeTitleText("title.title", r(0.2, 0.19, 0.6, 0.13), title && title.title_positioning, "title_off"),
+            subtitle: placeTitleText("title.subtitle", r(0.25, 0.32, 0.5, 0.08), title && title.subtitle_positioning, "subtitle_off"),
+          };
+        }
+        window.__mockPlaceTitleTexts = function () {
+          if (screen === "title") placeTitleTexts();
+        };
+        window.addEventListener("resize", window.__mockPlaceTitleTexts);
         function positioned(base, positioning, paramName) {
           let ox = 0, oy = 0;
           const raw = params.get(paramName);
@@ -1207,11 +1273,12 @@
         function list() {
           if (screen === "title") {
             const title = lastGoodTheme && lastGoodTheme.title ? lastGoodTheme.title : null;
+            const texts = placeTitleTexts();
             const items = [
               el("title.background", r(0, 0, 1, 1)),
               el("title.logo", positioned(r(0.3, 0.05, 0.4, 0.14), title && title.logo_positioning, "logo_off")),
-              el("title.title", positioned(textBox("title.title", r(0.2, 0.19, 0.6, 0.13)), title && title.title_positioning, "title_off")),
-              el("title.subtitle", positioned(textBox("title.subtitle", r(0.25, 0.32, 0.5, 0.08)), title && title.subtitle_positioning, "subtitle_off")),
+              el("title.title", texts.title),
+              el("title.subtitle", texts.subtitle),
               el("title.buttons", r(0.32, 0.55, 0.36, 0.22)),
             ];
             const line = titleDivider(lastGoodTheme);
@@ -1264,15 +1331,28 @@
             ];
           }
           if (screen === "help") {
-            const helpTab = Math.max(0, Math.floor(Number(params.get("help_tab")) || 0));
-            const rowRects = Array.from({ length: 5 }, (_, index) => r(0.09, 0.32 + index * 0.09, 0.82, 0.09));
-            return [
-              el("menus.background", r(0, 0, 1, 1)),
-              el("menus.heading", r(0.25, 0.05, 0.5, 0.08)),
-              el("help.tabs", r(0.09, 0.18, 0.82, 0.1), { item_rects: [r(0.09, 0.18, 0.41, 0.1), r(0.5, 0.18, 0.41, 0.1)] }),
-              el("help.rows", r(0.09, 0.32, 0.82, 0.45), { item_rects: rowRects, item_section: helpTab }),
-              el("menus.buttons", r(0.05, 0.84, 0.22, 0.08)),
-            ];
+            // Measured from what `__mockRenderHelp` drew, like the player's
+            // query takes them from `help_geometry` (#p3p8bhew).
+            const stageNode = document.getElementById("still-stage");
+            const nodes = (selector) => Array.from(stageNode.querySelectorAll(selector));
+            const union = (rects) => {
+              const left = Math.min(...rects.map((a) => a.x));
+              const top = Math.min(...rects.map((a) => a.y));
+              return r(left, top, Math.max(...rects.map((a) => a.x + a.w)) - left, Math.max(...rects.map((a) => a.y + a.h)) - top);
+            };
+            const tabRects = nodes("[data-mock-help-tab]").map(screenRect);
+            const rowNodes = nodes("[data-mock-help-row]");
+            const rowRects = rowNodes.map(screenRect);
+            const tabsNode = stageNode.querySelector('[data-mock-help="tabs"]');
+            const shown = Number(tabsNode && tabsNode.dataset.mockHelpShown) || 0;
+            const heading = stageNode.querySelector('[data-mock-help="heading"]');
+            const back = stageNode.querySelector('[data-mock-help="back"]');
+            const items = [el("menus.background", r(0, 0, 1, 1))];
+            if (heading) items.push(el("menus.heading", screenRect(heading)));
+            if (tabRects.length) items.push(el("help.tabs", union(tabRects), { item_rects: tabRects }));
+            if (rowRects.length) items.push(el("help.rows", union(rowRects), { item_rects: rowRects, item_section: shown }));
+            if (back) items.push(el("menus.buttons", screenRect(back)));
+            return items;
           }
           if (screen === "extras") {
             return [
