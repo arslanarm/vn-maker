@@ -131,6 +131,12 @@ export interface EditorState {
   /// Theme field path requested by a Problems click (Design form).
   requestedThemeField: string | null;
   requestedAsset?: string | null;
+  /// Pictures to show selected in the Library ("Show in Library" after a
+  /// style, #w3djrmeg); the Library consumes it once.
+  requestedAssets?: string[] | null;
+  /// The pictures the old look left when a style was applied in the project
+  /// at `path` (#w3djrmeg). The note counts them again from the project.
+  styleLeft?: { path: string | null; pictures: string[] } | null;
   requestedExportTarget?: string | null;
   requestedProjectField?: string | null;
   requestedThemeReset?: boolean;

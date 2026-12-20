@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { AssetEntry, Theme } from "../api/types";
 import type { Project } from "../gen/Project";
-import { forgetThemeImages, gameLookImages, rememberThemeImages, SCREEN_BACKGROUNDS, shelfPictures, type Slices } from "./themeImages";
+import { forgetThemeImages, gameLookImages, picturesLeftByLook, rememberThemeImages, SCREEN_BACKGROUNDS, shelfPictures, stillUnused, type Slices } from "./themeImages";
 
 const img = (path: string): AssetEntry => ({ path, kind: "image", bytes: 1 }) as AssetEntry;
 const p = (name: string) => `assets/images/${name}.png`;
@@ -82,5 +82,36 @@ describe("game look pictures (QA N2, @designer's four rules)", () => {
     }
     // The same picture as a box frame is an interface detail.
     expect(gameLookImages(slices).has(p("frame"))).toBe(true);
+  });
+});
+
+describe("pictures the old look left after a style (#w3djrmeg)", () => {
+  // A style that draws the box with its own picture and keeps the title.
+  const styled = { dialogue: { box: { image: p("theme_button") } }, title: { background: p("bg_rooftop") } } as unknown as Theme;
+
+  it("counts what only the old theme used and nothing uses now", () => {
+    expect(picturesLeftByLook(slices, styled)).toEqual([p("frame")]);
+  });
+
+  it("keeps out a picture a moment or the new look still uses, and files nothing used before", () => {
+    // bg_rooftop: the title's and moment 1's; dropping it from the theme still leaves the moment.
+    const noTitle = { dialogue: { box: { image: p("frame") } } } as unknown as Theme;
+    expect(picturesLeftByLook(slices, noTitle)).toEqual([]);
+    // loose was never used: not the style's doing.
+    expect(picturesLeftByLook(slices, styled)).not.toContain(p("loose"));
+  });
+
+  it("leaves nothing when the same look is applied again or when there is no theme before", () => {
+    expect(picturesLeftByLook(slices, theme)).toEqual([]);
+    expect(picturesLeftByLook({ ...slices, theme: null }, styled)).toEqual([]);
+  });
+
+  it("counts again from the project now: Undo or deleting the files brings it to 0", () => {
+    const left = picturesLeftByLook(slices, styled);
+    expect(stillUnused({ ...slices, theme: styled }, left)).toEqual([p("frame")]);
+    // Undo: the old theme uses it again.
+    expect(stillUnused(slices, left)).toEqual([]);
+    // Deleted in the Library.
+    expect(stillUnused({ ...slices, theme: styled, assets: assets.filter((asset) => asset.path !== p("frame")) }, left)).toEqual([]);
   });
 });
