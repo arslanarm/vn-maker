@@ -20,6 +20,7 @@ import {
   inspectorOwnerLabel,
   inspectorRows,
   materializePath,
+  numberedPart,
   ownerPatternMatches,
   searchSettings,
   settingShownOrFocused,
@@ -936,10 +937,19 @@ function AssetCreditsEmptyNote({ theme, project, ru }: { theme: Theme; project: 
   );
 }
 
-function groupInspectorRows(owner: string, rows: InspectorRow[], ru: boolean) {
+function groupInspectorRows(
+  owner: string,
+  rows: InspectorRow[],
+  ru: boolean,
+  documents: { theme: unknown; screens: unknown },
+  focusPath: string | null | undefined,
+) {
   const groups: { label: string; rows: InspectorRow[] }[] = [];
   for (const row of rows) {
-    const label = rowPart(row, owner, ru);
+    const first = row.settings[0];
+    const label = first
+      ? numberedPart(rowPart(row, owner, ru), first.path, first.file === "screens" ? documents.screens : documents.theme, owner, focusPath)
+      : rowPart(row, owner, ru);
     let last = groups[groups.length - 1];
     if (!last || last.label !== label) {
       last = { label, rows: [] };
@@ -991,7 +1001,7 @@ export function InspectorPanel({
       return settingShownOrFocused(setting, doc, focusPath) || settingHasError(setting, doc, snapshotIssues, owner, focusPath);
     }),
   );
-  const groups = groupInspectorRows(owner, rows, ru);
+  const groups = groupInspectorRows(owner, rows, ru, { theme, screens: currentScreens }, focusPath);
   const focus = (path: string | null, kind: "theme" | "screens") => {
     window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: path ? { kind, path } : null }));
   };
@@ -1265,11 +1275,14 @@ export function AllSettingsPanel({
         ? owner
         : undefined;
       const materialOwner = concreteOwner ?? (isScreens ? selectedScreensOwner : undefined);
-      const showPart = !query.trim() && group.part && group.part !== lastPart;
-      if (showPart) lastPart = group.part;
+      const part = group.part
+        ? numberedPart(group.part, first.path, isScreens ? currentScreens : theme, materialOwner, focusPath)
+        : "";
+      const showPart = !query.trim() && part && part !== lastPart;
+      if (showPart) lastPart = part;
       return (
         <div key={`${group.key}:${first.path}`} className="v2-all-row-wrap">
-          {showPart && <h4 className="v2-all-part">{group.part}</h4>}
+          {showPart && <h4 className="v2-all-part">{part}</h4>}
           <div
             className={`v2-all-row${first.inactive ? " v2-inactive" : ""}`}
             data-testid={`all-setting-${first.path}`}

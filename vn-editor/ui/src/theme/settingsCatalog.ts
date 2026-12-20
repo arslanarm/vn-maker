@@ -1169,7 +1169,7 @@ opening("duration_ms", tx("Stays for", "Сколько видно"), tx("After t
 const helpTab = content("help[]", "help.tabs", tx("Help page", "Страница справки"));
 inner(helpTab);
 helpTab("title", tx("Name of the page", "Название страницы"), tx("The word on the tab, such as “Keyboard”", "Слово на вкладке, например «Клавиатура»"), typed(120));
-const helpLine = content("help[].rows[]", "help.rows", tx("One row", "Одна строка"));
+const helpLine = content("help[].rows[]", "help.rows", tx("Row {n}", "Строка {n}"));
 helpLine("keys", tx("Key", "Клавиша"), tx("What the player presses, such as “Space”", "Что нажимает игрок, например «Пробел»"), typed(120));
 helpLine("action", tx("What it does", "Что делает"), tx("What happens then, in a few words", "Что произойдёт, в нескольких словах"), typed(300));
 

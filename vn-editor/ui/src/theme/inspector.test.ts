@@ -14,6 +14,8 @@ import {
   settingShownOrFocused,
   inspectorSettings,
   materializePath,
+  numberedPart,
+  settingOwnerText,
   searchSettings,
   settingChanged,
   settingShown,
@@ -271,6 +273,11 @@ describe("screens record indices", () => {
       { id: "second", title: "Second", description: "Two", hidden: false, icon: null, condition: { all: [] } },
     ];
     expect(materializePath("help[].rows[].keys", screens, undefined, "help[0].rows[3].action")).toBe("help[0].rows[3].keys");
+    // The group title names the row it edits, counted from 1 (#tnbu9tpg).
+    expect(numberedPart("Row {n}", "help[].rows[].keys", screens)).toBe("Row 1");
+    expect(numberedPart("Строка {n}", "help[].rows[].keys", screens, undefined, "help[0].rows[3].action")).toBe("Строка 4");
+    expect(numberedPart("Look", "help[].rows[].keys", screens, undefined, "help[0].rows[3].action")).toBe("Look");
+    expect(settingOwnerText(settingFor("help[].rows[].keys", "screens")!, false)).toBe("Help rows › Row");
     expect(materializePath("credits[].sections[].body", screens, undefined, "credits[0].sections[2].body")).toBe("credits[0].sections[2].body");
     expect(materializePath("achievements[].title", screens, "extras.achievement.second")).toBe("achievements[1].title");
 
