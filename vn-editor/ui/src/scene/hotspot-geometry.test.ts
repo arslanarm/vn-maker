@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaInFrame, clientPointToNormalized, resizeRect, zoneSpace, insertVertex, moveArea, moveVertex, normalizedRect, normalizedToPercent, polygonFromStroke, rectToPolygon, selfIntersects } from "./hotspot-geometry";
+import { areaInFrame, clientPointToNormalized, resizeRect, visibleBox, zoneSpace, insertVertex, moveArea, moveVertex, normalizedRect, normalizedToPercent, polygonFromStroke, rectToPolygon, selfIntersects } from "./hotspot-geometry";
 
 describe("hotspot preview coordinate conversion", () => {
   it.each([
@@ -159,5 +159,24 @@ describe("zones on the picture, edited through a camera (#4nnjevcw)", () => {
     expect(shown.y).toBeCloseTo(0.2, 12);
     expect(shown.w).toBeCloseTo(0.3, 12);
     expect(shown.h).toBeCloseTo(0.4, 12);
+  });
+});
+
+describe("visibleBox: the on-stage part of a zone", () => {
+  it("cuts a zone reaching past the frame where the frame ends, without moving it", () => {
+    expect(visibleBox({ kind: "rect", x: -0.3, y: 0.1, w: 0.6, h: 0.4 })).toEqual({ x: 0, y: 0.1, w: 0.3, h: 0.4 });
+    const corner = visibleBox({ kind: "rect", x: 0.8, y: 0.9, w: 0.4, h: 0.4 });
+    expect(corner?.w).toBeCloseTo(0.2, 9);
+    expect(corner?.h).toBeCloseTo(0.1, 9);
+  });
+  it("is null for a zone wholly outside the frame", () => {
+    expect(visibleBox({ kind: "rect", x: -0.5, y: 0.1, w: 0.3, h: 0.4 })).toBeNull();
+  });
+  it("uses a polygon's bounds", () => {
+    const box = visibleBox({ kind: "polygon", points: [{ x: -0.1, y: 0.2 }, { x: 0.3, y: 0.2 }, { x: 0.1, y: 0.6 }] });
+    expect(box?.x).toBe(0);
+    expect(box?.y).toBeCloseTo(0.2, 9);
+    expect(box?.w).toBeCloseTo(0.3, 9);
+    expect(box?.h).toBeCloseTo(0.4, 9);
   });
 });

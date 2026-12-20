@@ -237,3 +237,16 @@ export function resizeRect(area: { x: number; y: number; w: number; h: number },
   const [ax, ay] = corners[(handle + 2) % 4];
   return { kind: "rect", ...normalizedRect(ax, ay, pointer.x, pointer.y, 0.02) };
 }
+
+/** The part of a zone (game-frame coordinates) that is on the stage, as a
+ * box; null when none of it is. Nothing moves: a zone reaching past the
+ * frame is cut where the frame ends. */
+export function visibleBox(area: HotspotAreaValue): { x: number; y: number; w: number; h: number } | null {
+  const box = area.kind === "rect" ? { x: area.x, y: area.y, w: area.w, h: area.h } : polygonBounds(area.points);
+  if (!box) return null;
+  const x0 = Math.max(0, box.x);
+  const y0 = Math.max(0, box.y);
+  const x1 = Math.min(1, box.x + box.w);
+  const y1 = Math.min(1, box.y + box.h);
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}

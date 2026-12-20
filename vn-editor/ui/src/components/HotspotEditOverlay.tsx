@@ -5,7 +5,7 @@ import type { VisualStateAt } from "../scene/visual-state";
 import { useEditor } from "../store";
 import { useHotspotEdit } from "../scene/hotspot-edit";
 import { addHotspotToStep, hotspotName, newHotspot, removeHotspotFromStep, updateHotspotInStep } from "../scene/hotspot-edit";
-import { areaInFrame, resizeRect, clientPointToNormalized, deletePolygonVertex, insertVertex, moveArea, normalizedRect, polygonFromStroke, stampBounds, type HotspotAreaValue, type NormalizedPoint } from "../scene/hotspot-geometry";
+import { areaInFrame, resizeRect, visibleBox, clientPointToNormalized, deletePolygonVertex, insertVertex, moveArea, normalizedRect, polygonFromStroke, stampBounds, type HotspotAreaValue, type NormalizedPoint } from "../scene/hotspot-geometry";
 import { useZoneSpace } from "../scene/zoneSpace";
 import { t } from "../i18n";
 import { useI18n } from "../I18nProvider";
@@ -68,7 +68,7 @@ export function HotspotEditOverlay({
   // Every edit below works in picture coordinates, so nothing is cut at the
   // frame's edge; only the pointer comes in through the camera and only the
   // drawing goes out through it (#4nnjevcw).
-  const space = useZoneSpace(stateAt, stage);
+  const space = useZoneSpace(scene.id, stepIndex, hasViews ? views?.[viewIndex] : null, stage);
   const inFrame = (area: HotspotAreaData | null | undefined): HotspotAreaData | null =>
     area ? (areaInFrame(area as HotspotAreaValue, space) as HotspotAreaData) : null;
   const selectedArea = selected?.area ?? null;
@@ -314,7 +314,7 @@ export function HotspotEditOverlay({
       className={`hotspot-edit-overlay${interactive ? " drawing" : ""}${playerView ? " player-view" : ""}`}
       data-testid="hotspot-edit-overlay"
       data-tool={tool}
-      data-zone-space={space.ready && stateAt?.scene === scene.id && stateAt?.step === stepIndex ? "ready" : "loading"}
+      data-zone-space={space.ready ? "ready" : "loading"}
       onPointerDown={beginRectDraw}
       onDoubleClick={(event) => {
         // Double-click on a chosen free shape's edge adds a point there.
@@ -335,7 +335,7 @@ export function HotspotEditOverlay({
         const area = inFrame(shapeArea(index));
         const target = (hotspot as { target?: { kind: string; character?: string; insert?: string } | null }).target;
         // The part of the zone inside the frame.
-        const box = area ? stampBounds(area as never) : null;
+        const box = area ? visibleBox(area as HotspotAreaValue) : null;
         const name = hotspotName(hotspot as never, index);
         return (
           <button key={`zone-${index}`} type="button" className={`hotspot-zone hotspot-edit-control${selectedIndex === index ? " selected" : ""}${box ? "" : " listed"}`}
