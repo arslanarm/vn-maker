@@ -369,6 +369,9 @@ test("R3 QA leftovers: add element not cut, labels do not split, Name colour wid
   });
   expect(tagColors.bg).toBe("rgb(36, 24, 46)");
   const reset = page.getByTestId("visual-reset-position");
+  // Reset is offered only once the element was moved (#6ht9abd8).
+  await expect(reset).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
   await expect(reset).toBeVisible();
   const resetColors = await reset.evaluate((el) => {
     const style = getComputedStyle(el);

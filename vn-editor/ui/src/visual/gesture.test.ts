@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { applyThemePatches, movePatch, nudgePatch, resizePatch } from "./gesture";
+import { applyThemePatches, movePatch, nudgePatch, placeRectOf, positionIsDefault, resetMovePatches, resizePatch } from "./gesture";
 import type { VisualElement } from "../gen/VisualElement";
 import type { VisualElementInfo } from "./gesture";
-import type { VisualLayout } from "./geometry";
+import { placeByPositioning, type Positioning, type VisualLayout } from "./geometry";
 import { DEFAULT_THEME, clone, getPath } from "../theme/defaults";
 
 const layout: VisualLayout = {
@@ -143,5 +143,67 @@ describe("gesture → theme patches", () => {
       { path: "title.decorations[0].position.x", value: 0.500781 },
       { path: "title.decorations[0].position.y", value: 0.5 },
     ]);
+  });
+});
+
+describe("positionIsDefault: «Сбросить позицию» only when there is something to reset (#6ht9abd8)", () => {
+  const title = element("title.title", ["title.title_positioning"]);
+  const box = element("game.dialogue.box", ["dialogue.box.positioning", "dialogue.box.layout.anchor"]);
+  const slots = element("save.slots", ["save_slots.grid_positioning"]);
+
+  it("is true at Auto/Auto: no field, or the starter theme as it is", () => {
+    for (const el of [title, box, slots]) {
+      expect(positionIsDefault(el, {})).toBe(true);
+      expect(positionIsDefault(el, clone(DEFAULT_THEME))).toBe(true);
+      expect(positionIsDefault(el, null)).toBe(true);
+    }
+  });
+
+  it("is false once the element was moved, and true again after Reset", () => {
+    for (const el of [title, box, slots]) {
+      const moved = movePatch(el, { x: 100, y: 120, w: 300, h: 80 }, layout)!;
+      const theme = applyThemePatches(clone(DEFAULT_THEME), moved);
+      expect(positionIsDefault(el, theme)).toBe(false);
+      const reset = applyThemePatches(theme, resetMovePatches(el, theme));
+      expect(positionIsDefault(el, reset)).toBe(true);
+    }
+  });
+
+  it("a value equal to the default counts as default; another one does not", () => {
+    const same = applyThemePatches(clone(DEFAULT_THEME), [{ path: "dialogue.box.layout.anchor", value: getPath(DEFAULT_THEME, "dialogue.box.layout.anchor") }]);
+    expect(positionIsDefault(box, same)).toBe(true);
+    const other = getPath(DEFAULT_THEME, "dialogue.box.layout.anchor") === "top" ? "bottom" : "top";
+    const changed = applyThemePatches(clone(DEFAULT_THEME), [{ path: "dialogue.box.layout.anchor", value: other }]);
+    expect(positionIsDefault(box, changed)).toBe(false);
+  });
+
+  it("an element that cannot move has nothing to reset", () => {
+    expect(positionIsDefault(element("title.background", []), {})).toBe(true);
+  });
+});
+
+describe("placeRectOf: a text framed by its glyphs is placed by its layout box (#6ht9abd8)", () => {
+  // «Крыша» at 72 px: the layout box ends at the baseline, the frame reaches the descenders.
+  const place = { x: 500, y: 116, w: 280, h: 72 };
+  const frame = { x: 500, y: 130, w: 290, h: 76 };
+  const title = element("title.title", ["title.title_positioning"]);
+
+  it("moves the box by as much as the frame and keeps the box's size", () => {
+    expect(placeRectOf({ ...frame, x: frame.x + 40, y: frame.y - 25 }, frame, place)).toEqual({ x: 540, y: 91, w: 280, h: 72 });
+    expect(placeRectOf(frame, frame, null)).toEqual(frame);
+  });
+
+  it("a drag writes the place the box lands on, so the drawn text does not jump", () => {
+    for (const [dx, dy] of [[0, 0], [40, -25], [-300, 200], [600, 500]]) {
+      const moved = { ...frame, x: frame.x + dx, y: frame.y + dy };
+      const patch = movePatch(title, placeRectOf(moved, frame, place), layout)!;
+      const positioning = patch[0].value as Positioning;
+      const landed = placeByPositioning(layout, positioning, place.w, place.h);
+      // The box lands under the dragged frame (kept on the screen, like the player).
+      const x = Math.min(Math.max(place.x + dx, 0), layout.area.w - place.w);
+      const y = Math.min(Math.max(place.y + dy, 0), layout.area.h - place.h);
+      expect(landed.x).toBeCloseTo(x, 2);
+      expect(landed.y).toBeCloseTo(y, 2);
+    }
   });
 });

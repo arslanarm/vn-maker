@@ -339,8 +339,8 @@ test("frame and second drag follow refreshed hit rect after a drop", async ({ pa
 });
 
 test("title subtitle selection stays visible while the form is highlighted", async ({ page }) => {
-  const overlay = await openThemePreview(page);
-  const point = await pointOn(overlay, 0.5, 0.36);
+  await openThemePreview(page);
+  const point = await textPoint(page, "title.subtitle");
   await page.mouse.move(point.x, point.y);
   await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute(
     "data-visual-element-id",
@@ -362,17 +362,28 @@ function noOverlap(
   return !(a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y);
 }
 
+// «Reset position» shows only once the element was moved (#6ht9abd8); when it
+// is there, the selection's label, the button and the move-only note stay apart.
 async function expectOverlayChromeSeparated(page: Page, id: string) {
   const label = await page.getByTestId("visual-outline-selected-label").boundingBox();
-  const reset = await page.getByTestId("visual-reset-position").boundingBox();
-  if (!label || !reset) throw new Error(`missing label/reset for ${id}`);
-  expect(noOverlap(label, reset), `${id} label/reset overlap`).toBe(true);
+  if (!label) throw new Error(`missing label for ${id}`);
+  const resetLocator = page.getByTestId("visual-reset-position");
+  const reset = (await resetLocator.count()) > 0 ? await resetLocator.boundingBox() : null;
+  if (reset) expect(noOverlap(label, reset), `${id} label/reset overlap`).toBe(true);
   const moveOnlyLocator = page.getByTestId("visual-move-only");
   const moveOnly = (await moveOnlyLocator.count()) > 0 ? await moveOnlyLocator.boundingBox() : null;
   if (moveOnly) {
     expect(noOverlap(label, moveOnly), `${id} label/move-only overlap`).toBe(true);
-    expect(noOverlap(reset, moveOnly), `${id} reset/move-only overlap`).toBe(true);
+    if (reset) expect(noOverlap(reset, moveOnly), `${id} reset/move-only overlap`).toBe(true);
   }
+}
+
+/** The middle of a title text the mock draws (its frame is the drawn letters). */
+async function textPoint(page: Page, id: string) {
+  const text = page.frameLocator('iframe[title="player-preview"]').locator(`[data-mock-text="${id}"]`);
+  await expect(text).toBeVisible();
+  const box = (await text.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
 test("C follow-up: title logo, title and subtitle drag/nudge write positioning; label and Reset do not overlap", async ({ page }) => {
@@ -386,14 +397,16 @@ test("C follow-up: title logo, title and subtitle drag/nudge write positioning; 
     page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().undo());
   const cases = [
     { id: "title.logo", point: [0.5, 0.12], path: "title.logo_positioning" },
-    { id: "title.title", point: [0.5, 0.25], path: "title.title_positioning" },
-    { id: "title.subtitle", point: [0.5, 0.36], path: "title.subtitle_positioning" },
+    { id: "title.title", point: null, path: "title.title_positioning" },
+    { id: "title.subtitle", point: null, path: "title.subtitle_positioning" },
   ] as const;
   for (const item of cases) {
-    const point = await pointOn(overlay, item.point[0], item.point[1]);
+    const point = item.point ? await pointOn(overlay, item.point[0], item.point[1]) : await textPoint(page, item.id);
     await page.mouse.move(point.x, point.y);
     await page.mouse.click(point.x, point.y);
     await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", item.id);
+    // At its usual place there is nothing to reset.
+    await expect(page.getByTestId("visual-reset-position")).toHaveCount(0);
     await expectOverlayChromeSeparated(page, item.id);
 
     const drag = page.getByTestId("visual-drag-move");
@@ -406,6 +419,9 @@ test("C follow-up: title logo, title and subtitle drag/nudge write positioning; 
     await page.mouse.up();
     await page.keyboard.up("Alt");
     await expect.poll(async () => await themePath(item.path)).toBeTruthy();
+    // Moved: Reset is offered, apart from the label.
+    await expect(page.getByTestId("visual-reset-position")).toBeVisible();
+    await expectOverlayChromeSeparated(page, item.id);
     await undo();
     await expect.poll(async () => await themePath(item.path)).toBeNull();
 
@@ -427,6 +443,7 @@ test("C follow-up: save grid drag, nudge and reset write save_slots.grid_positio
   const point = await pointOn(overlay, 0.5, 0.6);
   await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "save.slots");
+  await expect(page.getByTestId("visual-reset-position")).toHaveCount(0);
   await expectOverlayChromeSeparated(page, "save.slots");
   const position = () =>
     page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().snapshot.theme.save_slots?.grid_positioning ?? null);
@@ -445,8 +462,11 @@ test("C follow-up: save grid drag, nudge and reset write save_slots.grid_positio
   await overlay.focus();
   await page.keyboard.press("ArrowRight");
   await expect.poll(async () => (await position())?.offset?.x ?? 0).toBeCloseTo(1, 1);
+  await expectOverlayChromeSeparated(page, "save.slots");
   await page.getByTestId("visual-reset-position").click();
   await expect.poll(async () => await position()).toBeNull();
+  await expect(page.getByTestId("visual-reset-position")).toHaveCount(0);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "save.slots");
 });
 
 test("C follow-up: toast label, move-only note and Reset do not overlap on a narrow element", async ({ page }) => {
