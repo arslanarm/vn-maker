@@ -57,7 +57,7 @@ describe("help row selection (#vjzk27xc)", () => {
     expect(helpRowAtPoint(rects, { x: 0.5, y: 0.35 })).toBe(1);
     expect(helpRowAtPoint(rects, { x: 0.05, y: 0.45 })).toBeNull();
     expect(helpRowAtPoint([], { x: 0.5, y: 0.5 })).toBeNull();
-    expect(helpRowGroupTitle(2, 5, false)).toBe("Row 3 of 5 — Key / What it does");
-    expect(helpRowGroupTitle(2, 5, true)).toBe("Строка 3 из 5 — Клавиша / Что делает");
+    expect(helpRowGroupTitle(2, 5, false)).toBe("Row 3 of 5");
+    expect(helpRowGroupTitle(2, 5, true)).toBe("Строка 3 из 5");
   });
 });

@@ -64,5 +64,5 @@ export function helpRowFocusPath(screens: ScreensLike, selection: HelpRowSelecti
 export function helpRowGroupTitle(row: number, total: number, ru: boolean): string {
   const n = Number.isFinite(row) ? Math.floor(row) + 1 : 1;
   const m = Number.isFinite(total) ? Math.floor(total) : 0;
-  return ru ? `Строка ${n} из ${m} — Клавиша / Что делает` : `Row ${n} of ${m} — Key / What it does`;
+  return ru ? `Строка ${n} из ${m}` : `Row ${n} of ${m}`;
 }

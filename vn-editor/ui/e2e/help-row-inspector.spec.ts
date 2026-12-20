@@ -39,7 +39,7 @@ for (const lang of ["en", "ru"] as const) {
     const inspector = page.getByTestId("v2-inspector");
     await expect(inspector).toHaveAttribute("data-owner", "help.rows");
     await expect(inspector.locator(".v2-inspector-group h4").filter({ hasText: lang === "ru" ? "Строка 3 из 5" : "Row 3 of 5" })).toHaveText(
-      lang === "ru" ? "Строка 3 из 5 — Клавиша / Что делает" : "Row 3 of 5 — Key / What it does",
+      lang === "ru" ? "Строка 3 из 5" : "Row 3 of 5",
     );
     await expect(page.getByTestId("visual-outline-row")).toHaveAttribute("data-visual-row", "2");
     await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "help.rows");
@@ -75,7 +75,7 @@ test("ru: a row opened from Problems selects its section tab and row", async ({ 
   });
   await expect.poll(async () => (await view(page)).visualHelpRow).toEqual({ section: 1, row: 1 });
   const inspector = page.getByTestId("v2-inspector");
-  await expect(inspector.locator(".v2-inspector-group h4").filter({ hasText: "Строка 2 из 4" })).toHaveText("Строка 2 из 4 — Клавиша / Что делает");
+  await expect(inspector.locator(".v2-inspector-group h4").filter({ hasText: "Строка 2 из 4" })).toHaveText("Строка 2 из 4");
   await expect(page.getByTestId("visual-outline-row")).toHaveAttribute("data-visual-row", "1");
   await expect(page.frameLocator('iframe[title="player-preview"]').locator("#still-stage")).toBeVisible();
   await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", /help_tab=1/);
@@ -91,7 +91,7 @@ test("en: Add element → Help row selects the new row, switches the preview to 
   await page.getByTestId("palette-add-help_row").click();
   await expect.poll(async () => (await view(page)).visualHelpRow).toEqual({ section: 1, row: 4 });
   const inspector = page.getByTestId("v2-inspector");
-  await expect(inspector.locator(".v2-inspector-group h4").filter({ hasText: "Row 5 of 5" })).toHaveText("Row 5 of 5 — Key / What it does");
+  await expect(inspector.locator(".v2-inspector-group h4").filter({ hasText: "Row 5 of 5" })).toHaveText("Row 5 of 5");
   await expect(page.getByTestId("visual-outline-row")).toHaveAttribute("data-visual-row", "4");
   await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", /help_tab=1/);
   const rows = (await screens(page)).help[1].rows;
