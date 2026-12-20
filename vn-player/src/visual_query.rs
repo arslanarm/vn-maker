@@ -1964,10 +1964,20 @@ fn extras_screen(
         None,
     );
     for (credit_index, credit) in sections.credits.iter().enumerate() {
-        let blocks = credit_blocks
-            .and_then(|all| all.get(credit_index))
-            .filter(|blocks| !blocks.is_empty());
-        let rect = blocks.map_or(geom.content, |blocks| union(blocks));
+        let blocks = credit_blocks.and_then(|all| all.get(credit_index));
+        let rect = blocks.map_or(geom.content, |blocks| {
+            let visible: Vec<Area> = blocks.iter().copied().filter(|a| a.h > 0.0).collect();
+            if visible.is_empty() {
+                Area {
+                    x: geom.content.x,
+                    y: blocks.first().map_or(geom.content.y, |a| a.y),
+                    w: geom.content.w,
+                    h: 0.0,
+                }
+            } else {
+                union(&visible)
+            }
+        });
         push(
             out,
             &format!("extras.credits.{}", credit.id),
@@ -2866,6 +2876,9 @@ mod tests {
         let mut extra = screens.splash[0].clone();
         extra.id = "second".into();
         screens.splash.push(extra);
+        let mut second_credit = screens.credits[0].clone();
+        second_credit.id = "second".into();
+        screens.credits.push(second_credit);
         let second = screens.splash[1].id.clone();
         let snap = visual_query(
             &theme,
@@ -2935,6 +2948,75 @@ mod tests {
         let json = response_element(element, &credits.layout);
         assert_eq!(json["item_section"], 0);
         assert_eq!(json["item_rects"].as_array().map(Vec::len), Some(2));
+
+        let scrolled_blocks: Vec<Vec<Area>> = vec![
+            vec![
+                Area {
+                    x: 10.0,
+                    y: 20.0,
+                    w: 100.0,
+                    h: 0.0,
+                },
+                Area {
+                    x: 10.0,
+                    y: 60.0,
+                    w: 100.0,
+                    h: 40.0,
+                },
+            ],
+            vec![Area {
+                x: 10.0,
+                y: 20.0,
+                w: 100.0,
+                h: 0.0,
+            }],
+        ];
+        let scrolled = visual_query_with_env(
+            &theme,
+            &project,
+            Some(&screens),
+            "extras",
+            "credits",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            None,
+            QueryEnv {
+                credit_blocks: Some(&scrolled_blocks),
+                ..Default::default()
+            },
+        );
+        let first_part = scrolled
+            .elements
+            .iter()
+            .find(|e| e.id == format!("extras.credits.{part_id}"))
+            .unwrap();
+        assert_eq!(first_part.rect, scrolled_blocks[0][1]);
+        assert_eq!(
+            first_part.item_rects.as_deref(),
+            Some(scrolled_blocks[0].as_slice())
+        );
+        let base = scrolled
+            .elements
+            .iter()
+            .find(|e| e.id == "extras.credits")
+            .unwrap();
+        let second_id = &screens.credits[1].id;
+        let hidden_part = scrolled
+            .elements
+            .iter()
+            .find(|e| e.id == format!("extras.credits.{second_id}"))
+            .unwrap();
+        assert_eq!(
+            hidden_part.rect,
+            Area {
+                x: base.rect.x,
+                y: 20.0,
+                w: base.rect.w,
+                h: 0.0,
+            }
+        );
     }
 
     #[test]

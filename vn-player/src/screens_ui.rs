@@ -1049,19 +1049,23 @@ fn credit_block_rects_from_lines(
             part.into_iter()
                 .map(|bound| match bound {
                     Some((top, bottom)) => {
-                        let top = top.max(content.y);
-                        let bottom = bottom.min(bottom_edge);
-                        if bottom > top {
+                        let clipped_top = top.max(content.y);
+                        let clipped_bottom = bottom.min(bottom_edge);
+                        if clipped_bottom > clipped_top {
                             Area {
                                 x: content.x,
-                                y: top,
+                                y: clipped_top,
                                 w: content.w,
-                                h: bottom - top,
+                                h: clipped_bottom - clipped_top,
                             }
                         } else {
                             Area {
                                 x: content.x,
-                                y: bottom_edge,
+                                y: if bottom <= content.y {
+                                    content.y
+                                } else {
+                                    bottom_edge
+                                },
                                 w: content.w,
                                 h: 0.0,
                             }
@@ -1256,26 +1260,12 @@ pub(crate) fn extras_credits_content(
         .map(|kind| extra_label(*kind, theme))
         .collect();
     let widths = tab_widths(&labels, &theme.extras.tabs, fonts, layout);
-    let columns = theme.extras.achievements.grid.columns.clamp(1, 8) as usize;
-    let rows = theme.extras.achievements.grid.rows.clamp(1, 8) as usize;
-    let page_count = achievements_page_count(screens.achievements.len(), columns, rows);
-    let (start, end) = achievements_page_bounds(screens.achievements.len(), 0, columns, rows);
-    let collections = extras_collections(screens);
-    let tab = collections
-        .iter()
-        .position(|kind| *kind == ExtraCollection::Credits)
-        .unwrap_or(0);
-    let card_count = if collections.get(tab) == Some(&ExtraCollection::Achievements) {
-        end - start
-    } else {
-        0
-    };
     extras_geometry(
         layout,
         theme,
         &widths,
-        page_count,
-        card_count,
+        1,
+        0,
         &theme.extras.achievements.grid,
     )
     .content
@@ -2909,8 +2899,39 @@ mod tests {
         scrolled.line = 2;
         let after =
             credit_block_rects_from_lines(&lines, &sections, &theme, &lay, content, scrolled);
-        assert_eq!(after[0][0].h, 0.0);
+        assert_eq!(
+            after[0][0],
+            Area {
+                x: 100.0,
+                y: 100.0,
+                w: 500.0,
+                h: 0.0
+            }
+        );
         assert!(after[0][1].y < rects[0][1].y);
+        let far = Area {
+            x: 100.0,
+            y: 0.0,
+            w: 500.0,
+            h: 10.0,
+        };
+        let below_rects = credit_block_rects_from_lines(
+            &lines,
+            &sections,
+            &theme,
+            &lay,
+            far,
+            CreditsScroll::default(),
+        );
+        assert_eq!(
+            below_rects[0][0],
+            Area {
+                x: 100.0,
+                y: 10.0,
+                w: 500.0,
+                h: 0.0
+            }
+        );
     }
 
     #[test]
