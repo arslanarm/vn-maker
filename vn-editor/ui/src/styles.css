@@ -2363,6 +2363,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .hotspot-toolbar button { height: 26px; padding: 0 9px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--v2-ink); font: 12px var(--v2-font); white-space: nowrap; cursor: pointer; }
 .hotspot-toolbar button:hover { background: var(--v2-raise); }
 .hotspot-toolbar button[aria-pressed="true"] { border-color: #8a8a90; background: var(--v2-raise2); color: var(--v2-ink); font-weight: 600; }
+/* «Как видит игрок» on: its toggle in the Step preview row looks pressed like in the toolbar (#cagsjbuh). */
+.v2-shell .v2-stage .step-preview-head button[aria-pressed="true"], .step-preview-head button[aria-pressed="true"] { border-color: #8a8a90; background: var(--v2-raise2); color: var(--v2-ink); font-weight: 600; }
 .hotspot-toolbar button:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 1px; }
 .hotspot-toolbar-gap { width: 1px; align-self: stretch; margin: 2px 2px; background: var(--v2-line); }
 .stage-zones { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; }
