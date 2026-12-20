@@ -838,8 +838,6 @@ pub fn report_ready(screen: &str) {
     }
 }
 
-/// Tell the wrapper page that the player could not start or run the story.
-/// No-op on native.
 /// The JSON `vn_preview.js` forwards to the editor as
 /// `{type:"vn-preview-hotspot-visit", …}` (still_play_version 2, #zaukrwkt).
 pub fn hotspot_visit_payload(visit: &vn_core::story::PreviewHotspotVisit) -> String {
@@ -863,6 +861,8 @@ pub fn report_hotspot_visit(visit: &vn_core::story::PreviewHotspotVisit) {
     }
 }
 
+/// Tell the wrapper page that the player could not start or run the story.
+/// No-op on native.
 pub fn report_error(message: &str) {
     #[cfg(target_arch = "wasm32")]
     {
