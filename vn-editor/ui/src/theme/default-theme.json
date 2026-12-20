@@ -992,7 +992,18 @@
       "settings": "Settings",
       "show_hotspots": "Show hotspots",
       "hint": "Hint",
-      "menu": "MENU"
+      "menu": "MENU",
+      "back_tooltip": "Back (PageUp)",
+      "backlog_tooltip": "Backlog",
+      "skip_tooltip": "Skip read text (hold Ctrl)",
+      "auto_tooltip": "Auto-advance",
+      "save_tooltip": "Save game",
+      "load_tooltip": "Load game",
+      "quicksave_tooltip": "Quick save (F5)",
+      "quickload_tooltip": "Quick load (F9)",
+      "settings_tooltip": "Settings (Esc)",
+      "show_hotspots_tooltip": "Show hotspots",
+      "hint_tooltip": "Hint"
     },
     "headings": {
       "pause": "Paused",

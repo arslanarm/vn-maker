@@ -53,6 +53,12 @@ pub const SUPPORTED_CREDITS_AUTOSCROLL_VERSION: u32 = 1;
 #[allow(dead_code)]
 pub const SUPPORTED_ASSET_CREDITS_SCREEN_VERSION: u32 = 1;
 
+/// Narrow gate for the quick-menu tooltips the theme words
+/// (`strings.quick.*_tooltip`). Required only when one differs from the
+/// built-in English text.
+#[allow(dead_code)]
+pub const SUPPORTED_QUICK_TOOLTIP_STRINGS_VERSION: u32 = 1;
+
 /// Narrow gate for tabs and small controls that play their own sounds
 /// (`menus.control_sounds`).
 #[allow(dead_code)]

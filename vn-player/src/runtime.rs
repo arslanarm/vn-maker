@@ -13655,20 +13655,32 @@ fn quick_action_label<'a>(theme: &'a Theme, button: &'a QuickButton) -> &'a str 
     }
 }
 
-fn quick_tooltip(action: QuickAction) -> &'static str {
+/// The words shown when the player points at a quick-menu button: the
+/// game's own `strings.quick.*_tooltip` (#42n8iv8k).
+fn quick_tooltip(theme: &Theme, action: QuickAction) -> &str {
+    let strings = &theme.strings.quick;
     match action {
-        QuickAction::Back => "Back (PageUp)",
-        QuickAction::Backlog => "Backlog",
-        QuickAction::Skip => "Skip read text (hold Ctrl)",
-        QuickAction::Auto => "Auto-advance",
-        QuickAction::Save => "Save game",
-        QuickAction::Load => "Load game",
-        QuickAction::Quicksave => "Quick save (F5)",
-        QuickAction::Quickload => "Quick load (F9)",
-        QuickAction::Settings => "Settings (Esc)",
-        QuickAction::ShowHotspots => "Show hotspots",
-        QuickAction::Hint => "Hint",
+        QuickAction::Back => &strings.back_tooltip,
+        QuickAction::Backlog => &strings.backlog_tooltip,
+        QuickAction::Skip => &strings.skip_tooltip,
+        QuickAction::Auto => &strings.auto_tooltip,
+        QuickAction::Save => &strings.save_tooltip,
+        QuickAction::Load => &strings.load_tooltip,
+        QuickAction::Quicksave => &strings.quicksave_tooltip,
+        QuickAction::Quickload => &strings.quickload_tooltip,
+        QuickAction::Settings => &strings.settings_tooltip,
+        QuickAction::ShowHotspots => &strings.show_hotspots_tooltip,
+        QuickAction::Hint => &strings.hint_tooltip,
     }
+}
+
+/// Left edge of a quick-menu tooltip box `text_width + 16` wide, centred over
+/// the button at `center_x` but kept 8 px inside the screen, so a long
+/// tooltip over the rightmost button is never cut by the edge.
+fn quick_tooltip_x(center_x: f32, text_width: f32, screen_width: f32) -> f32 {
+    (center_x - text_width / 2.0 - 8.0)
+        .min(screen_width - text_width - 24.0)
+        .max(8.0)
 }
 
 fn quick_menu_rects(theme: &Theme, layout: &UiLayout) -> Vec<Rect> {
@@ -13970,7 +13982,7 @@ fn draw_quick_menu(
     // Hotkey tooltip on hover (disabled items ignore hover/sounds).
     if let Some(index) = hovered_enabled(&rects, enabled) {
         if let Some(button) = buttons.get(index) {
-            let tip = quick_tooltip(button.action);
+            let tip = quick_tooltip(theme, button.action);
             let font = style_font(
                 fonts,
                 theme.quick_bar.button.text.font,
@@ -13980,9 +13992,7 @@ fn draw_quick_menu(
             let width = measure_text(tip, Some(font), size, 1.0).width;
             let rect = rects[index];
             let box_top = DialogueGeometry::new(theme, layout, false).box_rect.y;
-            let x = (rect.x + rect.w / 2.0 - width / 2.0 - 8.0)
-                .max(8.0)
-                .min((sw - width - 24.0).max(8.0));
+            let x = quick_tooltip_x(rect.x + rect.w / 2.0, width, sw);
             let y = box_top - 34.0;
             draw_rectangle(x, y, width + 16.0, 28.0, Color::from_rgba(12, 18, 30, 240));
             draw_text_ex(
@@ -15703,6 +15713,46 @@ async fn load_audio(bundle: &Bundle) -> HashMap<String, Sound> {
 mod tests {
     use super::*;
     use vn_core::{Position, PositionPreset};
+
+    #[test]
+    fn quick_menu_tooltips_come_from_the_theme() {
+        let mut theme = Theme::default();
+        assert_eq!(
+            quick_tooltip(&theme, QuickAction::Quicksave),
+            "Quick save (F5)"
+        );
+        assert_eq!(
+            quick_tooltip(&theme, QuickAction::Skip),
+            "Skip read text (hold Ctrl)"
+        );
+
+        theme.strings = vn_core::starter::starter_strings("ru");
+        assert_eq!(
+            quick_tooltip(&theme, QuickAction::Quicksave),
+            "Быстрое сохранение (F5)"
+        );
+        assert_eq!(
+            quick_tooltip(&theme, QuickAction::Skip),
+            "Пропустить прочитанное (удерживайте Ctrl)"
+        );
+        theme.strings.quick.hint_tooltip = "Где искать?".into();
+        assert_eq!(quick_tooltip(&theme, QuickAction::Hint), "Где искать?");
+    }
+
+    #[test]
+    fn a_long_quick_tooltip_stays_inside_the_screen() {
+        let (screen, text) = (1280.0, 420.0);
+        let inside = |x: f32| x >= 8.0 && x + text + 16.0 <= screen - 8.0;
+        // The rightmost button: the box moves left instead of leaving the screen.
+        let right = quick_tooltip_x(screen - 30.0, text, screen);
+        assert!(inside(right), "{right}");
+        assert_eq!(right + text + 16.0, screen - 8.0);
+        // The leftmost button: it stops 8 px from the left edge.
+        assert_eq!(quick_tooltip_x(20.0, text, screen), 8.0);
+        // In the middle it is centred over the button.
+        let middle = quick_tooltip_x(640.0, text, screen);
+        assert_eq!(middle + (text + 16.0) / 2.0, 640.0);
+    }
 
     #[test]
     fn missing_audio_keeps_the_game_running() {
