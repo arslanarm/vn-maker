@@ -11786,7 +11786,6 @@ fn draw_title(
     _sw: f32,
     _sh: f32,
 ) {
-    let area = layout.area;
     clear_background(theme_color(&theme.title.background_color));
     if let Some(background) = theme.title.background.as_deref() {
         if let Some(texture) = textures.get(bundle, background) {
@@ -11909,13 +11908,13 @@ fn draw_title(
             ..Default::default()
         },
     );
-    if !theme.title.logo_reflection.enabled {
+    if let Some(line) = crate::visual_query::title_divider_area(theme, layout) {
         draw_rectangle(
-            area.x,
-            area.y + area.h * 0.28,
-            area.w,
-            layout.h(2.0),
-            Color::from_rgba(70, 100, 160, 255),
+            line.x,
+            line.y,
+            line.w,
+            line.h,
+            theme_color(&theme.title.divider.color),
         );
     }
 

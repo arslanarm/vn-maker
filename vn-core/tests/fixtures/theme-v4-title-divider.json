@@ -1,0 +1,14 @@
+{
+  "theme_version": 4,
+  "title": {
+    "divider": {
+      "color": "#c8a050",
+      "enabled": true,
+      "thickness_px": 4.0,
+      "y_pct": 35.0
+    },
+    "logo_reflection": {
+      "enabled": true
+    }
+  }
+}

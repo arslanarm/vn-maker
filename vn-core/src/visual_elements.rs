@@ -605,6 +605,22 @@ pub fn base_elements() -> Vec<VisualElement> {
         "title_rects",
     ));
     out.push(element(
+        "title.divider",
+        "title",
+        "divider",
+        &["title.divider"],
+        &[],
+        &[
+            "title.divider.enabled",
+            "title.divider.color",
+            "title.divider.thickness_px",
+            "title.divider.y_pct",
+        ],
+        vec![],
+        vec![],
+        "title.divider",
+    ));
+    out.push(element(
         "title.version_label",
         "title",
         "version_label",

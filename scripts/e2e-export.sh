@@ -140,6 +140,12 @@ if "control_sounds_version" not in template:
 if int(template["control_sounds_version"]) != 1:
     print(f"template.json declares control sounds v{template['control_sounds_version']}, expected 1")
     sys.exit(1)
+if "title_divider_version" not in template:
+    print("template.json has no title_divider_version")
+    sys.exit(1)
+if int(template["title_divider_version"]) != 1:
+    print(f"template.json declares title divider v{template['title_divider_version']}, expected 1")
+    sys.exit(1)
 if "asset_credits_screen_version" not in template:
     print("template.json has no asset_credits_screen_version")
     sys.exit(1)
@@ -435,6 +441,42 @@ PYEOF
     check_asset_credits "$FREE_GAME" no
     echo "asset authors page: older template refused with lines, exports without them; built template packs the page"
     rm -rf "$AC_DIR"
+fi
+
+# The title divider is a narrow gate: a template from before
+# `title_divider_version` still exports the demo (its line is the old one) and
+# refuses, with a plain message, a project whose line was changed.
+if [ -n "$OLD_TARGET" ]; then
+    echo "==> export with a $OLD_TARGET template from before title_divider_version"
+    OLD_TEMPLATES="$OUT/old-divider-templates"
+    OLD_OUT="$OUT/old-divider-out"
+    OLD_PROJECT="$OUT/old-divider-project"
+    rm -rf "$OLD_TEMPLATES" "$OLD_OUT" "$OLD_PROJECT"
+    mkdir -p "$OLD_TEMPLATES" "$OLD_OUT"
+    cp -R "dist/templates/$OLD_TARGET" "$OLD_TEMPLATES/$OLD_TARGET"
+    "$PY" - "$OLD_TEMPLATES/$OLD_TARGET/template.json" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+meta = json.load(open(path, encoding="utf-8"))
+assert meta.pop("title_divider_version", None) == 1, "built template should declare title_divider_version 1"
+json.dump(meta, open(path, "w", encoding="utf-8"))
+PYEOF
+    "$CLI" examples/demo --target "$OLD_TARGET" --templates "$OLD_TEMPLATES" --out "$OLD_OUT"
+    cp -R examples/demo "$OLD_PROJECT"
+    "$PY" - "$OLD_PROJECT/theme.json" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+theme = json.load(open(path, encoding="utf-8"))
+theme.setdefault("title", {})["divider"] = {"enabled": False}
+json.dump(theme, open(path, "w", encoding="utf-8"), indent=2)
+PYEOF
+    if "$CLI" "$OLD_PROJECT" --target "$OLD_TARGET" --templates "$OLD_TEMPLATES" --out "$OLD_OUT/changed" > "$OUT/old-divider.log" 2>&1; then
+        echo "a template without title_divider_version exported a changed title divider" >&2
+        exit 1
+    fi
+    grep -q "title divider v1" "$OUT/old-divider.log" || { cat "$OUT/old-divider.log" >&2; echo "no plain title divider message" >&2; exit 1; }
+    echo "old template without title_divider_version: demo exports, changed divider refused"
+    rm -rf "$OLD_TEMPLATES" "$OLD_OUT" "$OLD_PROJECT" "$OUT/old-divider.log"
 fi
 
 # Quick menu tooltip words (`quick_tooltip_strings_version`): needed only when

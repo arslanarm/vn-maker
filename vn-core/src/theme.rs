@@ -167,6 +167,12 @@ impl Theme {
         self.extras.credits.auto_scroll
     }
 
+    /// True when the title divider line differs from the line older players
+    /// always drew and needs the `title_divider_version` template gate.
+    pub fn has_title_divider(&self) -> bool {
+        self.title.divider != TitleDivider::default()
+    }
+
     /// True when some quick-menu tooltip differs from the built-in English
     /// text. Older players do not know these keys, so export then needs the
     /// `quick_tooltip_strings_version` template gate (#42n8iv8k).
@@ -1372,9 +1378,48 @@ pub struct Title {
     pub button: ButtonStyle,
     pub buttons: Vec<TitleButton>,
     pub logo_reflection: LogoReflection,
+    pub divider: TitleDivider,
     pub version_label: VersionLabel,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub decorations: Vec<Decoration>,
+}
+
+/// The thin line across the title screen. Defaults draw the line older
+/// players always drew when the logo reflection is off.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TitleDivider {
+    /// `None`: the old rule (shown only while the logo reflection is off).
+    /// `Some`: the artist chose, and the reflection no longer matters.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    pub color: String,
+    /// Thickness in reference pixels (scaled with the window like other sizes).
+    pub thickness_px: f64,
+    /// Distance from the top of the stage, in per cent of its height.
+    pub y_pct: f64,
+}
+
+pub const TITLE_DIVIDER_THICKNESS_MIN: f64 = 1.0;
+pub const TITLE_DIVIDER_THICKNESS_MAX: f64 = 40.0;
+
+impl Default for TitleDivider {
+    fn default() -> Self {
+        TitleDivider {
+            enabled: None,
+            color: "#4664a0".into(),
+            thickness_px: 2.0,
+            y_pct: 28.0,
+        }
+    }
+}
+
+impl TitleDivider {
+    /// Whether the line is drawn: an explicit choice wins; without one the
+    /// line shows only while the logo reflection is off (the old rule).
+    pub fn visible(&self, logo_reflection_enabled: bool) -> bool {
+        self.enabled.unwrap_or(!logo_reflection_enabled)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1462,6 +1507,7 @@ impl Default for Title {
                 },
             ],
             logo_reflection: LogoReflection::default(),
+            divider: TitleDivider::default(),
             version_label: VersionLabel::default(),
             decorations: Vec::new(),
         }
@@ -3402,6 +3448,7 @@ pub(crate) const PROBE_THEME_JSON: &str = r##"{
     "logo_positioning": {"anchor":"center","offset":{"x":0,"y":0}},
     "title_positioning": {"anchor":"center","offset":{"x":0,"y":0}},
     "subtitle_positioning": {"anchor":"center","offset":{"x":0,"y":0}},
+    "divider": {"enabled": true},
     "logo": "assets/probe.png",
     "music": "assets/probe.ogg",
     "decorations": [
@@ -4137,6 +4184,15 @@ impl<'a> Validator<'a> {
         self.number("title.logo_reflection.gap", r.gap, 0.0, 100.0);
         self.number("title.logo_reflection.height", r.height, 0.0, 1000.0);
         self.unit("title.logo_reflection.opacity", r.opacity);
+        let d = &title.divider;
+        self.color("title.divider.color", Some(&d.color));
+        self.number(
+            "title.divider.thickness_px",
+            d.thickness_px,
+            TITLE_DIVIDER_THICKNESS_MIN,
+            TITLE_DIVIDER_THICKNESS_MAX,
+        );
+        self.number("title.divider.y_pct", d.y_pct, 0.0, 100.0);
         let v = &title.version_label;
         self.unit("title.version_label.position.x", v.position.x);
         self.unit("title.version_label.position.y", v.position.y);

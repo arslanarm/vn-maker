@@ -83,6 +83,9 @@ pub struct TemplateMeta {
     /// Narrow gate for tabs and small controls with their own sounds.
     #[serde(default)]
     pub control_sounds_version: u32,
+    /// Narrow gate for the title divider line set from the theme.
+    #[serde(default)]
+    pub title_divider_version: u32,
     /// Narrow gate for the asset authors page (`asset_credits.json`).
     #[serde(default)]
     pub asset_credits_screen_version: u32,
@@ -126,6 +129,7 @@ impl TemplateMeta {
             credits_styling_version: SUPPORTED_CREDITS_STYLING_VERSION,
             credits_autoscroll_version: SUPPORTED_CREDITS_AUTOSCROLL_VERSION,
             control_sounds_version: SUPPORTED_CONTROL_SOUNDS_VERSION,
+            title_divider_version: SUPPORTED_TITLE_DIVIDER_VERSION,
             asset_credits_screen_version: SUPPORTED_ASSET_CREDITS_SCREEN_VERSION,
             quick_tooltip_strings_version: SUPPORTED_QUICK_TOOLTIP_STRINGS_VERSION,
             effect_scrub_version: SUPPORTED_EFFECT_SCRUB_VERSION,
@@ -677,6 +681,14 @@ pub fn export(
     } else {
         0
     };
+    let title_divider_version = if theme
+        .as_ref()
+        .is_some_and(|theme| theme.has_title_divider())
+    {
+        SUPPORTED_TITLE_DIVIDER_VERSION
+    } else {
+        0
+    };
     // Only a page with lines needs the gate: with the option off, or nothing
     // to list, the bundle is the one an older exporter writes.
     let asset_credits_screen_version =
@@ -735,6 +747,7 @@ pub fn export(
         credits_styling_version,
         credits_autoscroll_version,
         control_sounds_version,
+        title_divider_version,
         asset_credits_screen_version,
         quick_tooltip_strings_version,
     )?;
@@ -1314,6 +1327,7 @@ pub fn check_template(
     project_credits_styling: u32,
     project_credits_autoscroll: u32,
     project_control_sounds: u32,
+    project_title_divider: u32,
     project_asset_credits_screen: u32,
     project_quick_tooltip_strings: u32,
 ) -> Result<(), ExportError> {
@@ -1388,6 +1402,10 @@ pub fn check_template(
             Ok(meta) if meta.control_sounds_version < project_control_sounds => Some(format!(
                 "it supports control sounds v{} but the project uses control sounds v{}; player {}",
                 meta.control_sounds_version, project_control_sounds, meta.player_version
+            )),
+            Ok(meta) if meta.title_divider_version < project_title_divider => Some(format!(
+                "it supports the title divider v{} but the project uses title divider v{}; player {}",
+                meta.title_divider_version, project_title_divider, meta.player_version
             )),
             Ok(meta) if meta.asset_credits_screen_version < project_asset_credits_screen => {
                 Some(format!(

@@ -85,6 +85,7 @@ function parseElementHit(value: unknown): VisualElementHit | null {
   // background. One of them must not turn the whole answer into "unsupported".
   if (!(hit.source === "scene" ? isFiniteRect(hit.rect) : isValidRect(hit.rect))) return null;
   if (hit.visible_rect != null && !isFiniteRect(hit.visible_rect)) return null;
+  if (hit.hit_rect != null && !isValidRect(hit.hit_rect)) return null;
   return hit as VisualElementHit;
 }
 
@@ -204,12 +205,18 @@ export function hitElementAt(
       if (pointInPolygon(element.points, x, y)) return element;
       continue;
     }
-    const rect = element.rect;
+    const rect = hitTarget(element);
     if (x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) {
       return element;
     }
   }
   return null;
+}
+
+/** Where a pointer picks the element: its `hit_rect` when the player sent a
+ * larger target (a thin line), else its drawn rect. */
+export function hitTarget(element: Pick<VisualElementHit, "rect" | "hit_rect">): VisualRect {
+  return element.hit_rect ?? element.rect;
 }
 
 function pointInPolygon(points: Array<{ x: number; y: number }>, x: number, y: number): boolean {

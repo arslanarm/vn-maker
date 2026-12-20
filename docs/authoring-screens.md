@@ -392,6 +392,22 @@ show yet** (Пока пусто) and the game shows no page. A game with this pa
 a player template that supports it; an older template is refused at export with
 a plain message. With the switch off, the export is the same as before.
 
+### Title divider line
+
+The title screen has a thin line across it, the **Divider line**
+(Разделительная линия). Click it on the Title stage, or search **All settings…**
+for *line*.
+
+- **Show** (Показывать). Until you choose, the line shows only while the logo
+  has no **Reflection** (Отражение), as in stories made before this setting.
+  Once you turn the switch on or off, your choice wins and the reflection no
+  longer matters. **Reset** (Сбросить) goes back to the old rule.
+- **Colour** (Цвет), **Thickness** (Толщина, 1–40 px) and **From the top** (От
+  верха, 0–100 % of the screen height).
+
+A story that changes the line needs a VN-Maker player from this version or
+later; export says so plainly if the player files are older.
+
 ## Styles
 
 A style is a ready-made look: colours, letters, frames and places. It never

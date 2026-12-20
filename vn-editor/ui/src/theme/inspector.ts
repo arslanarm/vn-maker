@@ -342,7 +342,18 @@ export function storedSettingValue(
 ): unknown {
   const path = materializePath(setting.path, document, owner, focusPath);
   const value = getValueAtPath(document, path);
-  return value === undefined || value === null ? defaultAt(path) : value;
+  if (value === undefined || value === null) return absentSettingValue(document, setting, path);
+  return value;
+}
+
+/** What a setting shows while the document has no value for it: the default,
+ * or for a `whenAbsent` switch the opposite of the switch it follows. Pure. */
+export function absentSettingValue(document: unknown, setting: Pick<Setting, "whenAbsent">, path: string): unknown {
+  if (setting.whenAbsent) {
+    const other = getValueAtPath(document, setting.whenAbsent.notOf);
+    return !(other === undefined || other === null ? defaultAt(setting.whenAbsent.notOf) : other);
+  }
+  return defaultAt(path);
 }
 
 export function shownSettingValue(
@@ -396,6 +407,8 @@ export function settingChanged(
   focusPath?: string | null,
 ): boolean {
   const path = materializePath(setting.path, document, owner, focusPath);
+  // A `whenAbsent` switch is changed once the artist chose: any stored value.
+  if (setting.whenAbsent) return getValueAtPath(document, path) !== undefined && getValueAtPath(document, path) !== null;
   const value = storedSettingValue(document, setting, owner, focusPath);
   return JSON.stringify(value) !== JSON.stringify(defaultAt(path));
 }

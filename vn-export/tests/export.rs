@@ -50,7 +50,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"player_version":"test"}"#,
+            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -2826,7 +2826,7 @@ fn caption_styling_and_drawn_details_gates_are_narrow() {
     let out = dir.join("out");
     let meta = |caption: u32, drawn: u32| {
         format!(
-            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"player_version":"test"}}"#
+            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"player_version":"test"}}"#
         )
     };
     // A plain v4 theme needs neither narrow gate.
@@ -3591,4 +3591,54 @@ fn player_facing_theme_keeps_the_page_fields_only_with_a_page() {
     assert_eq!(stripped.strings.headings.pause, "Пауза");
     let plain = Theme::default();
     assert_eq!(vn_export::player_facing_theme(&plain, false), plain);
+}
+
+#[test]
+fn title_divider_gate_applies_only_to_a_changed_line() {
+    let dir = temp_dir("title-divider-gate");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    minimal_project(&project, "");
+    fake_templates(&templates);
+    let out = dir.join("out");
+    let template = templates.join("linux/template.json");
+    let run = || {
+        export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            &out,
+            ExportOptions::default(),
+        )
+    };
+    // A template made before the setting: the key is missing.
+    let mut old: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&template).unwrap()).unwrap();
+    old.as_object_mut().unwrap().remove("title_divider_version");
+    std::fs::write(&template, old.to_string()).unwrap();
+
+    // The old line (reflection on or off) needs nothing new.
+    write(
+        &project.join("theme.json"),
+        br#"{"theme_version":4,"title":{"logo_reflection":{"enabled":true}}}"#,
+    );
+    run().unwrap();
+
+    for theme in [
+        br#"{"theme_version":4,"title":{"divider":{"enabled":false}}}"#.as_slice(),
+        br##"{"theme_version":4,"title":{"divider":{"color":"#ff0000"}}}"##.as_slice(),
+    ] {
+        write(&project.join("theme.json"), theme);
+        let err = run().unwrap_err();
+        assert!(
+            matches!(err, ExportError::OutdatedTemplate { .. }),
+            "{err:?}"
+        );
+        assert!(err.to_string().contains("title divider v1"), "{err}");
+    }
+
+    old["title_divider_version"] = serde_json::json!(1);
+    std::fs::write(&template, old.to_string()).unwrap();
+    run().unwrap();
+    std::fs::remove_dir_all(dir).ok();
 }
