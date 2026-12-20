@@ -1187,7 +1187,12 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-inspector .v2-panel-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .v2-scope-band { flex: none; background: rgb(183 156 255 / .14); border-top: 1px solid rgb(183 156 255 / .38); border-bottom: 1px solid rgb(183 156 255 / .38); color: #c9b5ff; font-size: 11px; line-height: 1.2; padding: 4px 8px; margin: 0 0 4px; }
 .v2-inspector-scroll { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 6px; }
+.v2-group-nav { display: inline-flex; align-items: center; flex: none; gap: 2px; margin-left: 6px; }
+.v2-group-nav button { box-sizing: border-box; width: 24px; height: 24px; min-width: 24px; min-height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; line-height: 1; font-size: 14px; }
+.v2-group-nav button:disabled { opacity: .35; cursor: default; }
+.v2-group-nav button:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 1px; }
 .v2-inspector-group h4 { margin: 8px 0 3px; font-size: 10.5px; line-height: 1.2; text-transform: uppercase; letter-spacing: .06em; color: var(--v2-mute); font-weight: 600; }
+.v2-inspector-group h4.v2-group-heading { display: flex; align-items: center; min-height: 24px; margin-bottom: 2px; }
 .v2-inspector-group:first-child h4 { margin-top: 2px; }
 .v2-inspector .v2-setting-row { padding: 0; border: 0; }
 .v2-inspector .v2-row { min-height: var(--v2-row); margin-bottom: 2px; gap: 6px; }

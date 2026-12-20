@@ -80,9 +80,22 @@ export function inspectorRows(owner: string): InspectorRow[] {
   }
   const byKey = new Map<string, InspectorRow>();
   const matchOwner = normalizeOwner(owner);
-  const matched = SETTINGS.filter(
-    (setting) => setting.top !== undefined && ownerPatternMatches(setting.owner, matchOwner),
+  const titleButton = /^title\.button\./.test(owner);
+  let matched = SETTINGS.filter(
+    (setting) =>
+      ownerPatternMatches(setting.owner, matchOwner) &&
+      (setting.top !== undefined || (titleButton && setting.path.startsWith("title.buttons[]"))),
   ).sort((a, b) => (a.top ?? 999) - (b.top ?? 999));
+  if (titleButton) {
+    // The clicked button's own fields (its word, action, visibility) come
+    // before the shared button group, inside the inspector's row limit.
+    matched = [
+      ...matched.filter((setting) => setting.path.startsWith("title.buttons[]")),
+      ...matched.filter((setting) => !setting.path.startsWith("title.buttons[]")),
+    ];
+  } else if (owner === "title.buttons") {
+    matched = matched.filter((setting) => !setting.path.startsWith("title.buttons[]"));
+  }
   for (const setting of matched) {
     if (setting.inactive) continue;
     const key = setting.join ?? setting.path;

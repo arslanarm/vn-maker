@@ -37,9 +37,22 @@ pub(super) enum SplashAdvance {
     Finished,
 }
 
+pub(crate) fn splash_preview_entry(entry_count: usize, requested: usize) -> usize {
+    if entry_count > 0 && requested < entry_count {
+        requested
+    } else {
+        0
+    }
+}
+
 pub(super) fn splash_start(screens: &Screens) -> Option<SplashState> {
+    splash_start_at(screens, 0)
+}
+
+/// Start the splash preview at one entry (out of range falls back to the first).
+pub(super) fn splash_start_at(screens: &Screens, entry: usize) -> Option<SplashState> {
     (!screens.splash.is_empty()).then_some(SplashState {
-        index: 0,
+        index: splash_preview_entry(screens.splash.len(), entry),
         elapsed_ms: 0.0,
     })
 }
@@ -918,6 +931,10 @@ struct CreditLine {
     text: String,
     kind: CreditLineKind,
     height: f32,
+    /// The credits[] part this line belongs to.
+    section: usize,
+    /// The credits[].sections[] entry inside the part; `None` for its title/spacer.
+    entry: Option<usize>,
 }
 
 fn credits_text_style(kind: CreditLineKind, theme: &Theme) -> &TextStyle {
@@ -943,18 +960,13 @@ fn credit_lines(
                 text: String::new(),
                 kind: CreditLineKind::Body,
                 height: layout.h(14.0),
+                section: si,
+                entry: None,
             });
         }
-        for (text, kind) in std::iter::once((section.title.as_str(), CreditLineKind::SectionTitle))
-            .chain(section.sections.iter().flat_map(|block| {
-                [
-                    (block.heading.as_str(), CreditLineKind::Heading),
-                    (block.body.as_str(), CreditLineKind::Body),
-                ]
-            }))
-        {
+        let mut push_text = |text: &str, kind: CreditLineKind, entry: Option<usize>| {
             if text.trim().is_empty() {
-                continue;
+                return;
             }
             let style = credits_text_style(kind, theme);
             let font = style_font(fonts, style.font, FontRole::Ui);
@@ -966,11 +978,143 @@ fn credit_lines(
                     text: line,
                     kind,
                     height: line_h,
+                    section: si,
+                    entry,
                 });
             }
+        };
+        push_text(&section.title, CreditLineKind::SectionTitle, None);
+        for (bi, block) in section.sections.iter().enumerate() {
+            push_text(&block.heading, CreditLineKind::Heading, Some(bi));
+            push_text(&block.body, CreditLineKind::Body, Some(bi));
         }
     }
     out
+}
+
+/// Where each credits[].sections[] entry is drawn, per part, from the same
+/// lines `draw_credits_lines` writes. Clipped to the content area; an entry
+/// fully outside it has a zero-height rect at its edge (never a stray click).
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn credit_block_rects(
+    sections: &[CreditSection],
+    theme: &Theme,
+    fonts: &FontRoles,
+    layout: &UiLayout,
+    content: Area,
+    scroll: CreditsScroll,
+) -> Vec<Vec<Area>> {
+    let lines = credit_lines(sections, theme, fonts, layout, content.w);
+    credit_block_rects_from_lines(&lines, sections, theme, layout, content, scroll)
+}
+
+fn credit_block_rects_from_lines(
+    lines: &[CreditLine],
+    sections: &[CreditSection],
+    theme: &Theme,
+    layout: &UiLayout,
+    content: Area,
+    scroll: CreditsScroll,
+) -> Vec<Vec<Area>> {
+    let skipped: f32 = if theme.extras.credits.auto_scroll {
+        layout.h(scroll.offset())
+    } else {
+        lines.iter().take(scroll.line).map(|line| line.height).sum()
+    };
+    let mut bounds: Vec<Vec<Option<(f32, f32)>>> = sections
+        .iter()
+        .map(|section| vec![None; section.sections.len()])
+        .collect();
+    let mut y = content.y - skipped;
+    for line in lines {
+        let top = y;
+        let bottom = y + line.height;
+        if let Some(entry) = line.entry {
+            if let Some(slot) = bounds
+                .get_mut(line.section)
+                .and_then(|part| part.get_mut(entry))
+            {
+                *slot = Some(match *slot {
+                    Some((was_top, was_bottom)) => (was_top.min(top), was_bottom.max(bottom)),
+                    None => (top, bottom),
+                });
+            }
+        }
+        y = bottom;
+    }
+    let bottom_edge = content.y + content.h;
+    bounds
+        .into_iter()
+        .map(|part| {
+            part.into_iter()
+                .map(|bound| match bound {
+                    Some((top, bottom)) => {
+                        let clipped_top = top.max(content.y);
+                        let clipped_bottom = bottom.min(bottom_edge);
+                        if clipped_bottom > clipped_top {
+                            Area {
+                                x: content.x,
+                                y: clipped_top,
+                                w: content.w,
+                                h: clipped_bottom - clipped_top,
+                            }
+                        } else {
+                            Area {
+                                x: content.x,
+                                y: if bottom <= content.y {
+                                    content.y
+                                } else {
+                                    bottom_edge
+                                },
+                                w: content.w,
+                                h: 0.0,
+                            }
+                        }
+                    }
+                    None => Area {
+                        x: content.x,
+                        y: bottom_edge,
+                        w: content.w,
+                        h: 0.0,
+                    },
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Scroll the credits preview so the given entry starts at the top (for the
+/// editor jumping there from Problems or Add element).
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn scroll_credits_to_entry(
+    scroll: &mut CreditsScroll,
+    sections: &[CreditSection],
+    theme: &Theme,
+    fonts: &FontRoles,
+    layout: &UiLayout,
+    content: Area,
+    part: usize,
+    entry: usize,
+) {
+    let lines = credit_lines(sections, theme, fonts, layout, content.w);
+    let mut offset_px = 0.0f32;
+    let mut found = None;
+    for (line_index, line) in lines.iter().enumerate() {
+        if line.section == part && line.entry == Some(entry) {
+            found = Some((line_index, offset_px));
+            break;
+        }
+        offset_px += line.height;
+    }
+    let Some((line, offset_px)) = found else {
+        return;
+    };
+    let total_px: f32 = lines.iter().map(|line| line.height).sum();
+    let scale = layout.scale_y.max(f32::EPSILON);
+    let max =
+        crate::credits_scroll::max_offset((total_px / scale) as f64, (content.h / scale) as f64);
+    scroll.show_at(line, (offset_px / scale) as f64, max);
 }
 
 /// Base credits line height (`size * 1.25 + gap`) keeps the old look when
@@ -1102,6 +1246,31 @@ fn credits_scroll_area(
     }
 }
 
+/// The content box the Extras Credits tab draws into (same as `draw_extras`).
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn extras_credits_content(
+    screens: &Screens,
+    theme: &Theme,
+    fonts: &FontRoles,
+    layout: &UiLayout,
+) -> Area {
+    let collections = extras_collections(screens);
+    let labels: Vec<String> = collections
+        .iter()
+        .map(|kind| extra_label(*kind, theme))
+        .collect();
+    let widths = tab_widths(&labels, &theme.extras.tabs, fonts, layout);
+    extras_geometry(
+        layout,
+        theme,
+        &widths,
+        1,
+        0,
+        &theme.extras.achievements.grid,
+    )
+    .content
+}
+
 /// The editor's still preview takes no input, but the Credits tab still shows
 /// how the credits move by themselves.
 pub(super) fn preview_credits_scroll(
@@ -1155,14 +1324,20 @@ pub(super) fn preview_credits_scroll(
 }
 
 /// Extras tab the editor preview opens: the asked one, else the first.
-pub(crate) fn preview_extras_tab(collections: &[ExtraCollection], credits: bool) -> usize {
-    credits
-        .then(|| {
-            collections
-                .iter()
-                .position(|kind| *kind == ExtraCollection::Credits)
-        })
-        .flatten()
+pub(crate) fn preview_extras_tab(
+    collections: &[ExtraCollection],
+    credits: bool,
+    achievements: bool,
+) -> usize {
+    let wanted = if credits {
+        Some(ExtraCollection::Credits)
+    } else if achievements {
+        Some(ExtraCollection::Achievements)
+    } else {
+        None
+    };
+    wanted
+        .and_then(|kind| collections.iter().position(|item| *item == kind))
         .unwrap_or(0)
 }
 
@@ -2636,6 +2811,136 @@ mod tests {
     }
 
     #[test]
+    fn splash_preview_entry_clamps_and_credit_block_rects_follow_the_lines() {
+        let screens = screens();
+        assert_eq!(splash_preview_entry(screens.splash.len(), 1), 1);
+        assert_eq!(splash_preview_entry(screens.splash.len(), 9), 0);
+        assert_eq!(splash_start_at(&screens, 1).unwrap().index, 1);
+        assert!(splash_start_at(&screens, 9).unwrap().index == 0);
+
+        let theme = Theme::default();
+        let lay = layout(1280.0, 720.0);
+        let content = Area {
+            x: 100.0,
+            y: 100.0,
+            w: 500.0,
+            h: 200.0,
+        };
+        let sections: Vec<vn_core::screens::CreditSection> =
+            serde_json::from_value(serde_json::json!([
+                {"id":"main","title":"Title","sections":[
+                    {"heading":"A","body":"a"},{"heading":"B","body":"b"}
+                ]},
+                {"id":"two","title":"Second","sections":[{"heading":"C","body":"c"}]}
+            ]))
+            .unwrap();
+        let lines = vec![
+            CreditLine {
+                text: "Title".into(),
+                kind: CreditLineKind::SectionTitle,
+                height: 20.0,
+                section: 0,
+                entry: None,
+            },
+            CreditLine {
+                text: "A".into(),
+                kind: CreditLineKind::Heading,
+                height: 30.0,
+                section: 0,
+                entry: Some(0),
+            },
+            CreditLine {
+                text: "B".into(),
+                kind: CreditLineKind::Heading,
+                height: 40.0,
+                section: 0,
+                entry: Some(1),
+            },
+            CreditLine {
+                text: "C".into(),
+                kind: CreditLineKind::Heading,
+                height: 50.0,
+                section: 1,
+                entry: Some(0),
+            },
+        ];
+        let rects = credit_block_rects_from_lines(
+            &lines,
+            &sections,
+            &theme,
+            &lay,
+            content,
+            CreditsScroll::default(),
+        );
+        assert_eq!(rects.len(), 2);
+        assert_eq!(rects[0].len(), 2);
+        assert_eq!(
+            rects[0][0],
+            Area {
+                x: 100.0,
+                y: 120.0,
+                w: 500.0,
+                h: 30.0
+            }
+        );
+        assert_eq!(
+            rects[0][1],
+            Area {
+                x: 100.0,
+                y: 150.0,
+                w: 500.0,
+                h: 40.0
+            }
+        );
+        assert_eq!(
+            rects[1][0],
+            Area {
+                x: 100.0,
+                y: 190.0,
+                w: 500.0,
+                h: 50.0
+            }
+        );
+        let mut scrolled = CreditsScroll::default();
+        scrolled.line = 2;
+        let after =
+            credit_block_rects_from_lines(&lines, &sections, &theme, &lay, content, scrolled);
+        assert_eq!(
+            after[0][0],
+            Area {
+                x: 100.0,
+                y: 100.0,
+                w: 500.0,
+                h: 0.0
+            }
+        );
+        assert!(after[0][1].y < rects[0][1].y);
+        let far = Area {
+            x: 100.0,
+            y: 0.0,
+            w: 500.0,
+            h: 10.0,
+        };
+        let below_rects = credit_block_rects_from_lines(
+            &lines,
+            &sections,
+            &theme,
+            &lay,
+            far,
+            CreditsScroll::default(),
+        );
+        assert_eq!(
+            below_rects[0][0],
+            Area {
+                x: 100.0,
+                y: 10.0,
+                w: 500.0,
+                h: 0.0
+            }
+        );
+    }
+
+    #[test]
     fn splash_sequencing_click_duration_empty_and_return_to_title() {
         let screens = screens();
         let mut state = splash_start(&screens).expect("splash starts");
@@ -3013,12 +3318,16 @@ mod tests {
     }
 
     #[test]
-    fn preview_opens_the_credits_tab_only_when_asked() {
+    fn preview_opens_the_asked_credits_or_achievements_tab_only_when_present() {
         use ExtraCollection::{Achievements, Credits, Jukebox};
         let all = [Jukebox, Achievements, Credits];
-        assert_eq!(preview_extras_tab(&all, false), 0);
-        assert_eq!(preview_extras_tab(&all, true), 2);
-        assert_eq!(preview_extras_tab(&[Jukebox], true), 0);
-        assert_eq!(preview_extras_tab(&[], true), 0);
+        assert_eq!(preview_extras_tab(&all, false, false), 0);
+        assert_eq!(preview_extras_tab(&all, true, false), 2);
+        assert_eq!(preview_extras_tab(&all, false, true), 1);
+        assert_eq!(preview_extras_tab(&[Jukebox], true, false), 0);
+        assert_eq!(preview_extras_tab(&[Jukebox], false, true), 0);
+        assert_eq!(preview_extras_tab(&[], true, false), 0);
+        assert_eq!(preview_extras_tab(&[], false, true), 0);
+        assert_eq!(preview_extras_tab(&[Jukebox, Credits], false, true), 0);
     }
 }

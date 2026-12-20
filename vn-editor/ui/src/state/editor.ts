@@ -64,7 +64,7 @@ import type { SplashEntry } from "../gen/SplashEntry";
 import { leaveStage } from "../visual/stageLeave";
 import { playStart } from "../scene/moments";
 import { playerLeadIn } from "../scene/leadIn";
-import type { HelpRowSelection } from "../scene/helpRow";
+import type { CreditsSelection, HelpRowSelection } from "../scene/helpRow";
 import { playerTakesLeadIn } from "../visual/playerLeadInSupport";
 import { getSceneExitSelected, getSceneStepIndex } from "../v2/stage";
 
@@ -109,6 +109,10 @@ export interface EditorState {
   visualHelpRow: HelpRowSelection | null;
   /// The help tab clicked in the preview while the tabs element is selected.
   visualHelpTab: number;
+  /// The credits part/entry edited in the Extras credits inspector (view state).
+  visualCredits: CreditsSelection | null;
+  /// The splash entry shown in the splash preview and edited by its inspector.
+  visualSplashEntry: number;
   /// The selected element's move fields and the «Sticks to» cell it sits at
   /// when no anchor is saved (computed from the preview; never written).
   visualSelectedPlace: { fields: string[]; anchor: string } | null;
@@ -171,6 +175,8 @@ export interface EditorState {
   setVisualSelectedId(id: string | null): void;
   setVisualHelpRow(selection: HelpRowSelection | null): void;
   setVisualHelpTab(tab: number): void;
+  setVisualCredits(selection: CreditsSelection | null): void;
+  setVisualSplashEntry(entry: number): void;
   setVisualSelectedPlace(place: { fields: string[]; anchor: string } | null): void;
   beginHistoryGroup(): void;
   endHistoryGroup(): void;
@@ -547,7 +553,7 @@ export function createEditorStore(api: EditorApi) {
         ...historyFlags(),
         historyRevision: get().historyRevision + 1,
         visualEditMode: false,
-        visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualSelectedPlace: null,
+        visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualSelectedPlace: null,
         requestedThemeWorkspace: null,
         requestedPreviewScreen: null,
         requestedStep: null,
@@ -590,7 +596,7 @@ export function createEditorStore(api: EditorApi) {
     canRedo: false,
     historyRevision: 0,
     visualEditMode: false,
-    visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualSelectedPlace: null,
+    visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualSelectedPlace: null,
     recoveryPrompt: null,
     saving: false,
     editingBlocked: false,
@@ -768,7 +774,7 @@ export function createEditorStore(api: EditorApi) {
           ...historyFlags(),
           historyRevision: get().historyRevision + 1,
           visualEditMode: false,
-          visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualSelectedPlace: null,
+          visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualSelectedPlace: null,
           requestedThemeWorkspace: null,
           requestedPreviewScreen: null,
           tutorialResetConfirm: false,
@@ -803,7 +809,7 @@ export function createEditorStore(api: EditorApi) {
           ...historyFlags(),
           historyRevision: get().historyRevision + 1,
           visualEditMode: false,
-          visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualSelectedPlace: null,
+          visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualSelectedPlace: null,
           requestedThemeWorkspace: null,
           requestedPreviewScreen: null,
           tutorialResetConfirm: false,
@@ -875,13 +881,15 @@ export function createEditorStore(api: EditorApi) {
       set({ editingBlocked: blocked });
     },
     setVisualEditMode(active) {
-      set({ visualEditMode: active, ...(active ? {} : { visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualSelectedPlace: null }) });
+      set({ visualEditMode: active, ...(active ? {} : { visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualSelectedPlace: null }) });
     },
     setVisualSelectedId(id) {
       set({
         visualSelectedId: id,
         // The row belongs to the help rows element only; the tab to the tabs element.
         ...(id === "help.rows" ? {} : { visualHelpRow: null }),
+        ...(id?.startsWith("extras.credits") ? {} : { visualCredits: null }),
+        ...(id?.startsWith("splash.text.") ? {} : { visualSplashEntry: 0 }),
         ...(id ? {} : { visualSelectedPlace: null }),
       });
     },
@@ -890,6 +898,12 @@ export function createEditorStore(api: EditorApi) {
     },
     setVisualHelpTab(tab) {
       set({ visualHelpTab: Math.max(0, Math.floor(Number.isFinite(tab) ? tab : 0)) });
+    },
+    setVisualCredits(selection) {
+      set({ visualCredits: selection });
+    },
+    setVisualSplashEntry(entry) {
+      set({ visualSplashEntry: Math.max(0, Math.floor(Number.isFinite(entry) ? entry : 0)) });
     },
     setVisualSelectedPlace(place) {
       set({ visualSelectedPlace: place });
