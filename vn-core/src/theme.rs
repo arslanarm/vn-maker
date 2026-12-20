@@ -5175,50 +5175,20 @@ impl<'a> Validator<'a> {
             ("quick.show_hotspots", &strings.quick.show_hotspots),
             ("quick.hint", &strings.quick.hint),
             ("quick.menu", &strings.quick.menu),
-            (
-                "quick.back_tooltip",
-                &strings.quick.back_tooltip,
-            ),
-            (
-                "quick.backlog_tooltip",
-                &strings.quick.backlog_tooltip,
-            ),
-            (
-                "quick.skip_tooltip",
-                &strings.quick.skip_tooltip,
-            ),
-            (
-                "quick.auto_tooltip",
-                &strings.quick.auto_tooltip,
-            ),
-            (
-                "quick.save_tooltip",
-                &strings.quick.save_tooltip,
-            ),
-            (
-                "quick.load_tooltip",
-                &strings.quick.load_tooltip,
-            ),
-            (
-                "quick.quicksave_tooltip",
-                &strings.quick.quicksave_tooltip,
-            ),
-            (
-                "quick.quickload_tooltip",
-                &strings.quick.quickload_tooltip,
-            ),
-            (
-                "quick.settings_tooltip",
-                &strings.quick.settings_tooltip,
-            ),
+            ("quick.back_tooltip", &strings.quick.back_tooltip),
+            ("quick.backlog_tooltip", &strings.quick.backlog_tooltip),
+            ("quick.skip_tooltip", &strings.quick.skip_tooltip),
+            ("quick.auto_tooltip", &strings.quick.auto_tooltip),
+            ("quick.save_tooltip", &strings.quick.save_tooltip),
+            ("quick.load_tooltip", &strings.quick.load_tooltip),
+            ("quick.quicksave_tooltip", &strings.quick.quicksave_tooltip),
+            ("quick.quickload_tooltip", &strings.quick.quickload_tooltip),
+            ("quick.settings_tooltip", &strings.quick.settings_tooltip),
             (
                 "quick.show_hotspots_tooltip",
                 &strings.quick.show_hotspots_tooltip,
             ),
-            (
-                "quick.hint_tooltip",
-                &strings.quick.hint_tooltip,
-            ),
+            ("quick.hint_tooltip", &strings.quick.hint_tooltip),
             ("settings.fullscreen", &strings.settings.fullscreen),
             (
                 "settings.fullscreen_web_hint",

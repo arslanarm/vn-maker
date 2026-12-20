@@ -31,7 +31,10 @@ fn a_changed_tooltip_is_written_alone_and_round_trips() {
     assert!(theme.has_quick_tooltip_strings());
 
     let text = theme.to_json().unwrap();
-    assert!(text.contains("\"quicksave_tooltip\": \"Быстрое сохранение (F5)\""), "{text}");
+    assert!(
+        text.contains("\"quicksave_tooltip\": \"Быстрое сохранение (F5)\""),
+        "{text}"
+    );
     assert_eq!(text.matches("_tooltip").count(), 1, "{text}");
 
     let back = Theme::from_json(&text).unwrap();

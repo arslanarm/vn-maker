@@ -15721,7 +15721,10 @@ mod tests {
     #[test]
     fn quick_menu_tooltips_come_from_the_theme() {
         let mut theme = Theme::default();
-        assert_eq!(quick_tooltip(&theme, QuickAction::Quicksave), "Quick save (F5)");
+        assert_eq!(
+            quick_tooltip(&theme, QuickAction::Quicksave),
+            "Quick save (F5)"
+        );
         assert_eq!(
             quick_tooltip(&theme, QuickAction::Skip),
             "Skip read text (hold Ctrl)"
