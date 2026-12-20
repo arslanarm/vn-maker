@@ -9,7 +9,6 @@ import {
   cycleElement,
   elementForPath,
   focusTargetForElement,
-  hitTarget,
   matchesVisualExpectation,
   parseVisualResult,
   movableParent,
@@ -567,7 +566,7 @@ export function VisualEditOverlay({
       )}
       {hovered && hovered.hit.id !== selected?.hit.id && (
         <FaceOutline
-          hit={{ ...hovered.hit, rect: hitTarget(hovered.hit) }}
+          hit={hovered.hit}
           label={visualElementLabel(hovered.element)}
           className="hover"
           testId="visual-outline-hover"

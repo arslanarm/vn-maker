@@ -43,6 +43,13 @@ for (const lang of LANGS) {
     if (!box) throw new Error("visual overlay has no box");
     const px = box.height / 720;
     const centre = box.y + box.height * 0.28 + 1 * px;
+    // Hovering 5 px above already finds the line (`hit_rect`), but the hover
+    // frame is drawn on the line itself (`rect`), like the selection frame.
+    await page.mouse.move(box.x + box.width * 0.05, centre - 5 * px);
+    const hover = page.getByTestId("visual-outline-hover");
+    await expect(hover).toHaveAttribute("data-visual-element-id", "title.divider");
+    const hovered = await hover.boundingBox();
+    if (!hovered) throw new Error("hover frame has no box");
     await page.mouse.click(box.x + box.width * 0.05, centre - 5 * px);
     const inspector = page.getByTestId("v2-inspector");
     await expect(inspector).toHaveAttribute("data-owner", "title.divider");
@@ -55,6 +62,10 @@ for (const lang of LANGS) {
     expect(Math.abs(framed.y - (centre - px))).toBeLessThan(1.5);
     // (at least its 2 px CSS border twice; well under the 12 px target)
     expect(framed.height).toBeLessThan(Math.max(4.5, 12 * px * 0.6));
+    // Same line; only the borders differ (hover 1 px, selection 2 px, border-box).
+    expect(Math.abs(hovered.height - framed.height)).toBeLessThanOrEqual(2);
+    expect(Math.abs(hovered.y - framed.y)).toBeLessThanOrEqual(2);
+    expect(hovered.height).toBeLessThan(12 * px * 0.6);
 
     // "Show" shows what the game draws; a click stores the choice.
     const show = inspector.getByTestId("inspector-setting-title.divider.enabled").getByRole("switch", { name: words[lang].show });
