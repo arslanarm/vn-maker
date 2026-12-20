@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { BannerSlotContext } from "../components/BannerSlot";
 import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
@@ -627,6 +627,24 @@ export function StepPreview({
               {t("preview.playTransition")}
             </button>
           )}
+          {visible && play && (
+            // The mode's toggle while it is on: out of the game frame, which
+            // nothing but the click note covers (#cagsjbuh). Off from the
+            // keyboard keeps the focus on the toggle, back in the zone toolbar.
+            <button
+              type="button"
+              className="small active"
+              aria-pressed={true}
+              data-testid="hotspot-tool-player"
+              onClick={(event) => {
+                const keyboard = event.detail === 0;
+                flushSync(() => useHotspotEdit.setState({ playerView: false }));
+                if (keyboard) document.querySelector<HTMLElement>('[data-testid="hotspot-tool-player"]')?.focus();
+              }}
+            >
+              ◉ {t("hotspots.toolPlayer")}
+            </button>
+          )}
           {visible && canAnimate && (
             <button className="small" onClick={() => void playMotion()} disabled={playing || !stateAt} data-testid="preview-play">
               {t("preview.playAnimation")}
@@ -650,7 +668,7 @@ export function StepPreview({
               </button>
             ))}
           </div>
-          {assumedLine ? (
+          {assumedLine && !play ? (
             <p className="muted preview-assumed" data-testid="preview-assumed">
               {assumedLine}
             </p>

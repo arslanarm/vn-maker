@@ -377,9 +377,11 @@ To make an investigation with two zones:
    editor names the zone with it: **Zone 2 · Old key** (Зона 2 · Старый ключ).
 5. Choose what the click does in **On activation** (При активации).
 6. Press **Show as player sees** (Как видит игрок) and click the zones the way
-   the player will. A click marks the zone visited, and a note above the
-   preview says what the game would do (**In the game: …** / В игре: …). Press
-   the button again to go back to drawing.
+   the player will. The zone tools go away so the whole game frame shows, and
+   the pressed button moves to the **Step preview** (Превью шага) row. A click
+   marks the zone visited, and a note in the top-left corner of the preview says
+   what the game would do (**In the game: …** / В игре: …). Press the button
+   again to go back to drawing.
 
 On the stage:
 

@@ -347,11 +347,13 @@ look the same. Set them again if you want them.
   editor now saves and shows hotspots on the background, exactly where the game
   checks them. If a hotspot on such a step is not where you drew it, move it
   back — the game will match what you see.
-- **Show as player sees** (Как видит игрок) hides the editing handles and lets
-  you try the moment as the player: hover and tooltips, Tab/arrow focus,
+- **Show as player sees** (Как видит игрок) hides the editing handles and the
+  zone tools, so nothing but the click note covers the game frame (the quick
+  menu is fully visible). The pressed button moves to the **Step preview**
+  (Превью шага) row. The mode lets you try the moment as the player: hover and tooltips, Tab/arrow focus,
   show-all (Space), hint, H and views/nav. A click marks the zone visited (a
   **Once** zone disappears) but stays on the moment: it does not run the zone's
-  action. Instead, a note above the preview says what the game would do, for
+  action. Instead, a note in the top-left corner of the preview says what the game would do, for
   example **In the game: goes to “Talking with Anna”** (В игре: переход к
   «Talking with Anna») or **In the game: done, required hotspots left: 1**. The
   note goes away on the next click, when you leave the mode or pick another

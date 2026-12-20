@@ -416,18 +416,22 @@ export function HotspotEditOverlay({
           />
         </>
       )}
-      <div className="hotspot-toolbar hotspot-edit-control" role="toolbar" aria-label={t("hotspots.tools")} data-testid="hotspot-toolbar">
-        <button type="button" aria-pressed={tool === "rect"} data-testid="hotspot-tool-rect" onClick={() => { select(step.id, listPrefix, null); setTool(tool === "rect" ? "select" : "rect"); }}>▭ {t("hotspots.toolRect")}</button>
-        <button type="button" aria-pressed={tool === "free"} data-testid="hotspot-tool-free" onClick={() => { select(step.id, listPrefix, null); setTool(tool === "free" ? "select" : "free"); }}>✎ {t("hotspots.toolFree")}</button>
-        {[...sprites.map((id) => ({ kind: "sprite", id })), ...insertIds.map((id) => ({ kind: "insert", id }))].map((item) => (
-          <button key={`${item.kind}-${item.id}`} type="button" data-testid={`hotspot-tool-around-${item.id}`}
-            onClick={() => create({ target: item.kind === "sprite" ? { kind: "sprite", character: item.id } : { kind: "insert", insert: item.id } })}>
-            ◌ {t("hotspots.toolAround", { name: item.kind === "sprite" ? characterName(snapshot?.project ?? {}, item.id) : item.id })}
-          </button>
-        ))}
-        <span className="hotspot-toolbar-gap" />
-        <button type="button" aria-pressed={playerView} data-testid="hotspot-tool-player" onClick={() => { setTool("select"); useHotspotEdit.setState({ playerView: !playerView }); }}>◉ {t("hotspots.toolPlayer")}</button>
-      </div>
+      {/* «Как видит игрок»: nothing lies over the game frame, the mode's toggle
+          moves to the «Превью шага» row (StepPreview, #cagsjbuh). */}
+      {!playerView && (
+        <div className="hotspot-toolbar hotspot-edit-control" role="toolbar" aria-label={t("hotspots.tools")} data-testid="hotspot-toolbar">
+          <button type="button" aria-pressed={tool === "rect"} data-testid="hotspot-tool-rect" onClick={() => { select(step.id, listPrefix, null); setTool(tool === "rect" ? "select" : "rect"); }}>▭ {t("hotspots.toolRect")}</button>
+          <button type="button" aria-pressed={tool === "free"} data-testid="hotspot-tool-free" onClick={() => { select(step.id, listPrefix, null); setTool(tool === "free" ? "select" : "free"); }}>✎ {t("hotspots.toolFree")}</button>
+          {[...sprites.map((id) => ({ kind: "sprite", id })), ...insertIds.map((id) => ({ kind: "insert", id }))].map((item) => (
+            <button key={`${item.kind}-${item.id}`} type="button" data-testid={`hotspot-tool-around-${item.id}`}
+              onClick={() => create({ target: item.kind === "sprite" ? { kind: "sprite", character: item.id } : { kind: "insert", insert: item.id } })}>
+              ◌ {t("hotspots.toolAround", { name: item.kind === "sprite" ? characterName(snapshot?.project ?? {}, item.id) : item.id })}
+            </button>
+          ))}
+          <span className="hotspot-toolbar-gap" />
+          <button type="button" aria-pressed={playerView} data-testid="hotspot-tool-player" onClick={() => { setTool("select"); useHotspotEdit.setState({ playerView: !playerView }); }}>◉ {t("hotspots.toolPlayer")}</button>
+        </div>
+      )}
     </div>
   );
 }
