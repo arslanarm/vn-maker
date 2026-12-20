@@ -7,18 +7,20 @@ const L = {
   en: {
     open: "Open demo project",
     screens: "Screens",
-    credits: "Credits screen",
-    title: "Title screen",
-    game: "Changes every scene",
-    menus: "All menu screens",
+    credits: "On Extras › Credits",
+    title: "On the Title screen",
+    game: "In-game, every scene",
+    save: "On the Save and Load screens",
+    menus: "On all screens",
   },
   ru: {
     open: "Открыть демо-проект",
     screens: "Экраны",
-    credits: "Экран «Титры»",
-    title: "Титульный экран",
-    game: "Каждая сцена игры",
-    menus: "Все экраны меню",
+    credits: "На экране «Дополнительно» › «Титры»",
+    title: "На экране «Титул»",
+    game: "В игре, в каждой сцене",
+    save: "На экранах «Сохранение» и «Загрузка»",
+    menus: "На всех экранах",
   },
 } as const;
 
@@ -55,8 +57,12 @@ for (const lang of ["en", "ru"] as const) {
     await expect(box).toHaveText(l.game);
     await expect(box).toHaveAttribute("data-scope", "game");
 
+    const save = await inspect(page, "save", "save.slots");
+    await expect(save).toHaveText(l.save);
+    await expect(save).toHaveAttribute("data-scope", "save_load");
+
     const menus = await inspect(page, "settings", "menus.buttons");
     await expect(menus).toHaveText(l.menus);
-    await expect(menus).toHaveAttribute("data-scope", "menus");
+    await expect(menus).toHaveAttribute("data-scope", "all");
   });
 }

@@ -1,3 +1,5 @@
+import { en, ru as ruMessages } from "../i18n";
+
 /** Where a setting acts in the game: the place the inspector's scope band names. */
 export type SettingScope =
   | "game"
@@ -8,7 +10,6 @@ export type SettingScope =
   | "save_load"
   | "settings"
   | "splash"
-  | "menus"
   | "all";
 
 /** `root` followed by the end, a `.` or a `[` (list paths such as `help[].title`). */
@@ -26,8 +27,8 @@ const RULES: readonly [RegExp, SettingScope][] = [
   [under("save|save_slots"), "save_load"],
   [under("options"), "settings"],
   [under("splash"), "splash"],
-  [under("menus"), "menus"],
-  [under("fonts|screen|strings"), "all"],
+  // The shared menu look is used by every menu screen.
+  [under("menus|fonts|screen|strings"), "all"],
 ];
 
 /**
@@ -43,21 +44,42 @@ export function settingScope(id: string): SettingScope | null {
   return null;
 }
 
-const LABELS: Record<SettingScope, [string, string]> = {
-  game: ["Changes every scene", "Каждая сцена игры"],
-  title: ["Title screen", "Титульный экран"],
-  credits: ["Credits screen", "Экран «Титры»"],
-  extras: ["Extras screen", "Экран «Дополнительно»"],
-  help: ["Help screen", "Экран «Помощь»"],
-  save_load: ["Save and Load screens", "Экраны «Сохранение» и «Загрузка»"],
-  settings: ["Settings screen", "Экран «Настройки»"],
-  splash: ["Splash screen", "Заставка"],
-  menus: ["All menu screens", "Все экраны меню"],
-  all: ["All screens", "Все экраны"],
-};
+type Messages = Record<keyof typeof en, string>;
+type Screen = "title" | "settings" | "save" | "load" | "extras" | "help" | "splash" | "game";
 
-/** The words of the scope band above an inspector. */
+/** The name the screen strip under the preview gives a screen (`preview.screen.*`). */
+const screen = (messages: Messages, id: Screen) => messages[`preview.screen.${id}`];
+
+/**
+ * The words of the scope band above an inspector, built from the screen strip's
+ * own names so the band and the strip cannot drift apart. Unknown owners read
+ * "On all screens".
+ */
 export function settingScopeLabel(id: string, ru: boolean): string {
-  const [en, russian] = LABELS[settingScope(id) ?? "all"];
-  return ru ? russian : en;
+  const m: Messages = ru ? ruMessages : en;
+  const one = (name: Screen) => (ru ? `На экране «${screen(m, name)}»` : `On the ${screen(m, name)} screen`);
+  switch (settingScope(id) ?? "all") {
+    case "game":
+      return ru ? `${screen(m, "game")}, в каждой сцене` : `${screen(m, "game")}, every scene`;
+    case "title":
+      return one("title");
+    case "credits":
+      return ru
+        ? `На экране «${screen(m, "extras")}» › «${m["screens.extra.credits"]}»`
+        : `On ${screen(m, "extras")} › ${m["screens.extra.credits"]}`;
+    case "extras":
+      return one("extras");
+    case "help":
+      return one("help");
+    case "save_load":
+      return ru
+        ? `На экранах «${screen(m, "save")}» и «${screen(m, "load")}»`
+        : `On the ${screen(m, "save")} and ${screen(m, "load")} screens`;
+    case "settings":
+      return one("settings");
+    case "splash":
+      return one("splash");
+    case "all":
+      return ru ? "На всех экранах" : "On all screens";
+  }
 }

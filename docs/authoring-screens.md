@@ -255,13 +255,15 @@ In **Design**, click anything on the stage: the dialogue box, a button, the
 background. It gets a violet outline, and the panel shows its main settings. The
 violet line under the panel title says where the change shows in the game:
 
-- **Changes every scene** (Каждая сцена игры): things you see while playing, such
-  as the dialogue box, choices, the quick menu, captions and transitions.
-- A screen name, such as **Title screen** (Титульный экран), **Credits screen**
-  (Экран «Титры») or **Settings screen** (Экран «Настройки»): only that screen.
-- **All menu screens** (Все экраны меню): the shared look of the menus (buttons,
-  headings, sliders, switches) that Pause, Save, Load, Settings and the other
-  menu screens use.
+- **In-game, every scene** (В игре, в каждой сцене): things you see while
+  playing, such as the dialogue box, choices, the quick menu, captions and
+  transitions.
+- A screen from the strip under the preview, such as **On the Title screen**
+  (На экране «Титул»), **On Extras › Credits** (На экране «Дополнительно» ›
+  «Титры») or **On the Save and Load screens** (На экранах «Сохранение» и
+  «Загрузка»): only there.
+- **On all screens** (На всех экранах): the shared look of the menus (buttons,
+  headings, sliders, switches), fonts and the game window.
 
 - Point at a setting to read what it does at the bottom of the panel.
 - A changed setting has a reset button that returns it to the original look.
