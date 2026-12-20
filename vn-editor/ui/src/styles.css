@@ -1187,6 +1187,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-inspector .v2-panel-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .v2-scope-band { flex: none; background: rgb(183 156 255 / .14); border-top: 1px solid rgb(183 156 255 / .38); border-bottom: 1px solid rgb(183 156 255 / .38); color: #c9b5ff; font-size: 11px; line-height: 1.2; padding: 4px 8px; margin: 0 0 4px; }
 .v2-inspector-scroll { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 6px; }
+.v2-group-nav { display: inline-flex; gap: 2px; margin-left: 6px; vertical-align: middle; }
+.v2-group-nav button { height: 20px; min-width: 20px; padding: 0 4px; line-height: 1; }
 .v2-inspector-group h4 { margin: 8px 0 3px; font-size: 10.5px; line-height: 1.2; text-transform: uppercase; letter-spacing: .06em; color: var(--v2-mute); font-weight: 600; }
 .v2-inspector-group:first-child h4 { margin-top: 2px; }
 .v2-inspector .v2-setting-row { padding: 0; border: 0; }

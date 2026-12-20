@@ -800,6 +800,73 @@ pub fn help_tab() -> usize {
     }
 }
 
+/// The splash entry the preview asks for (`?screen=splash&splash_entry=<n>`); 0 otherwise.
+pub fn splash_entry_requested(query: &str) -> usize {
+    let query = query.strip_prefix('?').unwrap_or(query);
+    let mut splash = false;
+    let mut entry = 0usize;
+    for pair in query.split('&') {
+        let Some((key, value)) = pair.split_once('=') else {
+            continue;
+        };
+        match key {
+            "screen" if value == "splash" => splash = true,
+            "splash_entry" => entry = value.parse().unwrap_or(0),
+            _ => {}
+        }
+    }
+    if splash {
+        entry
+    } else {
+        0
+    }
+}
+
+/// The credits entry the preview asks to scroll to (`credits_entry=<part>:<entry>`).
+pub fn credits_entry_requested(query: &str) -> Option<(usize, usize)> {
+    let query = query.strip_prefix('?').unwrap_or(query);
+    for pair in query.split('&') {
+        let Some((key, value)) = pair.split_once('=') else {
+            continue;
+        };
+        if key != "credits_entry" {
+            continue;
+        }
+        let (part, entry) = value.split_once(':')?;
+        return Some((part.parse().ok()?, entry.parse().ok()?));
+    }
+    None
+}
+
+fn preview_query_text() -> String {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let len = unsafe { ffi::vn_preview_query_len() };
+        if len <= 0 {
+            return String::new();
+        }
+        let mut buf = vec![0u8; len as usize];
+        let written = unsafe { ffi::vn_preview_query(buf.as_mut_ptr(), buf.len() as u32) };
+        if written < 0 {
+            return String::new();
+        }
+        buf.truncate(written as usize);
+        String::from_utf8_lossy(&buf).into_owned()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        String::new()
+    }
+}
+
+pub fn splash_entry() -> usize {
+    splash_entry_requested(&preview_query_text())
+}
+
+pub fn credits_entry() -> Option<(usize, usize)> {
+    credits_entry_requested(&preview_query_text())
+}
+
 /// Whether the page URL asks for any editor preview (scene or screen).
 pub fn preview_active() -> bool {
     requested().is_some() || requested_screen_intent().is_some()
@@ -1115,6 +1182,25 @@ mod tests {
         assert_eq!(help_tab_requested("?screen=extras&help_tab=1"), 0);
         assert_eq!(help_tab_requested(""), 0);
         assert_eq!(help_tab(), 0);
+    }
+
+    #[test]
+    fn splash_and_credits_entry_queries_are_preview_only() {
+        assert_eq!(splash_entry_requested("?screen=splash&splash_entry=1"), 1);
+        assert_eq!(splash_entry_requested("screen=splash&splash_entry=2"), 2);
+        assert_eq!(splash_entry_requested("?screen=help&splash_entry=1"), 0);
+        assert_eq!(splash_entry_requested("?screen=splash&splash_entry=x"), 0);
+        assert_eq!(
+            credits_entry_requested("?screen=extras&tab=credits&credits_entry=1:2"),
+            Some((1, 2))
+        );
+        assert_eq!(
+            credits_entry_requested("?screen=extras&credits_entry=bad"),
+            None
+        );
+        assert_eq!(credits_entry_requested("?screen=extras"), None);
+        assert_eq!(splash_entry(), 0);
+        assert_eq!(credits_entry(), None);
     }
 
     #[test]

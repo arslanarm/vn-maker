@@ -23,7 +23,7 @@ import { commitThemePatches } from "./gesture";
 import { useSelectedPlace } from "./useSelectedPlace";
 import { visualElementLabel } from "./elementLabel";
 import { VisualPopover } from "./VisualPopover";
-import { helpRowAtPoint, helpRowIndex } from "../scene/helpRow";
+import { helpRowAtPoint, helpRowIndex, itemAtPoint, itemIndex } from "../scene/helpRow";
 import type {
   VisualElementHit,
   VisualElementInfo,
@@ -138,6 +138,8 @@ export function VisualEditOverlay({
   const setVisualSelectedId = useEditor((store) => store.setVisualSelectedId);
   const setVisualHelpRow = useEditor((store) => store.setVisualHelpRow);
   const setVisualHelpTab = useEditor((store) => store.setVisualHelpTab);
+  const visualCredits = useEditor((store) => store.visualCredits);
+  const setVisualCredits = useEditor((store) => store.setVisualCredits);
   const [registry, setRegistry] = useState<VisualElementInfo[]>([]);
   const [rects, setRects] = useState<VisualElementHit[]>([]);
   const [layout, setLayout] = useState<VisualLayout | null>(null);
@@ -475,6 +477,10 @@ export function VisualEditOverlay({
         }
       }
       selectResolved(resolved);
+      if (hit && hit.id.startsWith("extras.credits") && hit.item_rects) {
+        const entry = itemAtPoint(hit.item_rects, point);
+        if (entry != null) setVisualCredits({ part: hit.item_section ?? 0, entry });
+      }
       if (hit && resolved?.element.id === "help.tabs" && hit.item_rects) {
         const tab = helpRowAtPoint(hit.item_rects, point);
         if (tab != null) {
@@ -521,6 +527,14 @@ export function VisualEditOverlay({
       ? helpRowIndex(helpRowsHit.item_rects.length, visualHelpRow.row)
       : null;
   const selectedHelpRect = selectedHelpRow != null && helpRowsHit?.item_rects ? helpRowsHit.item_rects[selectedHelpRow] : null;
+  const creditsHit = visualCredits
+    ? rects.find((hit) => hit.id.startsWith("extras.credits.") && hit.item_rects && hit.item_section === visualCredits.part) ??
+      (selected?.hit.id.startsWith("extras.credits.") && selected.hit.item_rects ? selected.hit : null)
+    : null;
+  const selectedCreditsRow = creditsHit && visualCredits && creditsHit.item_rects
+    ? itemIndex(creditsHit.item_rects.length, visualCredits.entry)
+    : null;
+  const selectedCreditsRect = selectedCreditsRow != null && creditsHit?.item_rects ? creditsHit.item_rects[selectedCreditsRow] : null;
   const selectedOutlineHit = selectedHelpRect ? helpRowsHit! : selected?.hit;
   const selectedOutlineLabel = selectedHelpRect
     ? visualElementLabel(registryRef.current.find((element) => element.id === "help.rows") ?? selected!.element)
@@ -565,6 +579,19 @@ export function VisualEditOverlay({
           label={selectedOutlineLabel}
           className="selected"
           testId="visual-outline-selected"
+        />
+      )}
+      {selectedCreditsRow != null && selectedCreditsRect && (
+        <div
+          className="visual-item-frame"
+          style={{
+            left: `${selectedCreditsRect.x * 100}%`,
+            top: `${selectedCreditsRect.y * 100}%`,
+            width: `${selectedCreditsRect.w * 100}%`,
+            height: `${selectedCreditsRect.h * 100}%`,
+          }}
+          data-testid="visual-outline-row"
+          data-visual-row={selectedCreditsRow}
         />
       )}
       {selectedHelpRow != null && selectedHelpRect && (

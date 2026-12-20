@@ -127,6 +127,8 @@ pub struct QueryEnv<'a> {
     pub sprite_bounds: Option<&'a dyn Fn(&str) -> Option<crate::layout::OpaqueBounds>>,
     /// Size of the picture last drawn for an insert id.
     pub insert_dims: Option<&'a dyn Fn(&str) -> Option<(f32, f32)>>,
+    /// Credits entry rectangles per part, from the running preview's layout.
+    pub credit_blocks: Option<&'a [Vec<Area>]>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -881,6 +883,7 @@ fn splash_screen(
     theme: &Theme,
     screens: Option<&Screens>,
     layout: &UiLayout,
+    visual_state: &str,
 ) {
     let screen = "splash";
     let state = "splash";
@@ -899,7 +902,15 @@ fn splash_screen(
         state,
         None,
     );
-    if let Some(entry) = screens.and_then(|s| s.splash.first()) {
+    let entry_index = visual_state
+        .strip_prefix("entry.")
+        .and_then(|value| value.parse::<usize>().ok())
+        .unwrap_or(0);
+    let chosen = screens.and_then(|s| {
+        let index = crate::runtime::screens_ui::splash_preview_entry(s.splash.len(), entry_index);
+        s.splash.get(index)
+    });
+    if let Some(entry) = chosen {
         let area = crate::runtime::screens_ui::splash_text_area(layout, theme, 1);
         push(
             out,
@@ -1823,6 +1834,7 @@ fn extras_screen(
     screens: Option<&Screens>,
     layout: &UiLayout,
     credits_tab: bool,
+    credit_blocks: Option<&[Vec<Area>]>,
 ) {
     let screen = "extras";
     let state = "extras";
@@ -1951,17 +1963,27 @@ fn extras_screen(
         state,
         None,
     );
-    for credit in &sections.credits {
+    for (credit_index, credit) in sections.credits.iter().enumerate() {
+        let blocks = credit_blocks
+            .and_then(|all| all.get(credit_index))
+            .filter(|blocks| !blocks.is_empty());
+        let rect = blocks.map_or(geom.content, |blocks| union(blocks));
         push(
             out,
             &format!("extras.credits.{}", credit.id),
-            geom.content,
+            rect,
             theme,
             screens,
             screen,
             state,
             Some("extras.credits"),
         );
+        if let Some(last) = out.last_mut() {
+            if let Some(blocks) = blocks {
+                last.item_rects = Some(blocks.clone());
+                last.item_section = Some(credit_index);
+            }
+        }
     }
     if matches!(
         shown,
@@ -2082,7 +2104,7 @@ pub fn visual_query_with_env(
             logo_dims,
             env.measure_title_text,
         ),
-        "splash" => splash_screen(&mut elements, theme, screens, &layout),
+        "splash" => splash_screen(&mut elements, theme, screens, &layout, state),
         "game" => game_screen(&mut elements, theme, project, screens, &layout, state, env),
         "pause" => {
             game_screen(
@@ -2138,7 +2160,14 @@ pub fn visual_query_with_env(
             &layout,
             help_tab_from_state(state),
         ),
-        "extras" => extras_screen(&mut elements, theme, screens, &layout, state == "credits"),
+        "extras" => extras_screen(
+            &mut elements,
+            theme,
+            screens,
+            &layout,
+            state == "credits",
+            env.credit_blocks,
+        ),
         _ => {}
     }
     let at = match op {
@@ -2827,6 +2856,85 @@ mod tests {
             }
             assert!(!screens.help.is_empty());
         }
+    }
+
+    #[test]
+    fn splash_entry_and_credit_blocks_come_from_state_and_env() {
+        let theme = Theme::default();
+        let project = demo_project();
+        let mut screens = demo_screens();
+        let mut extra = screens.splash[0].clone();
+        extra.id = "second".into();
+        screens.splash.push(extra);
+        let second = screens.splash[1].id.clone();
+        let snap = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "splash",
+            "entry.1",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            None,
+        );
+        assert_eq!(snap.state, "splash");
+        assert!(snap
+            .elements
+            .iter()
+            .any(|e| e.id == format!("splash.text.{second}")));
+        let first = screens.splash[0].id.clone();
+        assert!(!snap
+            .elements
+            .iter()
+            .any(|e| e.id == format!("splash.text.{first}")));
+
+        let blocks: Vec<Vec<Area>> = vec![
+            vec![
+                Area {
+                    x: 10.0,
+                    y: 20.0,
+                    w: 100.0,
+                    h: 30.0,
+                },
+                Area {
+                    x: 10.0,
+                    y: 60.0,
+                    w: 100.0,
+                    h: 40.0,
+                },
+            ],
+            vec![],
+        ];
+        let credits = visual_query_with_env(
+            &theme,
+            &project,
+            Some(&screens),
+            "extras",
+            "credits",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            None,
+            QueryEnv {
+                credit_blocks: Some(&blocks),
+                ..Default::default()
+            },
+        );
+        let part_id = &screens.credits[0].id;
+        let element = credits
+            .elements
+            .iter()
+            .find(|e| e.id == format!("extras.credits.{part_id}"))
+            .unwrap();
+        assert_eq!(element.rect, union(&blocks[0]));
+        assert_eq!(element.item_rects.as_deref(), Some(blocks[0].as_slice()));
+        assert_eq!(element.item_section, Some(0));
+        let json = response_element(element, &credits.layout);
+        assert_eq!(json["item_section"], 0);
+        assert_eq!(json["item_rects"].as_array().map(Vec::len), Some(2));
     }
 
     #[test]

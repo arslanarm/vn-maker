@@ -8,7 +8,7 @@ import { assetCreditsJson } from "../project/assetCreditsScreen";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import { VisualEditOverlay } from "../visual/VisualEditOverlay";
 import { connectStills, disconnectStills } from "../visual/stills";
-import { helpPreviewSection, helpSectionIndex } from "../scene/helpRow";
+import { creditsEntryCount, creditsPartOfOwner, helpPreviewSection, helpSectionIndex, itemIndex, splashEntryIndex } from "../scene/helpRow";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 import {
   PREVIEW_GAME_STATES,
@@ -60,6 +60,9 @@ export function ScreenPreview({
   const creditsTab = useEditor((state) => showsCreditsTab(screen, state.visualSelectedId));
   const visualHelpRow = useEditor((state) => state.visualHelpRow);
   const visualHelpTab = useEditor((state) => state.visualHelpTab);
+  const visualCredits = useEditor((state) => state.visualCredits);
+  const visualSplashEntry = useEditor((state) => state.visualSplashEntry);
+  const visualSelectedId = useEditor((state) => state.visualSelectedId);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [size, setSize] = useState<"1280x720" | "1920x1080">("1280x720");
   const [url, setUrl] = useState("");
@@ -80,9 +83,18 @@ export function ScreenPreview({
       ? helpPreviewSection(snapshot?.screens, visualHelpRow)
       : helpSectionIndex(snapshot?.screens?.help?.length ?? 0, visualHelpTab)
     : 0;
+  const splashEntry = screen === "splash" ? splashEntryIndex(snapshot?.screens, visualSplashEntry) : 0;
+  const creditsPart = helpSectionIndex(
+    snapshot?.screens?.credits?.length ?? 0,
+    visualCredits?.part ?? creditsPartOfOwner(snapshot?.screens, visualSelectedId) ?? 0,
+  );
+  const creditsEntryIndex = itemIndex(creditsEntryCount(snapshot?.screens, creditsPart), visualCredits?.entry ?? 0);
+  const creditsEntry = screen === "extras" && creditsTab && creditsEntryIndex != null
+    ? { part: creditsPart, entry: creditsEntryIndex }
+    : null;
   // What the loaded player was built for. An edit of the project or its theme
   // loads a new player as before; only a tried style comes and goes in place.
-  const base = screenPreviewBase({ screen, gameState, creditsTab, helpTab, projectJson, themeJson: realThemeJson, screensJson, assetSignature, startScene });
+  const base = screenPreviewBase({ screen, gameState, creditsTab, helpTab, splashEntry, creditsEntry, projectJson, themeJson: realThemeJson, screensJson, assetSignature, startScene });
   const loadedBase = useRef<string | null>(null);
   // The theme last handed to the player ("" until its first swap).
   const frameContent = useRef("");
@@ -142,7 +154,7 @@ export function ScreenPreview({
           setReady(false);
           setSwaps(0);
           setMock(Boolean(info.mock));
-          setUrl(`${info.url}${sep}${previewQuery(screen, gameState, creditsTab, helpTab)}&still=1&audio=0&visual_edit=1`);
+          setUrl(`${info.url}${sep}${previewQuery(screen, gameState, creditsTab, helpTab, splashEntry, creditsEntry)}&still=1&audio=0&visual_edit=1`);
           setError(null);
         } catch (err) {
           if (!cancelled) setError(err);

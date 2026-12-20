@@ -768,11 +768,74 @@
           }
         }
       }
+      function mockScreensFrom(data) {
+        const raw = data && typeof data.screens_json === "string" ? data.screens_json : "null";
+        try {
+          const value = JSON.parse(raw || "null");
+          if (value && typeof value === "object") window.__mockScreens = value;
+        } catch (e) {}
+        return window.__mockScreens || {};
+      }
+      function drawMockSplash() {
+        const sp = new URLSearchParams(location.search);
+        if (sp.get("screen") !== "splash") return;
+        const stage = document.getElementById("still-stage");
+        if (!stage) return;
+        const screens = window.__mockScreens || {};
+        const list = Array.isArray(screens.splash) ? screens.splash : [];
+        const entry = Math.max(0, Math.min(list.length - 1, Math.floor(Number(sp.get("splash_entry")) || 0)));
+        if (!list[entry]) return;
+        stage.innerHTML = "";
+        const box = document.createElement("div");
+        box.id = "mock-splash";
+        box.style.cssText = "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;padding:4%;text-align:center;color:#e7eefc;font-family:system-ui,sans-serif;white-space:pre-wrap;font-size:clamp(14px,4vw,42px)";
+        box.textContent = list[entry].text || "";
+        stage.appendChild(box);
+      }
+      function drawMockCredits() {
+        const sp = new URLSearchParams(location.search);
+        if (sp.get("screen") !== "extras" || sp.get("tab") !== "credits") return;
+        const stage = document.getElementById("still-stage");
+        if (!stage) return;
+        const screens = window.__mockScreens || {};
+        const credits = Array.isArray(screens.credits) ? screens.credits : [];
+        if (credits.length === 0) return;
+        stage.innerHTML = "";
+        const wrap = document.createElement("div");
+        wrap.className = "mock-credits";
+        wrap.style.cssText = "position:absolute;left:32%;top:12%;width:62%;bottom:12%;overflow:hidden;color:#e7eefc;font:14px system-ui,sans-serif;text-align:left";
+        credits.forEach((part, pi) => {
+          const title = document.createElement("div");
+          title.className = "mock-credit-part-title";
+          title.textContent = part.title || "";
+          title.style.cssText = "font-weight:700;font-size:18px;margin:8px 0 6px";
+          wrap.appendChild(title);
+          (Array.isArray(part.sections) ? part.sections : []).forEach((entry, ei) => {
+            const box = document.createElement("div");
+            box.className = "mock-credit-entry";
+            box.dataset.part = String(pi);
+            box.dataset.entry = String(ei);
+            box.style.cssText = "padding:4px 0 6px;border-bottom:1px solid #36507d";
+            const h = document.createElement("div");
+            h.style.cssText = "font-weight:700";
+            h.textContent = entry.heading || "";
+            const b = document.createElement("div");
+            b.textContent = entry.body || "";
+            box.appendChild(h);
+            box.appendChild(b);
+            wrap.appendChild(box);
+          });
+        });
+        stage.appendChild(wrap);
+      }
       function acceptSwap(data, project, theme) {
         lastGoodProject = project;
         lastGoodTheme = theme;
         drawTitleDivider(theme);
         window.__mockTextHidden = false;
+        mockScreensFrom(data);
+        drawMockSplash();
+        drawMockCredits();
         drawAssetCredits(data, typeof data.theme_json === "string" ? data.theme_json : "null");
         if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
         try {
@@ -1275,20 +1338,47 @@
             ];
           }
           if (screen === "extras") {
-            return [
+            const items = [
               el("menus.background", r(0, 0, 1, 1)),
               el("menus.heading", r(0.25, 0.05, 0.5, 0.08)),
               el("extras.tabs", r(0.06, 0.17, 0.2, 0.42)),
               el("extras.jukebox", r(0.32, 0.17, 0.62, 0.5)),
               el("extras.achievements", r(0.32, 0.17, 0.62, 0.5)),
               el("extras.credits", r(0.32, 0.17, 0.62, 0.5)),
-              el("menus.buttons", r(0.05, 0.84, 0.22, 0.08)),
             ];
+            if (params.get("tab") === "credits") {
+              const entries = Array.from(document.querySelectorAll("#still-stage .mock-credit-entry"));
+              const byPart = new Map();
+              for (const node of entries) {
+                const part = Number(node.dataset.part);
+                if (!byPart.has(part)) byPart.set(part, []);
+                byPart.get(part).push(screenRect(node));
+              }
+              const screens = window.__mockScreens || {};
+              const parts = Array.isArray(screens.credits) ? screens.credits : [];
+              parts.forEach((part, index) => {
+                const rects = byPart.get(index) || [];
+                if (!rects.length) return;
+                const left = Math.min(...rects.map((x) => x.x));
+                const top = Math.min(...rects.map((x) => x.y));
+                const right = Math.max(...rects.map((x) => x.x + x.w));
+                const bottom = Math.max(...rects.map((x) => x.y + x.h));
+                items.push(el("extras.credits." + part.id, r(left, top, right - left, bottom - top), { item_rects: rects, item_section: index }));
+              });
+            }
+            items.push(el("menus.buttons", r(0.05, 0.84, 0.22, 0.08)));
+            return items;
           }
           if (screen === "splash") {
+            const sp = new URLSearchParams(location.search);
+            const screens = window.__mockScreens || {};
+            const list = Array.isArray(screens.splash) ? screens.splash : [];
+            const index = Math.max(0, Math.min(list.length - 1, Math.floor(Number(sp.get("splash_entry")) || 0)));
+            const entry = list[index];
             return [
               el("splash.background", r(0, 0, 1, 1)),
               el("splash.text", r(0.2, 0.42, 0.6, 0.16)),
+              ...(entry ? [el("splash.text." + entry.id, r(0.2, 0.42, 0.6, 0.16), { child_of: "splash.text" })] : []),
             ];
           }
           const drawer = params.get("drawer") === "1";

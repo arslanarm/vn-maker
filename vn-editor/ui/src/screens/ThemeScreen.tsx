@@ -18,7 +18,7 @@ import type { VisualElementInfo } from "../visual/types";
 import { emptyScreens } from "../project/screens";
 import { themeNow } from "../theme/editNow";
 import { storedTheme } from "../v2/storedNow";
-import { helpRowFromPath } from "../scene/helpRow";
+import { creditsFromPath, creditsPartOfOwner, helpRowFromPath, splashEntryIndex, splashEntryOfOwner, splashFromPath } from "../scene/helpRow";
 
 function previewScreenForElement(element: VisualElementInfo, current: PreviewScreenId): PreviewScreenId {
   const screen = element.screen === "options" ? "settings" : element.screen;
@@ -43,9 +43,12 @@ export function ThemeScreen() {
   const screens = snapshot?.screens ?? null;
   const setScreens = useEditor((state) => state.setScreens);
   const visualSelectedId = useEditor((state) => state.visualSelectedId);
+  const visualCredits = useEditor((state) => state.visualCredits);
   const setVisualSelectedId = useEditor((state) => state.setVisualSelectedId);
   const setVisualHelpRow = useEditor((state) => state.setVisualHelpRow);
   const setVisualHelpTab = useEditor((state) => state.setVisualHelpTab);
+  const setVisualCredits = useEditor((state) => state.setVisualCredits);
+  const setVisualSplashEntry = useEditor((state) => state.setVisualSplashEntry);
   const [theme, setTheme] = useState<Theme>(() => themeForEditing(snapshot?.theme ?? null));
   const themeRef = useRef<Theme>(theme);
   const [previewTheme, setPreviewTheme] = useState<Theme>(theme);
@@ -306,9 +309,17 @@ export function ThemeScreen() {
   }, [highlightPath, visualSelectedId]);
 
   const screensDocument = screens ?? emptyScreens();
+  const hintCredits = creditsFromPath(highlightPath?.path);
+  const creditsHintStale = Boolean(
+    hintCredits &&
+      (!visualCredits ||
+        visualCredits.part !== hintCredits.part ||
+        (hintCredits.entry ?? 0) !== visualCredits.entry),
+  );
   const activeHintPath =
     highlightPath &&
     visualSelectedId === highlightPath.owner &&
+    !creditsHintStale &&
     (focusPathIsCurrent(themeRef.current, highlightPath.path) ||
       focusPathIsCurrent(screensDocument, highlightPath.path))
       ? highlightPath.path
@@ -326,7 +337,42 @@ export function ThemeScreen() {
   // The help tab lives while the Help screen is open; leaving it returns to the first.
   useEffect(() => {
     if (previewScreen !== "help") setVisualHelpTab(0);
-  }, [previewScreen, setVisualHelpTab]);
+    if (previewScreen !== "extras") setVisualCredits(null);
+    if (previewScreen !== "splash") setVisualSplashEntry(0);
+  }, [previewScreen, setVisualHelpTab, setVisualCredits, setVisualSplashEntry]);
+  // Credits blocks and splash entries opened from Problems / Add / All settings.
+  useEffect(() => {
+    const credits = creditsFromPath(activeHintPath) ?? creditsFromPath(requestedScreensField);
+    if (credits) {
+      const current = useEditor.getState().visualCredits;
+      const entry = credits.entry ?? 0;
+      if (!current || current.part !== credits.part || current.entry !== entry) {
+        setVisualCredits({ part: credits.part, entry });
+      }
+    }
+    const splash = splashFromPath(activeHintPath) ?? splashFromPath(requestedScreensField);
+    if (splash != null && useEditor.getState().visualSplashEntry !== splash) setVisualSplashEntry(splash);
+  }, [activeHintPath, requestedScreensField, setVisualCredits, setVisualSplashEntry]);
+  // Clicking a credits part or a splash text in the preview selects its id.
+  useEffect(() => {
+    if (visualSelectedId?.startsWith("extras.credits") && screens) {
+      const part = creditsPartOfOwner(screens, visualSelectedId);
+      if (part != null) {
+        const current = useEditor.getState().visualCredits;
+        if (!current || current.part !== part) setVisualCredits({ part, entry: 0 });
+      }
+    }
+    if (visualSelectedId?.startsWith("splash.text.") && screens) {
+      const entry = splashEntryOfOwner(screens, visualSelectedId);
+      if (entry != null && useEditor.getState().visualSplashEntry !== entry) setVisualSplashEntry(entry);
+    }
+  }, [visualSelectedId, screens, setVisualCredits, setVisualSplashEntry]);
+  useEffect(() => {
+    if (previewScreen === "splash" && screens) {
+      const entry = splashEntryIndex(screens, useEditor.getState().visualSplashEntry);
+      if (useEditor.getState().visualSplashEntry !== entry) setVisualSplashEntry(entry);
+    }
+  }, [previewScreen, screens, setVisualSplashEntry]);
   useEffect(() => {
     const themeNow = snapshot?.theme ?? null;
     const screensNow = screens ?? null;
