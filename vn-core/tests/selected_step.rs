@@ -169,3 +169,40 @@ fn the_game_itself_still_follows_the_jump() {
         ["Stay", "Go"]
     );
 }
+
+#[test]
+fn an_empty_hotspots_step_is_shown_as_its_own_frame_without_later_assumptions() {
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        format!(
+            r#"{{"format_version":{},"title":"F6","start_scene":"s","variables":[]}}"#,
+            FORMAT_VERSION
+        ),
+    );
+    files.insert(
+        "scenes/s.json".into(),
+        r#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[
+            {"type":"background","id":"bg","asset":"assets/bg.png"},
+            {"type":"line","id":"l1","text":"Before"},
+            {"type":"hotspots","id":"h","complete":"manual"}
+        ],"exit":{"type":"choice","options":[{"text":"Go","target":"other"}]}}"#
+            .into(),
+    );
+    files.insert(
+        "scenes/other.json".into(),
+        r#"{"id":"other","title":"Other","graph_pos":{"x":1.0,"y":0.0},"steps":[{"type":"line","id":"o1","text":"Elsewhere"}],"exit":{"type":"end"}}"#.into(),
+    );
+    let p = Project::from_files(files).unwrap();
+    let at = visual_state_at(&p, "s", 2).unwrap();
+    assert_eq!(at.step, 2);
+    assert!(at.line.is_none(), "the previous line is cleared at zones");
+    assert!(at.choice.is_none(), "the closing choice is not shown yet");
+    assert!(
+        at.assumed.is_empty(),
+        "no note about a later choice on this frame: {:?}",
+        at.assumed
+    );
+    assert_eq!(at.visual.background.as_deref(), Some("assets/bg.png"));
+    assert!(reaches_step(&p, "s", 2, &at, None));
+}

@@ -188,11 +188,12 @@ describe("new moment placement (F12)", () => {
   it("puts a new moment after the chosen card, or before a closing choice", () => {
     const end = { type: "end" as const };
     expect(newMomentPlacement([bg("a"), line("b"), line("c")], end, 2)).toEqual({ index: 3, after: 2 });
-    // A scene whose last moment is a closing choice becomes moment 3 after the insert.
+    // The number is the badge the artist sees on the closing choice's card now.
     const closing = newMomentPlacement([line("a")], choice2, 2);
-    expect(closing).toEqual({ index: 1, beforeChoice: 3 });
-    expect(closing.index).toBe(1);
-    // A closing choice shares the last step moment until the new wait splits it off.
-    expect(newMomentPlacement([line("a"), bg("b")], choice2, 2)).toEqual({ index: 2, beforeChoice: 3 });
+    expect(closing).toEqual({ index: 1, beforeChoice: 2 });
+    // A closing choice shares the last step moment: badge 2, not the new card 3.
+    expect(newMomentPlacement([line("a"), bg("b")], choice2, 2)).toEqual({ index: 2, beforeChoice: 2 });
+    // Demo Rooftop: sound + exit choice share card 3; the menu says before card 3.
+    expect(newMomentPlacement([line("a"), line("b"), bg("c")], choice2, 3)).toEqual({ index: 3, beforeChoice: 3 });
   });
 });

@@ -3,18 +3,18 @@ import { expect, test, type Page } from "@playwright/test";
 const TEXT = {
   en: {
     open: "Open demo project",
-    hotspotsHint: "Draw the first zone: Rectangle or Free shape in the panel.",
+    hotspotsHint: "Draw the first zone: Rectangle or Free shape below.",
     newMoment: "New moment",
     after1: "Goes after moment 1.",
-    before4: "Goes before moment 4 (choice).",
+    beforeChoice: (n: string) => `Goes before moment ${n} (choice).`,
     setTime: "Set a time to see the effect",
   },
   ru: {
     open: "Открыть демо-проект",
-    hotspotsHint: "Нарисуйте первую зону: «Прямоугольник» или «Свободная форма» в панели.",
+    hotspotsHint: "Нарисуйте первую зону: «Прямоугольник» или «Свободная форма» внизу.",
     newMoment: "Новый момент",
     after1: "Встанет после момента 1.",
-    before4: "Встанет перед моментом 4 (выбор).",
+    beforeChoice: (n: string) => `Встанет перед моментом ${n} (выбор).`,
     setTime: "Задайте время, чтобы увидеть эффект",
   },
 } as const;
@@ -42,6 +42,8 @@ for (const lang of ["en", "ru"] as const) {
     await expect(page.getByTestId("stage-hotspots-hint")).toHaveText(TEXT[lang].hotspotsHint);
     await expect(page.locator('iframe[data-testid="preview-frame"]')).toHaveAttribute("data-still-settled", "1");
     await expect(page.getByTestId("preview-error")).toHaveCount(0);
+    // No note about a later moment's choice on the empty zones frame.
+    await expect(page.getByTestId("preview-assumed")).toHaveCount(0);
     // The card's "!" and the Problems entry stay: export still needs a zone.
     await expect(page.locator('[data-testid^="moment-warning-"]')).toHaveCount(1);
     await expect(page.getByTestId("rail-problems-count")).toBeVisible();
@@ -72,8 +74,10 @@ for (const lang of ["en", "ru"] as const) {
     await expect(page.getByTestId("moment-add-placement")).toHaveText(TEXT[lang].after1);
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
+    const choiceCard = page.locator(".v2-moment-col").filter({ has: page.locator('[data-testid$="-sceneOut"]') });
+    const badge = (await choiceCard.locator(".v2-moment-n").textContent())!.trim();
     await page.locator(".v2-new-moment").click();
-    await expect(page.getByTestId("moment-add-placement")).toHaveText(TEXT[lang].before4);
+    await expect(page.getByTestId("moment-add-placement")).toHaveText(TEXT[lang].beforeChoice(badge));
   });
 
   test(`${lang}: camera numbers use the locale and the aim fields fit the widest value (F9)`, async ({ page }) => {

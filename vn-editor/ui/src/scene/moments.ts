@@ -136,7 +136,7 @@ export function newMomentPlacement(
   const after = groupSceneMoments(probe, exit);
   const mine = momentForStep(after, index);
   const next = after[mine + 1];
-  if (next?.exitOnly && next.exitChoice) return { index, beforeChoice: mine + 2 };
+  if (next?.exitOnly && next.exitChoice) return { index, beforeChoice: moments.length };
   return mine > 0 ? { index, after: mine } : { index };
 }
 
