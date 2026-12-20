@@ -365,6 +365,7 @@ async fn run_loaded(
                 &theme,
                 &story,
                 crate::preview::credits_tab(),
+                crate::preview::help_tab(),
             )
             .unwrap_or_else(|| open_title(&store)),
             None => bundle
@@ -388,7 +389,7 @@ async fn run_loaded(
         _,
     )) = preview_screen
     {
-        ui.menu = preview_menu(screen, bundle, &theme, &story, false);
+        ui.menu = preview_menu(screen, bundle, &theme, &story, false, 0);
     }
 
     preload_scene_animations(bundle, project, story.current_scene(), &mut ui.textures);
@@ -1143,6 +1144,7 @@ fn visual_preview_context(
     match preview_screen {
         Some((screen, state)) => {
             let id = screen.id().to_string();
+            let help_tab = crate::preview::help_tab();
             let state = match screen {
                 crate::preview::PreviewScreen::Game => match state {
                     Some(crate::preview::PreviewState::Choice) => "choice".to_string(),
@@ -1157,6 +1159,9 @@ fn visual_preview_context(
                 },
                 crate::preview::PreviewScreen::Extras if crate::preview::credits_tab() => {
                     "credits".to_string()
+                }
+                crate::preview::PreviewScreen::Help if help_tab > 0 => {
+                    format!("tab.{help_tab}")
                 }
                 _ => id.clone(),
             };
@@ -1789,6 +1794,7 @@ fn preview_menu(
     theme: &Theme,
     story: &Story,
     credits_tab: bool,
+    help_tab: usize,
 ) -> Option<Menu> {
     use crate::preview::PreviewScreen;
     let sample = |index: usize| SaveSlot {
@@ -1819,7 +1825,10 @@ fn preview_menu(
             drag: None,
         },
         PreviewScreen::Help => Menu::Help {
-            tab: 0,
+            tab: screens_ui::help_preview_tab(
+                bundle.screens().map_or(0, |screens| screens.help.len()),
+                help_tab,
+            ),
             back: Back::Title,
         },
         PreviewScreen::Extras => Menu::Extras {
@@ -5044,7 +5053,14 @@ fn apply_swap_request(
     // A menu preview is drawn from `ui.menu`: rebuild it for the new theme.
     // Story swaps keep no menu, so a closing pause never stays stale.
     ui.menu = preview_screen.and_then(|screen| {
-        preview_menu(screen, bundle, theme, story, crate::preview::credits_tab())
+        preview_menu(
+            screen,
+            bundle,
+            theme,
+            story,
+            crate::preview::credits_tab(),
+            crate::preview::help_tab(),
+        )
     });
     ui.auto_wait = 0.0;
     *swaps_used += 1;
@@ -5709,7 +5725,7 @@ fn render_still(
         textures.preload_animation(bundle, path);
     }
     let menu = still.screen.and_then(|screen| {
-        let menu = preview_menu(screen, bundle, theme, story, false)?;
+        let menu = preview_menu(screen, bundle, theme, story, false, 0)?;
         prewarm_slot_pages_text(&menu, fonts, theme, layout);
         screens_ui::prewarm_menu_text(&menu, bundle.screens(), fonts, theme, layout);
         Some(menu)

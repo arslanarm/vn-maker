@@ -660,6 +660,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .visual-box.reverse { border: 2px dashed #7ce3b1; background: rgb(124 227 177 / 0.1); }
 .visual-tag { position: absolute; background: #101827; border: 1px solid #7fb2ff; color: #fff; font-size: 11px; line-height: 1.3; padding: 1px 5px; border-radius: 4px; pointer-events: none; white-space: nowrap; z-index: 2; }
 .visual-box.parent { border: 1px dashed #c9a2ff; background: none; }
+.visual-item-frame { position: absolute; box-sizing: border-box; pointer-events: none; border: 1px solid #ffd166; background: none; }
 .visual-tag.parent { pointer-events: auto; cursor: pointer; border-style: dashed; font: inherit; font-size: 11px; }
 .visual-note.visual-undo-note { pointer-events: auto; display: flex; gap: 8px; align-items: center; z-index: 3; }
 
@@ -1275,6 +1276,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .style-tryon-bar span { font-weight: 500; }
 /* R7 selected overlay is violet and label sits at the element */
 .v2-shell .v2-stage .visual-box.selected { border-color: #c9a2ff !important; background: rgb(201 162 255 / .12) !important; }
+.v2-shell .v2-stage .visual-item-frame { border-color: #c9a2ff !important; }
 .v2-shell .v2-stage .visual-tag.selected { border-color: #c9a2ff !important; background: #24182e !important; color: #f3e9ff !important; }
 .v2-shell .v2-stage .visual-box.reverse { border-color: #c9a2ff !important; }
 /* remove stale strip thumb rules */

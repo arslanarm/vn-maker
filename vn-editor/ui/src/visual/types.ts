@@ -45,6 +45,10 @@ export interface VisualElementHit {
    * differs from it (a text: frame = glyphs, place = layout box). Drags write the
    * position from it so the element does not jump (#6ht9abd8). */
   place_rect?: VisualRect;
+  /** Per-row rectangles of a list element whose rows are edited one by one (`help.rows`). */
+  item_rects?: VisualRect[];
+  /** Section those rows belong to (the help tab shown). */
+  item_section?: number;
   shape?: string;
   points?: Array<{ x: number; y: number }>;
   z?: number;

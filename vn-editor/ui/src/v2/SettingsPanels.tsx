@@ -8,6 +8,7 @@ import { settingFor, shownValue } from "../theme/settingsCatalog";
 import { settingScope, settingScopeLabel } from "../theme/settingScope";
 import { getLocale } from "../i18n";
 import { emptyScreens } from "../project/screens";
+import { helpRowFocusPath, helpRowFromPath, helpRowGroupTitle, helpRowIndex, helpSectionIndex, helpTabFromPath, helpTabGroupTitle } from "../scene/helpRow";
 import { storedScreens, storedTheme } from "./storedNow";
 import { resetPaths, settingsEditor } from "./settingsEdit";
 import { defaultAt } from "../theme/defaults";
@@ -947,9 +948,22 @@ function groupInspectorRows(
   const groups: { label: string; rows: InspectorRow[] }[] = [];
   for (const row of rows) {
     const first = row.settings[0];
-    const label = first
+    let label = first
       ? numberedPart(rowPart(row, owner, ru), first.path, first.file === "screens" ? documents.screens : documents.theme, owner, focusPath)
       : rowPart(row, owner, ru);
+    if (first?.file === "screens" && first.path.startsWith("help[].rows[]")) {
+      const concrete = materializePath(first.path, documents.screens, owner, focusPath);
+      const picked = helpRowFromPath(concrete);
+      const sections = (documents.screens as { help?: Array<{ rows?: unknown[] }> } | null)?.help ?? [];
+      const section = helpSectionIndex(sections.length, picked?.section ?? 0);
+      const total = sections[section]?.rows?.length ?? 0;
+      const rowIndex = helpRowIndex(total, picked?.row ?? 0);
+      if (rowIndex != null) label = helpRowGroupTitle(rowIndex, total, ru);
+    } else if (owner === "help.tabs" && first?.file === "screens" && first.path.startsWith("help[]")) {
+      const sections = (documents.screens as { help?: Array<{ rows?: unknown[] }> } | null)?.help ?? [];
+      const tab = helpSectionIndex(sections.length, helpTabFromPath(materializePath(first.path, documents.screens, owner, focusPath)) ?? 0);
+      label = helpTabGroupTitle(tab, sections.length, ru);
+    }
     let last = groups[groups.length - 1];
     if (!last || last.label !== label) {
       last = { label, rows: [] };
@@ -989,19 +1003,29 @@ export function InspectorPanel({
   const currentScreens = screens ?? emptyScreens();
   const edit = settingsEditor(theme, currentScreens, onTheme, onScreens, STORED);
   const snapshotIssues = useEditor((state) => state.snapshot?.issues ?? NO_ISSUES);
+  const visualHelpRow = useEditor((state) => state.visualHelpRow);
+  const visualHelpTab = useEditor((state) => state.visualHelpTab);
+  const selectedHelpPath = owner === "help.rows" ? helpRowFocusPath(currentScreens, visualHelpRow) : null;
+  const helpSections = currentScreens.help ?? [];
+  const selectedHelpTabPath = owner === "help.tabs" && helpSections.length > 0
+    ? `help[${helpSectionIndex(helpSections.length, visualHelpTab)}].title`
+    : null;
+  const activeFocusPath = selectedHelpPath ?? selectedHelpTabPath ?? focusPath ?? null;
+  const hideHelpRows = owner === "help.rows" && !selectedHelpPath;
   // As in All settings: the field a problem points at, or one with an error,
   // shows even with its switch off.
   // A caption without a frame shows only "No frame · Add frame", not the fields of a frame it hasn't got.
   const captionFrame = captionFrameOwner(owner, theme);
   const rows = inspectorRows(owner).filter((row) =>
     !row.settings.some((setting) => LIST_BLOCK_PATHS.has(setting.path)) &&
+    !row.settings.some((setting) => hideHelpRows && setting.path.startsWith("help[].rows[]")) &&
     !(captionFrame && !captionFrame.framed && row.settings.some((setting) => isCaptionFramePath(setting.path))) &&
     row.settings.every((setting) => {
       const doc = setting.file === "screens" ? currentScreens : theme;
-      return settingShownOrFocused(setting, doc, focusPath) || settingHasError(setting, doc, snapshotIssues, owner, focusPath);
+      return settingShownOrFocused(setting, doc, activeFocusPath) || settingHasError(setting, doc, snapshotIssues, owner, activeFocusPath);
     }),
   );
-  const groups = groupInspectorRows(owner, rows, ru, { theme, screens: currentScreens }, focusPath);
+  const groups = groupInspectorRows(owner, rows, ru, { theme, screens: currentScreens }, activeFocusPath);
   const focus = (path: string | null, kind: "theme" | "screens") => {
     window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: path ? { kind, path } : null }));
   };
@@ -1010,11 +1034,11 @@ export function InspectorPanel({
     () =>
       inspectorFocusKey(
         owner,
-        focusPath ?? null,
+        activeFocusPath,
         screensOwner ? currentScreens : theme,
         screensOwner ? "screens" : "theme",
       ),
-    [focusPath, theme, owner, screensOwner, currentScreens],
+    [activeFocusPath, theme, owner, screensOwner, currentScreens],
   );
   useEffect(() => {
     if (!focusKey) return;
@@ -1035,7 +1059,7 @@ export function InspectorPanel({
       onTheme={onTheme}
       where="inspector"
       part="bottom"
-      focusPath={focusPath ?? null}
+      focusPath={activeFocusPath}
       renderIssues={(list) => <SettingRowIssues list={list} kind="theme" shapeFor={() => null} />}
     />
   );
@@ -1056,11 +1080,12 @@ export function InspectorPanel({
           onTheme={onTheme}
           where="inspector"
           part="top"
+          focusPath={activeFocusPath}
           renderIssues={(list) => <SettingRowIssues list={list} kind="theme" shapeFor={() => null} />}
         />
         {listsFirst && bottomLists}
         {rows.length === 0 ? (
-          hasThemeListBlocks(owner, theme, "inspector", focusPath) ? null : (
+          hasThemeListBlocks(owner, theme, "inspector", activeFocusPath) ? null : (
             <p className="muted">{ru ? "У этого элемента нет основных настроек." : "This element has no main settings."}</p>
           )
         ) : (
@@ -1086,7 +1111,7 @@ export function InspectorPanel({
                     ru={ru}
                     sample={sample}
                     owner={owner}
-                    pathHint={focusPath ?? null}
+                    pathHint={activeFocusPath}
                     onEdit={(change) => edit(isScreens, change)}
                     onReset={(paths) => edit(isScreens, (now) => resetPaths({ paths, setting: row.settings[0], document: now, isScreens, owner }))}
                     onFocusPath={focus}
@@ -1154,17 +1179,27 @@ export function AllSettingsPanel({
   const currentScreens = screens ?? emptyScreens();
   const edit = settingsEditor(theme, currentScreens, onTheme, onScreens, STORED);
   const snapshotIssues = useEditor((state) => state.snapshot?.issues ?? NO_ISSUES);
+  const visualHelpRow = useEditor((state) => state.visualHelpRow);
+  const visualHelpTab = useEditor((state) => state.visualHelpTab);
+  const selectedHelpPath = owner === "help.rows" ? helpRowFocusPath(currentScreens, visualHelpRow) : null;
+  const helpSections = currentScreens.help ?? [];
+  const selectedHelpTabPath = owner === "help.tabs" && helpSections.length > 0
+    ? `help[${helpSectionIndex(helpSections.length, visualHelpTab)}].title`
+    : null;
+  const activeFocusPath = selectedHelpPath ?? selectedHelpTabPath ?? focusPath ?? null;
+  const hideHelpRows = owner === "help.rows" && !selectedHelpPath;
   const grouped = useMemo(() => {
-    const found = query.trim() ? searchSettings(query, ru, owner) : allSettingsForFocus(owner, focusPath ?? null);
+    const found = query.trim() ? searchSettings(query, ru, owner) : allSettingsForFocus(owner, activeFocusPath);
     // A field the editor was asked to open, or one with an error, shows even
     // when its switch is off.
     const unframed = captionFrameOwner(owner, theme)?.framed === false;
     const list = found.filter((setting) => {
       if (LIST_BLOCK_PATHS.has(setting.path) && !query.trim()) return false;
+      if (hideHelpRows && setting.path.startsWith("help[].rows[]")) return false;
       if (unframed && ownerPatternMatches(setting.owner, owner) && isCaptionFramePath(setting.path)) return false;
       const doc = setting.file === "screens" ? currentScreens : theme;
       const settingOwner = ownerPatternMatches(setting.owner, owner) ? owner : undefined;
-      return settingShownOrFocused(setting, doc, focusPath) || settingHasError(setting, doc, snapshotIssues, settingOwner, focusPath);
+      return settingShownOrFocused(setting, doc, activeFocusPath) || settingHasError(setting, doc, snapshotIssues, settingOwner, activeFocusPath);
     });
     const groups: { key: string; settings: Setting[]; part: string }[] = [];
     const byKey = new Map<string, (typeof groups)[number]>();
@@ -1179,26 +1214,26 @@ export function AllSettingsPanel({
       group.settings.push(setting);
     }
     return groups;
-  }, [currentScreens, focusPath, query, owner, ru, theme, snapshotIssues]);
+  }, [activeFocusPath, currentScreens, hideHelpRows, query, owner, ru, theme, snapshotIssues]);
   const focus = (path: string | null, kind: "theme" | "screens") => {
     window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: path ? { kind, path } : null }));
   };
   const focusKey = useMemo(() => {
-    if (!focusPath) return null;
+    if (!activeFocusPath) return null;
     for (const group of grouped) {
       for (const setting of group.settings) {
-        const target = settingFor(focusPath, setting.file);
+        const target = settingFor(activeFocusPath, setting.file);
         if (
           target
             ? setting.path === target.path || (target.join && setting.join === target.join)
-            : setting.path === focusPath
+            : setting.path === activeFocusPath
         ) {
           return setting.join ?? setting.path;
         }
       }
     }
     return null;
-  }, [focusPath, grouped]);
+  }, [activeFocusPath, grouped]);
   const splitRows = useMemo(
     () => foldInactiveSettingRows(grouped, Boolean(query.trim())),
     [grouped, query],
@@ -1219,10 +1254,10 @@ export function AllSettingsPanel({
         group.settings.some((setting) => {
           const doc = setting.file === "screens" ? currentScreens : theme;
           const settingOwner = ownerPatternMatches(setting.owner, owner) ? owner : undefined;
-          return settingHasError(setting, doc, snapshotIssues, settingOwner, focusPath);
+          return settingHasError(setting, doc, snapshotIssues, settingOwner, activeFocusPath);
         }),
       ),
-    [splitRows.inactive, currentScreens, theme, snapshotIssues, owner, focusPath],
+    [splitRows.inactive, currentScreens, theme, snapshotIssues, owner, activeFocusPath],
   );
   const focusInInactive = Boolean(focusKey && inactiveKeys.has(focusKey));
   const lastFocusKeyRef = useRef<string | null>(null);
@@ -1253,8 +1288,8 @@ export function AllSettingsPanel({
     focusFirstControl(node);
   }, [focusKey, owner, inactiveOpen, focusInInactive]);
   const targetSetting =
-    focusPath && !query.trim()
-      ? settingFor(focusPath) ?? settingFor(focusPath, "screens")
+    activeFocusPath && !query.trim()
+      ? settingFor(activeFocusPath) ?? settingFor(activeFocusPath, "screens")
       : undefined;
   const focusOutsideOwner = Boolean(
     targetSetting &&
@@ -1275,9 +1310,23 @@ export function AllSettingsPanel({
         ? owner
         : undefined;
       const materialOwner = concreteOwner ?? (isScreens ? selectedScreensOwner : undefined);
-      const part = group.part
-        ? numberedPart(group.part, first.path, isScreens ? currentScreens : theme, materialOwner, focusPath)
+      let part = group.part
+        ? numberedPart(group.part, first.path, isScreens ? currentScreens : theme, materialOwner, activeFocusPath)
         : "";
+      if (first.file === "screens" && first.path.startsWith("help[].rows[]")) {
+        const concrete = materializePath(first.path, currentScreens, materialOwner, activeFocusPath);
+        const picked = helpRowFromPath(concrete);
+        const sections = currentScreens.help ?? [];
+        const section = helpSectionIndex(sections.length, picked?.section ?? 0);
+        const total = sections[section]?.rows?.length ?? 0;
+        const rowIndex = helpRowIndex(total, picked?.row ?? 0);
+        if (rowIndex != null) part = helpRowGroupTitle(rowIndex, total, ru);
+      } else if (owner === "help.tabs" && first.file === "screens" && first.path.startsWith("help[]")) {
+        const sections = currentScreens.help ?? [];
+        const concrete = materializePath(first.path, currentScreens, materialOwner, activeFocusPath);
+        const tab = helpSectionIndex(sections.length, helpTabFromPath(concrete) ?? 0);
+        part = helpTabGroupTitle(tab, sections.length, ru);
+      }
       const showPart = !query.trim() && part && part !== lastPart;
       if (showPart) lastPart = part;
       return (
@@ -1298,7 +1347,7 @@ export function AllSettingsPanel({
               ru={ru}
               sample={sample}
               owner={materialOwner}
-              pathHint={focusPath ?? null}
+              pathHint={activeFocusPath}
               showHint
               onEdit={(change) => edit(isScreens, change)}
               onReset={(paths) => edit(isScreens, (now) => resetPaths({ paths, setting: first, document: now, isScreens, owner: materialOwner }))}
@@ -1354,7 +1403,7 @@ export function AllSettingsPanel({
             theme={theme}
             onTheme={onTheme}
             where="all"
-            focusPath={focusPath ?? null}
+            focusPath={activeFocusPath}
             renderIssues={(list) => <SettingRowIssues list={list} kind="theme" shapeFor={() => null} />}
           />
         )}
