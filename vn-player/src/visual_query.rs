@@ -129,6 +129,10 @@ pub struct QueryEnv<'a> {
     pub insert_dims: Option<&'a dyn Fn(&str) -> Option<(f32, f32)>>,
     /// Credits entry rectangles per part, from the running preview's layout.
     pub credit_blocks: Option<&'a [Vec<Area>]>,
+    /// Tab label widths measured with the running player's fonts, as
+    /// `screens_ui::draw_extras` measures them. Without it the query falls
+    /// back to a deterministic estimate (unit tests without a player).
+    pub extras_tab_widths: Option<&'a [f32]>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1835,6 +1839,7 @@ fn help_screen(
     push(out, "menus.hint", hint, theme, screens, screen, state, None);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn extras_screen(
     out: &mut Vec<VisualElementRect>,
     theme: &Theme,
@@ -1843,6 +1848,7 @@ fn extras_screen(
     credits_tab: bool,
     achievements_tab: bool,
     credit_blocks: Option<&[Vec<Area>]>,
+    extras_tab_widths: Option<&[f32]>,
 ) {
     let screen = "extras";
     let state = "extras";
@@ -1876,7 +1882,10 @@ fn extras_screen(
         .map(|kind| crate::runtime::screens_ui::extra_label(*kind, theme))
         .collect();
     let size = layout.font_size(theme.extras.tabs.style.text.size) as f32;
-    let widths: Vec<f32> = labels.iter().map(|l| label_width(l, size)).collect();
+    let widths: Vec<f32> = match extras_tab_widths {
+        Some(widths) if widths.len() == labels.len() => widths.to_vec(),
+        _ => labels.iter().map(|l| label_width(l, size)).collect(),
+    };
     let columns = theme.extras.achievements.grid.columns.clamp(1, 8) as usize;
     let rows = theme.extras.achievements.grid.rows.clamp(1, 8) as usize;
     let page_count = crate::runtime::screens_ui::achievements_page_count(
@@ -2197,6 +2206,7 @@ pub fn visual_query_with_env(
             state == "credits",
             state == "achievements",
             env.credit_blocks,
+            env.extras_tab_widths,
         ),
         _ => {}
     }
@@ -5431,6 +5441,175 @@ mod tests {
             assert_eq!(buttons[i].child_of.as_deref(), Some("game.quick.drawer"));
         }
         let _ = key(vn_core::theme::QuickAction::Backlog);
+    }
+
+    #[test]
+    fn extras_cards_tracks_and_credits_use_the_measured_tab_geometry_at_two_sizes() {
+        let project = demo_project();
+        let screens = demo_screens();
+        let theme = Theme::from_json(include_str!("../../examples/demo/theme.json")).unwrap();
+        for (w, h) in [(1280.0, 720.0), (1024.0, 768.0)] {
+            let layout = UiLayout::new(&theme, w, h);
+            let collections = crate::runtime::screens_ui::extras_collections(&screens);
+            let labels: Vec<String> = collections
+                .iter()
+                .map(|kind| crate::runtime::screens_ui::extra_label(*kind, &theme))
+                .collect();
+            let size = layout.font_size(theme.extras.tabs.style.text.size) as f32;
+            // Font-measured widths differ from the no-player estimate; the
+            // query must follow the measured ones draw/hit-test use.
+            let widths: Vec<f32> = labels
+                .iter()
+                .enumerate()
+                .map(|(i, label)| label_width(label, size) + 17.0 + i as f32 * 6.0)
+                .collect();
+            assert_ne!(widths[0], label_width(&labels[0], size));
+            let columns = theme.extras.achievements.grid.columns.clamp(1, 8) as usize;
+            let rows = theme.extras.achievements.grid.rows.clamp(1, 8) as usize;
+            let page_count = crate::runtime::screens_ui::achievements_page_count(
+                screens.achievements.len(),
+                columns,
+                rows,
+            );
+            let (start, end) = crate::runtime::screens_ui::achievements_page_bounds(
+                screens.achievements.len(),
+                0,
+                columns,
+                rows,
+            );
+            let geom = crate::runtime::screens_ui::extras_geometry(
+                &layout,
+                &theme,
+                &widths,
+                page_count,
+                end - start,
+                &theme.extras.achievements.grid,
+            );
+            let query = |state: &str,
+                         op: VisualOp,
+                         x: Option<f32>,
+                         y: Option<f32>,
+                         blocks: Option<&[Vec<Area>]>| {
+                visual_query_with_env(
+                    &theme,
+                    &project,
+                    Some(&screens),
+                    "extras",
+                    state,
+                    (w, h),
+                    op,
+                    x,
+                    y,
+                    None,
+                    QueryEnv {
+                        extras_tab_widths: Some(&widths),
+                        credit_blocks: blocks,
+                        ..Default::default()
+                    },
+                )
+            };
+            // Achievements: every drawn card == query rect == hit rect.
+            let achievements = query("achievements", VisualOp::Rects, None, None, None);
+            assert_eq!(
+                achievements
+                    .elements
+                    .iter()
+                    .find(|e| e.id == "extras.achievements")
+                    .unwrap()
+                    .rect,
+                geom.content
+            );
+            for (i, card) in geom.cards.iter().enumerate() {
+                let id = format!("extras.achievement.{}", screens.achievements[start + i].id);
+                let element = achievements
+                    .elements
+                    .iter()
+                    .find(|e| e.id == id)
+                    .unwrap_or_else(|| panic!("{id} at {w}x{h}"));
+                assert_eq!(element.rect, *card, "{id} at {w}x{h}");
+                let cx = card.x + card.w * 0.5;
+                let cy = card.y + card.h * 0.5;
+                assert_eq!(
+                    crate::runtime::screens_ui::extras_hit(&geom, cx, cy),
+                    Some(crate::runtime::screens_ui::ScreenHit::Card(i))
+                );
+                let hit = query(
+                    "achievements",
+                    VisualOp::ElementAt,
+                    Some(cx),
+                    Some(cy),
+                    None,
+                );
+                assert_eq!(hit.at.expect("card hit").id, id);
+            }
+            // Jukebox: every drawn track row == query rect == hit rect.
+            let jukebox = query("extras", VisualOp::Rects, None, None, None);
+            assert_eq!(
+                jukebox
+                    .elements
+                    .iter()
+                    .find(|e| e.id == "extras.jukebox")
+                    .unwrap()
+                    .rect,
+                geom.content
+            );
+            let jgeom = crate::runtime::screens_ui::jukebox_geometry(
+                &layout,
+                &geom,
+                screens.jukebox.tracks.len(),
+                0,
+            );
+            for (i, track) in jgeom.tracks.iter().enumerate() {
+                let id = format!("extras.jukebox.track.{}", screens.jukebox.tracks[i].id);
+                let element = jukebox
+                    .elements
+                    .iter()
+                    .find(|e| e.id == id)
+                    .unwrap_or_else(|| panic!("{id} at {w}x{h}"));
+                assert_eq!(element.rect, *track, "{id} at {w}x{h}");
+                let hit = query(
+                    "extras",
+                    VisualOp::ElementAt,
+                    Some(track.x + track.w * 0.5),
+                    Some(track.y + track.h * 0.5),
+                    None,
+                );
+                assert_eq!(hit.at.expect("track hit").id, id);
+            }
+            // Credits: a block drawn inside the content area == query rect == hit.
+            let blocks = vec![vec![Area {
+                x: geom.content.x + 10.0,
+                y: geom.content.y + 12.0,
+                w: geom.content.w - 20.0,
+                h: 36.0,
+            }]];
+            let credits = query("credits", VisualOp::Rects, None, None, Some(&blocks));
+            assert_eq!(
+                credits
+                    .elements
+                    .iter()
+                    .find(|e| e.id == "extras.credits")
+                    .unwrap()
+                    .rect,
+                geom.content
+            );
+            let part_id = format!("extras.credits.{}", screens.credits[0].id);
+            let part = credits
+                .elements
+                .iter()
+                .find(|e| e.id == part_id)
+                .unwrap_or_else(|| panic!("{part_id} at {w}x{h}"));
+            assert_eq!(part.rect, blocks[0][0]);
+            assert_eq!(part.item_rects.as_deref(), Some(blocks[0].as_slice()));
+            let hit = query(
+                "credits",
+                VisualOp::ElementAt,
+                Some(blocks[0][0].x + blocks[0][0].w * 0.5),
+                Some(blocks[0][0].y + blocks[0][0].h * 0.5),
+                Some(&blocks),
+            );
+            assert_eq!(hit.at.expect("credits hit").id, part_id);
+        }
     }
 
     #[test]
