@@ -403,3 +403,23 @@ describe("hit_rect: a thin element's larger click target (#gcqrk45y)", () => {
     expect(parseVisualResult({ ...answer, element: line })?.element?.hit_rect).toEqual(line.hit_rect);
   });
 });
+
+describe("a thin line's click band stays under the words around it (#gcqrk45y)", () => {
+  const line = {
+    id: "title.divider", kind: "divider", screen: "title", state: "title",
+    rect: { x: 0, y: 0.28, w: 1, h: 2 / 720 }, hit_rect: { x: 0, y: 0.28 - 5 / 720, w: 1, h: 12 / 720 }, z: 1, interactive: true,
+  } as VisualElementHit;
+  const title = {
+    id: "title.title", kind: "title", screen: "title", state: "title",
+    rect: { x: 0.3, y: 0.2, w: 0.4, h: 0.1 }, z: 2, interactive: true,
+  } as VisualElementHit;
+  // The player's query order: the line first, the title above it.
+  const hits = [line, title];
+  it("a click on the words near (or on) the line picks the title", () => {
+    expect(hitElementAt(hits, 0.5, 0.28 + 1 / 720)?.id).toBe("title.title");
+    expect(hitElementAt(hits, 0.5, 0.28 - 4 / 720)?.id).toBe("title.title");
+  });
+  it("beside the words the band still picks the line", () => {
+    expect(hitElementAt(hits, 0.1, 0.28 - 4 / 720)?.id).toBe("title.divider");
+  });
+});

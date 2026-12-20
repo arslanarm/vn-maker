@@ -666,6 +666,24 @@ fn title_screen(
             );
         }
     }
+    // The divider goes under the logo, the title and the subtitle: its click
+    // target is wider than the line (`hit_area`), and that band must not take
+    // a click on their text (`ElementAt` picks the topmost).
+    if let Some(area) = title_divider_area(theme, layout) {
+        push(
+            out,
+            "title.divider",
+            area,
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+        if let Some(last) = out.last_mut() {
+            last.hit_rect = Some(hit_area(area, layout.h(MIN_HIT_HEIGHT_PX)));
+        }
+    }
     let logo_bottom =
         if let Some(area) = logo_dims.and_then(|dims| title_logo_area(theme, layout, dims)) {
             push(out, "title.logo", area, theme, screens, screen, state, None);
@@ -709,21 +727,6 @@ fn title_screen(
         state,
         None,
     );
-    if let Some(area) = title_divider_area(theme, layout) {
-        push(
-            out,
-            "title.divider",
-            area,
-            theme,
-            screens,
-            screen,
-            state,
-            None,
-        );
-        if let Some(last) = out.last_mut() {
-            last.hit_rect = Some(hit_area(area, layout.h(MIN_HIT_HEIGHT_PX)));
-        }
-    }
     let actions = crate::runtime::title_actions(theme, true, true, screens);
     let rects = crate::runtime::title_rects(theme, layout, actions.len());
     let areas: Vec<Area> = rects.iter().map(|r| rect_from_mq(*r)).collect();
@@ -2809,6 +2812,67 @@ mod tests {
         assert_eq!(hit.at.unwrap().id, "title.divider");
         let none = query(&hidden, VisualOp::Rects, None, None);
         assert!(!none.elements.iter().any(|e| e.id == "title.divider"));
+    }
+
+    #[test]
+    fn title_divider_band_never_takes_a_click_on_the_title_text() {
+        let project = demo_project();
+        let screens = demo_screens();
+        let query = |theme: &Theme, op, x, y| {
+            visual_query(
+                theme,
+                &project,
+                Some(&screens),
+                "title",
+                "title",
+                (1280.0, 720.0),
+                op,
+                x,
+                y,
+                None,
+            )
+        };
+        // Put the line through the middle of the title's words.
+        let mut theme = Theme::default();
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let base = query(&theme, VisualOp::Rects, None, None);
+        let title = base
+            .elements
+            .iter()
+            .find(|e| e.id == "title.title")
+            .unwrap()
+            .rect;
+        let middle = title.y + title.h * 0.5;
+        theme.title.divider.y_pct = ((middle - layout.area.y) / layout.area.h * 100.0) as f64;
+        let line = title_divider_area(&theme, &layout).unwrap();
+        let snap = query(&theme, VisualOp::Rects, None, None);
+        let z = |id: &str| snap.elements.iter().find(|e| e.id == id).unwrap().z;
+        assert!(z("title.divider") < z("title.title"));
+        assert!(z("title.divider") < z("title.subtitle"));
+        let at = |x: f32, y: f32| {
+            query(&theme, VisualOp::ElementAt, Some(x), Some(y))
+                .at
+                .map(|e| e.id)
+        };
+        let centre_x = title.x + title.w * 0.5;
+        // On the words: the title, on the line and in the band beside it.
+        assert_eq!(
+            at(centre_x, line.y + line.h * 0.5).as_deref(),
+            Some("title.title")
+        );
+        assert_eq!(
+            at(centre_x, line.y - layout.h(4.0)).as_deref(),
+            Some("title.title")
+        );
+        // Beside the words: the line, also 4 px off it.
+        assert_eq!(
+            at(20.0, line.y + line.h * 0.5).as_deref(),
+            Some("title.divider")
+        );
+        assert_eq!(
+            at(20.0, line.y - layout.h(4.0)).as_deref(),
+            Some("title.divider")
+        );
     }
 
     #[test]

@@ -1142,7 +1142,9 @@
             // centred on the drawn line; `rect` stays the line itself.
             if (line) {
               const hitH = Math.max(line.h, 12 / 720);
-              items.splice(4, 0, el("title.divider", r(0, line.y, 1, line.h), {
+              // Under the logo, title and subtitle, like vn-player's query: the
+              // wider click band never takes a click on their words.
+              items.splice(1, 0, el("title.divider", r(0, line.y, 1, line.h), {
                 hit_rect: r(0, line.y + (line.h - hitH) / 2, 1, hitH),
               }));
             }
