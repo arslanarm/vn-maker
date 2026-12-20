@@ -3,6 +3,9 @@ import ReactDOM from "react-dom/client";
 import { App } from "./App";
 import { I18nProvider } from "./I18nProvider";
 import "./styles.css";
+import { initInputModality } from "./inputModality";
+
+initInputModality();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

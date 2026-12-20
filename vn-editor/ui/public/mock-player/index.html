@@ -39,7 +39,7 @@
       #still-stage .still-hotspots { position: absolute; inset: 0; pointer-events: none; }
       #still-stage .still-hotspot { position: absolute; pointer-events: auto; border: 2px dashed rgba(130, 190, 255, .8); background: rgba(90, 150, 240, .12); padding: 0; cursor: pointer; color: transparent; }
       #still-stage .still-hotspot:hover, #still-stage .still-hotspot:focus-visible { background: rgba(120, 180, 255, .35); outline: 2px solid #fff; }
-      #still-stage .still-hotspot.visited { opacity: .45; border-style: solid; }
+      #still-stage .still-hotspot.visited { opacity: var(--visited-opacity, 1); border-style: solid; }
       #still-stage .still-hotspots.show-all .still-hotspot { background: rgba(120, 180, 255, .3); border-color: #9fc3ff; }
       #still-stage .still-hotspot.selected { border-color: #ffd166; }
       #still-stage .still-hotspot.hint { background: rgba(255, 200, 60, .5); box-shadow: 0 0 0 3px rgba(255, 220, 120, .8); }
@@ -441,6 +441,14 @@
           }
         }
         if (hotspotsLayer) {
+          let stageTheme = lastGoodTheme;
+          try {
+            if (!stageTheme && window.parent && window.parent !== window) {
+              stageTheme = window.parent.__vnMockSnapshot && window.parent.__vnMockSnapshot.theme;
+            }
+          } catch (e) {}
+          const visitedDim = Number(stageTheme && stageTheme.hotspots && stageTheme.hotspots.visited && stageTheme.hotspots.visited.dim) || 0;
+          hotspotsLayer.style.setProperty("--visited-opacity", String(Math.max(0, Math.min(1, 1 - visitedDim))));
           hotspotsLayer.innerHTML = "";
           hotspotsLayer.classList.toggle("show-all", Boolean(window.__vnShowAll));
           const list = state.hotspots || [];

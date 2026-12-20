@@ -730,7 +730,7 @@ export function LibraryScreen() {
   const ownAssets = filteredAssets.filter((asset) => !gameLook.has(asset.path));
   const lookAssets = filteredAssets.filter((asset) => gameLook.has(asset.path));
   const assetCard = (asset: AssetEntry) => (
-              <li key={asset.path} className={`asset-card${selectedAsset === asset.path || shownAssets.includes(asset.path) ? " active" : ""}`} data-asset-path={asset.path}>
+              <li key={asset.path} className={`asset-card${selectedAsset === asset.path ? " active" : ""}${shownAssets.includes(asset.path) ? " highlighted" : ""}`} data-asset-path={asset.path}>
                 <button
                   type="button"
                   className="asset-card-pick"
