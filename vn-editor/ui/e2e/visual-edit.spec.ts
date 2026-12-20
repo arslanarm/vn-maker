@@ -57,7 +57,8 @@ test("title preview: hover, select, form highlight, reverse highlight and Esc", 
     "title.background",
   );
   // Tab follows the query's stacking order: the divider line sits above the
-  // background and below the logo, title and subtitle.
+  // background and below the logo, title and subtitle. The demo has no logo,
+  // so (as in the player) the title text comes next.
   await page.keyboard.press("Tab");
   await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute(
     "data-visual-element-id",
@@ -66,12 +67,12 @@ test("title preview: hover, select, form highlight, reverse highlight and Esc", 
   await page.keyboard.press("Tab");
   await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute(
     "data-visual-element-id",
-    "title.logo",
+    "title.title",
   );
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute(
     "data-visual-element-id",
-    "title.logo",
+    "title.title",
   );
 });
 
@@ -395,13 +396,23 @@ test("C follow-up: title logo, title and subtitle drag/nudge write positioning; 
     }, path);
   const undo = () =>
     page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().undo());
+  // The logo last: like the player, the preview draws (and reports) a logo
+  // only when the theme has one, in the title's place (#bsjj28mu).
   const cases = [
-    { id: "title.logo", point: [0.5, 0.12], path: "title.logo_positioning" },
-    { id: "title.title", point: null, path: "title.title_positioning" },
-    { id: "title.subtitle", point: null, path: "title.subtitle_positioning" },
+    { id: "title.title", path: "title.title_positioning" },
+    { id: "title.subtitle", path: "title.subtitle_positioning" },
+    { id: "title.logo", path: "title.logo_positioning" },
   ] as const;
   for (const item of cases) {
-    const point = item.point ? await pointOn(overlay, item.point[0], item.point[1]) : await textPoint(page, item.id);
+    if (item.id === "title.logo") {
+      await page.evaluate(() => {
+        const state = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+        state.updateTheme({ ...state.snapshot.theme, title: { ...state.snapshot.theme.title, logo: "assets/images/theme_panel.png" } });
+      });
+      await expect(page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-text="title.logo"]')).toBeVisible();
+      await expect(page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-text="title.title"]')).toHaveCount(0);
+    }
+    const point = await textPoint(page, item.id);
     await page.mouse.move(point.x, point.y);
     await page.mouse.click(point.x, point.y);
     await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", item.id);
@@ -512,7 +523,11 @@ test("choice selection uses the whole block rect and resize writes valid fractio
 
 test("small-element resize keeps handles mounted and commits a clamped width", async ({ page }) => {
   const overlay = await openThemePreview(page);
-  const point = await pointOn(overlay, 0.5, 0.6);
+  // Between two drawn buttons: the buttons' group, not one of them.
+  const buttons = page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-title-buttons] [data-mock-item]');
+  const first = (await buttons.nth(0).boundingBox())!;
+  const second = (await buttons.nth(1).boundingBox())!;
+  const point = { x: first.x + first.width / 2, y: (first.y + first.height + second.y) / 2 };
   await page.mouse.move(point.x, point.y);
   await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "title.buttons");
