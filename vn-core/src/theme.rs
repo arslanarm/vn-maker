@@ -173,6 +173,29 @@ impl Theme {
         self.title.divider != TitleDivider::default()
     }
 
+    /// True when some quick-menu tooltip differs from the built-in English
+    /// text. Older players do not know these keys, so export then needs the
+    /// `quick_tooltip_strings_version` template gate (#42n8iv8k).
+    pub fn has_quick_tooltip_strings(&self) -> bool {
+        let quick = &self.strings.quick;
+        let default = QuickStrings::default();
+        [
+            (&quick.back_tooltip, &default.back_tooltip),
+            (&quick.backlog_tooltip, &default.backlog_tooltip),
+            (&quick.skip_tooltip, &default.skip_tooltip),
+            (&quick.auto_tooltip, &default.auto_tooltip),
+            (&quick.save_tooltip, &default.save_tooltip),
+            (&quick.load_tooltip, &default.load_tooltip),
+            (&quick.quicksave_tooltip, &default.quicksave_tooltip),
+            (&quick.quickload_tooltip, &default.quickload_tooltip),
+            (&quick.settings_tooltip, &default.settings_tooltip),
+            (&quick.show_hotspots_tooltip, &default.show_hotspots_tooltip),
+            (&quick.hint_tooltip, &default.hint_tooltip),
+        ]
+        .iter()
+        .any(|(value, default)| value != default)
+    }
+
     /// This theme with the asset authors page fields back at their defaults:
     /// the switch `extras.credits.asset_credits` and the words
     /// `strings.headings.asset_credits` / `other_licences`. Older players do
@@ -3161,6 +3184,19 @@ pub struct QuickStrings {
     pub show_hotspots: String,
     pub hint: String,
     pub menu: String,
+    /// Tooltips shown when the player points at a quick-menu button
+    /// (#42n8iv8k). Defaults are the texts the player had built in.
+    pub back_tooltip: String,
+    pub backlog_tooltip: String,
+    pub skip_tooltip: String,
+    pub auto_tooltip: String,
+    pub save_tooltip: String,
+    pub load_tooltip: String,
+    pub quicksave_tooltip: String,
+    pub quickload_tooltip: String,
+    pub settings_tooltip: String,
+    pub show_hotspots_tooltip: String,
+    pub hint_tooltip: String,
 }
 
 impl Default for QuickStrings {
@@ -3178,6 +3214,17 @@ impl Default for QuickStrings {
             show_hotspots: "Show hotspots".into(),
             hint: "Hint".into(),
             menu: "MENU".into(),
+            back_tooltip: "Back (PageUp)".into(),
+            backlog_tooltip: "Backlog".into(),
+            skip_tooltip: "Skip read text (hold Ctrl)".into(),
+            auto_tooltip: "Auto-advance".into(),
+            save_tooltip: "Save game".into(),
+            load_tooltip: "Load game".into(),
+            quicksave_tooltip: "Quick save (F5)".into(),
+            quickload_tooltip: "Quick load (F9)".into(),
+            settings_tooltip: "Settings (Esc)".into(),
+            show_hotspots_tooltip: "Show hotspots".into(),
+            hint_tooltip: "Hint".into(),
         }
     }
 }
@@ -5184,6 +5231,20 @@ impl<'a> Validator<'a> {
             ("quick.show_hotspots", &strings.quick.show_hotspots),
             ("quick.hint", &strings.quick.hint),
             ("quick.menu", &strings.quick.menu),
+            ("quick.back_tooltip", &strings.quick.back_tooltip),
+            ("quick.backlog_tooltip", &strings.quick.backlog_tooltip),
+            ("quick.skip_tooltip", &strings.quick.skip_tooltip),
+            ("quick.auto_tooltip", &strings.quick.auto_tooltip),
+            ("quick.save_tooltip", &strings.quick.save_tooltip),
+            ("quick.load_tooltip", &strings.quick.load_tooltip),
+            ("quick.quicksave_tooltip", &strings.quick.quicksave_tooltip),
+            ("quick.quickload_tooltip", &strings.quick.quickload_tooltip),
+            ("quick.settings_tooltip", &strings.quick.settings_tooltip),
+            (
+                "quick.show_hotspots_tooltip",
+                &strings.quick.show_hotspots_tooltip,
+            ),
+            ("quick.hint_tooltip", &strings.quick.hint_tooltip),
             ("settings.fullscreen", &strings.settings.fullscreen),
             (
                 "settings.fullscreen_web_hint",

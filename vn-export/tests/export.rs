@@ -50,7 +50,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"player_version":"test"}"#,
+            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -2826,7 +2826,7 @@ fn caption_styling_and_drawn_details_gates_are_narrow() {
     let out = dir.join("out");
     let meta = |caption: u32, drawn: u32| {
         format!(
-            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"player_version":"test"}}"#
+            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"player_version":"test"}}"#
         )
     };
     // A plain v4 theme needs neither narrow gate.
@@ -3474,6 +3474,65 @@ fn asset_credits_gate_applies_only_when_the_page_has_lines() {
     old["asset_credits_screen_version"] = serde_json::json!(1);
     std::fs::write(&template, old.to_string()).unwrap();
     run().unwrap();
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn quick_tooltip_gate_applies_only_when_the_words_change() {
+    let dir = temp_dir("quick-tooltip-gate");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    asset_credits_project(&project, false);
+    fake_templates(&templates);
+    let out = dir.join("out");
+    let template = templates.join("linux/template.json");
+    let run = || {
+        export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            &out,
+            ExportOptions::default(),
+        )
+    };
+    // A template made before the tooltips were words of the game.
+    let mut old: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&template).unwrap()).unwrap();
+    old.as_object_mut()
+        .unwrap()
+        .remove("quick_tooltip_strings_version");
+    std::fs::write(&template, old.to_string()).unwrap();
+
+    // Built-in English tooltips (written out or not): the old template works.
+    write(&project.join("theme.json"), br#"{"theme_version":4}"#);
+    run().unwrap();
+    write(
+        &project.join("theme.json"),
+        br#"{"theme_version":4,"strings":{"quick":{"quicksave_tooltip":"Quick save (F5)"}}}"#,
+    );
+    run().unwrap();
+
+    // Russian tooltips: the old template would show English, so it is refused.
+    let ru = r#"{"theme_version":4,"strings":{"quick":{"quicksave_tooltip":"Быстрое сохранение (F5)"}}}"#;
+    write(&project.join("theme.json"), ru.as_bytes());
+    let err = run().unwrap_err();
+    assert!(
+        matches!(err, ExportError::OutdatedTemplate { .. }),
+        "{err:?}"
+    );
+    assert!(err.to_string().contains("quick menu tooltips"), "{err}");
+
+    old["quick_tooltip_strings_version"] = serde_json::json!(1);
+    std::fs::write(&template, old.to_string()).unwrap();
+    run().unwrap();
+
+    // The player gets the words in the bundle's theme.
+    let bytes = vn_export::pack_project_dir(&project).unwrap();
+    let bundle = vn_core::bundle::Bundle::open(&bytes).unwrap();
+    assert_eq!(
+        bundle.theme().unwrap().strings.quick.quicksave_tooltip,
+        "Быстрое сохранение (F5)"
+    );
     std::fs::remove_dir_all(dir).ok();
 }
 

@@ -89,6 +89,9 @@ pub struct TemplateMeta {
     /// Narrow gate for the asset authors page (`asset_credits.json`).
     #[serde(default)]
     pub asset_credits_screen_version: u32,
+    /// Narrow gate for quick-menu tooltips in the game's words.
+    #[serde(default)]
+    pub quick_tooltip_strings_version: u32,
     /// Preview-only gate for the editor's scrub bar (effects part-way).
     /// Export never refuses a template for it.
     #[serde(default)]
@@ -128,6 +131,7 @@ impl TemplateMeta {
             control_sounds_version: SUPPORTED_CONTROL_SOUNDS_VERSION,
             title_divider_version: SUPPORTED_TITLE_DIVIDER_VERSION,
             asset_credits_screen_version: SUPPORTED_ASSET_CREDITS_SCREEN_VERSION,
+            quick_tooltip_strings_version: SUPPORTED_QUICK_TOOLTIP_STRINGS_VERSION,
             effect_scrub_version: SUPPORTED_EFFECT_SCRUB_VERSION,
             scene_transition_scrub_version: SUPPORTED_SCENE_TRANSITION_SCRUB_VERSION,
             still_lead_in_version: SUPPORTED_STILL_LEAD_IN_VERSION,
@@ -693,6 +697,16 @@ pub fn export(
         } else {
             0
         };
+    // Tooltips in the built-in English need no new player: older ones draw
+    // exactly those texts.
+    let quick_tooltip_strings_version = if theme
+        .as_ref()
+        .is_some_and(|theme| theme.has_quick_tooltip_strings())
+    {
+        SUPPORTED_QUICK_TOOLTIP_STRINGS_VERSION
+    } else {
+        0
+    };
     let character_placement_version = if project.scenes.values().any(|scene| {
         scene.steps.iter().any(|step| match step {
             vn_core::Step::Show {
@@ -735,6 +749,7 @@ pub fn export(
         control_sounds_version,
         title_divider_version,
         asset_credits_screen_version,
+        quick_tooltip_strings_version,
     )?;
 
     say("Packing the game bundle");
@@ -1314,6 +1329,7 @@ pub fn check_template(
     project_control_sounds: u32,
     project_title_divider: u32,
     project_asset_credits_screen: u32,
+    project_quick_tooltip_strings: u32,
 ) -> Result<(), ExportError> {
     let template_dir = templates_dir.join(target.as_str());
     let path = template_dir.join(TEMPLATE_META_FILE);
@@ -1394,6 +1410,12 @@ pub fn check_template(
             Ok(meta) if meta.asset_credits_screen_version < project_asset_credits_screen => {
                 Some(format!(
                     "it cannot show the asset authors page in the credits (the project turns on \"Show asset authors\"); player {}",
+                    meta.player_version
+                ))
+            }
+            Ok(meta) if meta.quick_tooltip_strings_version < project_quick_tooltip_strings => {
+                Some(format!(
+                    "it shows the quick menu tooltips only in English (the project changes their words); player {}",
                     meta.player_version
                 ))
             }

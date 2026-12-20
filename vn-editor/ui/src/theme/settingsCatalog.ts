@@ -1062,7 +1062,7 @@ strings("menu", null, tx("Words in menus", "Слова в меню"), [
 ]);
 strings("menu", "save.pages", tx("Words", "Слова"), [["empty_slot", "Empty slot", "Пустое место", "Stands where there is no save yet", "Стоит там, где ещё нет сохранения"]]);
 strings("menu", "help.heading", tx("Words", "Слова"), [["help", "Help", "Справка", "The heading of the help screen and its button", "Заголовок экрана справки и её кнопка"]]);
-strings("quick", null, tx("Words on the quick bar", "Слова на быстрой панели"), [
+const QUICK_WORDS: Word[] = [
   ["back", "One line back", "На реплику назад", "Returns to the line before", "Возвращает к прошлой реплике"],
   ["backlog", "History", "История", "Opens the list of past lines", "Открывает список прошлых реплик"],
   ["skip", "Skip", "Пропуск", "Runs quickly through lines already read", "Быстро пролистывает прочитанное"],
@@ -1075,7 +1075,23 @@ strings("quick", null, tx("Words on the quick bar", "Слова на быстр�
   ["show_hotspots", "Show hotspots", "Показать зоны", "Lights up everything that can be pressed", "Подсвечивает всё, на что можно нажать"],
   ["hint", "Hint", "Подсказка", "Lights up something not found yet", "Подсвечивает то, что ещё не найдено"],
   ["menu", "Word on the side menu", "Слово на боковом меню", "Stands on the handle that opens the side menu", "Стоит на язычке, который открывает боковое меню"],
-]);
+];
+strings("quick", null, tx("Words on the quick bar", "Слова на быстрой панели"), QUICK_WORDS);
+// Quick-menu tooltips (#42n8iv8k): each is named after its button's word above.
+const quickTips = scope("strings.quick", null, tx("Quick menu tooltips", "Подсказки быстрого меню"), { area: "words" });
+for (const [word, en, ru] of QUICK_WORDS) {
+  if (word === "menu") continue;
+  quickTips(
+    `${word}_tooltip`,
+    tx(`Tooltip: ${en}`, `Подсказка: ${ru}`),
+    tx(
+      "Shown when the player hovers the button. Keep the key in brackets if it still works",
+      "Появляется, когда игрок наводит указатель на кнопку. Клавишу в скобках оставьте, если она работает",
+    ),
+    typed(200),
+    { find: ["tooltip hover quick menu", "подсказка всплывающая tooltip наведение быстрое меню"] },
+  );
+}
 strings("headings", "menus.heading", tx("Words", "Слова"), [
   ["pause", "Pause", "Пауза", "The heading of the pause menu", "Заголовок меню паузы"],
   ["save_game", "Save", "Сохранение", "The heading of the Save screen", "Заголовок экрана сохранения"],
