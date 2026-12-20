@@ -365,7 +365,9 @@ async fn run_loaded(
                 &theme,
                 &story,
                 crate::preview::credits_tab(),
+                crate::preview::achievements_tab(),
                 crate::preview::help_tab(),
+                crate::preview::splash_entry(),
             )
             .unwrap_or_else(|| open_title(&store)),
             None => bundle
@@ -382,6 +384,9 @@ async fn run_loaded(
                 .unwrap_or_else(|| open_title(&store)),
         };
         ui.menu = Some(initial);
+        if let (Some(entry), Some(menu)) = (crate::preview::credits_entry(), ui.menu.as_mut()) {
+            preview_scroll_to_credits_entry(menu, bundle, &theme, &fonts, &layout, entry);
+        }
     }
 
     if let Some((
@@ -389,7 +394,7 @@ async fn run_loaded(
         _,
     )) = preview_screen
     {
-        ui.menu = preview_menu(screen, bundle, &theme, &story, false, 0);
+        ui.menu = preview_menu(screen, bundle, &theme, &story, false, false, 0, 0);
     }
 
     preload_scene_animations(bundle, project, story.current_scene(), &mut ui.textures);
@@ -521,6 +526,7 @@ async fn run_loaded(
                 &mut layout,
                 &mut ui,
                 preview_screen.map(|(screen, _)| screen),
+                &fonts,
                 &mut swap_count,
             );
             apply_still_request(project, &mut story, &mut ui, &fonts, &theme, &layout);
@@ -1076,6 +1082,26 @@ async fn run_loaded(
             };
             let sprite_bounds = |path: &str| ui.textures.opaque_bounds(bundle, path);
             let insert_dims = |id: &str| DRAWN_INSERTS.with(|c| c.borrow().get(id).copied());
+            let credit_blocks = if visual_screen == "extras" && visual_state == "credits" {
+                bundle.screens().map(|screens| {
+                    let content =
+                        screens_ui::extras_credits_content(screens, &theme, &fonts, &layout);
+                    let scroll = match &ui.menu {
+                        Some(Menu::Extras { credits_scroll, .. }) => *credits_scroll,
+                        _ => Default::default(),
+                    };
+                    screens_ui::credit_block_rects(
+                        &screens.credits,
+                        &theme,
+                        &fonts,
+                        &layout,
+                        content,
+                        scroll,
+                    )
+                })
+            } else {
+                None
+            };
             crate::visual_query::service_bridge(
                 &theme,
                 project,
@@ -1091,6 +1117,7 @@ async fn run_loaded(
                     asset_dims: Some(&asset_dims),
                     sprite_bounds: Some(&sprite_bounds),
                     insert_dims: Some(&insert_dims),
+                    credit_blocks: credit_blocks.as_deref(),
                 },
                 &|| {
                     text_overlay(
@@ -1145,6 +1172,7 @@ fn visual_preview_context(
         Some((screen, state)) => {
             let id = screen.id().to_string();
             let help_tab = crate::preview::help_tab();
+            let splash_entry = crate::preview::splash_entry();
             let state = match screen {
                 crate::preview::PreviewScreen::Game => match state {
                     Some(crate::preview::PreviewState::Choice) => "choice".to_string(),
@@ -1160,8 +1188,14 @@ fn visual_preview_context(
                 crate::preview::PreviewScreen::Extras if crate::preview::credits_tab() => {
                     "credits".to_string()
                 }
+                crate::preview::PreviewScreen::Extras if crate::preview::achievements_tab() => {
+                    "achievements".to_string()
+                }
                 crate::preview::PreviewScreen::Help if help_tab > 0 => {
                     format!("tab.{help_tab}")
+                }
+                crate::preview::PreviewScreen::Splash if splash_entry > 0 => {
+                    format!("entry.{splash_entry}")
                 }
                 _ => id.clone(),
             };
@@ -1283,7 +1317,7 @@ struct FontRoleSet {
     faces: [[Option<Font>; 3]; 3],
 }
 
-struct FontRoles {
+pub(crate) struct FontRoles {
     dialogue: Font,
     name: Font,
     ui: Font,
@@ -1788,13 +1822,56 @@ enum Intent {
 
 /// The menu an editor preview shows for `screen`: sample saves, the first splash
 /// entry. `None` for the game itself and for a project without splash screens.
+fn preview_scroll_to_credits_entry(
+    menu: &mut Menu,
+    bundle: &Bundle,
+    theme: &Theme,
+    fonts: &FontRoles,
+    layout: &UiLayout,
+    (part, entry): (usize, usize),
+) {
+    let Some(screens) = bundle.screens() else {
+        return;
+    };
+    let Menu::Extras {
+        tab,
+        credits_scroll,
+        ..
+    } = menu
+    else {
+        return;
+    };
+    let collections = screens_ui::extras_collections(screens);
+    let Some(credits_tab) = collections
+        .iter()
+        .position(|kind| *kind == screens_ui::ExtraCollection::Credits)
+    else {
+        return;
+    };
+    *tab = credits_tab;
+    let content = screens_ui::extras_credits_content(screens, theme, fonts, layout);
+    screens_ui::scroll_credits_to_entry(
+        credits_scroll,
+        &screens.credits,
+        theme,
+        fonts,
+        layout,
+        content,
+        part,
+        entry,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
 fn preview_menu(
     screen: crate::preview::PreviewScreen,
     bundle: &Bundle,
     theme: &Theme,
     story: &Story,
     credits_tab: bool,
+    achievements_tab: bool,
     help_tab: usize,
+    splash_entry: usize,
 ) -> Option<Menu> {
     use crate::preview::PreviewScreen;
     let sample = |index: usize| SaveSlot {
@@ -1836,6 +1913,7 @@ fn preview_menu(
                 screens_ui::preview_extras_tab(
                     &screens_ui::extras_collections(screens),
                     credits_tab,
+                    achievements_tab,
                 )
             }),
             page: 0,
@@ -1873,7 +1951,9 @@ fn preview_menu(
             back: Back::Title,
         },
         PreviewScreen::Splash => {
-            let state = bundle.screens().and_then(screens_ui::splash_start)?;
+            let state = bundle
+                .screens()
+                .and_then(|screens| screens_ui::splash_start_at(screens, splash_entry))?;
             Menu::Splash {
                 index: state.index,
                 elapsed_ms: state.elapsed_ms,
@@ -5009,6 +5089,7 @@ fn apply_swap_request(
     layout: &mut UiLayout,
     ui: &mut Ui,
     preview_screen: Option<crate::preview::PreviewScreen>,
+    fonts: &FontRoles,
     swaps_used: &mut usize,
 ) -> bool {
     let request = match crate::preview::take_swap_request() {
@@ -5059,9 +5140,14 @@ fn apply_swap_request(
             theme,
             story,
             crate::preview::credits_tab(),
+            crate::preview::achievements_tab(),
             crate::preview::help_tab(),
+            crate::preview::splash_entry(),
         )
     });
+    if let (Some(entry), Some(menu)) = (crate::preview::credits_entry(), ui.menu.as_mut()) {
+        preview_scroll_to_credits_entry(menu, bundle, theme, fonts, layout, entry);
+    }
     ui.auto_wait = 0.0;
     *swaps_used += 1;
     crate::visual_query::reset_text_hidden();
@@ -5725,7 +5811,7 @@ fn render_still(
         textures.preload_animation(bundle, path);
     }
     let menu = still.screen.and_then(|screen| {
-        let menu = preview_menu(screen, bundle, theme, story, false, 0)?;
+        let menu = preview_menu(screen, bundle, theme, story, false, false, 0, 0)?;
         prewarm_slot_pages_text(&menu, fonts, theme, layout);
         screens_ui::prewarm_menu_text(&menu, bundle.screens(), fonts, theme, layout);
         Some(menu)

@@ -127,6 +127,8 @@ pub struct QueryEnv<'a> {
     pub sprite_bounds: Option<&'a dyn Fn(&str) -> Option<crate::layout::OpaqueBounds>>,
     /// Size of the picture last drawn for an insert id.
     pub insert_dims: Option<&'a dyn Fn(&str) -> Option<(f32, f32)>>,
+    /// Credits entry rectangles per part, from the running preview's layout.
+    pub credit_blocks: Option<&'a [Vec<Area>]>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -881,6 +883,7 @@ fn splash_screen(
     theme: &Theme,
     screens: Option<&Screens>,
     layout: &UiLayout,
+    visual_state: &str,
 ) {
     let screen = "splash";
     let state = "splash";
@@ -899,7 +902,15 @@ fn splash_screen(
         state,
         None,
     );
-    if let Some(entry) = screens.and_then(|s| s.splash.first()) {
+    let entry_index = visual_state
+        .strip_prefix("entry.")
+        .and_then(|value| value.parse::<usize>().ok())
+        .unwrap_or(0);
+    let chosen = screens.and_then(|s| {
+        let index = crate::runtime::screens_ui::splash_preview_entry(s.splash.len(), entry_index);
+        s.splash.get(index)
+    });
+    if let Some(entry) = chosen {
         let area = crate::runtime::screens_ui::splash_text_area(layout, theme, 1);
         push(
             out,
@@ -1823,6 +1834,8 @@ fn extras_screen(
     screens: Option<&Screens>,
     layout: &UiLayout,
     credits_tab: bool,
+    achievements_tab: bool,
+    credit_blocks: Option<&[Vec<Area>]>,
 ) {
     let screen = "extras";
     let state = "extras";
@@ -1848,6 +1861,7 @@ fn extras_screen(
         .get(crate::runtime::screens_ui::preview_extras_tab(
             &collections,
             credits_tab,
+            achievements_tab,
         ))
         .copied();
     let labels: Vec<String> = collections
@@ -1917,51 +1931,81 @@ fn extras_screen(
         state,
         None,
     );
-    push(
-        out,
-        "extras.achievements",
-        geom.content,
-        theme,
-        screens,
-        screen,
-        state,
-        None,
-    );
-    for (i, card) in geom.cards.iter().enumerate() {
-        if let Some(a) = sections.achievements.get(start + i) {
-            push(
-                out,
-                &format!("extras.achievement.{}", a.id),
-                *card,
-                theme,
-                screens,
-                screen,
-                state,
-                Some("extras.achievements"),
-            );
-        }
-    }
-    push(
-        out,
-        "extras.credits",
-        geom.content,
-        theme,
-        screens,
-        screen,
-        state,
-        None,
-    );
-    for credit in &sections.credits {
+    if matches!(
+        shown,
+        Some(crate::runtime::screens_ui::ExtraCollection::Achievements)
+    ) {
         push(
             out,
-            &format!("extras.credits.{}", credit.id),
+            "extras.achievements",
             geom.content,
             theme,
             screens,
             screen,
             state,
-            Some("extras.credits"),
+            None,
         );
+        for (i, card) in geom.cards.iter().enumerate() {
+            if let Some(a) = sections.achievements.get(start + i) {
+                push(
+                    out,
+                    &format!("extras.achievement.{}", a.id),
+                    *card,
+                    theme,
+                    screens,
+                    screen,
+                    state,
+                    Some("extras.achievements"),
+                );
+            }
+        }
+    }
+    if matches!(
+        shown,
+        Some(crate::runtime::screens_ui::ExtraCollection::Credits)
+    ) {
+        push(
+            out,
+            "extras.credits",
+            geom.content,
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+        for (credit_index, credit) in sections.credits.iter().enumerate() {
+            let blocks = credit_blocks.and_then(|all| all.get(credit_index));
+            let rect = blocks.map_or(geom.content, |blocks| {
+                let visible: Vec<Area> = blocks.iter().copied().filter(|a| a.h > 0.0).collect();
+                if visible.is_empty() {
+                    Area {
+                        x: geom.content.x,
+                        y: blocks.first().map_or(geom.content.y, |a| a.y),
+                        w: geom.content.w,
+                        h: 0.0,
+                    }
+                } else {
+                    union(&visible)
+                }
+            });
+            push(
+                out,
+                &format!("extras.credits.{}", credit.id),
+                rect,
+                theme,
+                screens,
+                screen,
+                state,
+                Some("extras.credits"),
+            );
+            if let Some(last) = out.last_mut() {
+                if let Some(blocks) = blocks {
+                    last.item_rects = Some(blocks.clone());
+                    last.item_section = Some(credit_index);
+                }
+            }
+        }
     }
     if matches!(
         shown,
@@ -2082,7 +2126,7 @@ pub fn visual_query_with_env(
             logo_dims,
             env.measure_title_text,
         ),
-        "splash" => splash_screen(&mut elements, theme, screens, &layout),
+        "splash" => splash_screen(&mut elements, theme, screens, &layout, state),
         "game" => game_screen(&mut elements, theme, project, screens, &layout, state, env),
         "pause" => {
             game_screen(
@@ -2138,7 +2182,15 @@ pub fn visual_query_with_env(
             &layout,
             help_tab_from_state(state),
         ),
-        "extras" => extras_screen(&mut elements, theme, screens, &layout, state == "credits"),
+        "extras" => extras_screen(
+            &mut elements,
+            theme,
+            screens,
+            &layout,
+            state == "credits",
+            state == "achievements",
+            env.credit_blocks,
+        ),
         _ => {}
     }
     let at = match op {
@@ -2827,6 +2879,157 @@ mod tests {
             }
             assert!(!screens.help.is_empty());
         }
+    }
+
+    #[test]
+    fn splash_entry_and_credit_blocks_come_from_state_and_env() {
+        let theme = Theme::default();
+        let project = demo_project();
+        let mut screens = demo_screens();
+        let mut extra = screens.splash[0].clone();
+        extra.id = "second".into();
+        screens.splash.push(extra);
+        let mut second_credit = screens.credits[0].clone();
+        second_credit.id = "second".into();
+        screens.credits.push(second_credit);
+        let second = screens.splash[1].id.clone();
+        let snap = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "splash",
+            "entry.1",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            None,
+        );
+        assert_eq!(snap.state, "splash");
+        assert!(snap
+            .elements
+            .iter()
+            .any(|e| e.id == format!("splash.text.{second}")));
+        let first = screens.splash[0].id.clone();
+        assert!(!snap
+            .elements
+            .iter()
+            .any(|e| e.id == format!("splash.text.{first}")));
+
+        let blocks: Vec<Vec<Area>> = vec![
+            vec![
+                Area {
+                    x: 10.0,
+                    y: 20.0,
+                    w: 100.0,
+                    h: 30.0,
+                },
+                Area {
+                    x: 10.0,
+                    y: 60.0,
+                    w: 100.0,
+                    h: 40.0,
+                },
+            ],
+            vec![],
+        ];
+        let credits = visual_query_with_env(
+            &theme,
+            &project,
+            Some(&screens),
+            "extras",
+            "credits",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            None,
+            QueryEnv {
+                credit_blocks: Some(&blocks),
+                ..Default::default()
+            },
+        );
+        let part_id = &screens.credits[0].id;
+        let element = credits
+            .elements
+            .iter()
+            .find(|e| e.id == format!("extras.credits.{part_id}"))
+            .unwrap();
+        assert_eq!(element.rect, union(&blocks[0]));
+        assert_eq!(element.item_rects.as_deref(), Some(blocks[0].as_slice()));
+        assert_eq!(element.item_section, Some(0));
+        let json = response_element(element, &credits.layout);
+        assert_eq!(json["item_section"], 0);
+        assert_eq!(json["item_rects"].as_array().map(Vec::len), Some(2));
+
+        let scrolled_blocks: Vec<Vec<Area>> = vec![
+            vec![
+                Area {
+                    x: 10.0,
+                    y: 20.0,
+                    w: 100.0,
+                    h: 0.0,
+                },
+                Area {
+                    x: 10.0,
+                    y: 60.0,
+                    w: 100.0,
+                    h: 40.0,
+                },
+            ],
+            vec![Area {
+                x: 10.0,
+                y: 20.0,
+                w: 100.0,
+                h: 0.0,
+            }],
+        ];
+        let scrolled = visual_query_with_env(
+            &theme,
+            &project,
+            Some(&screens),
+            "extras",
+            "credits",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            None,
+            QueryEnv {
+                credit_blocks: Some(&scrolled_blocks),
+                ..Default::default()
+            },
+        );
+        let first_part = scrolled
+            .elements
+            .iter()
+            .find(|e| e.id == format!("extras.credits.{part_id}"))
+            .unwrap();
+        assert_eq!(first_part.rect, scrolled_blocks[0][1]);
+        assert_eq!(
+            first_part.item_rects.as_deref(),
+            Some(scrolled_blocks[0].as_slice())
+        );
+        let base = scrolled
+            .elements
+            .iter()
+            .find(|e| e.id == "extras.credits")
+            .unwrap();
+        let second_id = &screens.credits[1].id;
+        let hidden_part = scrolled
+            .elements
+            .iter()
+            .find(|e| e.id == format!("extras.credits.{second_id}"))
+            .unwrap();
+        assert_eq!(
+            hidden_part.rect,
+            Area {
+                x: base.rect.x,
+                y: 20.0,
+                w: base.rect.w,
+                h: 0.0,
+            }
+        );
     }
 
     #[test]
@@ -5009,7 +5212,7 @@ mod tests {
     }
 
     #[test]
-    fn the_credits_tab_of_the_extras_preview_puts_the_credits_on_top() {
+    fn the_asked_extras_tab_puts_its_own_items_on_top() {
         let project = demo_project();
         let screens = demo_screens();
         let theme = Theme::from_json(include_str!("../../examples/demo/theme.json")).unwrap();
@@ -5031,6 +5234,75 @@ mod tests {
         };
         assert!(top("extras").starts_with("extras.jukebox"));
         assert!(top("credits").starts_with("extras.credits."));
+        let achievements = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "extras",
+            "achievements",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            None,
+        );
+        let card = achievements
+            .elements
+            .iter()
+            .find(|e| e.id.starts_with("extras.achievement."))
+            .expect("an achievement card");
+        let hit = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "extras",
+            "achievements",
+            (1280.0, 720.0),
+            VisualOp::ElementAt,
+            Some(card.rect.x + card.rect.w / 2.0),
+            Some(card.rect.y + card.rect.h / 2.0),
+            None,
+        );
+        assert_eq!(
+            hit.at.expect("the card in its middle").id,
+            card.id,
+            "the achievement tab shows its cards"
+        );
+        let ids = |state: &str| -> Vec<String> {
+            visual_query(
+                &theme,
+                &project,
+                Some(&screens),
+                "extras",
+                state,
+                (1280.0, 720.0),
+                VisualOp::Rects,
+                None,
+                None,
+                None,
+            )
+            .elements
+            .into_iter()
+            .map(|element| element.id)
+            .collect()
+        };
+        let jukebox = ids("extras");
+        assert!(jukebox.iter().any(|id| id == "extras.jukebox"));
+        assert!(!jukebox
+            .iter()
+            .any(|id| id.starts_with("extras.credits") || id.starts_with("extras.achievement")));
+        let credits = ids("credits");
+        assert!(credits.iter().any(|id| id.starts_with("extras.credits")));
+        assert!(!credits
+            .iter()
+            .any(|id| id.starts_with("extras.jukebox") || id.starts_with("extras.achievement")));
+        let achievements = ids("achievements");
+        assert!(achievements
+            .iter()
+            .any(|id| id.starts_with("extras.achievement.")));
+        assert!(!achievements
+            .iter()
+            .any(|id| id.starts_with("extras.jukebox") || id.starts_with("extras.credits")));
     }
 
     #[test]

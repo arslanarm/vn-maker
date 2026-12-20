@@ -74,6 +74,14 @@ impl CreditsScroll {
         self.offset
     }
 
+    /// Jump to a line/offset (the editor preview opening at an entry).
+    pub fn show_at(&mut self, line: usize, offset: f64, max: f64) {
+        self.line = line;
+        self.offset = offset.clamp(0.0, max.max(0.0));
+        self.idle_ms = 0.0;
+        self.last_y = None;
+    }
+
     /// The pointer held the credits in the last frame.
     pub fn is_dragged(&self) -> bool {
         self.last_y.is_some()

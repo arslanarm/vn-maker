@@ -565,7 +565,7 @@ test("F1: editing the highlighted inspector field changes the newly added record
   await page.getByTestId("palette-add-achievement").click();
   const achievementRow = page.locator(".v2-inspector .issue-focus");
   await expect(achievementRow).toHaveAttribute("data-setting-path", "achievements[].title");
-  await expect(page.locator(".v2-inspector").getByRole("heading", { name: "One achievement" })).toBeVisible();
+  await expect(page.locator(".v2-inspector").getByRole("heading", { name: /Achievement \d+ of \d+/ })).toBeVisible();
   expect(await fillHighlighted(page, "Added achievement name")).toBe("achievements[].title");
   screens = await screensSnapshot(page);
   expect(screens.achievements.at(-1).title).toBe("Added achievement name");

@@ -523,13 +523,13 @@ test("choice selection uses the whole block rect and resize writes valid fractio
 
 test("small-element resize keeps handles mounted and commits a clamped width", async ({ page }) => {
   const overlay = await openThemePreview(page);
-  // Between two drawn buttons: the buttons' group, not one of them.
-  const buttons = page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-title-buttons] [data-mock-item]');
-  const first = (await buttons.nth(0).boundingBox())!;
-  const second = (await buttons.nth(1).boundingBox())!;
-  const point = { x: first.x + first.width / 2, y: (first.y + first.height + second.y) / 2 };
+  // A drawn button selects that button; its parent label selects the group.
+  const first = (await page.frameLocator('iframe[title="player-preview"]').locator("[data-mock-title-buttons] [data-mock-item]").nth(0).boundingBox())!;
+  const point = { x: first.x + first.width / 2, y: first.y + first.height / 2 };
   await page.mouse.move(point.x, point.y);
   await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", /^title\.button\./);
+  await page.getByTestId("visual-parent-label").click();
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "title.buttons");
   const handle = await page.getByTestId("visual-handle-se").boundingBox();
   if (!handle) throw new Error("no title handle");

@@ -79,3 +79,88 @@ export function helpTabGroupTitle(tab: number, total: number, ru: boolean): stri
   const m = Number.isFinite(total) ? Math.floor(total) : 0;
   return ru ? `Страница ${n} из ${m}` : `Page ${n} of ${m}`;
 }
+
+/** Generic list-item helpers shared by the credits and splash entries. */
+export const itemIndex = helpRowIndex;
+export const itemAtPoint = helpRowAtPoint;
+
+export interface CreditsSelection {
+  part: number;
+  entry: number;
+}
+
+type CreditsScreens = { credits?: Array<{ id?: string; title?: string; sections?: unknown[] }> } | null | undefined;
+type SplashScreens = { splash?: Array<{ id?: string; title?: string; text?: string }> } | null | undefined;
+
+/** `credits[1].sections[2]...` or `credits[1]...` → part/entry (entry null when absent). */
+export function creditsFromPath(path: string | null | undefined): { part: number; entry: number | null } | null {
+  const match = /^credits\[(\d+)\](?:\.sections\[(\d+)\])?(?:\.|$)/.exec(path ?? "");
+  if (!match) return null;
+  return { part: Number(match[1]), entry: match[2] === undefined ? null : Number(match[2]) };
+}
+
+export function creditsEntryCount(screens: CreditsScreens, part: number): number {
+  const list = screens?.credits ?? [];
+  const index = helpSectionIndex(list.length, part);
+  return list[index]?.sections?.length ?? 0;
+}
+
+/** The concrete path the credits inspector edits: a block if it has one, otherwise the part title. */
+export function creditsFocusPath(screens: CreditsScreens, selection: CreditsSelection | null): string | null {
+  const list = screens?.credits ?? [];
+  if (list.length === 0) return null;
+  const part = helpSectionIndex(list.length, selection?.part ?? 0);
+  const count = list[part]?.sections?.length ?? 0;
+  const entry = helpRowIndex(count, selection?.entry ?? 0);
+  return entry == null ? `credits[${part}].title` : `credits[${part}].sections[${entry}].heading`;
+}
+
+/** Which part a credits owner (`extras.credits.<id>`) points at. */
+export function creditsPartOfOwner(screens: CreditsScreens, owner: string | null | undefined): number | null {
+  const match = /^extras\.credits\.(.+)$/.exec(owner ?? "");
+  if (!match) return null;
+  const list = screens?.credits ?? [];
+  const index = list.findIndex((item) => item.id === match[1]);
+  return index >= 0 ? index : null;
+}
+
+export function splashFromPath(path: string | null | undefined): number | null {
+  const match = /^splash\[(\d+)\](?:\.|$)/.exec(path ?? "");
+  return match ? Number(match[1]) : null;
+}
+
+/** Splash entry index (clamped/fallback 0) and the concrete path its inspector edits. */
+export function splashEntryIndex(screens: SplashScreens, requested: number | null | undefined): number {
+  return helpRowIndex(screens?.splash?.length ?? 0, requested ?? 0) ?? 0;
+}
+
+export function splashFocusPath(screens: SplashScreens, entry: number): string | null {
+  const list = screens?.splash ?? [];
+  if (list.length === 0) return null;
+  return `splash[${splashEntryIndex(screens, entry)}].text`;
+}
+
+/** Which splash entry a `splash.text.<id>` owner points at. */
+export function splashEntryOfOwner(screens: SplashScreens, owner: string | null | undefined): number | null {
+  const match = /^splash\.text\.(.+)$/.exec(owner ?? "");
+  if (!match) return null;
+  const index = (screens?.splash ?? []).findIndex((item) => item.id === match[1]);
+  return index >= 0 ? index : null;
+}
+
+export type ItemKind = "part" | "entry" | "track" | "achievement" | "button" | "tab";
+
+const ITEM_WORDS: Record<ItemKind, { en: string; ru: string }> = {
+  part: { en: "Part", ru: "Часть" },
+  entry: { en: "Entry", ru: "Запись" },
+  track: { en: "Track", ru: "Трек" },
+  achievement: { en: "Achievement", ru: "Достижение" },
+  button: { en: "Button", ru: "Кнопка" },
+  tab: { en: "Tab", ru: "Вкладка" },
+};
+
+export function itemGroupTitle(kind: ItemKind, item: number, total: number, ru: boolean): string {
+  const n = Number.isFinite(item) ? Math.floor(item) + 1 : 1;
+  const m = Number.isFinite(total) ? Math.floor(total) : 0;
+  return `${ru ? ITEM_WORDS[kind].ru : ITEM_WORDS[kind].en} ${n} ${ru ? "из" : "of"} ${m}`;
+}

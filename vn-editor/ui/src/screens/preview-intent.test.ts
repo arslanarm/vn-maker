@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { previewQuery, screenForGroup, screenPreviewBase, screenPreviewPlan, screenSwapStep, showsCreditsTab } from "./preview-intent";
+import { previewQuery, screenForGroup, screenPreviewBase, screenPreviewPlan, screenSwapStep, showsAchievementsTab, showsCreditsTab } from "./preview-intent";
 
 describe("theme group -> player preview screen", () => {
   it("maps groups to the matching screen", () => {
@@ -66,6 +66,16 @@ it("opens the Credits tab of Extras only while the credits are selected", () => 
   expect(previewQuery("extras", "normal")).toBe("screen=extras");
 });
 
+it("opens the Achievements tab of Extras only while an achievement is selected", () => {
+  expect(showsAchievementsTab("extras", "extras.achievement.first")).toBe(true);
+  expect(showsAchievementsTab("extras", "extras.achievements")).toBe(false);
+  expect(showsAchievementsTab("extras", "extras.jukebox.track.theme")).toBe(false);
+  expect(showsAchievementsTab("extras", null)).toBe(false);
+  expect(showsAchievementsTab("title", "extras.achievement.first")).toBe(false);
+  expect(previewQuery("extras", "normal", false, 0, 0, null, true)).toBe("screen=extras&tab=achievements");
+  expect(previewQuery("extras", "normal", true, 0, 0, null, true)).toBe("screen=extras&tab=credits");
+});
+
 describe("Screens preview: swap a tried style in place, load a new player for edits", () => {
   const parts = {
     screen: "title",
@@ -85,7 +95,7 @@ describe("Screens preview: swap a tried style in place, load a new player for ed
   });
   it("loads a new player for the first load, another screen, an edit, or when it cannot swap", () => {
     expect(screenPreviewPlan({ loadedBase: null, base: loaded, canSwap: true })).toBe("reload");
-    for (const edit of [{ screen: "settings" }, { themeJson: '{"t":2}' }, { projectJson: '{"p":2}' }, { assetSignature: "b" }]) {
+    for (const edit of [{ screen: "settings" }, { achievementsTab: true }, { themeJson: '{"t":2}' }, { projectJson: '{"p":2}' }, { assetSignature: "b" }]) {
       expect(screenPreviewPlan({ loadedBase: loaded, base: screenPreviewBase({ ...parts, ...edit }), canSwap: true })).toBe("reload");
     }
     expect(screenPreviewPlan({ loadedBase: loaded, base: loaded, canSwap: false })).toBe("reload");

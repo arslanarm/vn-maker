@@ -726,33 +726,31 @@ pub fn requested_screen_intent() -> Option<ScreenIntent> {
     None
 }
 
-/// Whether the Extras preview opens its Credits tab (`?screen=extras&tab=credits`).
-pub fn credits_tab_requested(query: &str) -> bool {
+fn extras_tab_requested(query: &str, tab: &str) -> bool {
     let query = query.strip_prefix('?').unwrap_or(query);
     let has = |wanted: &str| query.split('&').any(|pair| pair == wanted);
-    has("screen=extras") && has("tab=credits")
+    has("screen=extras") && has(&format!("tab={tab}"))
+}
+
+/// Whether the Extras preview opens its Credits tab (`?screen=extras&tab=credits`).
+pub fn credits_tab_requested(query: &str) -> bool {
+    extras_tab_requested(query, "credits")
+}
+
+/// Whether the Extras preview opens its Achievements tab
+/// (`?screen=extras&tab=achievements`).
+pub fn achievements_tab_requested(query: &str) -> bool {
+    extras_tab_requested(query, "achievements")
 }
 
 /// True when the editor preview asks for the Credits tab; always false natively.
 pub fn credits_tab() -> bool {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let len = unsafe { ffi::vn_preview_query_len() };
-        if len <= 0 {
-            return false;
-        }
-        let mut buf = vec![0u8; len as usize];
-        let written = unsafe { ffi::vn_preview_query(buf.as_mut_ptr(), buf.len() as u32) };
-        if written < 0 {
-            return false;
-        }
-        buf.truncate(written as usize);
-        credits_tab_requested(&String::from_utf8_lossy(&buf))
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        false
-    }
+    credits_tab_requested(&preview_query_text())
+}
+
+/// True when the editor preview asks for the Achievements tab; always false natively.
+pub fn achievements_tab() -> bool {
+    achievements_tab_requested(&preview_query_text())
 }
 
 /// The help section the preview asks for (`?screen=help&help_tab=<n>`); 0
@@ -798,6 +796,73 @@ pub fn help_tab() -> usize {
     {
         0
     }
+}
+
+/// The splash entry the preview asks for (`?screen=splash&splash_entry=<n>`); 0 otherwise.
+pub fn splash_entry_requested(query: &str) -> usize {
+    let query = query.strip_prefix('?').unwrap_or(query);
+    let mut splash = false;
+    let mut entry = 0usize;
+    for pair in query.split('&') {
+        let Some((key, value)) = pair.split_once('=') else {
+            continue;
+        };
+        match key {
+            "screen" if value == "splash" => splash = true,
+            "splash_entry" => entry = value.parse().unwrap_or(0),
+            _ => {}
+        }
+    }
+    if splash {
+        entry
+    } else {
+        0
+    }
+}
+
+/// The credits entry the preview asks to scroll to (`credits_entry=<part>:<entry>`).
+pub fn credits_entry_requested(query: &str) -> Option<(usize, usize)> {
+    let query = query.strip_prefix('?').unwrap_or(query);
+    for pair in query.split('&') {
+        let Some((key, value)) = pair.split_once('=') else {
+            continue;
+        };
+        if key != "credits_entry" {
+            continue;
+        }
+        let (part, entry) = value.split_once(':')?;
+        return Some((part.parse().ok()?, entry.parse().ok()?));
+    }
+    None
+}
+
+fn preview_query_text() -> String {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let len = unsafe { ffi::vn_preview_query_len() };
+        if len <= 0 {
+            return String::new();
+        }
+        let mut buf = vec![0u8; len as usize];
+        let written = unsafe { ffi::vn_preview_query(buf.as_mut_ptr(), buf.len() as u32) };
+        if written < 0 {
+            return String::new();
+        }
+        buf.truncate(written as usize);
+        String::from_utf8_lossy(&buf).into_owned()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        String::new()
+    }
+}
+
+pub fn splash_entry() -> usize {
+    splash_entry_requested(&preview_query_text())
+}
+
+pub fn credits_entry() -> Option<(usize, usize)> {
+    credits_entry_requested(&preview_query_text())
 }
 
 /// Whether the page URL asks for any editor preview (scene or screen).
@@ -1096,14 +1161,23 @@ mod tests {
     }
 
     #[test]
-    fn credits_tab_opens_only_in_the_extras_preview() {
+    fn credits_and_achievements_tabs_open_only_in_the_extras_preview() {
         assert!(credits_tab_requested(
             "?screen=extras&tab=credits&still=1&audio=0"
         ));
+        assert!(!credits_tab_requested("?screen=extras&tab=achievements"));
         assert!(!credits_tab_requested("?screen=extras&still=1"));
         assert!(!credits_tab_requested("?screen=help&tab=credits"));
         assert!(!credits_tab_requested(""));
         assert!(!credits_tab());
+        assert!(achievements_tab_requested(
+            "?screen=extras&tab=achievements&still=1&audio=0"
+        ));
+        assert!(!achievements_tab_requested("?screen=extras&tab=credits"));
+        assert!(!achievements_tab_requested("?screen=extras&still=1"));
+        assert!(!achievements_tab_requested("?screen=help&tab=achievements"));
+        assert!(!achievements_tab_requested(""));
+        assert!(!achievements_tab());
     }
 
     #[test]
@@ -1115,6 +1189,25 @@ mod tests {
         assert_eq!(help_tab_requested("?screen=extras&help_tab=1"), 0);
         assert_eq!(help_tab_requested(""), 0);
         assert_eq!(help_tab(), 0);
+    }
+
+    #[test]
+    fn splash_and_credits_entry_queries_are_preview_only() {
+        assert_eq!(splash_entry_requested("?screen=splash&splash_entry=1"), 1);
+        assert_eq!(splash_entry_requested("screen=splash&splash_entry=2"), 2);
+        assert_eq!(splash_entry_requested("?screen=help&splash_entry=1"), 0);
+        assert_eq!(splash_entry_requested("?screen=splash&splash_entry=x"), 0);
+        assert_eq!(
+            credits_entry_requested("?screen=extras&tab=credits&credits_entry=1:2"),
+            Some((1, 2))
+        );
+        assert_eq!(
+            credits_entry_requested("?screen=extras&credits_entry=bad"),
+            None
+        );
+        assert_eq!(credits_entry_requested("?screen=extras"), None);
+        assert_eq!(splash_entry(), 0);
+        assert_eq!(credits_entry(), None);
     }
 
     #[test]

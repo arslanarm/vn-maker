@@ -8,7 +8,24 @@ import { settingFor, shownValue } from "../theme/settingsCatalog";
 import { settingScope, settingScopeLabel } from "../theme/settingScope";
 import { getLocale } from "../i18n";
 import { emptyScreens } from "../project/screens";
-import { helpRowFocusPath, helpRowFromPath, helpRowGroupTitle, helpRowIndex, helpSectionIndex, helpTabFromPath, helpTabGroupTitle } from "../scene/helpRow";
+import {
+  creditsEntryCount,
+  creditsFocusPath,
+  creditsFromPath,
+  creditsPartOfOwner,
+  helpRowFocusPath,
+  helpRowFromPath,
+  helpRowGroupTitle,
+  helpRowIndex,
+  helpSectionIndex,
+  helpTabFromPath,
+  helpTabGroupTitle,
+  itemGroupTitle,
+  splashEntryIndex,
+  splashFocusPath,
+  splashFromPath,
+  type ItemKind,
+} from "../scene/helpRow";
 import { storedScreens, storedTheme } from "./storedNow";
 import { resetPaths, settingsEditor } from "./settingsEdit";
 import { defaultAt } from "../theme/defaults";
@@ -938,6 +955,62 @@ function AssetCreditsEmptyNote({ theme, project, ru }: { theme: Theme; project: 
   );
 }
 
+/** Numbered heading for the other item lists (tracks, achievements, title
+ * buttons, credits, splash), from the same materialized path the fields use. */
+function titleButtonFocusPath(theme: Theme, owner: string): string | null {
+  const action = /^title\.button\.(.+)$/.exec(owner)?.[1];
+  if (!action) return null;
+  const buttons = theme.title.buttons ?? [];
+  const index = buttons.findIndex((button: { action?: string }) => button.action === action);
+  return index >= 0 ? `title.buttons[${index}].label` : null;
+}
+
+function itemGroupHeading(
+  first: Setting,
+  owner: string,
+  documents: { theme: unknown; screens: unknown },
+  focusPath: string | null | undefined,
+  ru: boolean,
+): string | null {
+  const concrete = materializePath(first.path, first.file === "screens" ? documents.screens : documents.theme, owner, focusPath);
+  const heading = (kind: ItemKind, index: number | null, total: number) =>
+    index == null ? null : itemGroupTitle(kind, index, total, ru);
+  if (first.path.startsWith("credits[].title")) {
+    const screens = documents.screens as { credits?: unknown[] } | null;
+    const credits = screens?.credits ?? [];
+    return heading("part", helpSectionIndex(credits.length, creditsFromPath(concrete)?.part ?? 0), credits.length);
+  }
+  if (first.path.startsWith("credits[].sections[]")) {
+    const screens = documents.screens as { credits?: Array<{ sections?: unknown[] }> } | null;
+    const credits = screens?.credits ?? [];
+    const picked = creditsFromPath(concrete);
+    const part = helpSectionIndex(credits.length, picked?.part ?? 0);
+    const total = creditsEntryCount(screens, part);
+    return heading("entry", helpRowIndex(total, picked?.entry ?? 0), total);
+  }
+  if (first.path.startsWith("splash[]")) {
+    const screens = documents.screens as { splash?: unknown[] } | null;
+    const total = screens?.splash?.length ?? 0;
+    return heading("entry", helpRowIndex(total, splashFromPath(concrete) ?? 0), total);
+  }
+  if (first.path.startsWith("jukebox.tracks[]")) {
+    const tracks = (documents.screens as { jukebox?: { tracks?: unknown[] } } | null)?.jukebox?.tracks ?? [];
+    return heading("track", helpRowIndex(tracks.length, Number(/jukebox\.tracks\[(\d+)\]/.exec(concrete)?.[1] ?? 0)), tracks.length);
+  }
+  if (first.path.startsWith("achievements[]")) {
+    const total = (documents.screens as { achievements?: unknown[] } | null)?.achievements?.length ?? 0;
+    return heading("achievement", helpRowIndex(total, Number(/achievements\[(\d+)\]/.exec(concrete)?.[1] ?? 0)), total);
+  }
+  if (first.path.startsWith("title.buttons[]")) {
+    const buttons = (documents.theme as { title?: { buttons?: unknown[] } } | null)?.title?.buttons ?? [];
+    const id = /^title\.button\.(.+)$/.exec(owner)?.[1];
+    let index = id ? buttons.findIndex((button) => (button as { action?: string }).action === id) : -1;
+    if (index < 0) index = helpRowIndex(buttons.length, 0) ?? 0;
+    return heading("button", index, buttons.length);
+  }
+  return null;
+}
+
 function groupInspectorRows(
   owner: string,
   rows: InspectorRow[],
@@ -951,6 +1024,8 @@ function groupInspectorRows(
     let label = first
       ? numberedPart(rowPart(row, owner, ru), first.path, first.file === "screens" ? documents.screens : documents.theme, owner, focusPath)
       : rowPart(row, owner, ru);
+    const itemHeading = first ? itemGroupHeading(first, owner, documents, focusPath, ru) : null;
+    if (itemHeading) label = itemHeading;
     if (first?.file === "screens" && first.path.startsWith("help[].rows[]")) {
       const concrete = materializePath(first.path, documents.screens, owner, focusPath);
       const picked = helpRowFromPath(concrete);
@@ -1005,13 +1080,33 @@ export function InspectorPanel({
   const snapshotIssues = useEditor((state) => state.snapshot?.issues ?? NO_ISSUES);
   const visualHelpRow = useEditor((state) => state.visualHelpRow);
   const visualHelpTab = useEditor((state) => state.visualHelpTab);
+  const visualCredits = useEditor((state) => state.visualCredits);
+  const visualSplashEntry = useEditor((state) => state.visualSplashEntry);
+  const setVisualSelectedId = useEditor((state) => state.setVisualSelectedId);
+  const setVisualSplashEntry = useEditor((state) => state.setVisualSplashEntry);
   const selectedHelpPath = owner === "help.rows" ? helpRowFocusPath(currentScreens, visualHelpRow) : null;
   const helpSections = currentScreens.help ?? [];
   const selectedHelpTabPath = owner === "help.tabs" && helpSections.length > 0
     ? `help[${helpSectionIndex(helpSections.length, visualHelpTab)}].title`
     : null;
-  const activeFocusPath = selectedHelpPath ?? selectedHelpTabPath ?? focusPath ?? null;
+  const creditsOwnerPart = creditsPartOfOwner(currentScreens, owner);
+  const creditsPart = creditsOwnerPart ?? (owner === "extras.credits" ? visualCredits?.part ?? 0 : null);
+  const creditsEntry = visualCredits && visualCredits.part === creditsPart ? visualCredits.entry : 0;
+  const desiredCreditsPath = owner.startsWith("extras.credits") && creditsPart != null && (currentScreens.credits?.length ?? 0) > 0
+    ? creditsFocusPath(currentScreens, { part: creditsPart, entry: creditsEntry })
+    : null;
+  const incomingCredits = creditsFromPath(focusPath);
+  const selectedCreditsPath = desiredCreditsPath && incomingCredits && incomingCredits.part === creditsPart &&
+    (incomingCredits.entry ?? 0) === creditsEntry
+    ? focusPath
+    : desiredCreditsPath;
+  const selectedSplashPath = owner === "splash.text" || owner.startsWith("splash.text.")
+    ? splashFocusPath(currentScreens, visualSplashEntry)
+    : null;
+  const selectedTitleButtonPath = titleButtonFocusPath(theme, owner);
+  const activeFocusPath = selectedHelpPath ?? selectedHelpTabPath ?? selectedCreditsPath ?? selectedSplashPath ?? selectedTitleButtonPath ?? focusPath ?? null;
   const hideHelpRows = owner === "help.rows" && !selectedHelpPath;
+  const hideCreditsEntries = owner.startsWith("extras.credits") && creditsPart != null && creditsEntryCount(currentScreens, creditsPart) === 0;
   // As in All settings: the field a problem points at, or one with an error,
   // shows even with its switch off.
   // A caption without a frame shows only "No frame · Add frame", not the fields of a frame it hasn't got.
@@ -1019,6 +1114,7 @@ export function InspectorPanel({
   const rows = inspectorRows(owner).filter((row) =>
     !row.settings.some((setting) => LIST_BLOCK_PATHS.has(setting.path)) &&
     !row.settings.some((setting) => hideHelpRows && setting.path.startsWith("help[].rows[]")) &&
+    !row.settings.some((setting) => hideCreditsEntries && setting.path.startsWith("credits[].sections[]")) &&
     !(captionFrame && !captionFrame.framed && row.settings.some((setting) => isCaptionFramePath(setting.path))) &&
     row.settings.every((setting) => {
       const doc = setting.file === "screens" ? currentScreens : theme;
@@ -1089,11 +1185,30 @@ export function InspectorPanel({
             <p className="muted">{ru ? "У этого элемента нет основных настроек." : "This element has no main settings."}</p>
           )
         ) : (
-          groups.map((group, index) => (
+          groups.map((group, index) => {
+            const firstPath = group.rows[0]?.settings[0]?.path ?? "";
+            const splashGroup = firstPath.startsWith("splash[]");
+            const splashTotal = currentScreens.splash?.length ?? 0;
+            const splashAt = splashEntryIndex(currentScreens, visualSplashEntry);
+            const moveSplash = (next: number) => {
+              const item = currentScreens.splash?.[next];
+              if (!item) return;
+              setVisualSplashEntry(next);
+              setVisualSelectedId(`splash.text.${item.id}`);
+            };
+            return (
             // Keyed by the first row, not the localized label: an en↔ru switch
             // keeps the rows (and their open Details folds) mounted.
             <section className="v2-inspector-group" key={`${index}:${group.rows[0]?.key ?? ""}`}>
-              <h4>{group.label}</h4>
+              <h4 className={splashGroup ? "v2-group-heading" : undefined}>
+                <span>{group.label}</span>
+                {splashGroup && splashTotal > 0 && (
+                  <span className="v2-group-nav">
+                    <button type="button" className="small v2-icon" data-testid="splash-entry-prev" aria-label={ru ? "Предыдущая запись" : "Previous entry"} title={ru ? "Предыдущая запись" : "Previous entry"} disabled={splashAt <= 0} aria-disabled={splashAt <= 0} onClick={() => moveSplash(splashAt - 1)}>‹</button>
+                    <button type="button" className="small v2-icon" data-testid="splash-entry-next" aria-label={ru ? "Следующая запись" : "Next entry"} title={ru ? "Следующая запись" : "Next entry"} disabled={splashAt >= splashTotal - 1} aria-disabled={splashAt >= splashTotal - 1} onClick={() => moveSplash(splashAt + 1)}>›</button>
+                  </span>
+                )}
+              </h4>
               {group.rows.map((row) => {
                 const isScreens = row.settings[0].file === "screens";
                 const authorsNote = !isScreens && row.settings.some((setting) => setting.path === ASSET_CREDITS_SWITCH) && (
@@ -1124,7 +1239,8 @@ export function InspectorPanel({
                 <CaptionFrameControl theme={theme} id={captionFrame.id} onTheme={onTheme} />
               )}
             </section>
-          ))
+            );
+          })
         )}
         {captionFrame && !captionFrame.framed && (
           <section className="v2-inspector-group">
@@ -1181,13 +1297,33 @@ export function AllSettingsPanel({
   const snapshotIssues = useEditor((state) => state.snapshot?.issues ?? NO_ISSUES);
   const visualHelpRow = useEditor((state) => state.visualHelpRow);
   const visualHelpTab = useEditor((state) => state.visualHelpTab);
+  const visualCredits = useEditor((state) => state.visualCredits);
+  const visualSplashEntry = useEditor((state) => state.visualSplashEntry);
+  const setVisualSelectedId = useEditor((state) => state.setVisualSelectedId);
+  const setVisualSplashEntry = useEditor((state) => state.setVisualSplashEntry);
   const selectedHelpPath = owner === "help.rows" ? helpRowFocusPath(currentScreens, visualHelpRow) : null;
   const helpSections = currentScreens.help ?? [];
   const selectedHelpTabPath = owner === "help.tabs" && helpSections.length > 0
     ? `help[${helpSectionIndex(helpSections.length, visualHelpTab)}].title`
     : null;
-  const activeFocusPath = selectedHelpPath ?? selectedHelpTabPath ?? focusPath ?? null;
+  const creditsOwnerPart = creditsPartOfOwner(currentScreens, owner);
+  const creditsPart = creditsOwnerPart ?? (owner === "extras.credits" ? visualCredits?.part ?? 0 : null);
+  const creditsEntry = visualCredits && visualCredits.part === creditsPart ? visualCredits.entry : 0;
+  const desiredCreditsPath = owner.startsWith("extras.credits") && creditsPart != null && (currentScreens.credits?.length ?? 0) > 0
+    ? creditsFocusPath(currentScreens, { part: creditsPart, entry: creditsEntry })
+    : null;
+  const incomingCredits = creditsFromPath(focusPath);
+  const selectedCreditsPath = desiredCreditsPath && incomingCredits && incomingCredits.part === creditsPart &&
+    (incomingCredits.entry ?? 0) === creditsEntry
+    ? focusPath
+    : desiredCreditsPath;
+  const selectedSplashPath = owner === "splash.text" || owner.startsWith("splash.text.")
+    ? splashFocusPath(currentScreens, visualSplashEntry)
+    : null;
+  const selectedTitleButtonPath = titleButtonFocusPath(theme, owner);
+  const activeFocusPath = selectedHelpPath ?? selectedHelpTabPath ?? selectedCreditsPath ?? selectedSplashPath ?? selectedTitleButtonPath ?? focusPath ?? null;
   const hideHelpRows = owner === "help.rows" && !selectedHelpPath;
+  const hideCreditsEntries = owner.startsWith("extras.credits") && creditsPart != null && creditsEntryCount(currentScreens, creditsPart) === 0;
   const grouped = useMemo(() => {
     const found = query.trim() ? searchSettings(query, ru, owner) : allSettingsForFocus(owner, activeFocusPath);
     // A field the editor was asked to open, or one with an error, shows even
@@ -1196,6 +1332,7 @@ export function AllSettingsPanel({
     const list = found.filter((setting) => {
       if (LIST_BLOCK_PATHS.has(setting.path) && !query.trim()) return false;
       if (hideHelpRows && setting.path.startsWith("help[].rows[]")) return false;
+      if (hideCreditsEntries && setting.path.startsWith("credits[].sections[]")) return false;
       if (unframed && ownerPatternMatches(setting.owner, owner) && isCaptionFramePath(setting.path)) return false;
       const doc = setting.file === "screens" ? currentScreens : theme;
       const settingOwner = ownerPatternMatches(setting.owner, owner) ? owner : undefined;
@@ -1313,6 +1450,8 @@ export function AllSettingsPanel({
       let part = group.part
         ? numberedPart(group.part, first.path, isScreens ? currentScreens : theme, materialOwner, activeFocusPath)
         : "";
+      const itemHeading = itemGroupHeading(first, materialOwner ?? owner, { theme, screens: currentScreens }, activeFocusPath, ru);
+      if (itemHeading) part = itemHeading;
       if (first.file === "screens" && first.path.startsWith("help[].rows[]")) {
         const concrete = materializePath(first.path, currentScreens, materialOwner, activeFocusPath);
         const picked = helpRowFromPath(concrete);
