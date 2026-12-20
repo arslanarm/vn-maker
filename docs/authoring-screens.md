@@ -404,6 +404,13 @@ changes your story or the words on the screens. Open **Screens → Styles** (Э�
 2. Press **Use this style** (Взять этот стиль), or **Cancel** (Отмена) to keep
    what you had. **Undo** returns the old look later, too.
 
+If the old look had pictures of its own (a dialogue box frame, button frames) that
+the new style doesn't use, a note under the style says how many are now unused.
+**Show in Library** (Показать в Библиотеке) opens them, selected, under **Game
+look** (Оформление игры). The editor never deletes them for you; delete them there
+if you don't need them. The note goes away when you undo the style, close it with
+**×**, or when none of those pictures is unused any more.
+
 **Save my style…** (Сохранить мой стиль…) keeps your own look in **My styles**
 (Мои стили). The editor keeps My styles itself, not in the story, so they are
 still there after a restart and in your other stories. A style imported with

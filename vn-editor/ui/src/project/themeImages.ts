@@ -101,3 +101,24 @@ export function forgetThemeImages(): void {
   seen.moments = new Set();
   seen.look = new Set();
 }
+
+const unused = (u: Uses) => !u.moment && !u.screenBackground && !u.detail;
+
+/** The pictures the old look used that nothing uses once `theme` replaces it
+ * (a style was applied, #w3djrmeg): by the same uses as the N2 rules, a game-
+ * look picture before and no use at all after. In the Library's order.
+ * Applying the same look again leaves nothing. Files are never deleted for this. */
+export function picturesLeftByLook(before: Slices, theme: Theme | null): string[] {
+  return before.assets.filter(isPicture).map((asset) => asset.path).filter((path) => {
+    const was = uses(before, path);
+    return !was.moment && (was.detail || was.screenBackground) && unused(uses({ ...before, theme }, path));
+  });
+}
+
+/** Of `paths`, the pictures still in the project that nothing uses now: the
+ * note after a style counts these, so Undo (the old look uses them again) or
+ * deleting them in the Library brings it to 0. */
+export function stillUnused(slices: Slices, paths: readonly string[]): string[] {
+  const present = new Set(slices.assets.filter(isPicture).map((asset) => asset.path));
+  return paths.filter((path) => present.has(path) && unused(uses(slices, path)));
+}

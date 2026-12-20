@@ -15,6 +15,7 @@ import { cleanPatch, themeCategory, useForEvery, withPatch, withThemeDefault, ty
 import { effectField } from "./effectTarget";
 import { useI18n } from "../I18nProvider";
 import { shelfPictures } from "../project/themeImages";
+import { assetDisplayName } from "../project/assetNames";
 import { useThemeImageSlices } from "../project/useThemeImages";
 import { characterName, cleanAssetName, groupSceneMoments, momentForStep, showsExitChoice, stepForMoment } from "../scene/moments";
 import { StillImage } from "./StillImage";
@@ -919,7 +920,7 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
       const tiles = (kind: "music" | "sound") =>
         audio
           .filter((asset) => isMusic(asset.path) === (kind === "music"))
-          .map((asset): Tile => ({ item: { kind, asset: asset.path }, name: cleanAssetName(asset.path), thumb: null }));
+          .map((asset): Tile => ({ item: { kind, asset: asset.path }, name: assetDisplayName(asset.path), thumb: null }));
       return [
         { title: t("shelf.music"), tiles: tiles("music") },
         { title: t("shelf.sounds"), tiles: tiles("sound") },
@@ -928,7 +929,7 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
     // Pictures of characters are on their own tab, and the game's look
     // (buttons, frames) never goes into a moment (QA N2).
     const tiles = shelfPictures({ project, theme, screens, assets }, earlierTheme)
-      .map((asset): Tile => ({ item: { kind: "picture", asset: asset.path }, name: cleanAssetName(asset.path), thumb: asset }));
+      .map((asset): Tile => ({ item: { kind: "picture", asset: asset.path }, name: assetDisplayName(asset.path), thumb: asset }));
     return [{ title: null, tiles }];
   }, [snapshot, tab, earlierTheme]);
   if (!snapshot) return null;

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { assetDisplayName } from "../project/assetNames";
 import type { AssetEntry, AssetSource, ImportReport } from "../api/types";
 import type { Character } from "../gen/Character";
 import type { Project } from "../gen/Project";
@@ -92,19 +93,12 @@ export function assetSelectionStep({
   return { selected: paths[0] ?? null, clearCharacter: true, pendingDone };
 }
 
+export { assetDisplayName };
+
 function fileLabel(path: string): string {
   return path.split("/").pop() ?? path;
 }
 
-/** Artist-facing name: no folder, no extension, readable spacing. */
-export function assetDisplayName(path: string): string {
-  const base = fileLabel(path)
-    .replace(/\.anim\.json$/i, "")
-    .replace(/\.[^.]+$/, "")
-    .replace(/[_-]+/g, " ")
-    .trim();
-  return base || fileLabel(path);
-}
 
 function assetStem(path: string): string {
   return fileLabel(path).replace(/(\.anim\.json|\.[^.]+)$/i, "");
@@ -327,6 +321,11 @@ export function LibraryScreen() {
   const [selectedCharacter, setSelectedCharacter] = useState<string | null>(null);
   const [selectedAsset, setSelectedAsset] = useState<string | null>(null);
   const requestedAsset = useEditor((state) => state.requestedAsset ?? null);
+  const requestedAssets = useEditor((state) => state.requestedAssets ?? null);
+  // "Show in Library" after a style (#w3djrmeg): these cards wear the
+  // selection frame together until the artist picks another card.
+  const [shownAssets, setShownAssets] = useState<string[]>([]);
+  const scrollTo = useRef<string | null>(null);
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Kind>("image");
   const [files, setFiles] = useState<File[]>([]);
@@ -367,6 +366,31 @@ export function LibraryScreen() {
       useEditor.setState({ requestedAsset: null });
     }
   }, [requestedAsset]);
+  useEffect(() => {
+    if (!requestedAssets) return;
+    useEditor.setState({ requestedAssets: null });
+    const latest = useEditor.getState().snapshot;
+    const first = latest?.assets.find((item) => item.path === requestedAssets[0]);
+    if (!latest || !first) return;
+    const target = assetSection(first, latest.project, latest.theme, latest.screens);
+    pendingAsset.current = { path: first.path, section: target };
+    setNoLicencePaths(null);
+    setFocusCredit(null);
+    setQuery("");
+    setSection(target);
+    setSelectedCharacter(null);
+    setSelectedAsset(first.path);
+    setShownAssets(requestedAssets);
+    scrollTo.current = first.path;
+  }, [requestedAssets]);
+  useEffect(() => {
+    const path = scrollTo.current;
+    if (!path) return;
+    const card = document.querySelector(`.library-asset-grid [data-asset-path="${CSS.escape(path)}"]`);
+    if (!card) return;
+    scrollTo.current = null;
+    card.scrollIntoView?.({ block: "nearest" });
+  });
   useEffect(() => {
     if (!importMenuOpen) return;
     const onKey = (event: KeyboardEvent) => {
@@ -706,11 +730,12 @@ export function LibraryScreen() {
   const ownAssets = filteredAssets.filter((asset) => !gameLook.has(asset.path));
   const lookAssets = filteredAssets.filter((asset) => gameLook.has(asset.path));
   const assetCard = (asset: AssetEntry) => (
-              <li key={asset.path} className={`asset-card${selectedAsset === asset.path ? " active" : ""}`} data-asset-path={asset.path}>
+              <li key={asset.path} className={`asset-card${selectedAsset === asset.path || shownAssets.includes(asset.path) ? " active" : ""}`} data-asset-path={asset.path}>
                 <button
                   type="button"
                   className="asset-card-pick"
                   onClick={() => {
+                    setShownAssets([]);
                     setSelectedAsset(asset.path);
                     setFocusCredit(null);
                     setSelectedCharacter(null);
