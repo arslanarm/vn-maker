@@ -767,6 +767,9 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .topbar .actions { display: flex; gap: 4px; align-items: center; flex: 1; justify-content: flex-end; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .v2-shell .topbar button, .v2-shell .v2-panel button, .v2-shell .v2-strip button { font-family: var(--v2-font); }
 .v2-shell .topbar button, .v2-shell .topbar select { height: 26px; padding: 0 8px; border: 0; border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.language-switch:focus, .v2-shell .topbar button:focus, .v2-shell .topbar select:focus { outline: none; }
+.language-switch:focus-visible, .v2-shell .topbar button:focus-visible, .v2-shell .topbar select:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 1px; }
+html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell .topbar button:focus-visible, html.pointer-input .v2-shell .topbar select:focus-visible { outline: none; }
 .v2-shell .topbar button.primary { background: var(--v2-ink); color: #171717; font-weight: 600; }
 .v2-shell .topbar button:disabled { opacity: 0.38; cursor: default; }
 .v2-shell .topbar button.active { background: var(--v2-raise2); }
@@ -1690,12 +1693,14 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .library-layout button.library-credit-chip:not(.library-card):not(.asset-card-pick):hover:not(:disabled) { background: var(--v2-raise); color: var(--v2-ink); }
 .library-layout button.library-credit-chip.active:not(.library-card):not(.asset-card-pick) { background: var(--v2-raise2); border-color: #a9a9ae; color: var(--v2-ink); font-weight: 600; box-shadow: inset 0 0 0 1px #a9a9ae; }
 .library-card { background: #1b1b1d; border: 1px solid var(--v2-line); color: var(--v2-ink); }
-.library-card.active { border-color: #a9a9ae; box-shadow: inset 0 0 0 1px #a9a9ae; background: #222224; }
+.library-card.highlighted { border-color: #a9a9ae; box-shadow: none; }
+.library-card.active { border-color: var(--v2-here); box-shadow: inset 0 0 0 1px var(--v2-here); background: #222224; }
 .library-card.character-card .library-picture { aspect-ratio: 1 / 1; }
 .library-card.character-card .library-picture img, .library-card.character-card .library-picture canvas { width: 100%; height: 100%; object-fit: contain; background: #15171c; }
 .library-picture img, .library-picture canvas { width: 100%; height: 100%; object-fit: contain; background: #11151e; }
 .library-asset-grid .asset-card { position: relative; background: #1b1b1d; border: 1px solid var(--v2-line); color: var(--v2-ink); }
-.library-asset-grid .asset-card.active { border-color: #a9a9ae; box-shadow: inset 0 0 0 1px #a9a9ae; background: #222224; }
+.library-asset-grid .asset-card.highlighted { border-color: #a9a9ae; box-shadow: none; }
+.library-asset-grid .asset-card.active { border-color: var(--v2-here); box-shadow: inset 0 0 0 1px var(--v2-here); background: #222224; }
 .asset-card-pick img.thumb, .asset-card-pick .thumb { width: 100%; max-width: 100%; min-width: 0; aspect-ratio: 16 / 9; object-fit: contain; background: #11151e; border-radius: 4px; display: block; }
 .asset-card-pick .thumb.kind { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; margin: 0; display: grid; place-items: center; text-align: center; font-size: 18px; line-height: 1; font-weight: 600; text-transform: none; letter-spacing: 0; overflow: hidden; }
 .library-layout .asset-card-play { position: absolute; top: 9px; right: 9px; z-index: 2; width: 26px; height: 26px; min-height: 26px; padding: 0; display: grid; place-items: center; font-size: 11px; }

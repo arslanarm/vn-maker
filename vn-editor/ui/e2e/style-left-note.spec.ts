@@ -77,13 +77,37 @@ for (const lang of ["en", "ru"] as const) {
     await expect(page.getByTestId("library-screen")).toBeVisible();
     const look = page.getByTestId("library-game-look");
     await expect(look.getByRole("heading")).toHaveText(words.gameLook);
-    for (const path of LEFT) await expect(look.locator(`[data-asset-path="${path}"]`)).toHaveClass(/\bactive\b/);
-    await expect(page.locator(".library-asset-grid .asset-card.active")).toHaveCount(LEFT.length);
-    await expect(look.locator(`[data-asset-path="${LEFT[0]}"]`)).toBeInViewport();
+    // Highlighted cards wear a thin frame; the card open in the inspector is 2 px accent.
+    for (const path of LEFT) await expect(look.locator(`[data-asset-path="${path}"]`)).toHaveClass(/\bhighlighted\b/);
+    await expect(page.locator(".library-asset-grid .asset-card.highlighted")).toHaveCount(LEFT.length);
+    await expect(page.locator(".library-asset-grid .asset-card.active")).toHaveCount(1);
+    const selected = look.locator(`[data-asset-path="${LEFT[0]}"]`);
+    await expect(selected).toHaveClass(/\bactive\b/);
+    await expect(selected).toHaveClass(/\bhighlighted\b/);
+    const frames = await selected.evaluate((el) => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--v2-here)";
+      el.parentElement!.appendChild(probe);
+      const accent = getComputedStyle(probe).color;
+      probe.remove();
+      const own = getComputedStyle(el);
+      return { border: own.borderTopColor, shadow: own.boxShadow, accent };
+    });
+    expect(frames.border).toBe(frames.accent);
+    expect(frames.shadow).toContain("1px inset");
+    const other = look.locator(`[data-asset-path="${LEFT[1]}"]`);
+    const thin = await other.evaluate((el) => {
+      const own = getComputedStyle(el);
+      return { border: own.borderTopColor, shadow: own.boxShadow };
+    });
+    expect(thin.border).toBe("rgb(169, 169, 174)");
+    expect(thin.shadow).toBe("none");
+    await expect(selected).toBeInViewport();
     await expect(page.getByTestId("library-no-licence")).not.toHaveAttribute("aria-pressed", "true");
     // Picking another card ends the group selection; nothing was deleted.
     await page.locator(".library-asset-grid .asset-card:not(.active) .asset-card-pick").first().click();
     await expect(page.locator(".library-asset-grid .asset-card.active")).toHaveCount(1);
+    await expect(page.locator(".library-asset-grid .asset-card.highlighted")).toHaveCount(0);
     const assets = await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().snapshot.assets.map((a: { path: string }) => a.path));
     for (const path of LEFT) expect(assets).toContain(path);
 
