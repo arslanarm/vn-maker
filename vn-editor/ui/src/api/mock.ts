@@ -1538,11 +1538,13 @@ export const mockApi: EditorApi = {
     const scene = encodeURIComponent(req.start_scene);
     const step = req.start_step ? `&step=${encodeURIComponent(req.start_step)}` : "";
     // The stage "Play from here" starts on, from the player's own vn-core
-    // (`story_state_before`), so the mock reports what the real player shows.
+    // (`play_start_state`, with the same lead-in the still gets), so the mock
+    // reports what the real player shows.
     let stage = "";
-    if (req.start_step) {
+    const leadIn = req.lead_in ?? [];
+    if (req.start_step || leadIn.length) {
       await ensureWasm();
-      const found = JSON.parse(wasmPlayStartStage(JSON.stringify(project), req.start_scene, req.start_step)) as {
+      const found = JSON.parse(wasmPlayStartStage(JSON.stringify(project), req.start_scene, req.start_step ?? "", leadIn)) as {
         error?: string;
         background?: string | null;
         sprites?: string[];

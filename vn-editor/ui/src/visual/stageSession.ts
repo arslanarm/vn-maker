@@ -11,6 +11,7 @@ import type { StageClient } from "./stageProtocol";
 import type { EffectTarget } from "./effectTarget";
 import type { CameraValues } from "./cameraFrame";
 import type { FormatState } from "./StageFormat";
+import { setPlayerTakesLeadIn } from "./playerLeadInSupport";
 import type { TextFieldApi } from "./StageTextField";
 import {
   dropOnMoment,
@@ -130,6 +131,9 @@ export const useStage = create<StageSession>(() => ({
   cameraDraft: null,
   shelfTab: "pictures",
 }));
+
+// The editor store asks whether "Play from here" may send a lead-in.
+useStage.subscribe((state) => setPlayerTakesLeadIn(state.stillLeadIn));
 
 /** Open a chip's effect: its moment is selected and nothing on the stage is. */
 export function openEffect(effect: EffectTarget | null) {

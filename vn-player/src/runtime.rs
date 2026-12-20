@@ -112,29 +112,36 @@ pub async fn run_web(start_scene: Option<String>) {
 }
 
 /// Start at a scene (and optionally a stable step id from `?step=`).
+/// `lead_in`: the scenes leading into `scene`, oldest first (the chain its
+/// still gets); empty starts on a clean stage.
 fn start_story_at<'a>(
     project: &'a vn_core::Project,
     scene: &str,
     step_id: Option<&str>,
+    lead_in: &[String],
     theme: &Theme,
 ) -> Result<Story<'a>, String> {
     let story = Story::start_at(project, scene)
         .map_err(|error| format!("cannot start at scene `{scene}`: {error}"))?
         .with_transition_defaults(&theme.transitions);
-    let Some(step_id) = step_id else {
+    if step_id.is_none() && lead_in.is_empty() {
         return Ok(story);
-    };
+    }
     let scene_ref = project
         .scene(scene)
         .ok_or_else(|| format!("unknown scene `{scene}`"))?;
-    let index = scene_ref
-        .steps
-        .iter()
-        .position(|step| step.id() == step_id)
-        .ok_or_else(|| format!("unknown step `{step_id}` in scene `{scene}`"))?;
-    // "Play from here" (#nxnj7eyy F2): stand on the stage the earlier steps
-    // built, the same as the still of the moment before, not a black stage.
-    let state = vn_core::story::story_state_before(project, scene, index, None)
+    let index = match step_id {
+        Some(step_id) => scene_ref
+            .steps
+            .iter()
+            .position(|step| step.id() == step_id)
+            .ok_or_else(|| format!("unknown step `{step_id}` in scene `{scene}`"))?,
+        None => 0,
+    };
+    // "Play from here" (#nxnj7eyy F2, #f7na4bzp): stand on the stage the
+    // scenes leading in and the earlier steps built, as the still does.
+    let chain: Vec<&str> = lead_in.iter().map(String::as_str).collect();
+    let state = vn_core::story::play_start_state(project, scene, index, &chain)
         .map_err(|error| error.to_string())?;
     Story::from_state(project, state)
         .map_err(|error| error.to_string())
@@ -237,8 +244,20 @@ async fn run_loaded(
             .and_then(|scene| crate::preview::first_narrative_step_id(project, scene)),
         _ => start_step,
     };
+    // The page's own `?lead_in=` for this scene: "Play from here" stands on
+    // the stage the scenes leading in left, as its still does (#f7na4bzp).
+    let start_lead_in = crate::preview::requested()
+        .filter(|asked| Some(&asked.scene) == start_scene.as_ref())
+        .map(|asked| asked.lead_in)
+        .unwrap_or_default();
     let started = match &start_scene {
-        Some(scene) => start_story_at(project, scene, start_step.as_deref(), &theme),
+        Some(scene) => start_story_at(
+            project,
+            scene,
+            start_step.as_deref(),
+            &start_lead_in,
+            &theme,
+        ),
         None => Story::new(project)
             .map_err(|error| error.to_string())
             .map(|story| story.with_transition_defaults(&theme.transitions)),
@@ -5867,6 +5886,7 @@ fn scrub_moment<'a>(
     project: &'a vn_core::Project,
     scene_id: &str,
     step_id: &str,
+    lead_in: &[&str],
     t_ms: f64,
     transitions: &vn_core::theme::Transitions,
 ) -> Result<(Story<'a>, f64), String> {
@@ -5879,8 +5899,9 @@ fn scrub_moment<'a>(
         .iter()
         .position(|step| step.id() == step_id)
         .ok_or_else(|| format!("unknown step `{step_id}`"))?;
-    // The same start as "Play from here": the stage the earlier steps built.
-    let state = vn_core::story::story_state_before(project, scene_id, index, None)
+    // The same start as "Play from here": the stage the scenes leading in and
+    // the earlier steps built.
+    let state = vn_core::story::play_start_state(project, scene_id, index, lead_in)
         .map_err(|error| error.to_string())?;
     let mut story = Story::from_state(project, state)
         .map_err(|error| error.to_string())?
@@ -6302,7 +6323,12 @@ fn apply_scrub_request<'a>(
     } else {
         let scene = request["scene"].as_str().unwrap_or_default();
         let step = request["step"].as_str().unwrap_or_default();
-        scrub_moment(project, scene, step, t_ms, &theme.transitions)
+        // `lead_in`: the scenes leading in, as the still gets them.
+        let lead_in: Vec<&str> = request["lead_in"]
+            .as_array()
+            .map(|ids| ids.iter().filter_map(|id| id.as_str()).collect())
+            .unwrap_or_default();
+        scrub_moment(project, scene, step, &lead_in, t_ms, &theme.transitions)
     };
     match shown {
         Ok((moment, length)) => {
@@ -16876,11 +16902,11 @@ mod tests {
         let project = vn_core::Project::from_files(files).unwrap();
 
         let theme = Theme::default();
-        let story = start_story_at(&project, "s", Some("s2"), &theme).expect("start at s2");
+        let story = start_story_at(&project, "s", Some("s2"), &[], &theme).expect("start at s2");
         assert_eq!(story.state().step, 1);
         assert_eq!(story.state().step_id.as_deref(), Some("s2"));
 
-        let missing = start_story_at(&project, "s", Some("nope"), &theme).unwrap_err();
+        let missing = start_story_at(&project, "s", Some("nope"), &[], &theme).unwrap_err();
         assert!(missing.contains("unknown step `nope`"), "{missing}");
     }
 
@@ -16893,7 +16919,8 @@ mod tests {
         let bundle = Bundle::open(&packed).expect("demo bundle opens");
         let project = bundle.project();
         let theme = Theme::default();
-        let story = start_story_at(project, "rooftop", Some("s5"), &theme).expect("start at s5");
+        let story =
+            start_story_at(project, "rooftop", Some("s5"), &[], &theme).expect("start at s5");
         assert_eq!(story.state().step_id.as_deref(), Some("s5"));
         let still = vn_core::story::visual_state_at(project, "rooftop", story.state().step)
             .expect("still of s5");
@@ -16912,6 +16939,38 @@ mod tests {
         assert_eq!(ids(visual), ids(&still.visual));
         assert!(!ids(visual).is_empty(), "Anna stands on the stage");
         assert_eq!(visual.music, still.visual.music);
+    }
+
+    #[test]
+    fn play_from_a_scene_with_a_lead_in_starts_on_the_stage_its_still_shows() {
+        // #f7na4bzp: Talking with Anna's still opens on Rooftop's stage
+        // ("background as at the end of Rooftop"); so does playing from it.
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../examples/demo");
+        let packed = vn_export::pack_project_dir(root).expect("demo packs");
+        let bundle = Bundle::open(&packed).expect("demo bundle opens");
+        let project = bundle.project();
+        let theme = Theme::default();
+        let lead_in = vec!["rooftop".to_string()];
+        let talk = project.scene("talk").expect("talk");
+        let (still, _) = settled_story_at(project, talk, 0, &lead_in, &theme.transitions)
+            .expect("still of moment 1");
+        assert_eq!(
+            still.visual().background.as_deref(),
+            Some("assets/images/bg_rooftop.png")
+        );
+        // Moment 1 sends no step; a later moment sends its first step.
+        let first = start_story_at(project, "talk", None, &lead_in, &theme).expect("moment 1");
+        assert_eq!(first.state().step, 0);
+        assert_eq!(first.visual().background, still.visual().background);
+        let later = start_story_at(project, "talk", Some("s3"), &lead_in, &theme).expect("s3");
+        assert_eq!(later.visual().background, still.visual().background);
+        // Without a lead-in: as before, a clean stage.
+        let clean = start_story_at(project, "talk", None, &[], &theme).expect("clean");
+        assert_eq!(clean.visual().background, None);
+        let (scrubbed, _) =
+            scrub_moment(project, "talk", "s3", &["rooftop"], 0.0, &theme.transitions)
+                .expect("scrub with lead-in");
+        assert_eq!(scrubbed.visual().background, still.visual().background);
     }
 
     #[test]
@@ -19032,7 +19091,15 @@ mod tests {
         let first = first.visual().clone();
         let first_comp = held_composite().unwrap();
         // Something else ran in between: the next scrub settles it first.
-        scrub_moment(&scrub_project(), "s", "enter", 100.0, &theme.transitions).unwrap();
+        scrub_moment(
+            &scrub_project(),
+            "s",
+            "enter",
+            &[],
+            100.0,
+            &theme.transitions,
+        )
+        .unwrap();
         scene_scrub_moment(
             &project,
             None,
@@ -19198,7 +19265,15 @@ mod tests {
         )
         .unwrap();
         assert!(scene_transition_active());
-        scrub_moment(&scrub_project(), "s", "enter", 100.0, &theme.transitions).unwrap();
+        scrub_moment(
+            &scrub_project(),
+            "s",
+            "enter",
+            &[],
+            100.0,
+            &theme.transitions,
+        )
+        .unwrap();
         assert!(!scene_transition_active());
         assert!(SCENE_SNAPSHOT.with(|cell| cell.borrow().is_none()));
         scrub_clear();
@@ -19247,7 +19322,8 @@ mod tests {
     fn scrub_shows_an_entrance_at_start_middle_and_end() {
         let project = scrub_project();
         let theme = Theme::default();
-        let (_, length) = scrub_moment(&project, "s", "enter", 0.0, &theme.transitions).unwrap();
+        let (_, length) =
+            scrub_moment(&project, "s", "enter", &[], 0.0, &theme.transitions).unwrap();
         assert_eq!(length, 400.0);
         assert_eq!(scrub_at(), Some(0.0));
         assert!(
@@ -19255,18 +19331,19 @@ mod tests {
             "not there yet at 0"
         );
 
-        scrub_moment(&project, "s", "enter", 200.0, &theme.transitions).unwrap();
+        scrub_moment(&project, "s", "enter", &[], 200.0, &theme.transitions).unwrap();
         assert!((anna_frame().unwrap().alpha - 0.5).abs() < 1e-4, "half-way");
 
         // The end is the settled moment: Anna fully there, where play leaves her.
-        let (story, _) = scrub_moment(&project, "s", "enter", 400.0, &theme.transitions).unwrap();
+        let (story, _) =
+            scrub_moment(&project, "s", "enter", &[], 400.0, &theme.transitions).unwrap();
         assert!(anna_frame().is_none_or(|frame| (frame.alpha - 1.0).abs() < 1e-6));
         let settled = vn_core::story::visual_state_at(&project, "s", 1)
             .unwrap()
             .visual;
         assert_eq!(story.visual(), &settled);
         // Past the end stays at the end.
-        scrub_moment(&project, "s", "enter", 9000.0, &theme.transitions).unwrap();
+        scrub_moment(&project, "s", "enter", &[], 9000.0, &theme.transitions).unwrap();
         assert_eq!(scrub_at(), Some(400.0));
         scrub_clear();
     }
@@ -19275,12 +19352,14 @@ mod tests {
     fn scrub_twice_gives_the_same_frame() {
         let project = scrub_project();
         let theme = Theme::default();
-        let (first, _) = scrub_moment(&project, "s", "move", 250.0, &theme.transitions).unwrap();
+        let (first, _) =
+            scrub_moment(&project, "s", "move", &[], 250.0, &theme.transitions).unwrap();
         let a = anna_frame().unwrap();
         let first = first.visual().clone();
         // Something else ran in between: a later scrub settles it first.
-        scrub_moment(&project, "s", "enter", 100.0, &theme.transitions).unwrap();
-        let (second, _) = scrub_moment(&project, "s", "move", 250.0, &theme.transitions).unwrap();
+        scrub_moment(&project, "s", "enter", &[], 100.0, &theme.transitions).unwrap();
+        let (second, _) =
+            scrub_moment(&project, "s", "move", &[], 250.0, &theme.transitions).unwrap();
         assert_eq!(&first, second.visual());
         assert_eq!(a, anna_frame().unwrap());
         scrub_clear();
@@ -19290,18 +19369,19 @@ mod tests {
     fn scrub_moves_a_character_from_where_it_stood() {
         let project = scrub_project();
         let theme = Theme::default();
-        let (_, length) = scrub_moment(&project, "s", "move", 0.0, &theme.transitions).unwrap();
+        let (_, length) =
+            scrub_moment(&project, "s", "move", &[], 0.0, &theme.transitions).unwrap();
         assert_eq!(length, 500.0);
         let anim = SPRITE_ANIMS.with(|cell| cell.borrow().get("anna").unwrap().trans.clone());
         assert_eq!(anim.current, anim.from);
-        scrub_moment(&project, "s", "move", 250.0, &theme.transitions).unwrap();
+        scrub_moment(&project, "s", "move", &[], 250.0, &theme.transitions).unwrap();
         let mid = anna_frame().unwrap();
         assert!(
             (mid.x - (anim.from.x + anim.to.x) / 2.0).abs() < 1e-4,
             "mid x={}",
             mid.x
         );
-        scrub_moment(&project, "s", "move", 500.0, &theme.transitions).unwrap();
+        scrub_moment(&project, "s", "move", &[], 500.0, &theme.transitions).unwrap();
         assert!(anna_frame().is_none_or(|frame| (frame.x - anim.to.x).abs() < 1e-4));
         scrub_clear();
     }
@@ -19311,7 +19391,7 @@ mod tests {
         let project = scrub_project();
         let theme = Theme::default();
         let (story, length) =
-            scrub_moment(&project, "s", "bg2", 300.0, &theme.transitions).unwrap();
+            scrub_moment(&project, "s", "bg2", &[], 300.0, &theme.transitions).unwrap();
         assert_eq!(length, 600.0);
         assert_eq!(story.visual().background.as_deref(), Some("bg_b.png"));
         BG_TRANSITION.with(|cell| {
@@ -19320,7 +19400,7 @@ mod tests {
             assert_eq!(bg.from, "bg_a.png");
             assert_eq!(bg.elapsed_ms, 300.0);
         });
-        scrub_moment(&project, "s", "bg2", 600.0, &theme.transitions).unwrap();
+        scrub_moment(&project, "s", "bg2", &[], 600.0, &theme.transitions).unwrap();
         assert!(
             BG_TRANSITION.with(|cell| cell.borrow().is_none()),
             "settled at the end"
@@ -19332,10 +19412,10 @@ mod tests {
     fn scrub_aims_the_camera_part_way() {
         let project = scrub_project();
         let theme = Theme::default();
-        let (_, length) = scrub_moment(&project, "s", "cam", 0.0, &theme.transitions).unwrap();
+        let (_, length) = scrub_moment(&project, "s", "cam", &[], 0.0, &theme.transitions).unwrap();
         assert_eq!(length, 1000.0);
         assert_eq!(camera_view().0, CameraState::default());
-        scrub_moment(&project, "s", "cam", 500.0, &theme.transitions).unwrap();
+        scrub_moment(&project, "s", "cam", &[], 500.0, &theme.transitions).unwrap();
         let mid = camera_view().0;
         assert!(
             (mid.zoom - 1.5).abs() < 1e-9 && (mid.x - 0.375).abs() < 1e-9,
@@ -19343,7 +19423,7 @@ mod tests {
         );
         // Held there: drawing more frames does not move it.
         assert_eq!(camera_view().0, mid);
-        scrub_moment(&project, "s", "cam", 1000.0, &theme.transitions).unwrap();
+        scrub_moment(&project, "s", "cam", &[], 1000.0, &theme.transitions).unwrap();
         assert_eq!(
             camera_view().0,
             CameraState {
@@ -19359,10 +19439,12 @@ mod tests {
     fn scrub_of_a_step_without_motion_has_no_length() {
         let project = scrub_project();
         let theme = Theme::default();
-        let (_, length) = scrub_moment(&project, "s", "say", 100.0, &theme.transitions).unwrap();
+        let (_, length) =
+            scrub_moment(&project, "s", "say", &[], 100.0, &theme.transitions).unwrap();
         assert_eq!(length, 0.0);
         assert_eq!(scrub_at(), Some(0.0));
-        let missing = scrub_moment(&project, "s", "nope", 0.0, &theme.transitions).unwrap_err();
+        let missing =
+            scrub_moment(&project, "s", "nope", &[], 0.0, &theme.transitions).unwrap_err();
         assert!(missing.contains("unknown step"), "{missing}");
         scrub_clear();
     }

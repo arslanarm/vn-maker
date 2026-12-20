@@ -32,7 +32,11 @@ stage; close it with **✕** to return to where you were.
   its tooltip names them, for example "Play from here: Rooftop, moment 2"
   («Играть отсюда: Rooftop, момент 2»). From the other places it starts the
   scene from its beginning. It plays what you see now, including changes you
-  have not saved yet, and it never saves them for you.
+  have not saved yet, and it never saves them for you. The game starts on the
+  same stage the moment's picture shows: what the earlier moments put there and,
+  in a scene that opens on the previous scene's stage ("Shown: background as at
+  the end of "Rooftop"", «Показано: фон — как в конце «Rooftop»»), that stage
+  too.
 - **Problems** (on the rail) lists what needs fixing. Click a line to go to the
   setting it talks about. The export will not run while there are errors.
 

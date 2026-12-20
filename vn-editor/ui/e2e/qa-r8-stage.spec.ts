@@ -83,3 +83,27 @@ for (const locale of ["en", "ru"] as const) {
     await expect(page.getByTestId("preview-assumed")).toContainText("Rooftop");
   });
 }
+
+for (const locale of ["en", "ru"] as const) {
+  test(`#f7na4bzp: Play from moment 1 of a scene with a lead-in starts on the stage its still shows (${locale})`, async ({ page }) => {
+    await openDemo(page, locale);
+    await page.getByRole("button", { name: "Talking with Anna" }).first().click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().sceneId)).toBe("talk");
+    // The still says it opens on Rooftop's stage...
+    await expect(page.getByTestId("preview-assumed")).toContainText("Rooftop");
+    await expect(page.getByTestId("moment-0")).toHaveClass(/active/);
+    await page.getByRole("button", { name: locale === "ru" ? "Играть отсюда" : "Play from here" }).click();
+    // ...and play starts there: Rooftop's background, then the scene's own steps.
+    const player = page.frameLocator('iframe[src*="scene="]');
+    await expect(player.getByTestId("mock-start-bg")).toHaveText("assets/images/bg_rooftop.png");
+  });
+
+  test(`#f7na4bzp: Play from a scene without a lead-in starts as before (${locale})`, async ({ page }) => {
+    await openDemo(page, locale);
+    // Rooftop is the start scene: moment 1 plays from a clean stage, no start stage reported.
+    await page.getByRole("button", { name: locale === "ru" ? "Играть отсюда" : "Play from here" }).click();
+    const frame = page.locator('iframe[src*="scene="]');
+    await expect(frame).toHaveAttribute("src", /scene=rooftop/);
+    expect(await frame.getAttribute("src")).not.toContain("bg=");
+  });
+}

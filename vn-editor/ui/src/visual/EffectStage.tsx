@@ -8,6 +8,7 @@ import { ScrubBar, type ScrubMode } from "./ScrubBar";
 import { sceneChangeScrub } from "./sceneScrub";
 import type { ScrubAnswer } from "./stageProtocol";
 import { useStage } from "./stageSession";
+import { playerLeadIn } from "../scene/leadIn";
 import { autoplayFor, prefersReducedMotion, scrubModeFor, type EffectTarget } from "./effectTarget";
 
 export function EffectStage({ sceneId, effect, revision, idle = false, knownDurationMs = 0, onWatch, onPlay }: {
@@ -30,6 +31,7 @@ export function EffectStage({ sceneId, effect, revision, idle = false, knownDura
   const stageMode = useStage((state) => state.mode);
   const playerScrubs = useStage((state) => state.effectScrub);
   const playerScrubsScenes = useStage((state) => state.sceneScrub);
+  const playerLeadsIn = useStage((state) => state.stillLeadIn);
   const project = useEditor((state) => state.snapshot?.project);
   const [duration, setDuration] = useState(0);
   const [time, setTime] = useState(0);
@@ -56,7 +58,7 @@ export function EffectStage({ sceneId, effect, revision, idle = false, knownDura
   const scrubs = asksPlayer;
   const ask = (timeMs: number): Promise<ScrubAnswer | null> => {
     if (!client) return Promise.resolve(null);
-    if (!isScene) return client.scrub(sceneId, effect.stepId, timeMs);
+    if (!isScene) return client.scrub(sceneId, effect.stepId, timeMs, project ? playerLeadIn(project as never, sceneId, playerLeadsIn) : []);
     if (!change) return Promise.resolve({ ok: false, error: "no scene change" });
     return client.scrubScene(change, timeMs);
   };

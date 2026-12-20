@@ -23,7 +23,7 @@ import { firstPicture } from "../visual/stageProtocol";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 import { momentForStep } from "../scene/moments";
 import { useStage } from "../visual/stageSession";
-import { carriedOver, inboundScenes, leadInChain } from "../scene/leadIn";
+import { carriedOver, inboundScenes, playerLeadIn } from "../scene/leadIn";
 import { EffectStage } from "../visual/EffectStage";
 import { CameraOnStage } from "../visual/CameraStage";
 import { scrubModeFor, type EffectTarget } from "../visual/effectTarget";
@@ -101,7 +101,7 @@ export function StepPreview({
   const stillLeadIn = useStage((state) => state.stillLeadIn);
   // Joined, so the state is built again only when the chain itself changes
   // (not when a scene nothing leads into learns the player's capabilities).
-  const leadInKey = stillLeadIn && snapshot?.project ? leadInChain(snapshot.project, scene.id).join("\u0000") : "";
+  const leadInKey = snapshot?.project ? playerLeadIn(snapshot.project, scene.id, stillLeadIn).join("\u0000") : "";
   const generation = useRef(0);
   const contentKey = useRef("");
   const loadedScreens = useRef("");

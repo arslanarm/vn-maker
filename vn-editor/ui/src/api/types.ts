@@ -308,7 +308,7 @@ export interface EditorApi {
     onProgress?: (message: string) => void,
   ): Promise<ExportReport>;
   revealExport(): Promise<void>;
-  previewStart(req: { start_scene: string; start_step?: string; project_json?: string; theme_json?: string | null; screens_json?: string | null }): Promise<PreviewInfo>;
+  previewStart(req: { start_scene: string; start_step?: string; lead_in?: string[]; project_json?: string; theme_json?: string | null; screens_json?: string | null }): Promise<PreviewInfo>;
   previewStill(req: { scene: string; step_id?: string; play?: boolean; project_json?: string; theme_json?: string | null; screens_json?: string | null; generation?: string }): Promise<PreviewInfo>;
   previewStillCleanup(req: { keep: string[] }): Promise<void>;
   /** Save a full StylePreset document (metadata plus `theme` patch) as canonical `.vnstyle.json`; resolves the chosen file name or `"cancelled"`. */

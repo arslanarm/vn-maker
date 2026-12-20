@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { EditorApi, ProjectSnapshot, ValidationReport } from "../api/types";
 import { createEditorStore } from "./editor";
 import { DEFAULT_THEME } from "../theme/defaults";
+import { setPlayerTakesLeadIn } from "../visual/playerLeadInSupport";
 
 const snapshot: ProjectSnapshot = {
   project: {
@@ -414,6 +415,34 @@ describe("save before export", () => {
       }),
     );
     expect(store.getState().preview?.mock).toBe(true);
+  });
+
+  it("Play from a scene sends the lead-in its still gets, only to a player that takes one (#f7na4bzp)", async () => {
+    const client = api();
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    store.getState().mutateProject((project) => ({
+      ...project,
+      scenes: {
+        start: { ...project.scenes.start, exit: { type: "goto", scene: "next" } },
+        next: { id: "next", title: "Next", graph_pos: { x: 1, y: 0 }, steps: [], exit: { type: "end" } },
+      },
+    }) as never);
+    store.getState().selectScene("next");
+    client.previewStart = vi.fn(async () => ({ url: "/mock-player/index.html?scene=next", mock: true }));
+    setPlayerTakesLeadIn(true);
+    await store.getState().startPreview();
+    expect(client.previewStart).toHaveBeenLastCalledWith(expect.objectContaining({ start_scene: "next", lead_in: ["start"] }));
+    // An older player: no lead-in, as before.
+    setPlayerTakesLeadIn(false);
+    await store.getState().startPreview();
+    expect(client.previewStart).toHaveBeenLastCalledWith(expect.not.objectContaining({ lead_in: expect.anything() }));
+    // The start scene has none.
+    setPlayerTakesLeadIn(true);
+    store.getState().selectScene("start");
+    await store.getState().startPreview();
+    expect(client.previewStart).toHaveBeenLastCalledWith(expect.not.objectContaining({ lead_in: expect.anything() }));
+    setPlayerTakesLeadIn(false);
   });
 
   it("patchScreens updates the unsaved snapshot seen by live previews", async () => {
