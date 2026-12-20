@@ -17,6 +17,17 @@ const view = (page: Page) =>
     return { dirty: s.dirty, canUndo: s.canUndo, visualHelpRow: s.visualHelpRow };
   });
 
+/**
+ * Clicks the middle of a part of the help screen where the preview drew it
+ * (the mock lays it out like the player and reports these same rects).
+ */
+async function clickDrawn(page: Page, selector: string) {
+  const drawn = page.frameLocator('iframe[title="player-preview"]').locator(selector);
+  await expect(drawn).toBeVisible();
+  const box = (await drawn.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
 for (const lang of ["en", "ru"] as const) {
   test(`${lang}: clicking a help row edits that row with "Row N of M" and a thin frame (no dirty/undo)`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -32,9 +43,8 @@ for (const lang of ["en", "ru"] as const) {
     expect(beforeView.dirty).toBe(false);
     expect(beforeView.canUndo).toBe(false);
 
-    // Third of the mock's five help rows (the player's row rectangles: 0.32 + row * 0.09).
-    const box = (await overlay.boundingBox())!;
-    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.545);
+    // The third of the five rows of «Клавиши», where the preview drew it.
+    await clickDrawn(page, '[data-mock-help-row="2"]');
     await expect.poll(async () => (await view(page)).visualHelpRow).toEqual({ section: 0, row: 2 });
     const inspector = page.getByTestId("v2-inspector");
     await expect(inspector).toHaveAttribute("data-owner", "help.rows");
@@ -106,9 +116,8 @@ test("en: clicking the Tips tab in the preview switches the help tab and edits i
   await page.getByTestId("strip-card-help").click();
   const overlay = page.getByTestId("visual-overlay");
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
-  const box = (await overlay.boundingBox())!;
-  // The mock's two help tabs: second one at 0.5..0.91, y 0.18..0.28.
-  await page.mouse.click(box.x + box.width * 0.705, box.y + box.height * 0.23);
+  // The second of the two tabs, where the preview drew it.
+  await clickDrawn(page, '[data-mock-help-tab="1"]');
   await expect.poll(async () => {
     const s = await page.evaluate(() => {
       const st = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { visualSelectedId: string | null; visualHelpTab: number; visualHelpRow: unknown; dirty: boolean; canUndo: boolean } } }).__VN_EDITOR_STORE__.getState();
@@ -128,14 +137,13 @@ test("en: clicking the Tips tab in the preview switches the help tab and edits i
   await expect.poll(async () => (await screens(page)).help[1].title).toBe("Tips renamed");
   expect((await screens(page)).help[0].title).toBe(before.help[0].title);
   // Choosing another element on Help resets the row but keeps the tab.
-  const boxAfter = (await overlay.boundingBox())!;
-  await page.mouse.click(boxAfter.x + boxAfter.width * 0.15, boxAfter.y + boxAfter.height * 0.88);
+  await clickDrawn(page, '[data-mock-help="back"]');
   await expect.poll(async () => (await view(page)).visualHelpRow).toBeNull();
   await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", /help_tab=1/);
   // After the tab1 preview loads, its third row is row 3 of 4 and has the thin frame.
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
-  const box2 = (await overlay.boundingBox())!;
-  await page.mouse.click(box2.x + box2.width * 0.5, box2.y + box2.height * 0.545);
+  await expect(page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-help="tabs"]')).toHaveAttribute("data-mock-help-shown", "1");
+  await clickDrawn(page, '[data-mock-help-row="2"]');
   await expect.poll(async () => (await view(page)).visualHelpRow).toEqual({ section: 1, row: 2 });
   await expect(inspector.locator(".v2-inspector-group h4").filter({ hasText: "Row 3 of 4" })).toHaveText("Row 3 of 4");
   await expect(page.getByTestId("visual-outline-row")).toHaveAttribute("data-visual-row", "2");
