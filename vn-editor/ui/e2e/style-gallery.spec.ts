@@ -38,7 +38,17 @@ async function storeState(page: Page): Promise<StoreState> {
 }
 
 async function clickCard(page: Page, id: string) {
-  await page.getByTestId(`style-card-${id}`).locator("button.style-card-main").click();
+  const card = page.getByTestId(`style-card-${id}`);
+  const detail = page.getByTestId("style-detail");
+  // A click can land while a live thumbnail/preview swap is redrawing the
+  // card (#i5kcujrk): setting the same style again is harmless, so retry the
+  // click until the detail shows that style.
+  await expect(async () => {
+    if ((await detail.getAttribute("data-style-id")) !== id) {
+      await card.locator("button.style-card-main").click();
+    }
+    await expect(detail).toHaveAttribute("data-style-id", id, { timeout: 1500 });
+  }).toPass({ timeout: 10_000 });
 }
 
 async function importFile(page: Page, file: string) {
