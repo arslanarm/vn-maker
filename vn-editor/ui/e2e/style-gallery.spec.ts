@@ -44,7 +44,8 @@ async function clickCard(page: Page, id: string) {
   // card (#i5kcujrk): setting the same style again is harmless, so retry the
   // click until the detail shows that style.
   await expect(async () => {
-    if ((await detail.getAttribute("data-style-id")) !== id) {
+    const current = await detail.evaluateAll((nodes) => nodes[0]?.getAttribute("data-style-id") ?? null);
+    if (current !== id) {
       await card.locator("button.style-card-main").click();
     }
     await expect(detail).toHaveAttribute("data-style-id", id, { timeout: 1500 });
