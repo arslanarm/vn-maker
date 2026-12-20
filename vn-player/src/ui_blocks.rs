@@ -227,6 +227,7 @@ pub struct SettingsGeometry {
 /// Geometry for a flat settings screen: heading at the top, hint at the bottom,
 /// rows fitted between them with gaps. Rows shrink to fit so heading, rows and
 /// hint never overlap at any aspect/scale.
+#[allow(clippy::too_many_arguments)]
 pub fn settings_geometry(
     area: Area,
     heading_size: f32,
@@ -1047,12 +1048,14 @@ mod tests {
                 w,
                 h,
             };
-            let mut spec = TabBarSpec::default();
-            spec.style = ButtonStyle {
-                variant: vn_core::theme::ButtonVariant::Text,
-                ..ButtonStyle::default()
+            let mut spec = TabBarSpec {
+                style: ButtonStyle {
+                    variant: vn_core::theme::ButtonVariant::Text,
+                    ..ButtonStyle::default()
+                },
+                gap: 10.0,
+                ..TabBarSpec::default()
             };
-            spec.gap = 10.0;
             let hrects = tab_bar_rects(area, &spec, &[80.0, 60.0], &lay);
             assert_eq!(hrects.len(), 2);
             assert!(hrects[1].x >= hrects[0].x + hrects[0].w);

@@ -128,7 +128,7 @@ where
         }
         // Hotspot screens are driven by story state; current runtime has no
         // dedicated screen variant, so restore a blank screen there.
-        Event::Hotspots { .. } | Event::End | _ => {
+        _ => {
             ui.story_screen = StoryScreen::Blank;
         }
     }
@@ -194,7 +194,7 @@ mod tests {
         };
         let mut audio = Audio::new(HashMap::new());
         audio.unlocked = true;
-        let mut persistent = Persistent::default();
+        let persistent = Persistent::default();
         set_pump_stalled(false);
         let event = story.rollback().unwrap_or(Event::End);
         settle(&story, &mut ui, &mut audio, &persistent);
@@ -255,7 +255,7 @@ mod tests {
             retired_textures: crate::ui_blocks::DeferredDrop::new(),
         };
         let mut audio = Audio::new(HashMap::new());
-        let mut persistent = Persistent::default();
+        let persistent = Persistent::default();
         loop {
             if matches!(story.advance(), Event::Line { .. }) {
                 break;

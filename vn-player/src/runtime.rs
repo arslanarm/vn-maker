@@ -674,15 +674,12 @@ async fn run_loaded(
         crate::control_sounds::begin_frame();
         let intent = if fullscreen_intent.toggle && crate::options::fullscreen_enabled() {
             Intent::ToggleFullscreen
-        } else if swallow_confirm {
-            Intent::None
-        } else if crate::preview::still() {
-            Intent::None
-        } else if hidden_consume {
-            Intent::None
-        } else if consume_advance {
-            Intent::None
-        } else if camera_waiting() && !ui.skip_mode {
+        } else if swallow_confirm
+            || crate::preview::still()
+            || hidden_consume
+            || consume_advance
+            || (camera_waiting() && !ui.skip_mode)
+        {
             Intent::None
         } else if let Some(menu) = &mut ui.menu {
             hotspots_ui::reset_cursor();
@@ -1165,9 +1162,11 @@ fn visual_preview_context(
     }
 }
 
+// Native saves the file, the web downloads it: each build makes one of the two.
 enum ScreenshotOutcome {
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Saved,
-    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    #[allow(dead_code)]
     Downloaded(String),
 }
 
@@ -1587,6 +1586,8 @@ impl Ui {
     }
 }
 
+// One story screen at a time; boxing the line would only add indirection.
+#[allow(clippy::large_enum_variant)]
 #[derive(Default)]
 enum StoryScreen {
     #[default]
@@ -4763,8 +4764,7 @@ fn cycle_player_font(settings: &mut Settings, theme: &Theme) {
     settings.player_font = ids[(current + 1) % ids.len()].clone();
 }
 
-/// Consume events until a screen worth showing is reached.
-
+/// The story screen for a choice, if there is one, else for a line.
 fn make_still_screen(
     line: Option<vn_core::story::BacklogLine>,
     choice: Option<Vec<vn_core::story::ChoiceView>>,
@@ -4957,6 +4957,7 @@ fn story_from_preview_setup<'a>(
 /// Apply a queued `swap_project` request: parse + validate project/theme,
 /// recreate Story through `with_transition_defaults`, keep the texture cache
 /// (`ui.textures` untouched) and keep the last good frame on any error.
+#[allow(clippy::too_many_arguments)]
 fn apply_swap_request(
     bundle: &Bundle,
     project: &mut &'static vn_core::Project,
@@ -8372,6 +8373,7 @@ fn world_camera(rt: &RenderTarget, sw: f32, sh: f32) {
     set_camera(&cam);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_world_texture(
     texture: &Texture2D,
     sw: f32,
@@ -9451,6 +9453,7 @@ fn capture_blurred_game_frame(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_world(
     story: &Story,
     screen: &StoryScreen,
@@ -10511,6 +10514,7 @@ fn measure_name_text(font: &Font, size: u16, text: &str) -> NameMetrics {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_dialogue(
     dialogue: &Dialogue,
     fonts: &FontRoles,
@@ -10860,6 +10864,7 @@ fn choice_overlay(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_choice(
     options: &[ChoiceView],
     selected: usize,
@@ -11005,6 +11010,8 @@ const MAX_OUTLINE_OFFSETS: usize = 5000;
 /// rings spaced 1 px apart with points at most 1 px apart along each ring,
 /// plus the centre. The copied caption is cached in render targets, so this
 /// dense sampling is paid only when a new glyph appears, not every frame.
+// `!(width > 0.0)` also turns a NaN width away.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 fn outline_offsets(width: f32, _stroke: f32) -> Vec<(f32, f32)> {
     if !(width > 0.0) {
         return Vec::new();
@@ -11032,6 +11039,8 @@ fn outline_offsets(width: f32, _stroke: f32) -> Vec<(f32, f32)> {
 
 /// Faux-italic outline ring: keep the outer boundary dense (smooth silhouette)
 /// and sample the interior more coarsely, where shifted glyph copies overlap.
+// `!(width > 0.0)` also turns a NaN width away.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 fn italic_outline_offsets(width: f32) -> Vec<(f32, f32)> {
     if !(width > 0.0) {
         return Vec::new();
@@ -12783,11 +12792,10 @@ fn draw_slot_grid_cards(
         return;
     }
     let rects = slot_grid_rects(theme, layout, visible);
-    for local in 0..visible {
+    for (local, &rect) in rects.iter().enumerate().take(visible) {
         let index = scroll + local;
         let slot = slots.get(index).and_then(Option::as_ref);
         let enabled = !load || slot.is_some();
-        let rect = rects[local];
         let active = index == selected && enabled;
         let title = slot
             .map(|slot| format!("{}. {}", index + 1, clip(&slot.scene_title, 28)))
@@ -13212,9 +13220,6 @@ fn settings_tab_index(count: usize) -> usize {
     }
 }
 
-/// Horizontal slider track inside each settings row.
-
-#[allow(clippy::too_many_arguments)]
 fn setting_label(theme: &Theme, index: usize) -> String {
     let x = &theme.strings.settings;
     match index {

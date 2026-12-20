@@ -1773,9 +1773,11 @@ mod tests {
         // Hint is hidden without an eligible required target.
         assert!(hint_control_visible(true));
         assert!(!hint_control_visible(false));
-        let mut hint = vn_core::theme::HintButton::default();
-        hint.image = Some("assets/images/hint.png".into());
-        hint.hover_image = Some("assets/images/hint_hover.png".into());
+        let mut hint = vn_core::theme::HintButton {
+            image: Some("assets/images/hint.png".into()),
+            hover_image: Some("assets/images/hint_hover.png".into()),
+            ..Default::default()
+        };
         assert_eq!(
             hint_button_art(&hint, true, false),
             Some("assets/images/hint.png")

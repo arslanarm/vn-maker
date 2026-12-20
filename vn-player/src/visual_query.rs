@@ -106,6 +106,8 @@ pub enum TitleText {
 
 /// What the running player adds to the pure geometry. Everything is optional so
 /// native tests can leave out what they do not need.
+// The callbacks are spelled out where they are used; aliases would only rename them.
+#[allow(clippy::type_complexity)]
 #[derive(Clone, Copy, Default)]
 pub struct QueryEnv<'a> {
     /// The story on screen. Without it the preview state is simulated from the
@@ -453,6 +455,7 @@ fn label_width(text: &str, size: f32) -> f32 {
     text.chars().count() as f32 * size * 0.58
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push(
     out: &mut Vec<VisualElementRect>,
     id: &str,
@@ -686,6 +689,7 @@ fn push_title_text(
 
 /// The text's metrics from the running player. Without them (native tests)
 /// the width is estimated and the frame stays the layout box.
+#[allow(clippy::type_complexity)]
 fn title_text_metrics(
     measure: Option<&dyn Fn(TitleText, &str) -> NameMetrics>,
     kind: TitleText,
@@ -698,6 +702,7 @@ fn title_text_metrics(
     }
 }
 
+#[allow(clippy::type_complexity)]
 #[allow(clippy::too_many_arguments)]
 fn title_screen(
     out: &mut Vec<VisualElementRect>,
@@ -1753,7 +1758,7 @@ fn help_screen(
             None,
         );
     }
-    for row in &geom.rows {
+    if let Some(row) = geom.rows.first() {
         push(
             out,
             "help.rows",
@@ -1764,7 +1769,6 @@ fn help_screen(
             state,
             None,
         );
-        break;
     }
     push(
         out,
@@ -3526,7 +3530,7 @@ mod tests {
     fn cached_logo_dims_loads_once_per_content_hash_and_never_without_logo() {
         let mut cache = None;
         let calls = std::cell::Cell::new(0);
-        let mut load = |path: &str| {
+        let load = |path: &str| {
             calls.set(calls.get() + 1);
             assert_eq!(path, "a.png");
             Some((10.0, 20.0))
