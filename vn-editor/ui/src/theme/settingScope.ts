@@ -19,7 +19,9 @@ const under = (roots: string) => new RegExp(`^(${roots})([.[]|$)`);
 // Theme paths, inspector owners and `screens.json` paths (`credits[]…`,
 // `jukebox.tracks[]…`, `achievements[]…`, `extras_order`) share the table.
 const RULES: readonly [RegExp, SettingScope][] = [
-  [under("game|dialogue|quick_bar|choices|captions|inserts|hotspots|toasts|transitions|strings\\.quick"), "game"],
+  // Toasts also show on the menu screens (saved, loaded…).
+  [under("game\\.toast|toasts"), "all"],
+  [under("game|dialogue|quick_bar|choices|captions|inserts|hotspots|transitions|strings\\.quick"), "game"],
   [under("title"), "title"],
   [under("extras\\.credits|credits|strings\\.headings\\.asset_credits|strings\\.headings\\.other_licences"), "credits"],
   [under("extras|jukebox|achievements|extras_order"), "extras"],

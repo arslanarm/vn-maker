@@ -50,6 +50,8 @@ describe("setting scope", () => {
       ["options.tabs", "On the Settings screen", "На экране «Настройки»"],
       ["splash.text.disclaimer", "On the Splash screen", "На экране «Заставка»"],
       ["menus.buttons", "On all screens", "На всех экранах"],
+      ["game.toast", "On all screens", "На всех экранах"],
+      ["toasts.color", "On all screens", "На всех экранах"],
       ["fonts.ui.path", "On all screens", "На всех экранах"],
       ["something.new", "On all screens", "На всех экранах"],
     ];

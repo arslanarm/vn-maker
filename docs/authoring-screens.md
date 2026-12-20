@@ -263,7 +263,8 @@ violet line under the panel title says where the change shows in the game:
   «Титры») or **On the Save and Load screens** (На экранах «Сохранение» и
   «Загрузка»): only there.
 - **On all screens** (На всех экранах): the shared look of the menus (buttons,
-  headings, sliders, switches), fonts and the game window.
+  headings, sliders, switches), short messages such as "Quick saved", fonts and
+  the game window.
 
 - Point at a setting to read what it does at the bottom of the panel.
 - A changed setting has a reset button that returns it to the original look.
