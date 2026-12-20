@@ -362,8 +362,12 @@ for (const lang of LANGS) {
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     // The frame gives way to the player's own picture, half-way through the move.
     await expect(page.getByTestId("camera-frame")).toHaveCount(0);
-    await expect.poll(async () => Number((await mockScrub(page).getAttribute("data-mock-scrub"))?.split("@")[1] ?? 0)).toBeGreaterThan(300);
-    expect((await mockScrub(page).getAttribute("data-mock-scrub"))?.startsWith(`${cameraId}@`)).toBe(true);
+    await expect
+      .poll(async () => {
+        const value = await mockScrub(page).getAttribute("data-mock-scrub");
+        return value?.startsWith(`${cameraId}@`) ? Number(value.split("@")[1]) : 0;
+      })
+      .toBeGreaterThan(300);
     await expect(page.getByTestId("scrub-bar")).toHaveAttribute("data-mode", "scrub");
     await expect.poll(async () => Number(await track.getAttribute("aria-valuenow"))).toBeGreaterThan(0.3);
   });
