@@ -1758,11 +1758,14 @@ fn help_screen(
             None,
         );
     }
-    if let Some(row) = geom.rows.first() {
+    // One element for every row, like the tabs: its settings style all rows,
+    // so its frame and hit area cover them all (#tnbu9tpg).
+    if !geom.rows.is_empty() {
+        let rows: Vec<Area> = geom.rows.iter().map(|row| row.row).collect();
         push(
             out,
             "help.rows",
-            row.row,
+            union(&rows),
             theme,
             screens,
             screen,
@@ -2783,6 +2786,61 @@ mod tests {
                 assert_query_matches_geometry(&theme, screen, state, 1024.0, 768.0);
             }
             assert!(!screens.help.is_empty());
+        }
+    }
+
+    #[test]
+    fn help_rows_frame_and_hit_area_cover_every_row() {
+        let theme = Theme::default();
+        let project = demo_project();
+        let screens = demo_screens();
+        let snap = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "help",
+            "help",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            None,
+        );
+        let sections = &screens.help;
+        let rows = sections[0].rows.len();
+        assert!(
+            rows >= 2,
+            "the demo's first help section needs several rows"
+        );
+        let size = snap.layout.font_size(theme.help.tabs.style.text.size) as f32;
+        let widths: Vec<f32> = sections
+            .iter()
+            .map(|s| label_width(&s.title, size))
+            .collect();
+        let geom = crate::runtime::screens_ui::help_geometry(&snap.layout, &theme, &widths, rows);
+        assert_eq!(geom.rows.len(), rows);
+        let element = snap.elements.iter().find(|e| e.id == "help.rows").unwrap();
+        let all: Vec<Area> = geom.rows.iter().map(|row| row.row).collect();
+        assert_eq!(element.rect, union(&all));
+        for row in &geom.rows {
+            let r = row.row;
+            assert!(r.x >= element.rect.x && r.y >= element.rect.y);
+            assert!(r.x + r.w <= element.rect.x + element.rect.w + 1e-3);
+            assert!(r.y + r.h <= element.rect.y + element.rect.h + 1e-3);
+            // A click in the middle of any row picks the rows element.
+            let hit = visual_query(
+                &theme,
+                &project,
+                Some(&screens),
+                "help",
+                "help",
+                (1280.0, 720.0),
+                VisualOp::ElementAt,
+                Some(r.x + r.w * 0.5),
+                Some(r.y + r.h * 0.5),
+                None,
+            );
+            assert_eq!(hit.at.unwrap().id, "help.rows");
         }
     }
 
