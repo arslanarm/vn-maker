@@ -106,12 +106,14 @@ type Case = {
   dy: number;
   /** Has «Reset position» (a dragged quick menu offers its own way back instead). */
   reset: boolean;
+  /** The still address's parameter that carries its offset (`mock.ts`). */
+  param: string;
 };
 
 const CASES: Case[] = [
-  { id: "title.title", card: "title", read: (t) => t?.title?.title_positioning, node: '[data-mock-text="title.title"]', ink: true, dx: 60, dy: 40, reset: true },
-  { id: "game.dialogue.box", card: "game", read: (t) => t?.dialogue?.box?.positioning, node: '[data-mock-place="game.dialogue.box"]', at: [0.95, 0.8], dx: -24, dy: -50, reset: true },
-  { id: "game.quick.inline", card: "game", read: (t) => t?.quick_bar?.positioning, node: '[data-mock-place="game.quick.inline"]', at: [0.004, 0.15], dx: 40, dy: -80, reset: false },
+  { id: "title.title", card: "title", read: (t) => t?.title?.title_positioning, node: '[data-mock-text="title.title"]', ink: true, dx: 60, dy: 40, reset: true, param: "title_off" },
+  { id: "game.dialogue.box", card: "game", read: (t) => t?.dialogue?.box?.positioning, node: '[data-mock-place="game.dialogue.box"]', at: [0.95, 0.8], dx: -24, dy: -50, reset: true, param: "dlg_off" },
+  { id: "game.quick.inline", card: "game", read: (t) => t?.quick_bar?.positioning, node: '[data-mock-place="game.quick.inline"]', at: [0.004, 0.15], dx: 40, dy: -80, reset: false, param: "qb_off" },
 ];
 
 for (const lang of ["en", "ru"] as Lang[]) {
@@ -136,6 +138,9 @@ for (const lang of ["en", "ru"] as Lang[]) {
       await dragMove(page, c.dx, c.dy);
       await expect.poll(async () => c.read(await store(page)) ?? null).not.toBeNull();
       await settled(page, dragged);
+      // Then it reloads at an address with the offset: measure that one.
+      await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", new RegExp(`${c.param}=`));
+      await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
       await expect(selected).toHaveAttribute("data-visual-element-id", c.id);
 
       // The frame, and what is drawn, both moved by the drag.
@@ -148,6 +153,8 @@ for (const lang of ["en", "ru"] as Lang[]) {
       await page.getByTestId("visual-reset-position").click();
       await expect.poll(async () => c.read(await store(page)) ?? null).toBeNull();
       await settled(page, moved);
+      await expect(page.locator('iframe[title="player-preview"]')).not.toHaveAttribute("src", new RegExp(`${c.param}=`));
+      await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
       await movedBy(() => drawn(page, c.node, c.ink), before, 0, 0);
       await movedBy(() => box(selected), frameBefore, 0, 0);
     });
