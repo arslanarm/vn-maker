@@ -24,7 +24,8 @@ const NOTHING: Earlier = { moments: new Set(), look: new Set() };
 
 /** Theme fields that are a whole screen's background picture (vn-core
  * `Title.background`, `Menus.background_images`). Every other theme or
- * screens picture is an interface detail. Keep this list here, by field. */
+ * screens picture is an interface detail. Keep this list here, by field.
+ * A new screen-background field in vn-core → add it here. */
 export const SCREEN_BACKGROUNDS: readonly string[] = [
   "title.background",
   "menus.background_images.pause",
