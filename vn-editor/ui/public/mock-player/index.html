@@ -826,7 +826,7 @@
         const inline = stage.querySelector('[data-mock-place="game.quick.inline"]');
         if (inline) {
           const show = mode === "inline" && visible.length > 0;
-          inline.style.display = show ? "" : "none";
+          inline.style.display = show ? "flex" : "none";
           if (show) {
             inline.innerHTML = visible.map((button) =>
               `<span data-mock-quick-button="${quickEsc(button.action)}" style="margin:0;padding:0.4% 0.8%;border:1px solid #4a5b7a;border-radius:5px;display:inline-block">${quickEsc(quickLabel(button))}</span>`

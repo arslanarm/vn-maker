@@ -52,6 +52,8 @@ for (const locale of ["en", "ru"] as const) {
     await page.getByTestId("tutorial-show-move_quick_bar").click();
     const overlay = page.getByTestId("visual-overlay");
     await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+    await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
+    await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", /screen=game/);
     // A drawn button of the bar.
     const player = page.frameLocator('iframe[title="player-preview"]');
     const button = (await player.locator('[data-mock-quick-button="backlog"]').boundingBox())!;

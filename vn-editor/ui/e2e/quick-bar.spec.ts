@@ -21,6 +21,9 @@ async function openGame(page: Page, lang: "en" | "ru", card = "game") {
   await page.getByRole("button", { name: lang === "ru" ? "Открыть демо-проект" : "Open demo project" }).click();
   await page.locator(".rail").getByRole("button", { name: lang === "ru" ? "Экраны" : "Screens", exact: true }).click();
   await page.getByTestId(`strip-card-${card}`).click();
+  const preview = page.locator('iframe[title="player-preview"]');
+  await expect(preview).toHaveAttribute("data-preview-screen", card);
+  await expect(preview).toHaveAttribute("data-preview-ready", "1");
   await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1");
 }
 
@@ -98,6 +101,7 @@ for (const lang of ["en", "ru"] as const) {
       store.updateTheme({ ...store.snapshot.theme, quick_bar: { ...store.snapshot.theme.quick_bar, mode: "drawer" } });
     });
     await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", /drawer=1/);
+    await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
     const frame = page.frameLocator('iframe[title="player-preview"]');
     const buttons = frame.locator("[data-mock-quick-button]");
     await expect(buttons).toHaveCount(8);

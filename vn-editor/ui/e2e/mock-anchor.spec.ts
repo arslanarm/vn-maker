@@ -89,7 +89,7 @@ type Case = {
 const CASES: Case[] = [
   { id: "title.title", card: "title", read: (t) => t?.title?.title_positioning, node: '[data-mock-text="title.title"]', ink: true, dx: 60, dy: 40, reset: true },
   { id: "game.dialogue.box", card: "game", read: (t) => t?.dialogue?.box?.positioning, node: '[data-mock-place="game.dialogue.box"]', at: [0.95, 0.8], dx: -24, dy: -50, reset: true },
-  { id: "game.quick.inline", card: "game", read: (t) => t?.quick_bar?.positioning, node: '[data-mock-place="game.quick.inline"]', at: [0.5, 0.5], dx: 40, dy: -80, reset: false },
+  { id: "game.quick.inline", card: "game", read: (t) => t?.quick_bar?.positioning, node: '[data-mock-place="game.quick.inline"]', at: [0.5, 0.05], dx: 40, dy: -80, reset: false },
 ];
 
 for (const lang of ["en", "ru"] as Lang[]) {
@@ -200,7 +200,7 @@ for (const lang of ["en", "ru"] as Lang[]) {
     const quick = await drawn(page, '[data-mock-place="game.quick.inline"]');
     near(quick.x, want.x, "quick menu x");
     near(quick.y, want.y, "quick menu y");
-    await page.mouse.click(want.x + 30, want.y + 10);
+    await page.mouse.click(quick.x + quick.width / 2, quick.y + 2);
     await expect(selected).toHaveAttribute("data-visual-element-id", "game.quick.inline");
     const bar = await box(selected);
     near(bar.x, want.x, "quick menu frame x", 1.5);
