@@ -146,6 +146,12 @@ if "asset_credits_screen_version" not in template:
 if int(template["asset_credits_screen_version"]) != 1:
     print(f"template.json declares asset credits screen v{template['asset_credits_screen_version']}, expected 1")
     sys.exit(1)
+if "quick_tooltip_strings_version" not in template:
+    print("template.json has no quick_tooltip_strings_version")
+    sys.exit(1)
+if int(template["quick_tooltip_strings_version"]) != 1:
+    print(f"template.json declares quick tooltip strings v{template['quick_tooltip_strings_version']}, expected 1")
+    sys.exit(1)
 if "effect_scrub_version" not in template:
     print("template.json has no effect_scrub_version")
     sys.exit(1)
@@ -429,6 +435,61 @@ PYEOF
     check_asset_credits "$FREE_GAME" no
     echo "asset authors page: older template refused with lines, exports without them; built template packs the page"
     rm -rf "$AC_DIR"
+fi
+
+# Quick menu tooltip words (`quick_tooltip_strings_version`): needed only when
+# the theme changes a tooltip from the built-in English. An older template
+# refuses Russian tooltips in plain words and still exports the default ones;
+# the built template packs the changed words into game.vnb.
+if [ -n "$OLD_TARGET" ]; then
+    echo "==> quick menu tooltips with a $OLD_TARGET template from before quick_tooltip_strings_version"
+    QT_DIR="$OUT/quick-tooltips"
+    rm -rf "$QT_DIR"
+    mkdir -p "$QT_DIR/templates" "$QT_DIR/out-old" "$QT_DIR/out-new" "$QT_DIR/out-default"
+    cp -R examples/demo "$QT_DIR/project"
+    cp -R "dist/templates/$OLD_TARGET" "$QT_DIR/templates/$OLD_TARGET"
+    "$PY" - "$QT_DIR/templates/$OLD_TARGET/template.json" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+meta = json.load(open(path, encoding="utf-8"))
+assert meta.pop("quick_tooltip_strings_version", None) == 1, "built template should declare quick_tooltip_strings_version 1"
+json.dump(meta, open(path, "w", encoding="utf-8"))
+PYEOF
+    "$CLI" "$QT_DIR/project" --target "$OLD_TARGET" --templates "$QT_DIR/templates" --out "$QT_DIR/out-default"
+    echo "older template with the built-in English tooltips: export ok"
+    "$PY" - "$QT_DIR/project/theme.json" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+theme = json.load(open(path, encoding="utf-8"))
+quick = theme.setdefault("strings", {}).setdefault("quick", {})
+quick["quicksave_tooltip"] = "Быстрое сохранение (F5)"
+quick["skip_tooltip"] = "Пропустить прочитанное (удерживайте Ctrl)"
+json.dump(theme, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+    if "$CLI" "$QT_DIR/project" --target "$OLD_TARGET" --templates "$QT_DIR/templates" --out "$QT_DIR/out-old" >"$QT_DIR/old.log" 2>&1; then
+        echo "an older template exported a game with changed quick menu tooltips" >&2; exit 1
+    fi
+    grep -q "quick menu tooltips" "$QT_DIR/old.log" || { echo "older template refused without the plain message:" >&2; cat "$QT_DIR/old.log" >&2; exit 1; }
+    echo "older template refused: $(grep -o 'it shows the quick menu tooltips[^;]*' "$QT_DIR/old.log" | head -n 1)"
+    "$CLI" "$QT_DIR/project" --target "$OLD_TARGET" --templates dist/templates --out "$QT_DIR/out-new"
+    QT_GAME=$(find "$QT_DIR/out-new" -maxdepth 1 \( -name "*-$OLD_TARGET.zip" -o -name "*-$OLD_TARGET.tar.gz" \) | head -n 1)
+    "$PY" - "$QT_GAME" <<'PYEOF'
+import io, json, sys, tarfile, zipfile
+archive = sys.argv[1]
+if archive.endswith(".zip"):
+    with zipfile.ZipFile(archive) as z:
+        bundle = z.read(next(n for n in z.namelist() if n.endswith("game.vnb")))
+else:
+    with tarfile.open(archive) as t:
+        bundle = t.extractfile(next(m for m in t.getmembers() if m.name.endswith("game.vnb"))).read()
+theme = json.loads(zipfile.ZipFile(io.BytesIO(bundle)).read("theme.json").decode("utf-8"))
+quick = theme["strings"]["quick"]
+assert quick["quicksave_tooltip"] == "Быстрое сохранение (F5)", quick
+assert quick["skip_tooltip"] == "Пропустить прочитанное (удерживайте Ctrl)", quick
+print("game.vnb theme carries the Russian quick menu tooltips: ok")
+PYEOF
+    echo "quick menu tooltips: older template refuses changed words, exports defaults; built template packs them"
+    rm -rf "$QT_DIR"
 fi
 
 echo "==> e2e export passed: ${TARGETS[*]}"
