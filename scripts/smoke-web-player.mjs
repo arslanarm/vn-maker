@@ -827,6 +827,15 @@ async function runHotspotsPlaySmoke(browser) {
     const ready = await until((s) => s.scene === ZONES.scene && s.step > 0, "the zones moment");
     const step = ready.step;
 
+    // What the player tells the editor about zone clicks (#zaukrwkt).
+    await page.evaluate(() => {
+      window.__zoneVisits = [];
+      window.addEventListener("message", (event) => {
+        if (event.data?.type === "vn-preview-hotspot-visit") window.__zoneVisits.push(event.data);
+      });
+    });
+    const zoneVisits = () => page.evaluate(() => window.__zoneVisits);
+
     // Without `play` the still is a picture (the editor's stage owns the input).
     const door = centre(ZONES.door);
     await page.mouse.move(door.x, door.y);
@@ -837,6 +846,9 @@ async function runHotspotsPlaySmoke(browser) {
     const picture = await probe();
     if (picture.hotspots || picture.step !== step) {
       throw new Error(`hotspots play: a still without play reacted: ${JSON.stringify(picture)}`);
+    }
+    if ((await zoneVisits()).length) {
+      throw new Error(`hotspots play: a still without play reported a zone click: ${JSON.stringify(await zoneVisits())}`);
     }
 
     // «Как видит игрок»: the editor focuses the frame and sends play.
@@ -853,6 +865,22 @@ async function runHotspotsPlaySmoke(browser) {
     const visited = await until((s) => s.hotspots?.visited.includes("door"), "click → visited");
     if (visited.scene !== ZONES.scene || visited.step !== step) {
       throw new Error(`hotspots play: the click ran the zone's goto: ${JSON.stringify(visited)}`);
+    }
+    // The editor hears which zone, and that a manual step is complete: its
+    // note says what the game would do.
+    const started = Date.now();
+    while (!(await zoneVisits()).length && Date.now() - started < 5000) await page.waitForTimeout(40);
+    const [visit, ...more] = await zoneVisits();
+    if (
+      more.length ||
+      visit?.scene !== ZONES.scene ||
+      visit.hotspot_id !== "door" ||
+      typeof visit.step !== "number" ||
+      visit.view_id !== undefined ||
+      visit.step_complete !== true ||
+      visit.required_left !== 0
+    ) {
+      throw new Error(`hotspots play: the zone click report is wrong: ${JSON.stringify(await zoneVisits())}`);
     }
     // As in the game, the zone last pointed at keeps the keyboard focus.
     await page.mouse.move(away.x, away.y);
@@ -932,7 +960,7 @@ async function main() {
     await runMenuPreviewSwapSmoke(browser);
     console.log("ok: menu previews stay drawn across swaps and card switches (Title/Settings)");
     await runHotspotsPlaySmoke(browser);
-    console.log("ok: «Как видит игрок» on a zones still (hover tooltip, click visited without its action, Space, Tab, H, typing in the editor keeps its focus)");
+    console.log("ok: «Как видит игрок» on a zones still (hover tooltip, click visited without its action and reported to the editor, Space, Tab, H, typing in the editor keeps its focus)");
     if (consoleErrors.length > 0) {
       throw new Error(`console errors / glBindTexture warnings:\n${consoleErrors.join("\n")}`);
     }

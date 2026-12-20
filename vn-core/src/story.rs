@@ -161,6 +161,24 @@ pub struct HotspotKey {
     pub hotspot_id: String,
 }
 
+/// A zone click in the editor's «Как видит игрок» preview
+/// ([`Story::preview_visit_hotspot`]): which zone, and where the game's own
+/// completion rule leaves its step, so the editor can say what would happen.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PreviewHotspotVisit {
+    pub scene: String,
+    /// Index of the hotspots step in the scene.
+    pub step: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub view_id: Option<String>,
+    pub hotspot_id: String,
+    /// The click completes the step (manual completion, or the last required
+    /// zone): a `continue` would move the story on.
+    pub step_complete: bool,
+    /// Required zones of the step, in every view, still not visited.
+    pub required_left: usize,
+}
+
 /// Pending hotspots screen. `step` is the hotspots step index; `step_id` is
 /// stable when present. `current_view` is set for multi-view investigation.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -2030,10 +2048,43 @@ impl<'a> Story<'a> {
     /// The editor's «Как видит игрок» preview: mark the hotspot at `index` (in
     /// the last emitted list) visited, as a click in the game would, without
     /// its effects or its `then`, so the preview stays on its step (#hmr64dus).
-    pub fn preview_visit_hotspot(&mut self, index: usize) -> Result<(), StoryError> {
-        let (key, _, _, _) = self.chosen_hotspot(index)?;
-        self.state.visited_hotspots.insert(key);
-        Ok(())
+    ///
+    /// Returns what the click did, so the editor can tell the artist what the
+    /// game would do next (#zaukrwkt).
+    pub fn preview_visit_hotspot(
+        &mut self,
+        index: usize,
+    ) -> Result<PreviewHotspotVisit, StoryError> {
+        let (key, _, step, pending) = self.chosen_hotspot(index)?;
+        let scene = self
+            .project
+            .scene(&pending.scene)
+            .ok_or_else(|| StoryError::UnknownScene {
+                id: pending.scene.clone(),
+            })?;
+        self.state.visited_hotspots.insert(key.clone());
+        let (step_complete, required_left) =
+            self.hotspot_step_completion(scene, &step, pending.step);
+        Ok(PreviewHotspotVisit {
+            scene: key.scene,
+            step: pending.step,
+            view_id: key.view_id,
+            hotspot_id: key.hotspot_id,
+            step_complete,
+            required_left,
+        })
+    }
+
+    /// After a click on the pending step: whether the step is complete (as
+    /// `choose_hotspot` decides for `continue`) and how many required hotspots
+    /// are still unvisited, across all views.
+    fn hotspot_step_completion(&self, scene: &Scene, step: &Step, index: usize) -> (bool, usize) {
+        let Step::Hotspots { complete, .. } = step else {
+            return (false, 0);
+        };
+        let (done, total) = self.hotspot_progress_for(scene, step, index);
+        let step_complete = *complete == HotspotComplete::Manual || (total > 0 && done >= total);
+        (step_complete, total.saturating_sub(done))
     }
 
     /// The hotspot at `index` in the last emitted list of the pending step: its
@@ -2102,8 +2153,7 @@ impl<'a> Story<'a> {
         for effect in &hotspot.effects {
             apply_effect(&mut self.state.variables, effect.clone());
         }
-        let (done, total) = self.hotspot_progress_for(scene, &step, pending.step);
-        let step_complete = *complete == HotspotComplete::Manual || (total > 0 && done >= total);
+        let (step_complete, _) = self.hotspot_step_completion(scene, &step, pending.step);
         match hotspot
             .then
             .unwrap_or(HotspotThen::Continue(crate::model::ContinueWord::Continue))
