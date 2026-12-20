@@ -16,7 +16,6 @@ for (const lang of ["en", "ru"] as const) {
     const title = page.getByTestId("project-title");
     await expect(title).toBeVisible();
     if (lang === "en") await page.getByTestId("language-switch").selectOption("en");
-    await rename(page, "Ваша первая новелла");
 
     await expect(title).toHaveText("Ваша первая новелла");
     await expect.poll(() => title.evaluate((n) => n.scrollWidth > n.clientWidth)).toBe(true);
