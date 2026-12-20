@@ -648,11 +648,10 @@ export function Shell() {
                           if (added?.type === "camera") openEffect({ stepId: added.id, kind: "camera" });
                         }
                       }}
-                      onMode={() => setStripMode((current) => {
-                        const next = current === "moments" ? "steps" : "moments";
+                      onMode={(next) => {
+                        setStripMode(next);
                         if (next === "moments") setScenePanel(null);
-                        return next;
-                      })}
+                      }}
                     />
                   ) : tab === "theme" || tab === "scenes" ? (
                     <>
