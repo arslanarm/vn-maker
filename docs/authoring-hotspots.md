@@ -348,10 +348,16 @@ look the same. Set them again if you want them.
   checks them. If a hotspot on such a step is not where you drew it, move it
   back — the game will match what you see.
 - **Show as player sees** (Как видит игрок) hides the editing handles and lets
-  you play the moment: hover, clicks, Tab/arrow focus, Enter, show-all, hint, H,
-  views/nav, transitions, visited/once/required and examine with camera
-  restore. Press it again to go back to editing. **Aspect** (16:9 / 4:3 / 21:9)
-  shows how the zones sit in other window shapes.
+  you try the moment as the player: hover and tooltips, Tab/arrow focus,
+  show-all (Space), hint, H and views/nav. A click marks the zone visited (a
+  **Once** zone disappears) but stays on the moment: it does not run the zone's
+  action. Instead, a note above the preview says what the game would do, for
+  example **In the game: goes to “Talking with Anna”** (В игре: переход к
+  «Talking with Anna») or **In the game: done, required hotspots left: 1**. The
+  note goes away on the next click, when you leave the mode or pick another
+  moment, and it changes nothing in the project. Press the button again to go
+  back to editing. **Aspect** (16:9 / 4:3 / 21:9) shows how the zones sit in
+  other window shapes.
 - Multi-view steps have a views editor (add/reorder; per-view background, camera,
   nav links, hotspot list), required/complete controls and a hint/progress
   preview. Examine substeps are edited as a small linear list (only the allowed

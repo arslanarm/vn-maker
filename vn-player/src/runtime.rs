@@ -3513,9 +3513,11 @@ fn apply<'a>(
         Intent::None => {}
         Intent::HotspotAct(index) if crate::preview::still() => {
             // «Как видит игрок»: the zone turns visited, the still stays on
-            // its step (#hmr64dus).
-            if let Err(error) = story.preview_visit_hotspot(index) {
-                ui.say(error.to_string());
+            // its step (#hmr64dus). The editor is told which zone, to say
+            // what the game would do (#zaukrwkt).
+            match story.preview_visit_hotspot(index) {
+                Ok(visit) => crate::preview::report_hotspot_visit(&visit),
+                Err(error) => ui.say(error.to_string()),
             }
         }
         Intent::HotspotAct(index) => {

@@ -840,6 +840,29 @@ pub fn report_ready(screen: &str) {
 
 /// Tell the wrapper page that the player could not start or run the story.
 /// No-op on native.
+/// The JSON `vn_preview.js` forwards to the editor as
+/// `{type:"vn-preview-hotspot-visit", …}` (still_play_version 2, #zaukrwkt).
+pub fn hotspot_visit_payload(visit: &vn_core::story::PreviewHotspotVisit) -> String {
+    serde_json::to_string(visit).unwrap_or_default()
+}
+
+/// Tell the editor which zone a «Как видит игрок» click visited.
+pub fn report_hotspot_visit(visit: &vn_core::story::PreviewHotspotVisit) {
+    let payload = hotspot_visit_payload(visit);
+    #[cfg(target_arch = "wasm32")]
+    {
+        if preview_active() && !payload.is_empty() {
+            unsafe {
+                ffi::vn_preview_hotspot_visit(payload.as_ptr(), payload.len() as u32);
+            }
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = payload;
+    }
+}
+
 pub fn report_error(message: &str) {
     #[cfg(target_arch = "wasm32")]
     {
@@ -938,6 +961,7 @@ mod ffi {
         pub fn vn_preview_swap_len() -> i32;
         pub fn vn_preview_swap_read(out_ptr: *mut u8, out_cap: u32) -> i32;
         pub fn vn_preview_debug_state(state_ptr: *const u8, state_len: u32);
+        pub fn vn_preview_hotspot_visit(payload_ptr: *const u8, payload_len: u32);
         pub fn vn_preview_visual_len() -> i32;
         pub fn vn_preview_visual_read(out_ptr: *mut u8, out_cap: u32) -> i32;
         pub fn vn_preview_visual_result(payload_ptr: *const u8, payload_len: u32);
@@ -966,6 +990,27 @@ mod tests {
         // The closing choice (`exit`) has no zones: the first frame and a
         // queued still read the same flag, so neither makes a step pending.
         assert!(!parse_query("?scene=s&still=1&exit=1&play=1").unwrap().play);
+    }
+
+    #[test]
+    fn a_zone_click_tells_the_editor_which_zone_and_what_is_left() {
+        let visit = vn_core::story::PreviewHotspotVisit {
+            scene: "rooftop".into(),
+            step: 2,
+            view_id: None,
+            hotspot_id: "door".into(),
+            step_complete: false,
+            required_left: 1,
+        };
+        assert_eq!(
+            hotspot_visit_payload(&visit),
+            r#"{"scene":"rooftop","step":2,"hotspot_id":"door","step_complete":false,"required_left":1}"#
+        );
+        let side = vn_core::story::PreviewHotspotVisit {
+            view_id: Some("side".into()),
+            ..visit
+        };
+        assert!(hotspot_visit_payload(&side).contains(r#""view_id":"side""#));
     }
 
     #[test]

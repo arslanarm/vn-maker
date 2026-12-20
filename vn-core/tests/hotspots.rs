@@ -545,3 +545,62 @@ fn preview_pending_hotspots_makes_the_still_step_pending() {
     story.preview_visit_hotspot(0).unwrap();
     assert!(story.current_hotspots().unwrap()[0].visited);
 }
+
+/// The editor says what the game would do after a preview click (#zaukrwkt):
+/// the report names the zone and applies the game's completion rule, counting
+/// required zones in every view.
+#[test]
+fn preview_visit_reports_the_zone_and_what_is_left_of_the_step() {
+    let scene = r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"line","id":"l1","text":"Before"},
+        {"type":"hotspots","id":"hall","complete":"all_required","views":[
+            {"id":"front","background":"assets/images/front.png","nav":{"right":"side"},"hotspots":[
+                {"id":"a","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2},"required":true},
+                {"id":"extra","area":{"kind":"rect","x":0.5,"y":0.1,"w":0.2,"h":0.2}}
+            ]},
+            {"id":"side","background":"assets/images/side.png","nav":{"left":"front"},"hotspots":[
+                {"id":"b","area":{"kind":"rect","x":0.4,"y":0.4,"w":0.2,"h":0.2},"required":true}
+            ]}
+        ]},
+        {"type":"hotspots","id":"desk","hotspots":[
+            {"id":"lamp","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2}}
+        ]}
+    ],"exit":{"type":"end"}}"#;
+    let project = make_project(&[("start", scene)]);
+    let mut story = Story::new(&project).unwrap();
+    assert!(story.preview_pending_hotspots(1));
+
+    let extra = story.preview_visit_hotspot(1).unwrap();
+    assert_eq!(
+        extra,
+        vn_core::story::PreviewHotspotVisit {
+            scene: "start".into(),
+            step: 1,
+            view_id: Some("front".into()),
+            hotspot_id: "extra".into(),
+            step_complete: false,
+            required_left: 2,
+        },
+        "a zone that isn't required leaves both required zones"
+    );
+    let a = story.preview_visit_hotspot(0).unwrap();
+    assert_eq!(
+        (a.hotspot_id.as_str(), a.step_complete, a.required_left),
+        ("a", false, 1)
+    );
+    // The other view's zone is the last required one.
+    story.switch_view("side").unwrap();
+    let b = story.preview_visit_hotspot(0).unwrap();
+    assert_eq!(b.view_id.as_deref(), Some("side"));
+    assert_eq!((b.step_complete, b.required_left), (true, 0));
+
+    // Manual completion: any click completes the step.
+    let mut story = Story::new(&project).unwrap();
+    assert!(story.preview_pending_hotspots(2));
+    let lamp = story.preview_visit_hotspot(0).unwrap();
+    assert_eq!(lamp.view_id, None);
+    assert_eq!(
+        (lamp.step, lamp.step_complete, lamp.required_left),
+        (2, true, 0)
+    );
+}

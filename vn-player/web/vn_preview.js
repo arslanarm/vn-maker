@@ -198,8 +198,10 @@
           // still_lead_in_version 1).
           payload.still_lead_in = 1;
           // `show_state` with `play: true`: hotspots react as in the game
-          // (still_play_version 1).
-          payload.still_play = 1;
+          // (still_play_version 1); 2: a zone click is reported as
+          // `vn-preview-hotspot-visit` {scene, step, view_id?, hotspot_id,
+          // step_complete, required_left}.
+          payload.still_play = 2;
         }
         var target = VISUAL_EDIT && VISUAL_EXPECTED_ORIGIN ? VISUAL_EXPECTED_ORIGIN : "*";
         window.parent.postMessage(payload, target);
@@ -358,6 +360,13 @@
       };
       importObject.env.vn_preview_debug_state = function (statePtr, stateLen) {
         emitDebugState(statePtr, stateLen);
+      };
+      // «Как видит игрок»: a zone click (still_play_version 2, #zaukrwkt).
+      importObject.env.vn_preview_hotspot_visit = function (payloadPtr, payloadLen) {
+        try {
+          var visit = JSON.parse(UTF8ToString(payloadPtr, payloadLen));
+          postToEditor(Object.assign({}, visit, { type: "vn-preview-hotspot-visit" }));
+        } catch (e) {}
       };
       importObject.env.vn_preview_visual_len = function () {
         if (!pendingVisual.length) return 0;

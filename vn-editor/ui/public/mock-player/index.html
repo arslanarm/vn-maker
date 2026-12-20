@@ -145,6 +145,44 @@
       let currentState = null;
       let currentSceneId = scene;
 
+      // «Как видит игрок» (still_play_version 2, #zaukrwkt): tell the editor
+      // which zone was clicked, with the game's completion rule
+      // (`Story::preview_visit_hotspot`): manual completes on any click;
+      // «all required» once every required zone, in every view, is visited.
+      function reportZoneVisit(hotspotId) {
+        if (!window.parent || window.parent === window) return;
+        const store = window.parent.__VN_EDITOR_STORE__;
+        const editing = store && store.getState().snapshot;
+        const steps = (((editing && editing.project && editing.project.scenes) || {})[currentSceneId] || {}).steps || [];
+        const index = steps.findIndex((item) => item.id === window.__vnStillStep);
+        const step = steps[index];
+        if (!step || step.type !== "hotspots") return;
+        const lists = step.views && step.views.length ? step.views.map((view) => ({ view: view.id, zones: view.hotspots || [] })) : [{ view: undefined, zones: step.hotspots || [] }];
+        const home = lists.find((list) => list.zones.some((zone) => zone.id === hotspotId));
+        if (!home) return;
+        const visited = window.__vnVisitedZones || (window.__vnVisitedZones = new Set());
+        visited.add((home.view || "") + "\u0000" + hotspotId);
+        let total = 0;
+        let done = 0;
+        for (const list of lists) {
+          for (const zone of list.zones) {
+            if (!zone.required) continue;
+            total += 1;
+            if (visited.has((list.view || "") + "\u0000" + zone.id)) done += 1;
+          }
+        }
+        const stepComplete = step.complete !== "all_required" || (total > 0 && done >= total);
+        window.parent.postMessage({
+          type: "vn-preview-hotspot-visit",
+          scene: currentSceneId,
+          step: index,
+          ...(home.view !== undefined ? { view_id: home.view } : {}),
+          hotspot_id: hotspotId,
+          step_complete: stepComplete,
+          required_left: total - done,
+        }, "*");
+      }
+
       function stripTags(text) {
         return String(text || "")
           .replace(/\{\{/g, "\u0000")
@@ -435,6 +473,7 @@
               if (!window.__vnStillPlay) return;
               el.classList.add("visited");
               if (hotspot.once) el.hidden = true;
+              reportZoneVisit(hotspot.id);
             };
             hotspotsLayer.appendChild(el);
           });
@@ -596,7 +635,7 @@
       function postCapabilities() {
         try {
           if (window.parent && window.parent !== window) {
-            window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }), ...(localStorage.getItem("vn-mock-old-captions") === "1" ? {} : { caption_text: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" ? {} : { effect_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" || localStorage.getItem("vn-mock-no-scene-scrub") === "1" ? {} : { scene_transition_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-lead-in") === "1" ? {} : { still_lead_in: 1 }), still_play: 1 } : {}) }, "*");
+            window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }), ...(localStorage.getItem("vn-mock-old-captions") === "1" ? {} : { caption_text: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" ? {} : { effect_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" || localStorage.getItem("vn-mock-no-scene-scrub") === "1" ? {} : { scene_transition_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-lead-in") === "1" ? {} : { still_lead_in: 1 }), still_play: 2 } : {}) }, "*");
           }
         } catch (e) {}
       }
@@ -757,6 +796,9 @@
           // «Как видит игрок» (still_play_version 1): only then do the zones
           // react, as in the real player.
           window.__vnStillPlay = data.play === true;
+          // Each still starts with nothing visited, as the real player's.
+          window.__vnStillStep = typeof data.step === "string" ? data.step : null;
+          window.__vnVisitedZones = new Set();
           if (data.scene) currentSceneId = data.scene;
           // Tests: a template from before the scene's end choice on the stage
           // ignores `exit` and shows the moment of its step, without answers.
