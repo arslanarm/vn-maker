@@ -1161,19 +1161,15 @@ pub(super) fn draw(
             .as_deref()
             .map(theme_color)
             .unwrap_or_else(|| theme_color(&styles.outline.color));
-        outline.a *= alpha * styles.outline.opacity.clamp(0.0, 1.0) as f32;
         let visited_dim = if h.visited {
             1.0 - styles.visited.dim.clamp(0.0, 1.0)
         } else {
             1.0
         };
-        draw_shape(
-            &tshape,
-            fill,
-            style.opacity * alpha as f64 * visited_dim,
-            outline,
-            styles.outline.width,
-        );
+        let (fill_opacity, outline_opacity) =
+            marker_opacities(style.opacity, styles.outline.opacity, alpha, visited_dim);
+        outline.a *= outline_opacity;
+        draw_shape(&tshape, fill, fill_opacity, outline, styles.outline.width);
         let visual = hotspot_visual_state(is_hover, is_focus, is_hint, show_all, fading_out);
         if visual.hover_art {
             if let Some(img) = h.hover_image.as_deref().or(styles.hover_image.as_deref()) {
@@ -1480,6 +1476,20 @@ fn draw_visited_mark(
             ..Default::default()
         },
     );
+}
+
+/// Opacity of a hotspot marker's fill and outline. A visited zone is dimmed
+/// as a whole, including outline-only markers (the default style has no fill).
+fn marker_opacities(
+    style_opacity: f64,
+    outline_opacity: f64,
+    alpha: f32,
+    visited_dim: f64,
+) -> (f64, f32) {
+    (
+        style_opacity * alpha as f64 * visited_dim,
+        alpha * outline_opacity.clamp(0.0, 1.0) as f32 * visited_dim as f32,
+    )
 }
 
 fn draw_shape(shape: &ScreenShape, fill: Option<Color>, opacity: f64, outline: Color, width: f64) {
@@ -1805,6 +1815,13 @@ mod tests {
             view_transition_action(false, false, false, false, false, true, false),
             ViewTransitionAction::None
         );
+        // A visited marker is dimmed as a whole, even when it has no fill.
+        let (fill, outline) = marker_opacities(0.4, 1.0, 1.0, 0.65);
+        assert!((fill - 0.26).abs() < 1e-6);
+        assert!((outline - 0.65).abs() < 1e-6);
+        let (fill, outline) = marker_opacities(0.4, 1.0, 1.0, 1.0);
+        assert!((fill - 0.4).abs() < 1e-6);
+        assert!((outline - 1.0).abs() < 1e-6);
         let hover = hotspot_visual_state(true, false, false, false, false);
         let focus = hotspot_visual_state(false, true, false, false, false);
         assert_eq!(hover.hover_art, focus.hover_art);
