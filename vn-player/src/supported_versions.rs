@@ -47,6 +47,12 @@ pub const SUPPORTED_CREDITS_STYLING_VERSION: u32 = 1;
 #[allow(dead_code)]
 pub const SUPPORTED_CREDITS_AUTOSCROLL_VERSION: u32 = 1;
 
+/// Narrow gate for the asset authors page the bundle carries in
+/// `asset_credits.json` (`extras.credits.asset_credits`). Required only when
+/// the page has lines.
+#[allow(dead_code)]
+pub const SUPPORTED_ASSET_CREDITS_SCREEN_VERSION: u32 = 1;
+
 /// Narrow gate for tabs and small controls that play their own sounds
 /// (`menus.control_sounds`).
 #[allow(dead_code)]

@@ -6,6 +6,7 @@ import type { Step } from "../gen/Step";
 import { t } from "../i18n";
 import { stageAssumedLine, withAfterChoice } from "../scene/assumedNote";
 import { useEditor } from "../store";
+import { assetCreditsJson } from "../project/assetCreditsScreen";
 import { visualStateAt, type VisualStateAt } from "../scene/visual-state";
 import { parseRichText, type RichRun } from "../rich/rich-text";
 import { DEFAULT_THEME } from "../theme/defaults";
@@ -424,6 +425,7 @@ export function StepPreview({
                 project_json: projectJson,
                 theme_json: themeJson,
                 screens_json: screensJson,
+                asset_credits_json: assetCreditsJson(projectJson, themeJson),
               },
               "*",
             );

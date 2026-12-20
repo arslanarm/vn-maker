@@ -12,6 +12,7 @@ import init, {
   starter_project as wasmStarterProject,
 } from "../wasm/vn_core_wasm.js";
 import { issueBlocksPreview } from "../problems/preview";
+import { assetCreditsPage } from "../project/assetCreditsScreen";
 import { t } from "../i18n";
 import { screensHaveContent } from "../project/screens";
 import { creditsHaveText } from "../project/credits";
@@ -1781,6 +1782,8 @@ export async function mockValidateSwap(projectJson: string, themeJson: string): 
 
 if (typeof window !== "undefined") {
   (window as unknown as { __vnMockValidateSwap?: typeof mockValidateSwap }).__vnMockValidateSwap = mockValidateSwap;
+  // The mock player draws the asset authors page the real player appends.
+  (window as unknown as { __vnMockAssetCreditsPage?: typeof assetCreditsPage }).__vnMockAssetCreditsPage = assetCreditsPage;
 }
 
 export function mockSavedProject(): Project | null {

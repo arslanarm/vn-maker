@@ -50,7 +50,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"player_version":"test"}"#,
+            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"asset_credits_screen_version":1,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -2826,7 +2826,7 @@ fn caption_styling_and_drawn_details_gates_are_narrow() {
     let out = dir.join("out");
     let meta = |caption: u32, drawn: u32| {
         format!(
-            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"player_version":"test"}}"#
+            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"asset_credits_screen_version":1,"player_version":"test"}}"#
         )
     };
     // A plain v4 theme needs neither narrow gate.
@@ -3303,4 +3303,233 @@ fn export_reports_credit_reasons_as_warnings() {
         .collect();
     assert_eq!(codes, ["missing_credits.author"]);
     std::fs::remove_dir_all(dir).ok();
+}
+
+/// A v10 project with two images: one CC BY with an author, one CC0.
+fn asset_credits_project(root: &Path, cc_by: bool) {
+    let image = std::fs::read(repo_path("examples/demo/assets/images/anna_neutral.png")).unwrap();
+    write(&root.join("assets/images/bg_roof.png"), &image);
+    write(&root.join("assets/images/sky.png"), &image);
+    let roof = if cc_by {
+        r#"{"licence":"cc_by","author":"Jane Doe","source":"https://example.org/roof"}"#
+    } else {
+        r#"{"licence":"cc0","author":"Jane Doe"}"#
+    };
+    write(
+        &root.join("project.json"),
+        format!(
+            r#"{{"format_version":10,"title":"Credits","start_scene":"s","assets":{{"assets/images/bg_roof.png":{roof},"assets/images/sky.png":{{"licence":"cc0"}}}}}}"#
+        )
+        .as_bytes(),
+    );
+    write(
+        &root.join("scenes/s.json"),
+        br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[{"id":"b1","type":"background","asset":"assets/images/bg_roof.png"},{"id":"b2","type":"background","asset":"assets/images/sky.png"}],"exit":{"type":"end"}}"#,
+    );
+}
+
+const ASSET_CREDITS_ON: &[u8] = br#"{"theme_version":4,"extras":{"credits":{"asset_credits":true}},"strings":{"headings":{"asset_credits":"Thanks"}}}"#;
+
+#[test]
+fn asset_credits_page_off_packs_the_bundle_an_older_exporter_writes() {
+    let dir = temp_dir("asset-credits-off");
+    // Reference: the same project with no theme switch and no page strings,
+    // its theme as the editor writes it (canonical).
+    let canonical = vn_core::theme::Theme::default().to_json().unwrap();
+    let plain = dir.join("plain");
+    asset_credits_project(&plain, true);
+    write(&plain.join("theme.json"), canonical.as_bytes());
+    let reference = vn_export::pack_project_dir(&plain).unwrap();
+    let opened = Bundle::open(&reference).unwrap();
+    assert_eq!(
+        opened.read(vn_core::credits::ASSET_CREDITS_FILE).unwrap(),
+        None
+    );
+
+    // Page strings without the switch, or the switch with nothing to list:
+    // the theme loses the page fields and the bytes match the reference.
+    let titled = dir.join("titled");
+    asset_credits_project(&titled, true);
+    write(
+        &titled.join("theme.json"),
+        br#"{"theme_version":4,"strings":{"headings":{"asset_credits":"Thanks"}}}"#,
+    );
+    assert_eq!(vn_export::pack_project_dir(&titled).unwrap(), reference);
+
+    let free_only = dir.join("free-only");
+    asset_credits_project(&free_only, false);
+    write(&free_only.join("theme.json"), ASSET_CREDITS_ON);
+    let free_reference_dir = dir.join("free-reference");
+    asset_credits_project(&free_reference_dir, false);
+    write(&free_reference_dir.join("theme.json"), canonical.as_bytes());
+    assert_eq!(
+        vn_export::pack_project_dir(&free_only).unwrap(),
+        vn_export::pack_project_dir(&free_reference_dir).unwrap()
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn asset_credits_page_bytes_match_what_the_preview_sends_and_open_as_a_page() {
+    let dir = temp_dir("asset-credits-on");
+    let root = dir.join("project");
+    asset_credits_project(&root, true);
+    write(&root.join("theme.json"), ASSET_CREDITS_ON);
+    let bundle = vn_export::pack_project_dir(&root).unwrap();
+    let opened = Bundle::open(&bundle).unwrap();
+
+    // The editor preview (wasm, mock and Tauri) calls the same function.
+    let mut files = BTreeMap::new();
+    for path in ["project.json", "scenes/s.json"] {
+        files.insert(
+            path.to_string(),
+            std::fs::read_to_string(root.join(path)).unwrap(),
+        );
+    }
+    let project = vn_core::Project::from_files(files).unwrap();
+    let theme =
+        vn_core::theme::Theme::from_json(std::str::from_utf8(ASSET_CREDITS_ON).unwrap()).unwrap();
+    let preview = vn_core::credits::asset_credits_screen(&project, Some(&theme)).unwrap();
+    assert_eq!(
+        opened.read(vn_core::credits::ASSET_CREDITS_FILE).unwrap(),
+        Some(preview.into_bytes())
+    );
+    // The player-facing project still has no `assets`; the theme stays as written.
+    let packed_project = String::from_utf8(opened.read("project.json").unwrap().unwrap()).unwrap();
+    assert!(!packed_project.contains("Jane Doe"), "{packed_project}");
+    assert_eq!(
+        opened.read("theme.json").unwrap().as_deref(),
+        Some(ASSET_CREDITS_ON)
+    );
+    let credits = &opened.screens().unwrap().credits;
+    assert_eq!(credits.len(), 1);
+    assert_eq!(credits[0].title, "Thanks");
+    assert_eq!(
+        credits[0].sections[0].body,
+        "Jane Doe — bg roof — https://example.org/roof"
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn asset_credits_page_refuses_a_project_file_with_the_reserved_name() {
+    let dir = temp_dir("asset-credits-reserved");
+    let root = dir.join("project");
+    asset_credits_project(&root, true);
+    write(&root.join("asset_credits.json"), b"{}");
+    let err = vn_export::pack_project_dir(&root).unwrap_err();
+    assert!(
+        matches!(err, vn_core::bundle::BundleError::ReservedPath { ref path } if path == "asset_credits.json"),
+        "{err:?}"
+    );
+    assert!(
+        err.to_string().contains("Rename or move that file"),
+        "{err}"
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn asset_credits_gate_applies_only_when_the_page_has_lines() {
+    let dir = temp_dir("asset-credits-gate");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    asset_credits_project(&project, false);
+    fake_templates(&templates);
+    let out = dir.join("out");
+    let template = templates.join("linux/template.json");
+    let run = || {
+        export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            &out,
+            ExportOptions::default(),
+        )
+    };
+    // A template made before the page: the key is missing.
+    let mut old: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&template).unwrap()).unwrap();
+    old.as_object_mut()
+        .unwrap()
+        .remove("asset_credits_screen_version");
+    std::fs::write(&template, old.to_string()).unwrap();
+
+    // Off: any template will do.
+    write(&project.join("theme.json"), br#"{"theme_version":4}"#);
+    run().unwrap();
+    // On, but only CC0: nothing to list, the old template still works.
+    write(&project.join("theme.json"), ASSET_CREDITS_ON);
+    run().unwrap();
+
+    // On with a CC BY author: the old template is refused in plain words.
+    asset_credits_project(&project, true);
+    let err = run().unwrap_err();
+    assert!(
+        matches!(err, ExportError::OutdatedTemplate { .. }),
+        "{err:?}"
+    );
+    assert!(err.to_string().contains("asset authors page"), "{err}");
+
+    old["asset_credits_screen_version"] = serde_json::json!(1);
+    std::fs::write(&template, old.to_string()).unwrap();
+    run().unwrap();
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn asset_credits_page_text_is_in_the_font_subset_only_with_the_page() {
+    let dir = temp_dir("asset-credits-font");
+    let root = dir.join("project");
+    asset_credits_project(&root, true);
+    let mut files = BTreeMap::new();
+    for path in ["project.json", "scenes/s.json"] {
+        files.insert(
+            path.to_string(),
+            std::fs::read_to_string(root.join(path)).unwrap(),
+        );
+    }
+    let project = vn_core::Project::from_files(files).unwrap();
+    let off = vn_core::theme::Theme::from_json(
+        r#"{"theme_version":4,"strings":{"headings":{"asset_credits":"Ωmega"}}}"#,
+    )
+    .unwrap();
+    let text = vn_export::collect_font_text_with_theme(&project, Some(&off));
+    assert!(
+        !text.contains("Ωmega") && !text.contains("Jane Doe"),
+        "{text}"
+    );
+    assert!(!text.contains("Asset credits"), "{text}");
+
+    let on =
+        vn_core::theme::Theme::from_json(std::str::from_utf8(ASSET_CREDITS_ON).unwrap()).unwrap();
+    let text = vn_export::collect_font_text_with_theme(&project, Some(&on));
+    assert!(text.contains("Thanks\n"), "{text}");
+    assert!(text.contains("CC BY 4.0\n"), "{text}");
+    assert!(
+        text.contains("Jane Doe — bg roof — https://example.org/roof"),
+        "{text}"
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn player_facing_theme_keeps_the_page_fields_only_with_a_page() {
+    use vn_core::theme::Theme;
+    let edited = Theme::from_json(
+        r#"{"theme_version":4,"extras":{"credits":{"asset_credits":true,"auto_scroll":true}},"strings":{"headings":{"pause":"Пауза","asset_credits":"Авторы материалов","other_licences":"Другие лицензии"}}}"#,
+    )
+    .unwrap();
+    assert_eq!(vn_export::player_facing_theme(&edited, true), edited);
+    let stripped = vn_export::player_facing_theme(&edited, false);
+    let text = stripped.to_json().unwrap();
+    assert!(
+        !text.contains("asset_credits") && !text.contains("other_licences"),
+        "{text}"
+    );
+    // Everything else stays.
+    assert!(stripped.extras.credits.auto_scroll);
+    assert_eq!(stripped.strings.headings.pause, "Пауза");
+    let plain = Theme::default();
+    assert_eq!(vn_export::player_facing_theme(&plain, false), plain);
 }

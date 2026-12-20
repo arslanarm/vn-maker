@@ -109,7 +109,7 @@ export function ThemeScreen() {
     }
     const fromAdvanced = workspaceMode === "content";
     let cancelled = false;
-    void loadVisualElements(snapshot?.theme ?? null, screens)
+    void loadVisualElements(snapshot?.theme ?? null, screens, JSON.stringify(snapshot?.project ?? null))
       .then((elements) => {
         if (cancelled) return;
         const element = elementForScreensPath(elements, field, previewScreen);
@@ -242,7 +242,7 @@ export function ThemeScreen() {
     if (requestedThemeField == null) return;
     const field = requestedThemeField;
     let cancelled = false;
-    void loadVisualElements(snapshot?.theme ?? null, screens)
+    void loadVisualElements(snapshot?.theme ?? null, screens, JSON.stringify(snapshot?.project ?? null))
       .then((elements) => {
         if (cancelled) return;
         const element = elementForThemePath(elements, field, previewScreen);
@@ -314,7 +314,7 @@ export function ThemeScreen() {
     const themeNow = snapshot?.theme ?? null;
     const screensNow = screens ?? null;
     let cancelled = false;
-    void loadVisualElements(themeNow, screensNow)
+    void loadVisualElements(themeNow, screensNow, JSON.stringify(snapshot?.project ?? null))
       .then((elements) => {
         if (cancelled) return;
         setVisualRegistry({ revision: historyRevision, theme: themeNow, screens: screensNow, elements });
@@ -325,7 +325,7 @@ export function ThemeScreen() {
     return () => {
       cancelled = true;
     };
-  }, [snapshot?.theme, screens, historyRevision]);
+  }, [snapshot?.theme, snapshot?.project, screens, historyRevision]);
 
   const registryReady = Boolean(
     visualRegistry &&
