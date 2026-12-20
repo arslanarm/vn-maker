@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { BannerSlotContext } from "../components/BannerSlot";
+import { TruncatedTitle } from "../components/TruncatedTitle";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { LanguageSwitch } from "../components/LanguageSwitch";
@@ -465,7 +466,7 @@ export function Shell() {
     <div className={`shell v2-shell${tutorialDocked ? " with-tutorial-panel" : ""}`} data-tab={tab}>
       <header className="topbar">
         <div>
-          <strong>{project.meta.title}</strong>
+          <TruncatedTitle text={project.meta.title} testId="project-title" />
           {dirty && <span className="dirty" title={t("shell.unsavedTitle")}> ●</span>}
           {infoMock && <span className="badge">{t("app.mock")}</span>}
         </div>
