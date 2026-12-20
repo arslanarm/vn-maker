@@ -2600,7 +2600,8 @@ mod tests {
     fn demo_project() -> Project {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/demo");
         let mut files: Vec<(String, String)> = Vec::new();
-        for name in ["project.json"] {
+        {
+            let name = "project.json";
             files.push((
                 name.into(),
                 std::fs::read_to_string(root.join(name)).unwrap(),
@@ -3532,12 +3533,12 @@ mod tests {
         };
         let hash = |_path: &str| Some("hash-a".to_string());
         assert_eq!(
-            cached_logo_dims(Some("a.png"), hash, &mut cache, &mut load),
+            cached_logo_dims(Some("a.png"), hash, &mut cache, load),
             Some((10.0, 20.0))
         );
         assert_eq!(calls.get(), 1);
         assert_eq!(
-            cached_logo_dims(Some("a.png"), hash, &mut cache, &mut load),
+            cached_logo_dims(Some("a.png"), hash, &mut cache, load),
             Some((10.0, 20.0))
         );
         assert_eq!(calls.get(), 1);
@@ -4622,7 +4623,7 @@ mod tests {
             crate::runtime::caption_text_geometry(&theme, &layout, None, 0, 1280.0, 720.0, 0);
         assert_eq!(game.rect.h, 0.0);
         assert_eq!(game.rect.y, 720.0 * 0.2);
-        let pad_y = layout.h(frame.padding.top + frame.padding.bottom) as f32;
+        let pad_y = layout.h(frame.padding.top + frame.padding.bottom);
         assert_eq!(game.rect.h + pad_y, pad_y);
         // The editor's query and the hidden-text drawing while typing get one
         // line, so the frame and field are never a 0 px strip.

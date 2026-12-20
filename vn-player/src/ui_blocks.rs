@@ -317,12 +317,12 @@ pub struct SliderGeometry {
 /// then the usual knob; hover/focus uses the hover picture before the usual
 /// knob. With `state_art` off (old Settings sliders) only the usual knob
 /// picture is used, matching the pre-v4 Settings screen.
-pub fn slider_knob_image<'a>(
-    style: &'a SliderStyle,
+pub fn slider_knob_image(
+    style: &SliderStyle,
     state_art: bool,
     active: bool,
     focused: bool,
-) -> Option<&'a str> {
+) -> Option<&str> {
     if !state_art {
         return style.knob_image.as_deref();
     }

@@ -197,7 +197,7 @@ mod tests {
         let mut persistent = Persistent::default();
         set_pump_stalled(false);
         let event = story.rollback().unwrap_or(Event::End);
-        settle(&story, &mut ui, &mut audio, &mut persistent);
+        settle(&story, &mut ui, &mut audio, &persistent);
         restore_screen(event, &story, &mut ui, |_| unreachable!("choice stop"));
         assert!(matches!(
             ui.story_screen,
@@ -267,7 +267,7 @@ mod tests {
             }
         }
         let event = story.rollback().expect("second line rolls back");
-        settle(&story, &mut ui, &mut audio, &mut persistent);
+        settle(&story, &mut ui, &mut audio, &persistent);
         restore_screen(event, &story, &mut ui, |line| {
             let controls = vn_core::rich::parse(&line.text).controls;
             let chars = vn_core::rich::plain_text(&line.text).chars().count();
