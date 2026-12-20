@@ -10,6 +10,7 @@ import init, {
   validate_style as wasmValidateStyle,
   bundled_style_presets as wasmBundledStylePresets,
   starter_project as wasmStarterProject,
+  play_start_stage as wasmPlayStartStage,
 } from "../wasm/vn_core_wasm.js";
 import { assetCreditsPage } from "../project/assetCreditsScreen";
 import { t } from "../i18n";
@@ -1536,7 +1537,25 @@ export const mockApi: EditorApi = {
     }
     const scene = encodeURIComponent(req.start_scene);
     const step = req.start_step ? `&step=${encodeURIComponent(req.start_step)}` : "";
-    return { url: `/mock-player/index.html?scene=${scene}${step}`, mock: true };
+    // The stage "Play from here" starts on, from the player's own vn-core
+    // (`story_state_before`), so the mock reports what the real player shows.
+    let stage = "";
+    if (req.start_step) {
+      await ensureWasm();
+      const found = JSON.parse(wasmPlayStartStage(JSON.stringify(project), req.start_scene, req.start_step)) as {
+        error?: string;
+        background?: string | null;
+        sprites?: string[];
+        music?: string | null;
+      };
+      if (!found.error) {
+        stage =
+          `&bg=${encodeURIComponent(found.background ?? "")}` +
+          `&sprites=${encodeURIComponent((found.sprites ?? []).join(","))}` +
+          `&music=${encodeURIComponent(found.music ?? "")}`;
+      }
+    }
+    return { url: `/mock-player/index.html?scene=${scene}${step}${stage}`, mock: true };
   },
   async tutorialInfo(locale?: string) {
     const working = tutorialWorkingSnapshot();

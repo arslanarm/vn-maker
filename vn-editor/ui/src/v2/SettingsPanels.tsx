@@ -5,6 +5,7 @@ import type { Project } from "../gen/Project";
 import type { Screens } from "../gen/Screens";
 import type { Setting, Text } from "../theme/settingsCatalog";
 import { settingFor, shownValue } from "../theme/settingsCatalog";
+import { settingScope, settingScopeLabel } from "../theme/settingScope";
 import { getLocale } from "../i18n";
 import { emptyScreens } from "../project/screens";
 import { storedScreens, storedTheme } from "./storedNow";
@@ -1024,7 +1025,9 @@ export function InspectorPanel({
           <h3>{inspectorOwnerLabel(owner, ru)}</h3>
         </header>
       )}
-      <div className="v2-scope-band">{ru ? "Каждая сцена игры" : "Changes every scene"}</div>
+      <div className="v2-scope-band" data-testid="v2-scope-band" data-scope={settingScope(owner) ?? "all"}>
+        {settingScopeLabel(owner, ru)}
+      </div>
       <div className="v2-inspector-scroll">
         <ThemeListBlocks
           owner={owner}

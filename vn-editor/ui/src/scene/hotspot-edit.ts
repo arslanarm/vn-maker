@@ -28,6 +28,30 @@ export const useHotspotEdit = create<HotspotEditState>((set) => ({
   clear: () => set({ stepId: null, index: null, tool: "select" }),
 }));
 
+/** What the stage shows: a scene, a step of it, or the choice the scene
+ * ends with (which has no step and shares the last step's index). */
+export interface StageSelection {
+  sceneId: string;
+  stepId: string | null;
+  stepType: string | null;
+  exitShown: boolean;
+}
+
+/** The zones moment the stage edits for `shown`, or null. The scene's end
+ * choice is not its last step, even when that step is a zones moment
+ * (#nxnj7eyy F3). */
+export function hotspotsStepShown(shown: StageSelection): string | null {
+  return !shown.exitShown && shown.stepType === "hotspots" ? shown.stepId : null;
+}
+
+/** Whether a zone edit session on step `editing` (of `editingScene`) ends
+ * when the stage shows `shown`: another moment, the end choice or another
+ * scene ends it; the same zones moment keeps it. */
+export function endsHotspotEdit(editing: { sceneId: string; stepId: string | null }, shown: StageSelection): boolean {
+  if (editing.stepId == null) return false;
+  return editing.sceneId !== shown.sceneId || hotspotsStepShown(shown) !== editing.stepId;
+}
+
 /** Apply an area/target edit from the preview to a hotspots step by list path. */
 export function updateHotspotInStep(
   step: any,
