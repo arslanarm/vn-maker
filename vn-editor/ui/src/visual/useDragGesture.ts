@@ -4,7 +4,7 @@ import type { Rect, ResizeHandle, VisualLayout } from "./geometry";
 import type { SnapGuide } from "./snap";
 import { RESIZE_HANDLES } from "./geometry";
 import { snapMove, snapResize, thresholdInCanvas } from "./snap";
-import { applyThemePatches, commitThemePatches, movePatch, nudgePatch, resetMovePatches, resizePatch, type ThemePatch } from "./gesture";
+import { applyThemePatches, commitThemePatches, movePatch, nudgePatch, placeRectOf, resetMovePatches, resizePatch, type ThemePatch } from "./gesture";
 import { useEditor } from "../store";
 import type { DragElementHit, DragElementInfo } from "./overlayTypes";
 import { normalizedToCanvas } from "./overlayTypes";
@@ -27,6 +27,8 @@ interface Gesture {
   kind: "move" | "resize";
   handle?: ResizeHandle;
   start: Rect;
+  /** Layout box at the start when the player sent one (`place_rect`). */
+  place: Rect | null;
   pointerId: number;
   clientX: number;
   clientY: number;
@@ -68,6 +70,7 @@ export function useDragGesture(options: DragGestureOptions) {
       kind,
       handle,
       start: normalizedToCanvas(hit.rect, layoutPx!),
+      place: hit.place_rect ? normalizedToCanvas(hit.place_rect, layoutPx!) : null,
       pointerId: event.pointerId,
       clientX: event.clientX,
       clientY: event.clientY,
@@ -101,7 +104,7 @@ export function useDragGesture(options: DragGestureOptions) {
       rect = result.rect;
       setGuides(result.guides);
       onGuides?.(result.guides);
-      patches = movePatch(element, rect, layoutPx!);
+      patches = movePatch(element, placeRectOf(rect, current.start, current.place), layoutPx!);
     } else {
       const result = snapResize(current.start, current.handle!, delta, layoutPx!, { ...baseOptions, minWidth: 8, minHeight: 8 });
       rect = result.rect;
@@ -199,7 +202,7 @@ export function useDragGesture(options: DragGestureOptions) {
         nudgeGroup.current.original = theme;
         store.beginHistoryGroup();
       }
-      const patches = nudgePatch(element, normalizedToCanvas(hit.rect, layoutPx!), event.key, event.shiftKey, layoutPx!, theme);
+      const patches = nudgePatch(element, normalizedToCanvas(hit.place_rect ?? hit.rect, layoutPx!), event.key, event.shiftKey, layoutPx!, theme);
       if (patches) {
         const next = applyThemePatches(theme, patches);
         store.updateTheme(next);

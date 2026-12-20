@@ -51,6 +51,7 @@ import {
 } from "./controls";
 import { AssetPicker } from "../components/AssetPicker";
 import { useEditor } from "../store";
+import { effectiveAnchor, usualAnchorFor } from "../visual/geometry";
 import { assetCreditsEmpty } from "../project/assetCreditsScreen";
 import type { Issue } from "../gen/Issue";
 import { matchesIssueField, rowIssueMessage, rowIssues, type RowNumberShape } from "../problems/fieldIssues";
@@ -369,6 +370,7 @@ export function SettingControl({
 }) {
   const label = settingLabel(setting, ru);
   const control = setting.control;
+  const selectedPlace = useEditor((store) => store.visualSelectedPlace);
   const isObject = Boolean(shown && typeof shown === "object");
   const borderWidth = control === "border" && setting.path.endsWith(".width");
   const [autoDraft, setAutoDraft] = useState<string | null>(null);
@@ -470,7 +472,9 @@ export function SettingControl({
   }
   if (control === "anchor") {
     const variants = anchorVariantsForSetting(setting);
-    const value = padAnchorFromStored(String(shown ?? optionKeys[0] ?? "center"), variants);
+    // No saved anchor: the cell where the element sits, as a drag would write it (#6ht9abd8).
+    const usual = usualAnchorFor(setting.path, selectedPlace);
+    const value = padAnchorFromStored(effectiveAnchor(shown, usual, optionKeys[0] ?? "center"), variants);
     return <NinePointPad value={value as any} label={label} onChange={(next) => onChange(storedAnchorFromPad(next, variants))} />;
   }
   if (control === "font") {

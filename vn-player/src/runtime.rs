@@ -1035,6 +1035,16 @@ async fn run_loaded(
             );
             let name_size = visual_layout.font_size(theme.dialogue.name.text.size);
             let measure_name = |text: &str| measure_name_text(name_font, name_size, text);
+            // The fonts and sizes `draw_title` writes its texts with.
+            let measure_title_text = |kind: crate::visual_query::TitleText, text: &str| {
+                let style = match kind {
+                    crate::visual_query::TitleText::Title => &theme.title.title_text,
+                    crate::visual_query::TitleText::Subtitle => &theme.title.subtitle_text,
+                    crate::visual_query::TitleText::Version => &theme.title.version_label.style,
+                };
+                let font = style_font(&fonts, style.font, vn_core::theme::FontRole::Ui);
+                measure_name_text(font, visual_layout.font_size(style.size), text)
+            };
             let patched = !live_acks.is_empty();
             for (seq, started) in live_acks.drain(..) {
                 let ack = crate::stage::live_ack(
@@ -1068,6 +1078,7 @@ async fn run_loaded(
                 crate::visual_query::QueryEnv {
                     view: view.as_ref(),
                     measure_name: Some(&measure_name),
+                    measure_title_text: Some(&measure_title_text),
                     asset_dims: Some(&asset_dims),
                     sprite_bounds: Some(&sprite_bounds),
                     insert_dims: Some(&insert_dims),
@@ -11942,7 +11953,7 @@ fn draw_title(
         }
     }
     if theme.title.version_label.show {
-        let version = format!("v{}", env!("CARGO_PKG_VERSION"));
+        let version = crate::visual_query::version_text();
         let label = &theme.title.version_label;
         let font = style_font(fonts, label.style.font, vn_core::theme::FontRole::Ui);
         let size = layout.font_size(label.style.size);

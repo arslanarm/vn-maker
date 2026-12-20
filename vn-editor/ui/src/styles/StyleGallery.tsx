@@ -4,7 +4,9 @@ import type { Issue } from "../gen/Issue";
 import { styleErrorMessage } from "../api/style";
 import { ErrorNotice } from "../components/ErrorNotice";
 import { useEditor } from "../store";
-import { getLocale, t } from "../i18n";
+import { getLocale, t, tp } from "../i18n";
+import { picturesLeftByLook, stillUnused } from "../project/themeImages";
+import { useThemeImageSlices } from "../project/useThemeImages";
 import { StagePortal, useThemeGameState, useThemeScreen } from "../v2/stage";
 import { StillImage } from "../visual/StillImage";
 import { stillCard } from "../visual/stillRules";
@@ -64,6 +66,12 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
   const [merged, setMerged] = useState<{ id: string; theme: Theme; issues: Issue[]; base: Theme | null } | null>(null);
   const [previewError, setPreviewError] = useState<unknown>(null);
   const [status, setStatus] = useState<string | null>(null);
+  // The pictures the old look left when a style was applied (#w3djrmeg),
+  // counted again from the project now: Undo or deleting them brings it to 0.
+  const styleLeft = useEditor((state) => state.styleLeft ?? null);
+  const projectPath = useEditor((state) => state.path);
+  const { slices: liveSlices } = useThemeImageSlices();
+  const leftNow = liveSlices && styleLeft && styleLeft.path === projectPath ? stillUnused(liveSlices, styleLeft.pictures) : [];
   const [error, setError] = useState<unknown>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [saveOpen, setSaveOpen] = useState(false);
@@ -250,6 +258,9 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
   function applySelected() {
     // The store now, not this render: an Undo right before the click.
     if (!merged || !styleApplyReady(readyState(useEditor.getState().snapshot?.theme ?? null))) return;
+    const { snapshot: before, path } = useEditor.getState();
+    const pictures = before ? picturesLeftByLook({ project: before.project, theme: before.theme, screens: before.screens, assets: before.assets }, merged.theme) : [];
+    useEditor.setState({ styleLeft: { path, pictures } });
     onApply(merged.theme);
     setSelected(null);
     setHovered(null);
@@ -459,6 +470,25 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
       {loadError !== null && <ErrorNotice error={loadError} className="error style-error" />}
       {error !== null && <ErrorNotice error={error} testId="style-error" className="error style-error" />}
       {status && <div className="notice" role="status" data-testid="style-status">{status}</div>}
+      {leftNow.length > 0 && (
+        <p className="project-added-note style-left-note" role="status" data-testid="style-left-note" data-count={leftNow.length}>
+          {tp("visual.styleLeftPictures", leftNow.length)}
+          <button
+            type="button"
+            className="small"
+            data-testid="style-left-show"
+            onClick={() => {
+              useEditor.setState({ requestedAssets: leftNow });
+              useEditor.getState().setTab("library");
+            }}
+          >
+            {t("visual.styleLeftShow")}
+          </button>
+          <button type="button" className="small style-left-dismiss" data-testid="style-left-dismiss" aria-label={t("visual.styleLeftDismiss")} title={t("visual.styleLeftDismiss")} onClick={() => useEditor.setState({ styleLeft: null })}>
+            ×
+          </button>
+        </p>
+      )}
 
       <div className="style-grid" data-testid="style-presets">
         {bundled.map((preset) => renderCard(preset, false))}

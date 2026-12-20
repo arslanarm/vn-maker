@@ -1038,6 +1038,8 @@ export const en = {
   "visual.styleKept": "“{name}” is in My styles. It stays there for your other projects too.",
   "visual.styleImported": "Style imported",
   "visual.styleApplied": "Style applied — Ctrl+Z undoes it",
+  "visual.styleLeftShow": "Show in Library",
+  "visual.styleLeftDismiss": "Dismiss",
   "visual.styleDeleted": "Removed “{name}” from My styles.",
   "visual.styleDeleteConfirm": "Delete “{name}” from My styles? It will be gone in every project. This can't be undone.",
   "visual.stylePlacementNote": "This style uses positioning. Exports need current player templates.",
@@ -2932,6 +2934,8 @@ export const ru: Record<MessageKey, string> = {
   "visual.styleKept": "«{name}» — в «Моих стилях». Он останется там и для других проектов.",
   "visual.styleImported": "Стиль импортирован",
   "visual.styleApplied": "Стиль применён — Ctrl+Z отменит его",
+  "visual.styleLeftShow": "Показать в Библиотеке",
+  "visual.styleLeftDismiss": "Скрыть",
   "visual.styleDeleted": "Стиль «{name}» убран из «Моих стилей».",
   "visual.styleDeleteConfirm": "Удалить «{name}» из «Моих стилей»? Он пропадёт во всех проектах. Это нельзя отменить.",
   "visual.stylePlacementNote": "Стиль использует позиционирование. Для экспорта нужны актуальные шаблоны плеера.",
@@ -3784,6 +3788,7 @@ export const ru: Record<MessageKey, string> = {
 };
 
 const enPlural = {
+  "visual.styleLeftPictures": { one: "The old look left {count} picture that is no longer used anywhere.", other: "The old look left {count} pictures that are no longer used anywhere." },
   "stage.drop.importFiles": { one: "Import to the shelf: {count} file", other: "Import to the shelf: {count} files" },
   "stage.note.imported": { one: "Added {count} file — it's on the shelf", other: "Added {count} files — they're on the shelf" },
   "strip.sounds": { one: "Sound: {names}", other: "Sounds: {names}" },
@@ -3827,6 +3832,12 @@ const enPlural = {
 } as const;
 
 const ruPlural: Record<keyof typeof enPlural, Record<string, string>> = {
+  "visual.styleLeftPictures": {
+    one: "Прежнее оформление оставило {count} картинку, которая больше нигде не используется.",
+    few: "Прежнее оформление оставило {count} картинки, которые больше нигде не используются.",
+    many: "Прежнее оформление оставило {count} картинок, которые больше нигде не используются.",
+    other: "Прежнее оформление оставило {count} картинки, которые больше нигде не используются.",
+  },
   "stage.drop.importFiles": {
     one: "Импортировать на полку: {count} файл",
     few: "Импортировать на полку: {count} файла",

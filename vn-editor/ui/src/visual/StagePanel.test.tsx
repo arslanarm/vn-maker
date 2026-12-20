@@ -58,4 +58,12 @@ describe("the stage shelf", () => {
     expect(host.textContent).toContain("Nothing here yet.");
     expect(host.textContent).not.toContain("kai_wave");
   });
+
+  it("names pictures as the Library does (#w3djrmeg)", () => {
+    act(() => useEditor.setState({ visualSelectedId: null } as never));
+    act(() => root.render(createElement(StagePanel, { sceneId: "s", stepIndex: 0 })));
+    const tile = host.querySelector('[data-shelf-item="picture:assets/images/kai_wave.png"]');
+    expect(tile?.textContent).toContain("kai wave");
+    expect(host.textContent).not.toContain("kai_wave");
+  });
 });

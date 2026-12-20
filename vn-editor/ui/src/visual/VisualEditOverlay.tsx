@@ -20,6 +20,7 @@ import {
 import { loadVisualElements } from "./registry";
 import { DragHandles } from "./DragHandles";
 import { commitThemePatches } from "./gesture";
+import { useSelectedPlace } from "./useSelectedPlace";
 import { visualElementLabel } from "./elementLabel";
 import { VisualPopover } from "./VisualPopover";
 import type {
@@ -343,6 +344,13 @@ export function VisualEditOverlay({
     }
     if (hovered && !rects.some((hit) => hit.id === hovered.hit.id)) setHovered(null);
   }, [rects, selected, hovered, registry, visualSelectedId, setVisualSelectedId]);
+
+  const selectedHit = selected ? rects.find((item) => item.id === selected.hit.id) ?? selected.hit : null;
+  useSelectedPlace(
+    active && selected ? selected.element.move_fields.map((field) => field.path) : null,
+    selectedHit ? selectedHit.place_rect ?? selectedHit.rect : null,
+    layout,
+  );
 
   useEffect(() => {
     if (!active) return;

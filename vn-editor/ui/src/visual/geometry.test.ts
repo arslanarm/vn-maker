@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   dragRectToFraction,
+  effectiveAnchor,
+  usualAnchor,
+  usualAnchorFor,
   dragRectToPlacement,
   nearestAnchor,
   placeByPositioning,
@@ -95,5 +98,48 @@ describe("resize → theme values", () => {
     const start = { x: 900, y: 750, w: 100, h: 50 };
     expect(resizeRect(start, "se", { x: 300, y: 200 }, native.area, 20, 20)).toEqual({ x: 900, y: 750, w: 100, h: 50 });
     expect(resizeRect(start, "nw", { x: 950, y: 800 }, native.area, 20, 20)).toEqual({ x: 980, y: 780, w: 20, h: 20 });
+  });
+});
+
+describe("«Sticks to» shows where the element sits when no anchor is saved (#6ht9abd8)", () => {
+  const preview = {
+    viewport: { w: 1280, h: 720 },
+    area: { x: 0, y: 0, w: 1, h: 1 },
+    scaling: "native",
+    scale_x: 1,
+    scale_y: 1,
+    font_scale: 1,
+    base_width: 1280,
+    base_height: 720,
+  } as VisualLayout;
+  const px = (x: number, y: number, w: number, h: number) => ({ x: x / 1280, y: y / 720, w: w / 1280, h: h / 720 });
+
+  it("a centred title sits at the top centre", () => {
+    expect(usualAnchor(px(456, 66, 160, 72), preview)).toBe("top_center");
+  });
+
+  it("the default dialogue box sits at the bottom centre", () => {
+    expect(usualAnchor(px(0, 470, 1280, 250), preview)).toBe("bottom_center");
+  });
+
+  it("a saved anchor wins, even when the frame is nearer another cell", () => {
+    const usual = usualAnchor(px(456, 66, 160, 72), preview);
+    expect(effectiveAnchor("bottom_left", usual, "top_left")).toBe("bottom_left");
+    expect(effectiveAnchor(undefined, usual, "top_left")).toBe("top_center");
+    expect(effectiveAnchor(undefined, null, "top_left")).toBe("top_left");
+  });
+
+  it("is the cell a drag would write, so it does not jump when the drag starts", () => {
+    const frame = px(456, 66, 160, 72);
+    const layoutPx = { ...preview, area: { x: 0, y: 0, w: 1280, h: 720 } } as VisualLayout;
+    const written = dragRectToPlacement({ x: 456, y: 66, w: 160, h: 72 }, layoutPx).anchor;
+    expect(usualAnchor(frame, preview)).toBe(written);
+  });
+
+  it("only the selected element's own anchor setting gets the computed cell", () => {
+    const place = { fields: ["title.title_positioning"], anchor: "top_center" };
+    expect(usualAnchorFor("title.title_positioning.anchor", place)).toBe("top_center");
+    expect(usualAnchorFor("title.subtitle_positioning.anchor", place)).toBeNull();
+    expect(usualAnchorFor("title.title_positioning.anchor", null)).toBeNull();
   });
 });
