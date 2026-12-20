@@ -45,6 +45,9 @@ pub fn starter_theme(lang: &str, base_width: u32, base_height: u32) -> Theme {
     theme.screen.base_width = base_width;
     theme.screen.base_height = base_height;
     theme.strings = starter_strings(lang);
+    // New projects dim a visited zone a little so the artist can see which
+    // zones were already looked at. Old themes keep the format default (0).
+    theme.hotspots.visited.dim = 0.35;
     theme
 }
 
@@ -269,5 +272,26 @@ mod tests {
             let issues = crate::theme::validate(&theme, &crate::AssetIndex::new());
             assert!(issues.is_empty(), "{lang}: {issues:?}");
         }
+    }
+
+    #[test]
+    fn new_projects_dim_visited_zones_and_old_themes_keep_display_default() {
+        for lang in ["en", "ru"] {
+            let theme = starter_theme(lang, 1280, 720);
+            assert_eq!(theme.hotspots.visited.dim, 0.35, "{lang}");
+            assert!(theme.hotspots.visited.tint.is_none(), "{lang}");
+            assert!(theme.hotspots.visited.mark.is_none(), "{lang}");
+        }
+        let default = Theme::default();
+        assert_eq!(default.hotspots.visited.dim, 0.0);
+        // An existing theme without the field keeps dim 0 and writes no dim.
+        let old =
+            Theme::from_json(r##"{"theme_version":4,"hotspots":{"visited":{"tint":"#ffffff"}}}"##)
+                .unwrap();
+        assert_eq!(old.hotspots.visited.dim, 0.0);
+        assert_eq!(old.hotspots.visited.tint.as_deref(), Some("#ffffff"));
+        let text = old.to_json().unwrap();
+        assert!(!text.contains("\"dim\""), "{text}");
+        assert_eq!(Theme::from_json(&text).unwrap(), old);
     }
 }
