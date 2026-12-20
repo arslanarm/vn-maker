@@ -464,7 +464,8 @@ export function inspectorOwnerLabel(owner: string, ru: boolean): string {
 /** Owner and section for a search result, e.g. "Dialogue box › Place". */
 export function settingOwnerText(setting: Setting, ru: boolean): string {
   const owner = setting.owner ? inspectorOwnerLabel(setting.owner, ru) : areaLabel(setting.area, ru);
-  const part = setting.part ? (ru ? setting.part.ru : setting.part.en) : "";
+  // A numbered part ("Row {n}") names no item in a search result: just "Row".
+  const part = (setting.part ? (ru ? setting.part.ru : setting.part.en) : "").replace(/\s*\{n\}/, "");
   if (part && part.toLowerCase() !== owner.toLowerCase()) return `${owner} › ${part}`;
   return owner;
 }
@@ -631,4 +632,21 @@ export function padAnchorFromStored(stored: string, _variants?: string[]): strin
 
 export function settingForPath(path: string, file?: Setting["file"]): Setting | undefined {
   return settingFor(path, file);
+}
+
+/** A group title that names the item it edits: "{n}" becomes the 1-based
+ * number of the last list item in the setting's path, resolved like the
+ * fields below it ("Row {n}" for `help[0].rows[3].keys` is "Row 4", #tnbu9tpg). */
+export function numberedPart(
+  part: string,
+  pattern: string,
+  document: unknown,
+  owner?: string | null,
+  focusPath?: string | null,
+): string {
+  if (!part.includes("{n}")) return part;
+  const lists = pattern.split("[]").length - 1;
+  const indices = [...materializePath(pattern, document, owner, focusPath).matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1]));
+  const index = lists > 0 && indices.length >= lists ? indices[lists - 1] : 0;
+  return part.replace("{n}", String(index + 1));
 }
