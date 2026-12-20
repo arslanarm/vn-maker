@@ -176,6 +176,9 @@ for (const lang of ["en", "ru"] as Lang[]) {
     const at = (s: Box, x: number, y: number) => ({ x: s.x + (x / 1280) * s.width, y: s.y + (y / 720) * s.height });
 
     await page.getByTestId("strip-card-title").click();
+    // The still's address carries the offset (`mock.ts`): until it does, the
+    // preview reloads once more and a click in between is lost.
+    await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", /title_off=40,30,top_left/);
     await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1");
     let s = await stage(page);
     let want = at(s, 40, 30);
@@ -194,6 +197,7 @@ for (const lang of ["en", "ru"] as Lang[]) {
     expect(titleFrame.y + titleFrame.height).toBeGreaterThanOrEqual(title.y + title.height - 1.5);
 
     await page.getByTestId("strip-card-game").click();
+    await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", /dlg_off=-20,-10,bottom_right.*qb_off=-16,-200,center_right/);
     await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1");
     s = await stage(page);
     want = at(s, 82.4, 537.2);
