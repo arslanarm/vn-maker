@@ -16,5 +16,13 @@ describe("input modality", () => {
     stop();
     doc.dispatchEvent(new Event("pointerdown"));
     expect(doc.documentElement.classList.contains("pointer-input")).toBe(false);
+    const second = initInputModality(doc);
+    doc.dispatchEvent(new Event("mousedown"));
+    expect(doc.documentElement.classList.contains("pointer-input")).toBe(true);
+    doc.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(doc.documentElement.classList.contains("pointer-input")).toBe(true);
+    doc.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+    expect(doc.documentElement.classList.contains("pointer-input")).toBe(false);
+    second();
   });
 });
