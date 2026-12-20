@@ -99,8 +99,8 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
   onSelectScene: (id: string) => void;
   onSelectEnding?: () => void;
   onInsert: (index: number, type: AddType) => void;
-  /** Flip the strip between moments and steps, from the current mode. */
-  onMode: () => void;
+  /** Set the strip to this mode (explicit, safe to repeat or lose a click). */
+  onMode: (mode: StripMode) => void;
   onMoveStep?: (from: number, to: number) => void;
   onDuplicateStep?: (index: number) => void;
   onDeleteStep?: (index: number) => void;
@@ -229,7 +229,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
   }
   function switchMode() {
     setMenu(null);
-    onMode();
+    onMode(mode === "moments" ? "steps" : "moments");
   }
   function menuKey(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") return;
@@ -247,7 +247,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
       ? t("strip.goesBeforeChoice", { number: menuPlacement.beforeChoice })
       : null;
   return (
-    <div className="v2-moments-wrap" data-testid="moment-strip">
+    <div className="v2-moments-wrap" data-testid="moment-strip" data-strip-mode={mode}>
       <div className="v2-strip-tools">
         <button type="button" className="v2-mode-toggle" data-testid="strip-mode-toggle" onClick={switchMode}>
           {mode === "moments" ? t("strip.showEveryStep") : t("strip.showMoments")}
