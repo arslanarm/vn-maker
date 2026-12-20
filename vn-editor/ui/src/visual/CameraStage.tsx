@@ -180,7 +180,7 @@ export function useCameraBefore(sceneId: string, stepId: string): CameraValues |
   return before;
 }
 
-function useImageSize(asset: string | null, api: { assetPreview: (path: string) => Promise<string | null> }): Size | null {
+export function useImageSize(asset: string | null, api: { assetPreview: (path: string) => Promise<string | null> }): Size | null {
   const [size, setSize] = useState<Size | null>(null);
   useEffect(() => {
     let alive = true;

@@ -335,6 +335,18 @@ look the same. Set them again if you want them.
   **Transitions** (Переходы) holds the step's appear, hover and view
   transitions. The stage and the numbers stay in step; zooming the preview does
   not change the coordinates.
+- **Zones on a camera step.** The stage shows the moment through its camera
+  (zoom or pan). A zone you draw or move there is saved on the background
+  picture, where the game checks it, so the game shows it exactly where you
+  drew it. **Position and size** are per cent of the background, not of the
+  zoomed view. A zone may reach outside the zoomed view; editing it never cuts
+  off the part you can't see.
+- **Hotspots drawn on a camera step in older editor versions.** Earlier, the
+  editor saved a hotspot drawn on a step with a camera zoom or pan relative to
+  the visible frame, so in the game it could end up in a different place. The
+  editor now saves and shows hotspots on the background, exactly where the game
+  checks them. If a hotspot on such a step is not where you drew it, move it
+  back — the game will match what you see.
 - **Show as player sees** (Как видит игрок) hides the editing handles and lets
   you play the moment: hover, clicks, Tab/arrow focus, Enter, show-all, hint, H,
   views/nav, transitions, visited/once/required and examine with camera

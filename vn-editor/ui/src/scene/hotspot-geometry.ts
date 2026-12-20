@@ -1,3 +1,5 @@
+import { backgroundToFrame, frameToBackground, USUAL_CAMERA, type CameraValues, type Size } from "../visual/cameraFrame";
+
 export interface RectLike {
   left: number;
   top: number;
@@ -191,4 +193,60 @@ export function polygonFromStroke(stroke: NormalizedPoint[], minSize = 0.02): No
     result = result.slice(0, -1);
   }
   return result.length >= POLYGON_MIN_POINTS ? result : null;
+}
+
+// ---- Zones live on the picture, the pointer on the game frame (#4nnjevcw). ----
+
+/** How the stage maps picture points (what a zone stores, `spec/hotspots`)
+ * to 0..1 of the game frame the artist draws on, and back. */
+export interface ZoneSpace {
+  toFrame: (point: NormalizedPoint) => NormalizedPoint;
+  toPicture: (point: NormalizedPoint) => NormalizedPoint;
+}
+
+/** No camera, or a picture of the frame's shape at zoom 1. */
+export const SAME_SPACE: ZoneSpace = { toFrame: (point) => point, toPicture: (point) => point };
+
+/** The mapping for one camera, picture and frame. */
+export function zoneSpace(camera: CameraValues | null | undefined, background: Size | null, frame: Size | null): ZoneSpace {
+  if (!frame || frame.width <= 0 || frame.height <= 0) return SAME_SPACE;
+  const view = camera ?? USUAL_CAMERA;
+  return {
+    toFrame: (point) => backgroundToFrame(point, view, background, frame),
+    toPicture: (point) => frameToBackground(point, view, background, frame),
+  };
+}
+
+/** A stored zone as the game frame shows it. A rectangle stays a rectangle:
+ * the camera only scales and shifts. */
+export function areaInFrame(area: HotspotAreaValue, space: ZoneSpace): HotspotAreaValue {
+  if (area.kind === "polygon") return { kind: "polygon", points: area.points.map(space.toFrame) };
+  const a = space.toFrame({ x: area.x, y: area.y });
+  const b = space.toFrame({ x: area.x + area.w, y: area.y + area.h });
+  return { kind: "rect", x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
+}
+
+/** Dragging corner `handle` (0 top-left, clockwise) of a stored rectangle to
+ * `pointer` (picture coordinates). The opposite corner stays exactly where it
+ * was, even when it is outside the camera's frame; only the picture's edges
+ * limit the dragged corner. */
+export function resizeRect(area: { x: number; y: number; w: number; h: number }, handle: number, pointer: NormalizedPoint): { kind: "rect"; x: number; y: number; w: number; h: number } {
+  const corners: [number, number][] = [
+    [area.x, area.y], [area.x + area.w, area.y], [area.x + area.w, area.y + area.h], [area.x, area.y + area.h],
+  ];
+  const [ax, ay] = corners[(handle + 2) % 4];
+  return { kind: "rect", ...normalizedRect(ax, ay, pointer.x, pointer.y, 0.02) };
+}
+
+/** The part of a zone (game-frame coordinates) that is on the stage, as a
+ * box; null when none of it is. Nothing moves: a zone reaching past the
+ * frame is cut where the frame ends. */
+export function visibleBox(area: HotspotAreaValue): { x: number; y: number; w: number; h: number } | null {
+  const box = area.kind === "rect" ? { x: area.x, y: area.y, w: area.w, h: area.h } : polygonBounds(area.points);
+  if (!box) return null;
+  const x0 = Math.max(0, box.x);
+  const y0 = Math.max(0, box.y);
+  const x1 = Math.min(1, box.x + box.w);
+  const y1 = Math.min(1, box.y + box.h);
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
 }

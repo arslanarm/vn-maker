@@ -290,6 +290,68 @@ pub fn progress_text(format: &str, done: usize, total: usize) -> String {
 mod tests {
     use super::*;
 
+    /// #4nnjevcw: the editor stores a zone drawn under a camera on the
+    /// picture (`cameraFrame.frameToBackground`); the same vectors, read by
+    /// the editor's vitest too, must come back to the drawn frame here.
+    #[test]
+    fn shared_zone_camera_vectors_land_where_the_editor_drew_them() {
+        let doc: serde_json::Value = serde_json::from_str(include_str!(
+            "../../vn-editor/ui/src/visual/zone-camera-vectors.json"
+        ))
+        .unwrap();
+        let cases = doc["cases"].as_array().unwrap();
+        assert!(cases.len() >= 2);
+        let num = |v: &serde_json::Value, key: &str| v[key].as_f64().unwrap();
+        for case in cases {
+            let (sw, sh) = (num(&case["frame"], "width"), num(&case["frame"], "height"));
+            let (tw, th) = (
+                num(&case["background"], "width"),
+                num(&case["background"], "height"),
+            );
+            let camera = CameraState {
+                zoom: num(&case["camera"], "zoom"),
+                x: num(&case["camera"], "x"),
+                y: num(&case["camera"], "y"),
+            };
+            let stored = &case["picture_rect"];
+            let area = HotspotArea::Rect {
+                x: num(stored, "x"),
+                y: num(stored, "y"),
+                w: num(stored, "w"),
+                h: num(stored, "h"),
+            };
+            let drawn = &case["frame_rect"];
+            match area_to_screen(&area, camera, tw, th, sw, sh) {
+                ScreenShape::Rect(r) => {
+                    let name = case["name"].as_str().unwrap();
+                    assert!((r.x / sw - num(drawn, "x")).abs() < 1e-5, "{name} x");
+                    assert!((r.y / sh - num(drawn, "y")).abs() < 1e-5, "{name} y");
+                    assert!((r.w / sw - num(drawn, "w")).abs() < 1e-5, "{name} w");
+                    assert!((r.h / sh - num(drawn, "h")).abs() < 1e-5, "{name} h");
+                }
+                other => panic!("rect expected, got {other:?}"),
+            }
+            let points = case["picture_points"].as_array().unwrap();
+            let polygon = HotspotArea::Polygon {
+                points: points
+                    .iter()
+                    .map(|p| vn_core::model::FractionPoint {
+                        x: num(p, "x"),
+                        y: num(p, "y"),
+                    })
+                    .collect(),
+            };
+            let ScreenShape::Polygon(shown) = area_to_screen(&polygon, camera, tw, th, sw, sh)
+            else {
+                panic!("polygon expected");
+            };
+            for (point, drawn) in shown.iter().zip(case["frame_points"].as_array().unwrap()) {
+                assert!((point.0 / sw - num(drawn, "x")).abs() < 1e-5);
+                assert!((point.1 / sh - num(drawn, "y")).abs() < 1e-5);
+            }
+        }
+    }
+
     fn area_rect() -> HotspotArea {
         HotspotArea::Rect {
             x: 0.25,

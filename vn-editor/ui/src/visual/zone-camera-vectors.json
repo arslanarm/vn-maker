@@ -1,0 +1,117 @@
+{
+  "_comment": "#4nnjevcw: one camera case checked by both vn-player (hotspots::area_to_screen) and the editor (cameraFrame.frameToBackground). Camera x 0.7 is clamped by clamp_to_view. Picture values are 0..1 of the background.",
+  "cases": [
+    {
+      "name": "16:9 frame",
+      "frame": {
+        "width": 1280,
+        "height": 720
+      },
+      "background": {
+        "width": 1920,
+        "height": 1080
+      },
+      "camera": {
+        "zoom": 1.48,
+        "x": 0.7,
+        "y": 0.4
+      },
+      "frame_rect": {
+        "x": 0.1,
+        "y": 0.3,
+        "w": 0.24,
+        "h": 0.3
+      },
+      "picture_rect": {
+        "x": 0.391892,
+        "y": 0.264865,
+        "w": 0.162162,
+        "h": 0.202703
+      },
+      "frame_points": [
+        {
+          "x": 0.2,
+          "y": 0.2
+        },
+        {
+          "x": 0.5,
+          "y": 0.25
+        },
+        {
+          "x": 0.35,
+          "y": 0.55
+        }
+      ],
+      "picture_points": [
+        {
+          "x": 0.459459,
+          "y": 0.197297
+        },
+        {
+          "x": 0.662162,
+          "y": 0.231081
+        },
+        {
+          "x": 0.560811,
+          "y": 0.433784
+        }
+      ]
+    },
+    {
+      "name": "4:3 frame",
+      "frame": {
+        "width": 960,
+        "height": 720
+      },
+      "background": {
+        "width": 1920,
+        "height": 1080
+      },
+      "camera": {
+        "zoom": 1.48,
+        "x": 0.7,
+        "y": 0.4
+      },
+      "frame_rect": {
+        "x": 0.1,
+        "y": 0.3,
+        "w": 0.24,
+        "h": 0.3
+      },
+      "picture_rect": {
+        "x": 0.497297,
+        "y": 0.264865,
+        "w": 0.121622,
+        "h": 0.202703
+      },
+      "frame_points": [
+        {
+          "x": 0.2,
+          "y": 0.2
+        },
+        {
+          "x": 0.5,
+          "y": 0.25
+        },
+        {
+          "x": 0.35,
+          "y": 0.55
+        }
+      ],
+      "picture_points": [
+        {
+          "x": 0.547973,
+          "y": 0.197297
+        },
+        {
+          "x": 0.7,
+          "y": 0.231081
+        },
+        {
+          "x": 0.623986,
+          "y": 0.433784
+        }
+      ]
+    }
+  ]
+}

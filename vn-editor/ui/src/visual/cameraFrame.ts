@@ -148,3 +148,30 @@ export function zoomText(zoom: number): string {
 export function aimText(value: number): string {
   return `${Math.round(value * 1000) / 10}%`;
 }
+
+export type FramePoint = { x: number; y: number };
+
+/** A point on the picture (0..1 of the background: how hotspot zones are
+ * stored) -> where the game shows it, as 0..1 of the frame. The player's
+ * `hotspots::world_to_screen`: the clamped camera over the covering picture. */
+export function backgroundToFrame(point: FramePoint, camera: CameraValues, background: Size | null, frame: Size): FramePoint {
+  if (frame.width <= 0 || frame.height <= 0) return { ...point };
+  const view = clampToView(camera, background, frame);
+  const world = worldSize(background, frame);
+  return {
+    x: (frame.width / 2 + (point.x - view.x) * world.width * view.zoom) / frame.width,
+    y: (frame.height / 2 + (point.y - view.y) * world.height * view.zoom) / frame.height,
+  };
+}
+
+/** The other way: a pointer at 0..1 of the frame -> the picture point under
+ * it, which is what a zone stores. */
+export function frameToBackground(point: FramePoint, camera: CameraValues, background: Size | null, frame: Size): FramePoint {
+  if (frame.width <= 0 || frame.height <= 0) return { ...point };
+  const view = clampToView(camera, background, frame);
+  const world = worldSize(background, frame);
+  return {
+    x: view.x + ((point.x - 0.5) * frame.width) / (world.width * view.zoom),
+    y: view.y + ((point.y - 0.5) * frame.height) / (world.height * view.zoom),
+  };
+}
