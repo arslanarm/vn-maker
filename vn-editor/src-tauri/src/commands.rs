@@ -1225,6 +1225,8 @@ pub struct PreviewInfo {
     pub mock: bool,
 }
 
+// Tauri passes each argument by name, like `preview_still`.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn preview_start(
     app: tauri::AppHandle,
