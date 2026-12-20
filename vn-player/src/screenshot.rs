@@ -185,7 +185,7 @@ pub fn encode_screenshot_png(
     // A screen capture is opaque: blended translucent rectangles can leave the
     // GL framebuffer alpha below 255, which would make the PNG look faded when
     // viewed on a light background. Force alpha to 255 in place.
-    for pixel in bottom_up_rgba.as_chunks_mut::<4>().0 {
+    for pixel in bottom_up_rgba.chunks_exact_mut(4) {
         pixel[3] = 255;
     }
     let mut png = Vec::new();

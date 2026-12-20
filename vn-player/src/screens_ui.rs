@@ -426,8 +426,9 @@ pub(crate) fn help_geometry(
     let top = tabs_bottom + layout.h(14.0);
     let bottom = (back.y - layout.h(12.0)).max(top);
     let row_style = &theme.help.row;
-    let font_h =
-        layout.font_size(row_style.key_style.size.max(row_style.action_style.size)) as f32 * 1.35;
+    let font_h = layout.font_size(row_style.key_style.size.max(row_style.action_style.size) as f64)
+        as f32
+        * 1.35;
     let row_h = (font_h + layout.h(row_style.gap)).max(layout.h(24.0));
     let fit = (((bottom - top) / row_h.max(1.0)).floor() as usize).min(row_count);
     let gap = layout.w(row_style.gap);
@@ -910,7 +911,7 @@ struct CreditLine {
     height: f32,
 }
 
-fn credits_text_style(kind: CreditLineKind, theme: &Theme) -> &TextStyle {
+fn credits_text_style<'a>(kind: CreditLineKind, theme: &'a Theme) -> &'a TextStyle {
     match kind {
         CreditLineKind::SectionTitle | CreditLineKind::Heading => {
             &theme.extras.credits.heading_style
@@ -1806,7 +1807,7 @@ pub(super) fn extras_input(
                 {
                     next = current + 1;
                 }
-                if is_key_pressed(KeyCode::Left) && !current.is_multiple_of(columns) {
+                if is_key_pressed(KeyCode::Left) && current % columns > 0 {
                     next = current - 1;
                 }
                 if is_key_pressed(KeyCode::Down) && current + columns < card_count {
@@ -1866,7 +1867,7 @@ fn draw_achievement_card(
             .color
             .as_deref()
             .map(theme_color)
-            .unwrap_or_else(|| theme_color(style.border.color.as_deref().unwrap_or("#ffffff")));
+            .unwrap_or_else(|| theme_color(&style.border.color.as_deref().unwrap_or("#ffffff")));
         draw_rectangle_lines(
             rect.x,
             rect.y,
@@ -1972,7 +1973,7 @@ fn draw_achievement_card(
     }
     if let Some(frame) = style.thumb.frame_image.as_deref() {
         if let Some(frame_texture) = textures.get(bundle, frame) {
-            let slice = style.thumb.frame_slice.unwrap_or_default();
+            let slice = style.thumb.frame_slice.clone().unwrap_or_default();
             draw_nine_slice(
                 &frame_texture,
                 parts.thumb,

@@ -899,7 +899,9 @@ void main() {
             return None;
         }
         let (w, h) = reduced_size(sw, sh);
-        let source = acquire_rt(w, h)?;
+        let Some(source) = acquire_rt(w, h) else {
+            return None;
+        };
         let Some(temp) = acquire_rt(w, h) else {
             release_rt(w, h, source);
             return None;

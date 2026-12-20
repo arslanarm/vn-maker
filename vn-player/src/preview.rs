@@ -750,7 +750,7 @@ pub fn take_swap_request() -> Result<Option<SwapRequest>, String> {
             return Err("Preview swap payload could not be read.".into());
         }
         buf.truncate(written as usize);
-        parse_swap_request(&String::from_utf8_lossy(&buf)).map(Some)
+        return parse_swap_request(&String::from_utf8_lossy(&buf)).map(Some);
     }
     #[cfg(not(target_arch = "wasm32"))]
     {

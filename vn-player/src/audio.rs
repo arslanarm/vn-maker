@@ -26,8 +26,6 @@ pub fn extension(path: &str) -> Option<String> {
 }
 
 /// Whether the platform's decoder can play this path's format.
-// On the web mp3 is `true` too, and clippy would fold the match into `matches!`.
-#[allow(clippy::match_like_matches_macro)]
 pub fn is_supported(path: &str) -> bool {
     match extension(path).as_deref() {
         Some("ogg") | Some("oga") | Some("wav") | Some("wave") => true,

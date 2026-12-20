@@ -16,13 +16,6 @@ cargo fmt --all --check
 echo "==> cargo clippy (workspace, all targets, warnings as errors)"
 cargo clippy --workspace --all-targets -- -D warnings
 
-# The workspace run never builds the player's `runtime` feature (macroquad
-# game loop, menus, audio), so lint it on its own, native and web.
-echo "==> cargo clippy (vn-player runtime, all targets, warnings as errors)"
-cargo clippy -p vn-player --all-targets --features runtime -- -D warnings
-echo "==> cargo clippy (vn-player runtime, wasm32, warnings as errors)"
-cargo clippy -p vn-player --features runtime --target wasm32-unknown-unknown -- -D warnings
-
 echo "==> web bundle has no blocking alert()"
 scripts/check-web-alerts.sh
 

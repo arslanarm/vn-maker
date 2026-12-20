@@ -128,7 +128,7 @@ where
         }
         // Hotspot screens are driven by story state; current runtime has no
         // dedicated screen variant, so restore a blank screen there.
-        _ => {
+        Event::Hotspots { .. } | Event::End | _ => {
             ui.story_screen = StoryScreen::Blank;
         }
     }
@@ -194,10 +194,10 @@ mod tests {
         };
         let mut audio = Audio::new(HashMap::new());
         audio.unlocked = true;
-        let persistent = Persistent::default();
+        let mut persistent = Persistent::default();
         set_pump_stalled(false);
         let event = story.rollback().unwrap_or(Event::End);
-        settle(&story, &mut ui, &mut audio, &persistent);
+        settle(&story, &mut ui, &mut audio, &mut persistent);
         restore_screen(event, &story, &mut ui, |_| unreachable!("choice stop"));
         assert!(matches!(
             ui.story_screen,
@@ -255,7 +255,7 @@ mod tests {
             retired_textures: crate::ui_blocks::DeferredDrop::new(),
         };
         let mut audio = Audio::new(HashMap::new());
-        let persistent = Persistent::default();
+        let mut persistent = Persistent::default();
         loop {
             if matches!(story.advance(), Event::Line { .. }) {
                 break;
@@ -267,7 +267,7 @@ mod tests {
             }
         }
         let event = story.rollback().expect("second line rolls back");
-        settle(&story, &mut ui, &mut audio, &persistent);
+        settle(&story, &mut ui, &mut audio, &mut persistent);
         restore_screen(event, &story, &mut ui, |line| {
             let controls = vn_core::rich::parse(&line.text).controls;
             let chars = vn_core::rich::plain_text(&line.text).chars().count();

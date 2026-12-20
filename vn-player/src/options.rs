@@ -470,10 +470,9 @@ mod tests {
     use vn_core::theme::{OptionsLayout, OptionsTabBarSpec};
 
     fn theme_with(options: Option<OptionsLayout>) -> Theme {
-        Theme {
-            options,
-            ..Theme::default()
-        }
+        let mut t = Theme::default();
+        t.options = options;
+        t
     }
 
     fn layout(w: f32, h: f32) -> UiLayout {

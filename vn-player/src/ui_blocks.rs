@@ -227,7 +227,6 @@ pub struct SettingsGeometry {
 /// Geometry for a flat settings screen: heading at the top, hint at the bottom,
 /// rows fitted between them with gaps. Rows shrink to fit so heading, rows and
 /// hint never overlap at any aspect/scale.
-#[allow(clippy::too_many_arguments)]
 pub fn settings_geometry(
     area: Area,
     heading_size: f32,
@@ -318,12 +317,12 @@ pub struct SliderGeometry {
 /// then the usual knob; hover/focus uses the hover picture before the usual
 /// knob. With `state_art` off (old Settings sliders) only the usual knob
 /// picture is used, matching the pre-v4 Settings screen.
-pub fn slider_knob_image(
-    style: &SliderStyle,
+pub fn slider_knob_image<'a>(
+    style: &'a SliderStyle,
     state_art: bool,
     active: bool,
     focused: bool,
-) -> Option<&str> {
+) -> Option<&'a str> {
     if !state_art {
         return style.knob_image.as_deref();
     }
@@ -1048,14 +1047,12 @@ mod tests {
                 w,
                 h,
             };
-            let mut spec = TabBarSpec {
-                style: ButtonStyle {
-                    variant: vn_core::theme::ButtonVariant::Text,
-                    ..ButtonStyle::default()
-                },
-                gap: 10.0,
-                ..TabBarSpec::default()
+            let mut spec = TabBarSpec::default();
+            spec.style = ButtonStyle {
+                variant: vn_core::theme::ButtonVariant::Text,
+                ..ButtonStyle::default()
             };
+            spec.gap = 10.0;
             let hrects = tab_bar_rects(area, &spec, &[80.0, 60.0], &lay);
             assert_eq!(hrects.len(), 2);
             assert!(hrects[1].x >= hrects[0].x + hrects[0].w);

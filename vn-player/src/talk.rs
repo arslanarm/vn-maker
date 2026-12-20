@@ -6,15 +6,20 @@ use std::collections::BTreeMap;
 
 use crate::animation::{AnimationDef, Playback};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cue {
     /// Typewriter is revealing characters (not paused).
     Running,
     /// A `{w}` pause: hold the current talk frame.
     Paused,
     /// Line finished, clicked, instant speed/skip, reduce motion, or no speaker.
-    #[default]
     Rest,
+}
+
+impl Default for Cue {
+    fn default() -> Self {
+        Cue::Rest
+    }
 }
 
 struct Rep {

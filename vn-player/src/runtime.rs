@@ -199,7 +199,7 @@ async fn run_loaded(
     }
     let mut last_player_font = persistent.settings.player_font.clone();
 
-    let sounds = load_audio(bundle).await;
+    let sounds = load_audio(&bundle).await;
     let mut audio = Audio::new(sounds);
     let mut theme = bundle.theme().cloned().unwrap_or_default();
 
@@ -344,7 +344,7 @@ async fn run_loaded(
         stage_restore(story.visual(), &mut audio, &persistent.settings);
         pump(
             &mut story,
-            bundle,
+            &bundle,
             &mut ui.story_screen,
             &mut audio,
             &store,
@@ -389,7 +389,7 @@ async fn run_loaded(
         ui.menu = preview_menu(screen, bundle, &theme, &story, false);
     }
 
-    preload_scene_animations(bundle, project, story.current_scene(), &mut ui.textures);
+    preload_scene_animations(&bundle, project, story.current_scene(), &mut ui.textures);
     let mut swap_count = 0usize;
     let mut preview_ready_sent = false;
     #[cfg(target_arch = "wasm32")]
@@ -499,7 +499,7 @@ async fn run_loaded(
         #[cfg(target_arch = "wasm32")]
         if crate::preview::visual_edit_enabled() {
             apply_live_patches(
-                bundle,
+                &bundle,
                 &mut theme,
                 &mut layout,
                 &mut story,
@@ -511,7 +511,7 @@ async fn run_loaded(
         }
         if crate::preview::still() {
             apply_swap_request(
-                bundle,
+                &bundle,
                 &mut project,
                 &mut theme,
                 &mut story,
@@ -573,7 +573,7 @@ async fn run_loaded(
             set_pump_stalled(false);
             pump(
                 &mut story,
-                bundle,
+                &bundle,
                 &mut ui.story_screen,
                 &mut audio,
                 &store,
@@ -674,12 +674,15 @@ async fn run_loaded(
         crate::control_sounds::begin_frame();
         let intent = if fullscreen_intent.toggle && crate::options::fullscreen_enabled() {
             Intent::ToggleFullscreen
-        } else if swallow_confirm
-            || crate::preview::still()
-            || hidden_consume
-            || consume_advance
-            || (camera_waiting() && !ui.skip_mode)
-        {
+        } else if swallow_confirm {
+            Intent::None
+        } else if crate::preview::still() {
+            Intent::None
+        } else if hidden_consume {
+            Intent::None
+        } else if consume_advance {
+            Intent::None
+        } else if camera_waiting() && !ui.skip_mode {
             Intent::None
         } else if let Some(menu) = &mut ui.menu {
             hotspots_ui::reset_cursor();
@@ -707,7 +710,7 @@ async fn run_loaded(
                 hotspots_ui::reset_cursor();
                 drawer_result.intent
             } else {
-                hotspots_ui::input(&mut story, &theme, &layout, bundle, &mut ui.textures)
+                hotspots_ui::input(&mut story, &theme, &layout, &bundle, &mut ui.textures)
             }
         } else {
             let drawer_result = drawer_input(
@@ -784,7 +787,7 @@ async fn run_loaded(
         apply(
             intent,
             &mut story,
-            bundle,
+            &bundle,
             &mut ui,
             &mut audio,
             &mut persistent,
@@ -871,7 +874,7 @@ async fn run_loaded(
             let saved = story.visual().camera;
             camera_snap(saved);
             anim_reset(AnimPhase::Running);
-            preload_scene_animations(bundle, bundle.project(), &scene_now, &mut ui.textures);
+            preload_scene_animations(&bundle, bundle.project(), &scene_now, &mut ui.textures);
         }
         if scene_now != last_scene || bg_now != last_bg {
             let fade = match theme.transitions.scene.kind {
@@ -964,7 +967,7 @@ async fn run_loaded(
             draw_toast,
             draw_toast_icon,
             &fonts,
-            bundle,
+            &bundle,
             &mut ui.textures,
             &theme,
             &layout,
@@ -1056,18 +1059,18 @@ async fn run_loaded(
                 if let Some(cached) = visual_asset_dims_cache.borrow().get(path) {
                     return *cached;
                 }
-                let dims = ui.textures.logical_dims(bundle, path);
+                let dims = ui.textures.logical_dims(&bundle, path);
                 visual_asset_dims_cache
                     .borrow_mut()
                     .insert(path.to_string(), dims);
                 dims
             };
-            let sprite_bounds = |path: &str| ui.textures.opaque_bounds(bundle, path);
+            let sprite_bounds = |path: &str| ui.textures.opaque_bounds(&bundle, path);
             let insert_dims = |id: &str| DRAWN_INSERTS.with(|c| c.borrow().get(id).copied());
             crate::visual_query::service_bridge(
                 &theme,
                 project,
-                bundle,
+                &bundle,
                 &visual_screen,
                 &visual_state,
                 (sw, sh),
@@ -1084,21 +1087,21 @@ async fn run_loaded(
                     text_overlay(
                         &ui.story_screen,
                         &fonts,
-                        bundle,
+                        &bundle,
                         &theme,
                         &layout,
                         persistent.settings.text_scale as f64,
                     )
                 },
-                &|index| choice_overlay(&ui.story_screen, &fonts, bundle, &theme, &layout, index),
+                &|index| choice_overlay(&ui.story_screen, &fonts, &bundle, &theme, &layout, index),
             );
             if crate::preview::visual_edit_enabled() {
-                service_font_requests(bundle);
+                service_font_requests(&bundle);
                 // One still per frame, and none while a drag is being drawn.
                 if !patched && crate::preview::still() {
                     service_still(
                         project,
-                        bundle,
+                        &bundle,
                         &mut ui.textures,
                         &fonts,
                         &theme,
@@ -1162,11 +1165,9 @@ fn visual_preview_context(
     }
 }
 
-// Native saves the file, the web downloads it: each build makes one of the two.
 enum ScreenshotOutcome {
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Saved,
-    #[allow(dead_code)]
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     Downloaded(String),
 }
 
@@ -1586,8 +1587,6 @@ impl Ui {
     }
 }
 
-// One story screen at a time; boxing the line would only add indirection.
-#[allow(clippy::large_enum_variant)]
 #[derive(Default)]
 enum StoryScreen {
     #[default]
@@ -2004,9 +2003,11 @@ fn story_input(
                 || is_key_pressed(KeyCode::Space)
                 || is_key_pressed(KeyCode::Enter)
                 || is_key_pressed(KeyCode::KpEnter);
-            if confirm && element_finish_skippable_blocking() {
-                camera_finish();
-                effects_finish_if_active();
+            if confirm {
+                if element_finish_skippable_blocking() {
+                    camera_finish();
+                    effects_finish_if_active();
+                }
             }
             return Intent::None;
         }
@@ -2407,13 +2408,17 @@ fn menu_input(
                     *selected = *first;
                 }
             }
-            if is_key_pressed(KeyCode::Down) && !rows.is_empty() {
-                let pos = rows.iter().position(|r| *r == *selected).unwrap_or(0);
-                *selected = rows[(pos + 1) % rows.len()];
+            if is_key_pressed(KeyCode::Down) {
+                if !rows.is_empty() {
+                    let pos = rows.iter().position(|r| *r == *selected).unwrap_or(0);
+                    *selected = rows[(pos + 1) % rows.len()];
+                }
             }
-            if is_key_pressed(KeyCode::Up) && !rows.is_empty() {
-                let pos = rows.iter().position(|r| *r == *selected).unwrap_or(0);
-                *selected = rows[(pos + rows.len() - 1) % rows.len()];
+            if is_key_pressed(KeyCode::Up) {
+                if !rows.is_empty() {
+                    let pos = rows.iter().position(|r| *r == *selected).unwrap_or(0);
+                    *selected = rows[(pos + rows.len() - 1) % rows.len()];
+                }
             }
             let (mx, my) = mouse_position();
             let hovered_row = crate::options::hit_row(&geom, mx, my);
@@ -3247,7 +3252,7 @@ fn slot_pages_input(
                 *selected = 0;
                 return Intent::None;
             }
-            _ if (PAGE_HIT_TAB_BASE..PAGE_HIT_CARD_BASE).contains(&encoded) => {
+            _ if encoded >= PAGE_HIT_TAB_BASE && encoded < PAGE_HIT_CARD_BASE => {
                 let tab = encoded - PAGE_HIT_TAB_BASE;
                 if tab < pages.len() {
                     *page = tab;
@@ -3276,7 +3281,7 @@ fn slot_pages_input(
     if count > 0 {
         let current = (*selected).min(count - 1);
         let mut next = current;
-        if is_key_pressed(KeyCode::Left) && !current.is_multiple_of(columns) {
+        if is_key_pressed(KeyCode::Left) && current % columns > 0 {
             next = current - 1;
         }
         if is_key_pressed(KeyCode::Right) && current % columns + 1 < columns && current + 1 < count
@@ -3971,9 +3976,9 @@ fn apply<'a>(
                 clear_caption_cache();
                 relayout_dialogue_line(
                     &mut ui.story_screen,
-                    fonts,
+                    &fonts,
                     theme,
-                    layout,
+                    &layout,
                     persistent.settings.text_scale as f64,
                 );
             }
@@ -4380,7 +4385,7 @@ fn setting_spec(index: usize) -> Option<SliderSpec> {
             max: 10.0,
             step: 0.25,
         },
-        4..=7 => SliderSpec {
+        4 | 5 | 6 | 7 => SliderSpec {
             min: 0.0,
             max: 1.0,
             step: 0.05,
@@ -4509,7 +4514,7 @@ fn setting_value_text(
             format_decimal(value, &strings.decimal_separator),
             strings.auto_delay_unit
         ),
-        4..=7 => format!("{:.0}%", value * 100.0),
+        4 | 5 | 6 | 7 => format!("{:.0}%", value * 100.0),
         11 if !crate::options::fullscreen_enabled() => strings.fullscreen_web_hint.clone(),
         13 => {
             let scale = snap_text_scale(settings.text_scale);
@@ -4624,13 +4629,13 @@ fn caption_metrics(
     caption_style: Option<&str>,
 ) -> (f32, usize, u16, f32) {
     let style = caption_style_for(theme, caption_style);
-    let size = layout.font_size(style.size).min(240);
+    let size = layout.font_size(style.size).min(240) as u16;
     let max_width = layout.area.w * style.max_width as f32;
     let max_lines = ((layout.area.h * style.max_height as f32)
         / (style.size as f32 * layout.font_scale.max(0.1) * 1.25))
         .floor()
         .max(1.0) as usize;
-    let letter_spacing = layout.w(style.letter_spacing);
+    let letter_spacing = layout.w(style.letter_spacing) as f32;
     (max_width, max_lines, size, letter_spacing)
 }
 
@@ -4662,7 +4667,7 @@ pub(crate) fn caption_text_geometry(
     let style = caption_style_for(theme, caption_style);
     let (block_w, _, text_size, letter_spacing) = caption_metrics(theme, layout, caption_style);
     let base_line_h = (text_size as f32 * 1.25).max(1.0);
-    let line_space = layout.h(style.line_spacing);
+    let line_space = layout.h(style.line_spacing) as f32;
     let line_height = base_line_h + line_space;
     let count = lines.max(min_lines) as f32;
     let total_h = if count <= 0.0 {
@@ -4764,7 +4769,8 @@ fn cycle_player_font(settings: &mut Settings, theme: &Theme) {
     settings.player_font = ids[(current + 1) % ids.len()].clone();
 }
 
-/// The story screen for a choice, if there is one, else for a line.
+/// Consume events until a screen worth showing is reached.
+
 fn make_still_screen(
     line: Option<vn_core::story::BacklogLine>,
     choice: Option<Vec<vn_core::story::ChoiceView>>,
@@ -4957,7 +4963,6 @@ fn story_from_preview_setup<'a>(
 /// Apply a queued `swap_project` request: parse + validate project/theme,
 /// recreate Story through `with_transition_defaults`, keep the texture cache
 /// (`ui.textures` untouched) and keep the last good frame on any error.
-#[allow(clippy::too_many_arguments)]
 fn apply_swap_request(
     bundle: &Bundle,
     project: &mut &'static vn_core::Project,
@@ -5251,7 +5256,7 @@ fn text_overlay(
     });
     let letter_spacing = caption_style
         .as_ref()
-        .map(|style| layout.w(style.letter_spacing))
+        .map(|style| layout.w(style.letter_spacing) as f32)
         .unwrap_or(0.0);
     Some(crate::visual_query::TextOverlay {
         text,
@@ -7417,9 +7422,9 @@ impl SpriteAnim {
 
 thread_local! {
     static SPRITE_ANIMS: RefCell<std::collections::BTreeMap<String, SpriteAnim>> =
-        const { RefCell::new(std::collections::BTreeMap::new()) };
+        RefCell::new(std::collections::BTreeMap::new());
     static LAST_SPRITES: RefCell<std::collections::BTreeMap<String, vn_core::story::SpriteState>> =
-        const { RefCell::new(std::collections::BTreeMap::new()) };
+        RefCell::new(std::collections::BTreeMap::new());
     static LAST_ORDER: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -7957,7 +7962,7 @@ fn draw_inserts(
                 for layer in (1..=layers).rev() {
                     let spread = blur * layer as f32 / layers as f32;
                     let mut color = theme_color(&shadow.color);
-                    color.a *= alpha * (1.0 / layers as f32);
+                    color.a *= alpha as f32 * (1.0 / layers as f32);
                     draw_rectangle(
                         outer.x + layout.w(shadow.offset_x) - spread,
                         outer.y + layout.h(shadow.offset_y) - spread,
@@ -8373,7 +8378,6 @@ fn world_camera(rt: &RenderTarget, sw: f32, sh: f32) {
     set_camera(&cam);
 }
 
-#[allow(clippy::too_many_arguments)]
 fn draw_world_texture(
     texture: &Texture2D,
     sw: f32,
@@ -9052,15 +9056,15 @@ fn draw_world_content(
                 world_w,
                 world_h,
             ))
+        } else if let Some(tex) = &background {
+            Some((
+                tex.clone(),
+                Rect::new(0.0, 0.0, tex.width(), tex.height()),
+                world_w,
+                world_h,
+            ))
         } else {
-            background.as_ref().map(|tex| {
-                (
-                    tex.clone(),
-                    Rect::new(0.0, 0.0, tex.width(), tex.height()),
-                    world_w,
-                    world_h,
-                )
-            })
+            None
         };
         if let (Some((old_tex, old_rect, old_w, old_h)), Some((new_tex, new_rect, new_w, new_h))) =
             (old_draw, new_draw)
@@ -9453,7 +9457,6 @@ fn capture_blurred_game_frame(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn draw_world(
     story: &Story,
     screen: &StoryScreen,
@@ -10514,7 +10517,6 @@ fn measure_name_text(font: &Font, size: u16, text: &str) -> NameMetrics {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn draw_dialogue(
     dialogue: &Dialogue,
     fonts: &FontRoles,
@@ -10864,7 +10866,6 @@ fn choice_overlay(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 fn draw_choice(
     options: &[ChoiceView],
     selected: usize,
@@ -11010,8 +11011,6 @@ const MAX_OUTLINE_OFFSETS: usize = 5000;
 /// rings spaced 1 px apart with points at most 1 px apart along each ring,
 /// plus the centre. The copied caption is cached in render targets, so this
 /// dense sampling is paid only when a new glyph appears, not every frame.
-// `!(width > 0.0)` also turns a NaN width away.
-#[allow(clippy::neg_cmp_op_on_partial_ord)]
 fn outline_offsets(width: f32, _stroke: f32) -> Vec<(f32, f32)> {
     if !(width > 0.0) {
         return Vec::new();
@@ -11039,8 +11038,6 @@ fn outline_offsets(width: f32, _stroke: f32) -> Vec<(f32, f32)> {
 
 /// Faux-italic outline ring: keep the outer boundary dense (smooth silhouette)
 /// and sample the interior more coarsely, where shifted glyph copies overlap.
-// `!(width > 0.0)` also turns a NaN width away.
-#[allow(clippy::neg_cmp_op_on_partial_ord)]
 fn italic_outline_offsets(width: f32) -> Vec<(f32, f32)> {
     if !(width > 0.0) {
         return Vec::new();
@@ -11739,7 +11736,7 @@ fn draw_end(
         sh * 0.42,
         TextParams {
             font: Some(font),
-            font_size: size,
+            font_size: size as u16,
             color: WHITE,
             ..Default::default()
         },
@@ -12546,7 +12543,7 @@ fn draw_menu_text(
         y,
         TextParams {
             font: Some(draw_font),
-            font_size: size,
+            font_size: size as u16,
             color: theme_color(&style.color),
             ..Default::default()
         },
@@ -12706,7 +12703,7 @@ fn draw_save_card(
         }
         if let Some(frame) = card.thumb.frame_image.as_deref() {
             if let Some(frame_texture) = textures.get(bundle, frame) {
-                let slice = card.thumb.frame_slice.unwrap_or_default();
+                let slice = card.thumb.frame_slice.clone().unwrap_or_default();
                 draw_nine_slice(
                     &frame_texture,
                     parts.thumb,
@@ -12792,10 +12789,11 @@ fn draw_slot_grid_cards(
         return;
     }
     let rects = slot_grid_rects(theme, layout, visible);
-    for (local, &rect) in rects.iter().enumerate().take(visible) {
+    for local in 0..visible {
         let index = scroll + local;
         let slot = slots.get(index).and_then(Option::as_ref);
         let enabled = !load || slot.is_some();
+        let rect = rects[local];
         let active = index == selected && enabled;
         let title = slot
             .map(|slot| format!("{}. {}", index + 1, clip(&slot.scene_title, 28)))
@@ -13182,8 +13180,8 @@ fn settings_geometry(theme: &Theme, layout: &UiLayout) -> crate::ui_blocks::Sett
     crate::ui_blocks::settings_geometry(
         layout.area,
         theme.menus.heading.size as f32,
-        SETTINGS_ROW_H,
-        SETTINGS_GAP,
+        SETTINGS_ROW_H as f32,
+        SETTINGS_GAP as f32,
         SETTINGS_COUNT,
         theme.menus.hint.size as f32,
         if theme
@@ -13220,6 +13218,9 @@ fn settings_tab_index(count: usize) -> usize {
     }
 }
 
+/// Horizontal slider track inside each settings row.
+
+#[allow(clippy::too_many_arguments)]
 fn setting_label(theme: &Theme, index: usize) -> String {
     let x = &theme.strings.settings;
     match index {
@@ -13559,7 +13560,7 @@ fn draw_settings(
                     let knob_image = is_selected
                         .then_some(checkbox.knob_hover_image.as_deref())
                         .flatten()
-                        .or({
+                        .or_else(|| {
                             if on {
                                 checkbox.knob_on_image.as_deref()
                             } else {
@@ -14036,7 +14037,7 @@ fn draw_quick_menu(
                 y + 20.0,
                 TextParams {
                     font: Some(font),
-                    font_size: size,
+                    font_size: size as u16,
                     color: Color::from_rgba(220, 235, 255, 255),
                     ..Default::default()
                 },
@@ -14090,7 +14091,7 @@ fn draw_drawer_item(
         TextParams {
             font: Some(font),
             font_size,
-            color: with_opacity(theme_color(&style.text.color), text_alpha),
+            color: with_opacity(theme_color(&style.text.color), text_alpha as f64),
             ..Default::default()
         },
     );
@@ -14613,7 +14614,7 @@ fn draw_status_indicators(
         34.0,
         TextParams {
             font: Some(font),
-            font_size: size,
+            font_size: size as u16,
             color: Color::from_rgba(180, 220, 255, 255),
             ..Default::default()
         },
@@ -15090,7 +15091,7 @@ fn parse_hex_color(value: &str) -> Option<Color> {
 }
 
 fn clip_to_width(text: &str, font: &Font, size: u16, max_width: f32) -> String {
-    if text.is_empty() || measure_text(text, Some(font), size, 1.0).width <= max_width {
+    if text.is_empty() || measure_text(text, Some(font), size as u16, 1.0).width <= max_width {
         return text.to_string();
     }
     let ellipsis = "…";
@@ -18768,7 +18769,7 @@ mod tests {
                 title: "???".into()
             }
         );
-        assert!(screens_ui::credits_available(Some(screens)));
+        assert_eq!(screens_ui::credits_available(Some(screens)), true);
     }
 
     #[test]
