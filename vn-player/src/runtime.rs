@@ -330,6 +330,8 @@ async fn run_loaded(
                 story = moment.story;
                 ui.story_screen = moment.screen;
                 ui.still_choice_options = moment.choice_options;
+                ui.still_play = crate::preview::requested().is_some_and(|asked| asked.play);
+                still_play_hotspots(&mut story, ui.still_play);
             }
             Err(error) => {
                 eprintln!("could not build still frame: {error}");
@@ -677,7 +679,16 @@ async fn run_loaded(
         } else if swallow_confirm {
             Intent::None
         } else if crate::preview::still() {
-            Intent::None
+            match crate::preview::still_input(ui.still_play, hotspots_active, ui.menu.is_some()) {
+                crate::preview::StillInput::Hotspots => still_play_intent(hotspots_ui::input(
+                    &mut story,
+                    &theme,
+                    &layout,
+                    &bundle,
+                    &mut ui.textures,
+                )),
+                crate::preview::StillInput::Ignore => Intent::None,
+            }
         } else if hidden_consume {
             Intent::None
         } else if consume_advance {
@@ -810,6 +821,7 @@ async fn run_loaded(
                 hidden: ui.ui_hidden,
                 drawer: ui.drawer.open,
                 playing: debug_playing(ui.menu.as_ref()),
+                hotspots: hotspots_ui::debug_snapshot(&story),
             };
             if let Some(payload) = crate::preview::debug_state_payload(true, &debug_state) {
                 if payload != debug_last {
@@ -1507,6 +1519,9 @@ struct Ui {
     story_screen: StoryScreen,
     /// Shown options of a still choice (a still has no pending choice).
     still_choice_options: Vec<usize>,
+    /// The still is shown «Как видит игрок» (`?play=1`): its hotspots take the
+    /// player's input (`preview::still_input`, #hmr64dus).
+    still_play: bool,
     menu: Option<Menu>,
     textures: Textures,
     /// Last hovered (section, index) for hover sounds.
@@ -1555,6 +1570,7 @@ impl Ui {
         Ui {
             story_screen: StoryScreen::Blank,
             still_choice_options: Vec::new(),
+            still_play: false,
             menu: None,
             textures: Textures::new(),
             last_hover: None,
@@ -1714,6 +1730,16 @@ fn close_destination(back: Back) -> Destination {
         Back::Game => Destination::Game,
         Back::Pause => Destination::Pause,
         Back::Title => Destination::Title,
+    }
+}
+
+/// «Как видит игрок» keeps the still a moment of its step (#hmr64dus): a zone
+/// click goes through (it only marks the zone visited there); pause, saves,
+/// rollback and the quick bar's menus are the game's, not the preview's.
+fn still_play_intent(intent: Intent) -> Intent {
+    match intent {
+        Intent::HotspotAct(index) => Intent::HotspotAct(index),
+        _ => Intent::None,
     }
 }
 
@@ -3491,6 +3517,13 @@ fn apply<'a>(
 ) {
     match intent {
         Intent::None => {}
+        Intent::HotspotAct(index) if crate::preview::still() => {
+            // «Как видит игрок»: the zone turns visited, the still stays on
+            // its step (#hmr64dus).
+            if let Err(error) = story.preview_visit_hotspot(index) {
+                ui.say(error.to_string());
+            }
+        }
         Intent::HotspotAct(index) => {
             if let Err(error) = story.choose_hotspot(index) {
                 ui.say(error.to_string());
@@ -5797,6 +5830,17 @@ fn render_still(
     crate::thumbnail::encode_frame_for_size(&rgba, large)
 }
 
+/// «Как видит игрок» on a zones moment (#hmr64dus): the still stands one past
+/// its step (`settled_story_at`); that step becomes the pending hotspots step,
+/// so its zones take input and draw hover as in play. Other stills stay
+/// pictures: nothing pending, as before.
+fn still_play_hotspots(story: &mut Story, play: bool) {
+    if play {
+        let index = story.state().step.saturating_sub(1);
+        story.preview_pending_hotspots(index);
+    }
+}
+
 /// Consume a queued still-frame request in preview (no page reload).
 fn apply_still_request<'a>(
     project: &'a vn_core::Project,
@@ -5839,6 +5883,10 @@ fn apply_still_request<'a>(
             *story = moment.story;
             ui.story_screen = moment.screen;
             ui.still_choice_options = moment.choice_options;
+            ui.still_play = request.play;
+            if !request.exit {
+                still_play_hotspots(story, request.play);
+            }
             ui.menu = None;
             ui.auto_wait = 0.0;
             camera_snap(story.visual().camera);
@@ -15751,6 +15799,25 @@ mod tests {
     use vn_core::{Position, PositionPreset};
 
     #[test]
+    fn a_played_still_takes_zone_clicks_and_nothing_of_the_game() {
+        assert_eq!(
+            still_play_intent(Intent::HotspotAct(2)),
+            Intent::HotspotAct(2)
+        );
+        for intent in [
+            Intent::OpenPause,
+            Intent::QuickSave,
+            Intent::QuickLoad,
+            Intent::Rollback,
+            Intent::RollbackForward,
+            Intent::OpenSave(Back::Game),
+            Intent::Advance,
+        ] {
+            assert_eq!(still_play_intent(intent), Intent::None);
+        }
+    }
+
+    #[test]
     fn quick_menu_tooltips_come_from_the_theme() {
         let mut theme = Theme::default();
         assert_eq!(
@@ -16127,6 +16194,7 @@ mod tests {
         Ui {
             story_screen: StoryScreen::Blank,
             still_choice_options: Vec::new(),
+            still_play: false,
             menu: None,
             textures: Textures::new(),
             last_hover: None,

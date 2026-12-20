@@ -77,7 +77,35 @@ function prepare() {
   );
   exportWeb(advProject, path.join(WORK, "demo-adv"));
   fs.rmSync(advProject, { recursive: true, force: true });
+
+  // The demo with a zones moment after the rooftop's first line (#hmr64dus).
+  const zonesProject = path.join(WORK, "demo-zones-project");
+  fs.cpSync(path.join(ROOT, "examples", "demo"), zonesProject, { recursive: true });
+  const rooftopFile = path.join(zonesProject, "scenes", "rooftop.json");
+  const rooftop = JSON.parse(fs.readFileSync(rooftopFile, "utf8"));
+  const after = rooftop.steps.findIndex((step) => step.id === ZONES.after);
+  if (after < 0) throw new Error(`demo rooftop has no step ${ZONES.after}`);
+  rooftop.steps.splice(after + 1, 0, {
+    type: "hotspots",
+    id: ZONES.step,
+    hotspots: [
+      { id: "door", area: { kind: "rect", ...ZONES.door }, tooltip: "Door", then: { goto: "talk" } },
+      { id: "sign", area: { kind: "rect", ...ZONES.sign }, tooltip: "Sign", then: "continue" },
+    ],
+  });
+  fs.writeFileSync(rooftopFile, JSON.stringify(rooftop, null, 2));
+  exportWeb(zonesProject, path.join(WORK, "demo-zones"));
+  fs.rmSync(zonesProject, { recursive: true, force: true });
 }
+
+// Zones of `demo-zones`, as fractions of the 1280×720 background.
+const ZONES = {
+  scene: "rooftop",
+  after: "s4",
+  step: "zones",
+  door: { x: 0.05, y: 0.2, w: 0.3, h: 0.4 },
+  sign: { x: 0.62, y: 0.15, w: 0.25, h: 0.25 },
+};
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -761,6 +789,93 @@ async function runStageSmoke(browser) {
   }
 }
 
+// «Как видит игрок» in the editor (#hmr64dus): a still frame of a zones moment
+// takes the player's mouse and keys only with `show_state … play: true`. Runs
+// the real wasm player through vn_preview.js, as the native editor does.
+async function runHotspotsPlaySmoke(browser) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  activePage = page;
+  try {
+    await page.goto(`http://127.0.0.1:${PORT}/demo-zones/`);
+    await page.evaluate(({ scene, step }) => {
+      document.body.innerHTML = "";
+      const frame = document.createElement("iframe");
+      frame.src = `/demo-zones/index.html?scene=${scene}&step=${step}&still=1&audio=0&visual_edit=1&debug_state=1`;
+      frame.style.cssText = "position:fixed;left:0;top:0;border:0;width:1280px;height:720px";
+      document.body.appendChild(frame);
+    }, ZONES);
+    const probe = () => page.evaluate(() => document.querySelector("iframe")?.contentWindow?.__VN_DEBUG_STATE__ ?? null);
+    const until = async (predicate, what, timeoutMs = 20000) => {
+      const started = Date.now();
+      let last = null;
+      while (Date.now() - started < timeoutMs) {
+        last = await probe();
+        if (last && predicate(last)) return last;
+        await page.waitForTimeout(40);
+      }
+      throw new Error(`hotspots play: timed out waiting for ${what}; last state=${JSON.stringify(last)}`);
+    };
+    const settle = async () => {
+      // A few frames of the player, inside the frame.
+      await page.frameLocator("iframe").locator("#glcanvas").evaluate(
+        () => new Promise((resolve) => { let n = 6; const tick = () => (--n <= 0 ? resolve() : requestAnimationFrame(tick)); requestAnimationFrame(tick); }),
+      );
+    };
+    const centre = (r) => ({ x: Math.round((r.x + r.w / 2) * 1280), y: Math.round((r.y + r.h / 2) * 720) });
+    const away = { x: 640, y: 700 };
+    const ready = await until((s) => s.scene === ZONES.scene && s.step > 0, "the zones moment");
+    const step = ready.step;
+
+    // Without `play` the still is a picture (the editor's stage owns the input).
+    const door = centre(ZONES.door);
+    await page.mouse.move(door.x, door.y);
+    await settle();
+    await page.mouse.click(door.x, door.y);
+    await settle();
+    // Nothing pending: no zone hovers, none turns visited.
+    const picture = await probe();
+    if (picture.hotspots || picture.step !== step) {
+      throw new Error(`hotspots play: a still without play reacted: ${JSON.stringify(picture)}`);
+    }
+
+    // «Как видит игрок»: the editor focuses the frame and sends play.
+    await page.mouse.move(away.x, away.y);
+    await page.evaluate(({ scene, step }) => {
+      const frame = document.querySelector("iframe");
+      frame.focus();
+      frame.contentWindow.postMessage({ type: "show_state", scene, step, still: true, play: true }, "*");
+    }, ZONES);
+    await settle();
+    await page.mouse.move(door.x, door.y, { steps: 4 });
+    await until((s) => s.hotspots?.hovered === "door" && s.hotspots?.tooltip === "Door", "hover → tooltip");
+    await page.mouse.click(door.x, door.y);
+    const visited = await until((s) => s.hotspots?.visited.includes("door"), "click → visited");
+    if (visited.scene !== ZONES.scene || visited.step !== step) {
+      throw new Error(`hotspots play: the click ran the zone's goto: ${JSON.stringify(visited)}`);
+    }
+    // As in the game, the zone last pointed at keeps the keyboard focus.
+    await page.mouse.move(away.x, away.y);
+    await page.keyboard.down("Space");
+    await until((s) => s.hotspots?.show_all === true, "Space → all zones");
+    await page.keyboard.up("Space");
+    await until((s) => s.hotspots?.show_all === false, "Space released");
+    await page.keyboard.press("Tab");
+    await until((s) => s.hotspots?.hovered === "sign" && s.hotspots?.tooltip === "Sign", "Tab → the next zone and its tooltip");
+    await page.keyboard.press("h");
+    await until((s) => s.hidden === true, "H hides the interface");
+    await page.keyboard.press("h");
+    await until((s) => s.hidden === false, "H shows it again");
+    const after = await probe();
+    if (after.scene !== ZONES.scene || after.step !== step) {
+      throw new Error(`hotspots play: the still left its step: ${JSON.stringify(after)}`);
+    }
+  } finally {
+    activePage = null;
+    await context.close();
+  }
+}
+
 async function main() {
   prepare();
   const server = await serve(WORK);
@@ -789,6 +904,8 @@ async function main() {
     console.log("ok: stage (story elements, live patches, text metrics, font bytes, moment stills)");
     await runMenuPreviewSwapSmoke(browser);
     console.log("ok: menu previews stay drawn across swaps and card switches (Title/Settings)");
+    await runHotspotsPlaySmoke(browser);
+    console.log("ok: «Как видит игрок» on a zones still (hover tooltip, click visited without its action, Space, Tab, H)");
     if (consoleErrors.length > 0) {
       throw new Error(`console errors / glBindTexture warnings:\n${consoleErrors.join("\n")}`);
     }

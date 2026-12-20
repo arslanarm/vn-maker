@@ -59,6 +59,23 @@ pub struct DebugState {
     pub hidden: bool,
     pub drawer: bool,
     pub playing: bool,
+    /// A pending hotspots step: what its zones show (#hmr64dus). Absent
+    /// otherwise, so other payloads are unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hotspots: Option<HotspotsDebug>,
+}
+
+/// The zones of a pending hotspots step, as drawn in the last frame.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct HotspotsDebug {
+    /// Id of the zone under the mouse (or keyboard focus).
+    pub hovered: Option<String>,
+    /// The tooltip text drawn this frame.
+    pub tooltip: Option<String>,
+    /// Ids of the shown zones that are visited.
+    pub visited: Vec<String>,
+    /// All zones shown at once (Space held, or toggled).
+    pub show_all: bool,
 }
 
 /// Build the debug-state payload. `None` when the page did not opt in with
@@ -383,6 +400,10 @@ pub struct PreviewStart {
     pub still: bool,
     /// `?exit=1`: the choice the scene ends with, one past its last step.
     pub exit: bool,
+    /// `?play=1` (`still_play_version`): «Как видит игрок» in the editor. The
+    /// still takes the player's mouse and keys on its hotspots (see
+    /// [`still_input`]).
+    pub play: bool,
     /// `?lead_in=a,b` (`still_lead_in_version`): the scenes that lead into
     /// `scene`, oldest first. The still opens on the stage they leave, as in
     /// play; empty opens on a clean stage.
@@ -561,6 +582,7 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
     let mut audio = true;
     let mut still = false;
     let mut exit = false;
+    let mut play = false;
     let mut lead_in = Vec::new();
     for pair in query.split('&') {
         let Some((key, value)) = pair.split_once('=') else {
@@ -581,6 +603,7 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
             "audio" => audio = value != "0" && value != "false",
             "still" => still = value == "1" || value == "true",
             "exit" => exit = value == "1" || value == "true",
+            "play" => play = value == "1" || value == "true",
             _ => {}
         }
     }
@@ -592,8 +615,30 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
         audio: audio && !still,
         still,
         exit,
+        play: play && still,
         lead_in,
     })
+}
+
+/// What a still frame does with the mouse and keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StillInput {
+    /// A picture: nothing reacts (the editor's own stage handles the input).
+    Ignore,
+    /// «Как видит игрок» on a hotspots moment: hover, tooltips, Tab and a
+    /// click marking a zone visited, as in the game; the zone's action does not
+    /// run, so the still stays on its step (#hmr64dus).
+    Hotspots,
+}
+
+/// Input in a still frame: only with `play`, only on a pending hotspots step
+/// and only while no menu covers it.
+pub fn still_input(play: bool, hotspots_active: bool, menu_open: bool) -> StillInput {
+    if play && hotspots_active && !menu_open {
+        StillInput::Hotspots
+    } else {
+        StillInput::Ignore
+    }
 }
 
 /// Start request for the player: an explicit CLI `--start-scene` wins over the
@@ -911,6 +956,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn play_is_read_only_for_a_still() {
+        let start = parse_query("?scene=s&step=h&still=1&audio=0&play=1").unwrap();
+        assert!(start.still && start.play);
+        assert!(!parse_query("?scene=s&step=h&still=1").unwrap().play);
+        // A running preview plays anyway; the flag means nothing there.
+        assert!(!parse_query("?scene=s&play=1").unwrap().play);
+    }
+
+    #[test]
+    fn a_still_takes_input_only_as_the_player_sees_it_on_hotspots() {
+        // #hmr64dus: «Как видит игрок» on a hotspots moment.
+        assert_eq!(still_input(true, true, false), StillInput::Hotspots);
+        // A picture of a moment: the editor's stage owns the mouse.
+        assert_eq!(still_input(false, true, false), StillInput::Ignore);
+        // No zones waiting, or a menu over them: nothing to do.
+        assert_eq!(still_input(true, false, false), StillInput::Ignore);
+        assert_eq!(still_input(true, true, true), StillInput::Ignore);
+    }
+
+    #[test]
     fn parses_preview_only_pause_backlog_and_toast_states() {
         let Some(ScreenIntent::Show { screen, state, .. }) =
             parse_screen_intent("?screen=pause&still=1")
@@ -967,6 +1032,7 @@ mod tests {
                 audio: true,
                 still: false,
                 exit: false,
+                play: false,
                 lead_in: Vec::new()
             })
         );
@@ -978,6 +1044,7 @@ mod tests {
                 audio: true,
                 still: false,
                 exit: false,
+                play: false,
                 lead_in: Vec::new()
             })
         );
@@ -989,6 +1056,7 @@ mod tests {
                 audio: true,
                 still: false,
                 exit: false,
+                play: false,
                 lead_in: Vec::new()
             })
         );
@@ -1025,6 +1093,7 @@ mod tests {
                 audio: true,
                 still: false,
                 exit: false,
+                play: false,
                 lead_in: Vec::new()
             })
         );
@@ -1074,6 +1143,7 @@ mod tests {
             hidden: false,
             drawer: true,
             playing: false,
+            hotspots: None,
         };
         assert_eq!(debug_state_payload(false, &state), None);
         let json: serde_json::Value =
@@ -1093,6 +1163,7 @@ mod tests {
             hidden: false,
             drawer: false,
             playing: false,
+            hotspots: None,
         };
         let json: serde_json::Value =
             serde_json::from_str(&debug_state_payload(true, &menu).unwrap()).unwrap();

@@ -1999,8 +1999,49 @@ impl<'a> Story<'a> {
         Ok(())
     }
 
-    /// Answer a pending hotspots step with an index into the last emitted list.
-    pub fn choose_hotspot(&mut self, index: usize) -> Result<(), StoryError> {
+    /// The editor's still of a zones moment shown «Как видит игрок»
+    /// (#hmr64dus): step `index` of the current scene becomes the pending
+    /// hotspots step, on its first view, as when play reaches it. The visual
+    /// state stays as the still settled it. False when the step is not a
+    /// hotspots step or none of its zones is visible.
+    pub fn preview_pending_hotspots(&mut self, index: usize) -> bool {
+        let Some(scene) = self.project.scene(&self.state.scene) else {
+            return false;
+        };
+        let Some(step) = scene.steps.get(index) else {
+            return false;
+        };
+        let Step::Hotspots { views, .. } = step else {
+            return false;
+        };
+        let pending = PendingHotspots {
+            scene: self.state.scene.clone(),
+            step: index,
+            step_id: Some(hotspot_step_id(scene, index, step)),
+            current_view: views.first().map(|v| v.id.clone()),
+        };
+        if self.visible_hotspots(&pending).is_empty() {
+            return false;
+        }
+        self.state.pending_hotspots = Some(pending);
+        true
+    }
+
+    /// The editor's «Как видит игрок» preview: mark the hotspot at `index` (in
+    /// the last emitted list) visited, as a click in the game would, without
+    /// its effects or its `then`, so the preview stays on its step (#hmr64dus).
+    pub fn preview_visit_hotspot(&mut self, index: usize) -> Result<(), StoryError> {
+        let (key, _, _, _) = self.chosen_hotspot(index)?;
+        self.state.visited_hotspots.insert(key);
+        Ok(())
+    }
+
+    /// The hotspot at `index` in the last emitted list of the pending step: its
+    /// visited key, its definition, the step and the pending step itself.
+    fn chosen_hotspot(
+        &self,
+        index: usize,
+    ) -> Result<(HotspotKey, crate::model::Hotspot, Step, PendingHotspots), StoryError> {
         if self.state.examine.is_some() {
             return Err(StoryError::NoPendingHotspots);
         }
@@ -2024,9 +2065,9 @@ impl<'a> Story<'a> {
             .get(pending.step)
             .cloned()
             .ok_or(StoryError::NoPendingHotspots)?;
-        let Step::Hotspots { complete, .. } = &step else {
+        if !matches!(step, Step::Hotspots { .. }) {
             return Err(StoryError::NoPendingHotspots);
-        };
+        }
         let mut hotspot = None;
         for (view_id, h) in self.all_hotspot_entries(scene, &step, pending.step) {
             if view_id == chosen.view_id && h.id == chosen.id {
@@ -2038,11 +2079,26 @@ impl<'a> Story<'a> {
         let step_id = hotspot_step_id(scene, pending.step, &step);
         let key = HotspotKey {
             scene: pending.scene.clone(),
-            step_id: step_id.clone(),
+            step_id,
             view_id: chosen.view_id.clone(),
             hotspot_id: chosen.id.clone(),
         };
-        self.state.visited_hotspots.insert(key);
+        Ok((key, hotspot, step, pending))
+    }
+
+    /// Answer a pending hotspots step with an index into the last emitted list.
+    pub fn choose_hotspot(&mut self, index: usize) -> Result<(), StoryError> {
+        let (key, hotspot, step, pending) = self.chosen_hotspot(index)?;
+        let scene = self
+            .project
+            .scene(&pending.scene)
+            .ok_or_else(|| StoryError::UnknownScene {
+                id: pending.scene.clone(),
+            })?;
+        let Step::Hotspots { complete, .. } = &step else {
+            return Err(StoryError::NoPendingHotspots);
+        };
+        self.state.visited_hotspots.insert(key.clone());
         for effect in &hotspot.effects {
             apply_effect(&mut self.state.variables, effect.clone());
         }
@@ -2076,10 +2132,10 @@ impl<'a> Story<'a> {
                 let _ = examine;
                 self.state.examine = Some(ExamineState {
                     scene: pending.scene.clone(),
-                    view_id: chosen.view_id.clone(),
+                    view_id: key.view_id.clone(),
                     hotspot_step: pending.step,
-                    hotspot_step_id: step_id,
-                    hotspot_id: chosen.id.clone(),
+                    hotspot_step_id: key.step_id.clone(),
+                    hotspot_id: key.hotspot_id.clone(),
                     substep: 0,
                     pre_camera: self.state.visual.camera,
                     complete_after: *complete == HotspotComplete::AllRequired && step_complete,

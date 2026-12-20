@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 /** Load the bridge into a stub page and return its message handler and wasm imports. */
-function load(search) {
+function load(search, canvas = null) {
   const listeners = [];
   const env = {};
   const wasm_memory = { buffer: new ArrayBuffer(1 << 16) };
@@ -14,7 +14,7 @@ function load(search) {
   };
   vm.runInNewContext(readFileSync(new URL("./vn_preview.js", import.meta.url), "utf8"), {
     window,
-    document: { referrer: "" },
+    document: { referrer: "", activeElement: null, getElementById: (id) => (id === "glcanvas" ? canvas : null) },
     URLSearchParams,
     TextEncoder,
     Uint8Array,
@@ -32,6 +32,13 @@ function load(search) {
       assert.equal(env.vn_preview_swap_read(0, length), length);
       return JSON.parse(new TextDecoder().decode(new Uint8Array(wasm_memory.buffer, 0, length)));
     },
+    /** The next queued `show_state` request, as the player reads it. */
+    still() {
+      const length = env.vn_preview_request_len();
+      if (!length) return null;
+      assert.equal(env.vn_preview_request_read(0, length), length);
+      return new TextDecoder().decode(new Uint8Array(wasm_memory.buffer, 0, length));
+    },
   };
 }
 
@@ -46,4 +53,15 @@ test("swap_project without screens says so explicitly", () => {
   const page = load("?scene=start&still=1");
   page.send({ type: "swap_project", project_json: "{}" });
   assert.deepEqual(page.read(), { project_json: "{}", theme_json: "null", screens_json: "null", asset_credits_json: "null" });
+});
+
+test("show_state with play asks for «Как видит игрок» and focuses the game canvas (#hmr64dus)", () => {
+  let focused = 0;
+  const page = load("?scene=start&still=1", { focus: () => (focused += 1) });
+  page.send({ type: "show_state", scene: "rooftop", step: "zones", still: true, play: true });
+  assert.equal(page.still(), "?scene=rooftop&step=zones&still=1&audio=0&play=1");
+  assert.equal(focused, 1, "keys reach macroquad only through the focused canvas");
+  page.send({ type: "show_state", scene: "rooftop", step: "zones", still: true });
+  assert.equal(page.still(), "?scene=rooftop&step=zones&still=1&audio=0");
+  assert.equal(focused, 1);
 });

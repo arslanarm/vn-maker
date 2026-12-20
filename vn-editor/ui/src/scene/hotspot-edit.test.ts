@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { useHotspotEdit } from "./hotspot-edit";
+import { stillPlays, useHotspotEdit } from "./hotspot-edit";
 
 describe("hotspot edit store", () => {
   it("selects a hotspot/tool and clears", () => {
@@ -72,5 +72,13 @@ describe("the zone edit session follows the selection (#nxnj7eyy F3)", () => {
     expect(endsHotspotEdit(editing, { ...zones, sceneId: "talk" })).toBe(true);
     // Nothing in edit: nothing to end.
     expect(endsHotspotEdit({ sceneId: "rooftop", stepId: null }, { ...zones, sceneId: "talk" })).toBe(false);
+  });
+});
+
+describe("stillPlays (#hmr64dus)", () => {
+  it("is on only «Как видит игрок» on a zones moment", () => {
+    expect(stillPlays(true, true)).toBe(true);
+    expect(stillPlays(false, true)).toBe(false);
+    expect(stillPlays(true, false)).toBe(false);
   });
 });
