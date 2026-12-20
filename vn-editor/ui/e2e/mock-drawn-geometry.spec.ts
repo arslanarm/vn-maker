@@ -120,9 +120,8 @@ for (const lang of ["en", "ru"] as Lang[]) {
 
     // The letters moved by the drag, and the frame is still on them.
     await expect.poll(async () => (await letters(page, "title.title")).x - before.x).toBeGreaterThan(30);
-    // (Only across: the mock places a text by its offset alone and leaves
-    // out the anchor the drag writes, so up/down it may land elsewhere; see
-    // the hand-in of #p3p8bhew. Text and frame still go together.)
+    // Down as well: the mock honours the anchor the drag writes (#ct5qqije).
+    await expect.poll(async () => (await letters(page, "title.title")).y - before.y).toBeGreaterThan(20);
     await expect.poll(async () => {
       const frame = await box(selected);
       const drawn = await letters(page, "title.title");

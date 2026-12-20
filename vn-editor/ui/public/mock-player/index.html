@@ -77,6 +77,7 @@
       <div id="still-choices" class="still-choices"></div>
       <div class="still-line" id="still-line"></div>
     </div>
+    <script src="placed-rect.js"></script>
     <script>
       const params = new URLSearchParams(location.search);
       const scene = params.get("scene") || "";
@@ -1128,16 +1129,22 @@
             ? `<div style="font-size:clamp(8px,2vw,18px);text-align:center;margin-bottom:4%">Выберите вариант</div><div style="display:flex;flex-direction:column;gap:3%;width:90%">${["Say hello", "好的 — уйти"].map((label) => `<div style="padding:2% 4%;border:1px solid #6f8fc9;border-radius:5px;background:#1b2740;color:#fff;text-align:center;font-size:clamp(8px,1.8vw,16px)">${label}</div>`).join("")}</div>`
             : state === "end"
               ? `<div style="font-size:clamp(14px,4vw,38px);font-weight:700;text-align:center;color:#fff">The End</div>`
-              : `<div style="width:92%;box-sizing:border-box;background:rgba(10,16,30,.88);border:1px solid #36507d;border-radius:6px;padding:3%;color:#fff;font-size:clamp(8px,1.8vw,16px)"><b>Анна</b><div>Ничего не случилось. Просто тихий вечер на крыше.</div></div>`;
+              : "";
+          // The dialogue box and the quick menu sit where the query reports
+          // them (default place, or the theme's anchor + offset): see
+          // `placeGameParts` (#ct5qqije).
+          const boxHtml = state === "choice" || state === "end"
+            ? ""
+            : `<div data-mock-place="game.dialogue.box" style="position:absolute;left:4%;top:68%;width:92%;height:24%;box-sizing:border-box;background:rgba(10,16,30,.88);border:1px solid #36507d;border-radius:6px;padding:1.5% 3%;color:#fff;font-size:clamp(8px,1.8vw,16px);overflow:hidden"><b>Анна</b><div>Ничего не случилось. Просто тихий вечер на крыше.</div></div>`;
           const drawerHtml = drawer
             ? `<div style="position:absolute;right:0;top:0;bottom:0;width:36%;box-sizing:border-box;padding:2%;background:#1b2334;color:#fff;box-shadow:-3px 0 10px rgba(0,0,0,.4);font-size:clamp(6px,1.5vw,12px)"><b>MENU</b><div style="margin-top:2%">${items.map((item) => `<div style="margin:2% 0;${itemStyle(item)}">${item}</div>`).join("")}</div></div>`
             : "";
           const barHtml = drawer
             ? ""
-            : `<div style="position:absolute;left:0;right:0;bottom:0;padding:1%;text-align:center;background:rgba(10,14,26,.78);color:#e7eefc;font-size:clamp(6px,1.4vw,12px)">${items.map((item) => `<span style="${itemStyle(item)}">${item}</span>`).join("")}</div>`;
+            : `<div data-mock-place="game.quick.inline" style="position:absolute;left:10%;top:92%;width:80%;height:7%;box-sizing:border-box;display:flex;align-items:center;justify-content:space-evenly;white-space:nowrap;overflow:hidden;background:rgba(10,14,26,.78);color:#e7eefc;font-size:clamp(5px,1.1vw,10px)">${items.map((item) => `<span style="${itemStyle(item)};margin:0;padding:0.4% 0.8%">${item}</span>`).join("")}</div>`;
           const background = adv ? "linear-gradient(#111827,#2a1c2c)" : "linear-gradient(#6f9ed8,#cfe4f7)";
           const contentRight = drawer ? "38%" : "0";
-          html = `<div style="position:absolute;inset:0;background:${background}"></div><div style="position:absolute;left:0;top:0;bottom:${drawer ? "0" : "16%"};right:${contentRight};display:flex;flex-direction:column;justify-content:center;align-items:center;padding:3%">${line}</div>${drawerHtml}${barHtml}`;
+          html = `<div style="position:absolute;inset:0;background:${background}"></div><div style="position:absolute;left:0;top:0;bottom:${drawer ? "0" : "16%"};right:${contentRight};display:flex;flex-direction:column;justify-content:center;align-items:center;padding:3%">${line}</div>${boxHtml}${drawerHtml}${barHtml}`;
         } else {
           html = `<div style="${centered}"><h2 style="font-size:clamp(10px,2.6vw,24px)">Unknown screen</h2></div>`;
         }
@@ -1249,24 +1256,46 @@
             subtitle: placeTitleText("title.subtitle", r(0.25, 0.32, 0.5, 0.08), title && title.subtitle_positioning, "subtitle_off"),
           };
         }
+        // The game screen's dialogue box and inline quick menu, placed as the
+        // player places them; the drawn boxes go where their rects are.
+        function placeGameParts() {
+          const theme = lastGoodTheme || {};
+          const dialoguePos = theme.dialogue && theme.dialogue.box ? theme.dialogue.box.positioning : null;
+          const quickPos = theme.quick_bar ? theme.quick_bar.positioning : null;
+          const parts = {
+            box: positioned(r(0.04, 0.68, 0.92, 0.24), dialoguePos, "dlg_off"),
+            bar: positioned(r(0.1, 0.92, 0.8, 0.07), quickPos, "qb_off"),
+          };
+          const stageNode = document.getElementById("still-stage");
+          for (const [id, rect] of [["game.dialogue.box", parts.box], ["game.quick.inline", parts.bar]]) {
+            const node = stageNode && stageNode.querySelector(`[data-mock-place="${id}"]`);
+            if (!node) continue;
+            node.style.left = `${rect.x * 100}%`;
+            node.style.top = `${rect.y * 100}%`;
+          }
+          return parts;
+        }
         window.__mockPlaceTitleTexts = function () {
           if (screen === "title") placeTitleTexts();
+          else placeGameParts();
         };
         window.addEventListener("resize", window.__mockPlaceTitleTexts);
+        // Where the player puts an element of this size: `layout::placed_rect`
+        // (#ct5qqije). Its `anchor` point sits on the same point of the
+        // screen, moved by `offset` theme units, clamped on screen. Without a
+        // positioning the element keeps its default place `base`. The theme's
+        // positioning wins; the `?<paramName>=x,y,anchor` URL parameter is the
+        // one the still URL carries before the theme arrives.
         function positioned(base, positioning, paramName) {
-          let ox = 0, oy = 0;
-          const raw = params.get(paramName);
+          let place = positioning || null;
+          const raw = place ? null : params.get(paramName);
           if (raw) {
             const parts = raw.split(",");
-            ox = Number(parts[0]) || 0;
-            oy = Number(parts[1]) || 0;
-          } else if (positioning && positioning.offset) {
-            ox = Number(positioning.offset.x) || 0;
-            oy = Number(positioning.offset.y) || 0;
+            place = { anchor: parts[2] || "center", offset: { x: Number(parts[0]) || 0, y: Number(parts[1]) || 0 } };
           }
-          const x = Math.min(Math.max(base.x + ox / 1280, 0), 1 - base.w);
-          const y = Math.min(Math.max(base.y + oy / 720, 0), 1 - base.h);
-          return { x, y, w: base.w, h: base.h };
+          if (!place) return base;
+          // The stage in fractions: area 0..1, one theme unit = 1/1280 × 1/720.
+          return window.vnMockPlacedRect(r(0, 0, 1, 1), { x: 1 / layout.base_width, y: 1 / layout.base_height }, place, base.w, base.h);
         }
         // Drawn part of a picture, as fractions of it (the player does the same).
         const bounds = new Map();
@@ -1415,12 +1444,14 @@
           }
           if (screen === "save" || screen === "load") {
             const grid = lastGoodTheme && lastGoodTheme.save_slots ? lastGoodTheme.save_slots.grid_positioning : null;
+            const slots = positioned(r(0.1, 0.2, 0.8, 0.58), grid, "grid_off");
             return [
               el("menus.background", r(0, 0, 1, 1)),
               el("menus.heading", r(0.25, 0.05, 0.5, 0.08)),
-              el("save.slots", positioned(r(0.1, 0.2, 0.8, 0.58), grid, "grid_off")),
-              el("save.slot.0", positioned(r(0.1, 0.2, 0.38, 0.25), grid, "grid_off"), { child_of: "save.slots", kind: "slot" }),
-              el("save.slot.1", positioned(r(0.52, 0.2, 0.38, 0.25), grid, "grid_off"), { child_of: "save.slots", kind: "slot" }),
+              el("save.slots", slots),
+              // Slots move with their grid, as the player lays them out in it.
+              el("save.slot.0", r(slots.x, slots.y, 0.38, 0.25), { child_of: "save.slots", kind: "slot" }),
+              el("save.slot.1", r(slots.x + 0.42, slots.y, 0.38, 0.25), { child_of: "save.slots", kind: "slot" }),
               el("save.pages", r(0.1, 0.82, 0.8, 0.08)),
               el("menus.buttons", r(0.34, 0.2, 0.32, 0.06)),
             ];
@@ -1500,9 +1531,9 @@
             ];
           }
           const drawer = params.get("drawer") === "1";
-          const dialoguePos = lastGoodTheme && lastGoodTheme.dialogue && lastGoodTheme.dialogue.box ? lastGoodTheme.dialogue.box.positioning : null;
-          const quickPos = lastGoodTheme && lastGoodTheme.quick_bar ? lastGoodTheme.quick_bar.positioning : null;
-          const box = positioned(r(0.04, 0.68, 0.92, 0.24), dialoguePos, "dlg_off");
+          const { box, bar } = placeGameParts();
+          // The name and text are parts of the box: they move with it.
+          const shift = (x, y, w, h) => r(x + box.x - 0.04, y + box.y - 0.68, w, h);
           const drawn = document.getElementById("still-line");
           const captionLine = Boolean(drawn && !drawn.hidden && drawn.dataset.presentation === "caption");
           const captionDrawn = captionLine && localStorage.getItem("vn-mock-old-captions") !== "1";
@@ -1516,8 +1547,8 @@
               ? (captionDrawn ? [el("game.dialogue.caption", screenRect(drawn))] : [])
               : [
                   el("game.dialogue.box", box),
-                  el("game.dialogue.name", r(0.07, 0.66, 0.25, 0.09)),
-                  el("game.dialogue.text", r(0.08, 0.75, 0.84, 0.12)),
+                  el("game.dialogue.name", shift(0.07, 0.66, 0.25, 0.09)),
+                  el("game.dialogue.text", shift(0.08, 0.75, 0.84, 0.12)),
                 ]),
           ];
           const drawnChoices = Array.from(document.querySelectorAll("#still-choices > div"));
@@ -1548,7 +1579,6 @@
           if (state === "toast") items.push(el("game.toast", r(0.44, 0.12, 0.12, 0.045)));
           if (drawer) items.push(el("game.quick.drawer", r(0.64, 0.1, 0.34, 0.8)));
           else {
-            const bar = positioned(r(0.1, 0.92, 0.8, 0.07), quickPos, "qb_off");
             items.push(el("game.quick.inline", bar));
             // One of its buttons, as the player reports it: a part of the bar
             // (at its right end, clear of the mock's own banner).
