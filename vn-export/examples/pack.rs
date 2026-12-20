@@ -63,6 +63,7 @@ fn main() -> ExitCode {
     let options = vn_export::PackOptions {
         font: font.as_deref(),
         font_license: licence.as_deref(),
+        preview: false,
     };
     match vn_export::pack_project_dir_with(&input, options) {
         Ok(bytes) => match std::fs::write(&output, &bytes) {

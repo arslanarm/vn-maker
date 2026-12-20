@@ -15,8 +15,7 @@ export function parseDecimal(raw: string, fallback: number): number {
 }
 /** A number as the language writes it: «0,6» in Russian, "0.6" in English. */
 export function decimalText(value: number, ru: boolean): string {
-  const text = String(value);
-  return ru ? text.replace(".", ",") : text;
+  return new Intl.NumberFormat(ru ? "ru" : "en", { maximumFractionDigits: 6, useGrouping: false }).format(value);
 }
 const parsed = parseDecimal;
 export function v2Text() {

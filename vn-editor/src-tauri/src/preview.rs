@@ -140,6 +140,7 @@ pub fn prepare_from_snapshot(
         vn_export::PackOptions {
             font: options.font.as_deref(),
             font_license: options.font_license.as_deref(),
+            preview: true,
         },
     )
     .map_err(pack_error_app)?;

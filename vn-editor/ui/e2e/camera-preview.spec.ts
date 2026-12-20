@@ -18,9 +18,12 @@ test("step preview follows the selected step, edits and camera", async ({ page }
 
   // Add a camera step, zoom it and verify the mock still applies the camera.
   await addStep(page, "camera");
-  const zoomNumber = panel(page).getByTestId("camera-zoom").getByRole("spinbutton");
+  const zoomNumber = panel(page).getByTestId("camera-zoom").locator("input.v2-number");
   await zoomNumber.fill("2");
   await zoomNumber.press("Enter");
+  // A new camera opens its effect on the stage; close the effect to see the
+  // settled moment with the camera in the still preview.
+  await panel(page).getByTestId("stage-back").click();
   await expect(player.locator("#still-scene")).toHaveAttribute("data-zoom", "2", { timeout: 5000 });
   await expect(page.getByTestId("preview-play")).toBeVisible();
 

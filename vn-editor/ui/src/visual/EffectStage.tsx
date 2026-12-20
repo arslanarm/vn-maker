@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useEditor } from "../store";
 import { ScrubBar, type ScrubMode } from "./ScrubBar";
-import { sceneChangeScrub } from "./sceneScrub";
+import { sceneChangeHasEffect, sceneChangeScrub } from "./sceneScrub";
 import type { ScrubAnswer } from "./stageProtocol";
 import { useStage } from "./stageSession";
 import { autoplayFor, prefersReducedMotion, scrubModeFor, type EffectTarget } from "./effectTarget";
@@ -31,6 +31,7 @@ export function EffectStage({ sceneId, effect, revision, idle = false, knownDura
   const playerScrubs = useStage((state) => state.effectScrub);
   const playerScrubsScenes = useStage((state) => state.sceneScrub);
   const project = useEditor((state) => state.snapshot?.project);
+  const themeScene = useEditor((state) => (state.snapshot?.theme as { transitions?: { scene?: unknown } } | null | undefined)?.transitions?.scene);
   const [duration, setDuration] = useState(0);
   const [time, setTime] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -50,9 +51,12 @@ export function EffectStage({ sceneId, effect, revision, idle = false, knownDura
   const playerMode: ScrubMode = asksPlayer && failed ? (isScene ? "scene" : "old") : scrubModeFor(effect.kind, asksPlayer, playerScrubsScenes);
   // A camera move of 0 s jumps at once: nothing to scrub (frame 09). So does a
   // scene change without an effect.
+  const sceneHasEffect = isScene && change && project ? sceneChangeHasEffect(project as never, change, themeScene) : false;
   const mode: ScrubMode = effect.kind === "camera" && playerMode === "scrub" && knownDurationMs === 0
     ? "instant"
-    : isScene && playerMode === "scrub" && answered && duration === 0 ? "sceneInstant" : playerMode;
+    : isScene && playerMode === "scrub" && answered && duration === 0
+      ? sceneHasEffect ? "sceneSetTime" : "sceneInstant"
+      : playerMode;
   const scrubs = asksPlayer;
   const ask = (timeMs: number): Promise<ScrubAnswer | null> => {
     if (!client) return Promise.resolve(null);

@@ -67,6 +67,14 @@ function withList(step: any, path: string, list: any[]): any {
   return copy;
 }
 
+/** A hotspots step with no zone to click yet (a newly added moment). */
+export function hotspotsStepIsEmpty(step: any): boolean {
+  if (!step || step.type !== "hotspots") return false;
+  const views: any[] = Array.isArray(step.views) ? step.views : [];
+  if (views.length > 0) return views.every((view) => (view?.hotspots ?? []).length === 0);
+  return (step.hotspots ?? []).length === 0;
+}
+
 /** `hotspot_1`, `hotspot_2`, …: the first id the list does not use. */
 export function nextHotspotId(list: Array<{ id?: string }>): string {
   let n = 1;

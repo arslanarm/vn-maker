@@ -11,7 +11,7 @@ describe("hotspot edit store", () => {
   });
 });
 
-import { addHotspotToStep, hotspotList, hotspotName, newHotspot, nextHotspotId, removeHotspotFromStep } from "./hotspot-edit";
+import { addHotspotToStep, hotspotList, hotspotName, hotspotsStepIsEmpty, newHotspot, nextHotspotId, removeHotspotFromStep } from "./hotspot-edit";
 
 describe("hotspot list edits (stage drawing)", () => {
   const flat = { id: "h", type: "hotspots", complete: "manual", hotspots: [{ id: "hotspot_1" }] };
@@ -37,5 +37,16 @@ describe("hotspot list edits (stage drawing)", () => {
     // The hint without its formatting, on one line.
     expect(hotspotName({ id: "door", tooltip: "{b}Old{/b}\n door" }, 1)).toBe("Zone 2 · Old door");
     expect(hotspotList(flat, "views[9].hotspots")).toEqual([]);
+  });
+});
+
+describe("empty hotspots moment", () => {
+  it("tells a new moment with no zone from one that has zones or another step", () => {
+    expect(hotspotsStepIsEmpty({ type: "hotspots", complete: "manual" })).toBe(true);
+    expect(hotspotsStepIsEmpty({ type: "hotspots", complete: "manual", hotspots: [] })).toBe(true);
+    expect(hotspotsStepIsEmpty({ type: "hotspots", complete: "manual", views: [{ hotspots: [] }] })).toBe(true);
+    expect(hotspotsStepIsEmpty({ type: "hotspots", complete: "manual", hotspots: [{ id: "hotspot_1" }] })).toBe(false);
+    expect(hotspotsStepIsEmpty({ type: "hotspots", complete: "manual", views: [{ hotspots: [] }, { hotspots: [{ id: "hotspot_1" }] }] })).toBe(false);
+    expect(hotspotsStepIsEmpty({ type: "line" })).toBe(false);
   });
 });

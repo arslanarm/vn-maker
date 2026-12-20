@@ -3,10 +3,17 @@ import { useI18n } from "../I18nProvider";
 
 export type ErrorDetails = { code: string; path?: string; raw?: string; line?: number; column?: number; details?: string; message?: string };
 
-export function DetailsFold({ details, className = "" }: { details: ErrorDetails; className?: string }) {
+/** Bug-report details belong to an error (Problems, a red banner), never to an
+ * ordinary zone or settings panel. */
+export function showErrorDetails(context: "error" | "panel", hasDetails: boolean): boolean {
+  return context === "error" && hasDetails;
+}
+
+export function DetailsFold({ details, className = "", context = "error" }: { details: ErrorDetails; className?: string; context?: "error" | "panel" }) {
   const { locale } = useI18n();
   const [copied, setCopied] = useState(false);
   const ru = locale === "ru";
+  if (!showErrorDetails(context, true)) return null;
   const lines = [
     `code: ${details.code}`,
     details.path ? `path: ${details.path}` : "",

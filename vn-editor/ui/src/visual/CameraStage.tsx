@@ -4,7 +4,7 @@
 // by 1% (Shift: 10%), + and − zoom. One drag is one undo step.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { t } from "../i18n";
+import { getLocale, t } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { aimText, cameraFrameRect, cameraOfStep, clampToView, moveFrame, nudgeCamera, USUAL_CAMERA, withCamera, zoomFromCorner, zoomText, type CameraValues, type Corner, type Size } from "./cameraFrame";
 import { useEditor } from "../store";
@@ -101,7 +101,8 @@ export function CameraStage({ camera, background, frame, revision, onChange }: {
     onChange({ zoom: Math.round(next.zoom * 100) / 100, x: next.x, y: next.y }, true);
   };
   const percent = (value: number, of: number) => `${(value / of) * 100}%`;
-  const label = t("camera.frame", { zoom: zoomText(shown.zoom), x: aimText(shown.x), y: aimText(shown.y) });
+  const locale = getLocale();
+  const label = t("camera.frame", { zoom: zoomText(shown.zoom, locale), x: aimText(shown.x, locale), y: aimText(shown.y, locale) });
   return (
     <div className="camera-stage" ref={box} data-testid="camera-stage" onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
       <button

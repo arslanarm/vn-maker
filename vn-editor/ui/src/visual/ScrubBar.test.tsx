@@ -94,6 +94,16 @@ describe("the scrub bar", () => {
     expect(get(ru.r, "scrub-why").textContent).toBe("Сцена сменяется сразу. Выберите эффект, чтобы его увидеть");
   });
 
+  it("says to set a time for a scene change with an effect at 0 s, in both languages", () => {
+    const { r, onPlay } = bar("sceneSetTime", { durationMs: 0, timeMs: 0 });
+    expect(get(r, "scrub-why").textContent).toBe("Set a time to see the effect");
+    act(() => get(r, "scrub-play").click());
+    expect(onPlay).toHaveBeenCalledTimes(1);
+    setCurrentLocale("ru");
+    const ru = bar("sceneSetTime", { durationMs: 0, timeMs: 0 });
+    expect(get(ru.r, "scrub-why").textContent).toBe("Задайте время, чтобы увидеть эффект");
+  });
+
   it("says why shake and filters have no scrub", () => {
     const { r } = bar("noRange");
     expect(get(r, "scrub-why").textContent).toBe("This effect has no start and end to scrub. Use ▶");

@@ -277,6 +277,7 @@ fn font_is_subset_shipped_with_its_licence() {
         PackOptions {
             font: Some(&font),
             font_license: Some(&license),
+            preview: false,
         },
     )
     .unwrap();
@@ -309,6 +310,7 @@ fn embedding_a_font_requires_its_licence() {
         PackOptions {
             font: Some(&font),
             font_license: None,
+            preview: false,
         },
     )
     .unwrap_err();
@@ -331,6 +333,7 @@ fn demo_bundle_font_covers_all_project_text() {
         PackOptions {
             font: Some(&font),
             font_license: Some(&license),
+            preview: false,
         },
     )
     .unwrap();

@@ -14,7 +14,6 @@ import { getLocale, t, type MessageKey } from "../i18n";
 import { useEditor } from "../store";
 import { AssetPicker } from "../components/AssetPicker";
 import { ConditionsEditor } from "../components/ConditionsEditor";
-import { DetailsFold } from "../components/DetailsFold";
 import { hotspotName, useHotspotEdit } from "../scene/hotspot-edit";
 import { createStep } from "../scene/model";
 import { themeForEditing } from "../theme/defaults";
@@ -483,7 +482,6 @@ function ZoneFields({
         <CharacterField field={`${prefix}.target.character`} value={target.character ?? ""} characters={Object.values(project.characters)} onChange={(character) => update({ target: { ...target, character } })} />
       )}
       {hotspot.area && <PointsFold area={hotspot.area as ZoneArea} prefix={prefix} open={pointsOpen} onOpen={onPointsOpen} onArea={(area) => update({ area })} />}
-      <DetailsFold details={{ code: "hotspot", path: `scenes.${scene.id}.steps[${stepIndex}].${prefix}`, details: `id: ${hotspot.id}` }} />
     </div>
   );
 }
