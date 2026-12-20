@@ -97,6 +97,19 @@ for (const lang of ["en", "ru"] as const) {
     // The widest value stays inside the field (100,0 / 100.0).
     await first.fill(lang === "ru" ? "100,0" : "100.0");
     await expect.poll(() => first.evaluate((n: HTMLInputElement) => n.scrollWidth <= n.clientWidth)).toBe(true);
+    // The percent sign and the next direction icon never overlap (F9, ru at 1280).
+    const boxes = await page.getByTestId("camera-aim").locator("em, .camera-aim-dir").evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const r = node.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      }),
+    );
+    const overlaps = (a: typeof boxes[number], b: typeof boxes[number]) =>
+      a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    expect(boxes).toHaveLength(4);
+    for (let i = 0; i < boxes.length; i += 1) {
+      for (let j = i + 1; j < boxes.length; j += 1) expect(overlaps(boxes[i], boxes[j])).toBe(false);
+    }
     await first.press("Escape");
   });
 }

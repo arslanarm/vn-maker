@@ -263,8 +263,8 @@ function CameraSettings({ sceneId, stepId, stepIndex }: { sceneId: string; stepI
       </ControlRow>
       <ControlRow label={t("camera.aim")}>
         <span className="camera-aim-fields" data-testid="camera-aim">
-          <label>↔<NumberField label={t("camera.across")} value={Math.round(camera.x * 1000) / 10} min={0} max={100} step={0.1} decimal onChange={(x) => setCamera({ ...camera, x: x / 100 })} /><em>%</em></label>
-          <label>↕<NumberField label={t("camera.down")} value={Math.round(camera.y * 1000) / 10} min={0} max={100} step={0.1} decimal onChange={(y) => setCamera({ ...camera, y: y / 100 })} /><em>%</em></label>
+          <label><span className="camera-aim-dir">↔</span><NumberField label={t("camera.across")} value={Math.round(camera.x * 1000) / 10} min={0} max={100} step={0.1} decimal onChange={(x) => setCamera({ ...camera, x: x / 100 })} /><em>%</em></label>
+          <label><span className="camera-aim-dir">↕</span><NumberField label={t("camera.down")} value={Math.round(camera.y * 1000) / 10} min={0} max={100} step={0.1} decimal onChange={(y) => setCamera({ ...camera, y: y / 100 })} /><em>%</em></label>
         </span>
       </ControlRow>
       <small className="camera-aim-keys">{t("camera.aimKeys")}</small>
