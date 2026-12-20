@@ -4,7 +4,11 @@
 export function initInputModality(doc: Document = document): () => void {
   const root = doc.documentElement;
   const onPointer = () => root.classList.add("pointer-input");
-  const onKey = () => root.classList.remove("pointer-input");
+  const onKey = (event: KeyboardEvent) => {
+    if (["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"].includes(event.key)) {
+      root.classList.remove("pointer-input");
+    }
+  };
   doc.addEventListener("pointerdown", onPointer, true);
   doc.addEventListener("keydown", onKey, true);
   return () => {

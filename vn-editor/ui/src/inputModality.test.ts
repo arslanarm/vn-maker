@@ -9,6 +9,8 @@ describe("input modality", () => {
     expect(doc.documentElement.classList.contains("pointer-input")).toBe(false);
     doc.dispatchEvent(new Event("pointerdown"));
     expect(doc.documentElement.classList.contains("pointer-input")).toBe(true);
+    doc.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(doc.documentElement.classList.contains("pointer-input")).toBe(true);
     doc.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
     expect(doc.documentElement.classList.contains("pointer-input")).toBe(false);
     stop();
