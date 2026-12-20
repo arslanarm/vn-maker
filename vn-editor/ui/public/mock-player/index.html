@@ -772,78 +772,6 @@
           }
         }
       }
-      function mockScreensFrom(data) {
-        const raw = data && typeof data.screens_json === "string" ? data.screens_json : "null";
-        try {
-          const value = JSON.parse(raw || "null");
-          if (value && typeof value === "object") window.__mockScreens = value;
-        } catch (e) {}
-        return window.__mockScreens || {};
-      }
-      function drawMockCredits() {
-        const sp = new URLSearchParams(location.search);
-        if (sp.get("screen") !== "extras" || sp.get("tab") !== "credits") return;
-        const stage = document.getElementById("still-stage");
-        if (!stage) return;
-        const screens = window.__mockScreens || {};
-        const credits = Array.isArray(screens.credits) ? screens.credits : [];
-        if (credits.length === 0) return;
-        stage.innerHTML = "";
-        const wrap = document.createElement("div");
-        wrap.className = "mock-credits";
-        wrap.style.cssText = "position:absolute;left:32%;top:12%;width:62%;bottom:12%;overflow:hidden;color:#e7eefc;font:14px system-ui,sans-serif;text-align:left";
-        credits.forEach((part, pi) => {
-          const title = document.createElement("div");
-          title.className = "mock-credit-part-title";
-          title.textContent = part.title || "";
-          title.style.cssText = "font-weight:700;font-size:18px;margin:8px 0 6px";
-          wrap.appendChild(title);
-          (Array.isArray(part.sections) ? part.sections : []).forEach((entry, ei) => {
-            const box = document.createElement("div");
-            box.className = "mock-credit-entry";
-            box.dataset.part = String(pi);
-            box.dataset.entry = String(ei);
-            box.style.cssText = "padding:4px 0 6px;border-bottom:1px solid #36507d";
-            const h = document.createElement("div");
-            h.style.cssText = "font-weight:700";
-            h.textContent = entry.heading || "";
-            const b = document.createElement("div");
-            b.textContent = entry.body || "";
-            box.appendChild(h);
-            box.appendChild(b);
-            wrap.appendChild(box);
-          });
-        });
-        stage.appendChild(wrap);
-      }
-      function drawMockAchievements() {
-        const sp = new URLSearchParams(location.search);
-        if (sp.get("screen") !== "extras" || sp.get("tab") !== "achievements") return;
-        const stage = document.getElementById("still-stage");
-        if (!stage) return;
-        const screens = window.__mockScreens || {};
-        const list = Array.isArray(screens.achievements) ? screens.achievements : [];
-        stage.innerHTML = "";
-        const wrap = document.createElement("div");
-        wrap.className = "mock-achievements";
-        wrap.style.cssText = "position:absolute;left:32%;top:17%;width:62%;height:50%;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start;color:#e7eefc;font:13px system-ui,sans-serif;text-align:left";
-        list.forEach((item) => {
-          const card = document.createElement("div");
-          card.className = "mock-achievement-card";
-          card.dataset.id = String(item.id || "");
-          card.style.cssText = "box-sizing:border-box;padding:8px 10px;border:1px solid #36507d;border-radius:8px;background:#141c2e";
-          const title = document.createElement("div");
-          title.style.cssText = "font-weight:700;margin-bottom:2px";
-          title.textContent = item.title || item.id || "";
-          const desc = document.createElement("div");
-          desc.style.cssText = "color:#9fb4d8;font-size:12px";
-          desc.textContent = item.description || "";
-          card.appendChild(title);
-          card.appendChild(desc);
-          wrap.appendChild(card);
-        });
-        stage.appendChild(wrap);
-      }
       function acceptSwap(data, project, theme) {
         lastGoodProject = project;
         lastGoodTheme = theme;
@@ -856,9 +784,6 @@
         drawTitleDivider(theme);
         if (window.__mockPlaceTitleTexts) window.__mockPlaceTitleTexts();
         window.__mockTextHidden = false;
-        mockScreensFrom(data);
-        drawMockCredits();
-        drawMockAchievements();
         drawAssetCredits(data, typeof data.theme_json === "string" ? data.theme_json : "null");
         if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
         try {
@@ -1101,6 +1026,25 @@
           const face = style.normal || {};
           return `<div data-mock-el="${id}"${extra || ""} style="${at(x, y, w, h)};display:flex;align-items:center;justify-content:center;border-radius:${u(6)};background:${color(face.color, "#1b2740")};border:1px solid #6f8fc9;white-space:nowrap;overflow:hidden;font-size:${u(Number(text.size) || 24)};color:${color(text.color, "#fff")}">${esc(label)}</div>`;
         }
+        // A tab bar in the theme's tab style: words with an underline under
+        // the selected one, or boxes.
+        function tabBar(id, labels, selected, spec, x, y, vertical, attrs) {
+          const style = (spec && spec.style) || {};
+          const text = style.text || {};
+          const size = Number(text.size) || 24;
+          const gap = spec && spec.gap != null ? Number(spec.gap) : 12;
+          const h = vertical ? Math.max(size * 1.6, 30) : Math.max(size * 1.8, 32);
+          const textOnly = (style.variant || "text") === "text";
+          const underline = style.underline || {};
+          const tab = (label, index) => {
+            const on = index === selected;
+            const face = textOnly
+              ? `background:transparent;${on ? `box-shadow:inset 0 ${u(-(Number(underline.width) || 2))} 0 ${color(underline.color, color(text.color, "#fff"))}` : ""}`
+              : `background:${color(((on ? style.pressed : style.normal) || {}).color, on ? "#33507f" : "#1b2740")};border-radius:${u(5)}`;
+            return `<div data-mock-item ${attrs ? attrs(index) : ""} style="box-sizing:border-box;height:${u(h)};padding:0 ${u(16)};display:flex;align-items:center;justify-content:${vertical ? "flex-start" : "center"};white-space:nowrap;font-size:${u(size)};color:${color(text.color, "#fff")};${on ? "font-weight:700;" : ""}${face}">${esc(label)}</div>`;
+          };
+          return `<div ${id} style="position:absolute;left:${u(x)};top:${u(y)};display:inline-flex;flex-direction:${vertical ? "column" : "row"};gap:${u(gap)}">${labels.map(tab).join("")}</div>`;
+        }
         function titleHtml(c) {
           const title = c.theme.title || {};
           const titleText = title.title_text || {};
@@ -1157,7 +1101,7 @@
           const text = entry ? `<div data-mock-el="splash.text splash.text.${esc(entry.id)}<splash.text" style="${at(1280 * 0.1, 720 * 0.38, 1280 * 0.8, 720 * 0.24)};display:flex;align-items:center;justify-content:center;text-align:center;white-space:pre-line;font-size:${u(40)};color:#f6e7cf">${esc(entry.text)}</div>` : "";
           return `<div data-mock-el="splash.background" style="position:absolute;inset:0;background:#0b1120;${font}">${text}</div>`;
         }
-        // Screens not yet drawn from the theme (#3fcvdj2a, #2qbxfquy): the
+        // Screens not yet drawn from the theme (#3fcvdj2a): the
         // older fixed pictures.
         function legacyHtml() {
           let html = "";
@@ -1170,53 +1114,122 @@
           } else if (screen === "load" || screen === "save") {
             const slots = [1, 2, 3, 4, 5, 6].map((n) => `<div style="${panel};display:flex;gap:14px;align-items:center"><div style="width:96px;height:54px;background:linear-gradient(#405a86,#1c2942);border-radius:4px"></div><div><b>Slot ${n}</b><div style="color:#9fb4d8">Sample scene — A sample preview line.</div></div></div>`).join("");
             html = `<div style="${box}"><h2>${screen === "load" ? "Load" : "Save"}</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">${slots}</div></div>`;
-          } else if (screen === "extras") {
-            html = `<div style="${box}"><h2>Extras</h2><div style="${panel}"><h3 style="margin-top:0">Jukebox</h3><div>Demo theme — Track 1</div><div style="margin-top:10px"><span style="${btn}">Play</span></div></div><div style="${panel}"><h3 style="margin-top:0">Gallery</h3><div style="color:#9fb4d8">Sample extra entry</div></div></div>`;
           } else if (screen === "game" && state === "choice" && !hasChoice) {
             html = `<div style="${centered}"><h2 style="font-size:clamp(10px,2.6vw,24px)">This project has no choice to preview</h2></div>`;
           } else if (screen === "game" && state === "end" && !hasEnd) {
             html = `<div style="${centered}"><h2 style="font-size:clamp(10px,2.6vw,24px)">This project has no end to preview</h2></div>`;
-          } else if (screen === "game") {
-            const items = ["Backlog", "Skip", "Auto", "Save", "Load", "Quick save", "Quick load", "Settings"];
-            const disabled = {
-              normal: [],
-              no_quicksave: ["Quick load"],
-              choice: ["Skip", "Auto"],
-              end: ["Skip", "Auto", "Save", "Quick save"],
-              empty_backlog: ["Backlog"],
-              nothing_to_skip: ["Skip"],
-            }[state] || [];
-            const itemStyle = (label) =>
-              `padding:2% 3%;margin:1.5%;border:1px solid #4a5b7a;border-radius:5px;display:inline-block;${disabled.includes(label) ? "opacity:.38;text-decoration:line-through" : ""}`;
-            const line = state === "choice"
-              ? `<div style="font-size:clamp(8px,2vw,18px);text-align:center;margin-bottom:4%">Выберите вариант</div><div style="display:flex;flex-direction:column;gap:3%;width:90%">${["Say hello", "好的 — уйти"].map((label) => `<div style="padding:2% 4%;border:1px solid #6f8fc9;border-radius:5px;background:#1b2740;color:#fff;text-align:center;font-size:clamp(8px,1.8vw,16px)">${label}</div>`).join("")}</div>`
-              : state === "end"
-                ? `<div style="font-size:clamp(14px,4vw,38px);font-weight:700;text-align:center;color:#fff">The End</div>`
-                : "";
-            // The dialogue box and the quick menu sit where the query reports
-            // them (default place, or the theme's anchor + offset): see
-            // `placeGameParts` (#ct5qqije).
-            const boxHtml = state === "choice" || state === "end"
-              ? ""
-              : `<div data-mock-place="game.dialogue.box" style="position:absolute;left:4%;top:68%;width:92%;height:24%;box-sizing:border-box;background:rgba(10,16,30,.88);border:1px solid #36507d;border-radius:6px;padding:1.5% 3%;color:#fff;font-size:clamp(8px,1.8vw,16px);overflow:hidden"><b>Анна</b><div>Ничего не случилось. Просто тихий вечер на крыше.</div></div>`;
-            const drawerHtml = drawer
-              ? `<div style="position:absolute;right:0;top:0;bottom:0;width:36%;box-sizing:border-box;padding:2%;background:#1b2334;color:#fff;box-shadow:-3px 0 10px rgba(0,0,0,.4);font-size:clamp(6px,1.5vw,12px)"><b>MENU</b><div style="margin-top:2%">${items.map((item) => `<div style="margin:2% 0;${itemStyle(item)}">${item}</div>`).join("")}</div></div>`
-              : "";
-            const barHtml = drawer
-              ? ""
-              : `<div data-mock-place="game.quick.inline" style="position:absolute;left:10%;top:92%;width:80%;height:7%;box-sizing:border-box;display:flex;align-items:center;justify-content:space-evenly;white-space:nowrap;overflow:hidden;background:rgba(10,14,26,.78);color:#e7eefc;font-size:clamp(5px,1.1vw,10px)">${items.map((item) => `<span style="${itemStyle(item)};margin:0;padding:0.4% 0.8%">${item}</span>`).join("")}</div>`;
-            const background = adv ? "linear-gradient(#111827,#2a1c2c)" : "linear-gradient(#6f9ed8,#cfe4f7)";
-            const contentRight = drawer ? "38%" : "0";
-            html = `<div style="position:absolute;inset:0;background:${background}"></div><div style="position:absolute;left:0;top:0;bottom:${drawer ? "0" : "16%"};right:${contentRight};display:flex;flex-direction:column;justify-content:center;align-items:center;padding:3%">${line}</div>${boxHtml}${drawerHtml}${barHtml}`;
           } else {
             html = `<div style="${centered}"><h2 style="font-size:clamp(10px,2.6vw,24px)">Unknown screen</h2></div>`;
           }
           return html;
         }
+        // The game screen: dialogue (box, or ADV), choices, the quick menu,
+        // a toast. The box and the inline quick menu are placed by
+        // `placeGameParts` where the query puts them (#ct5qqije).
+        function gameHtml(c, gameState) {
+          const quick = c.strings.quick || {};
+          const keys = ["backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings"];
+          const off = {
+            no_quicksave: ["quickload"],
+            choice: ["skip", "auto"],
+            end: ["skip", "auto", "save", "quicksave"],
+            empty_backlog: ["backlog"],
+            nothing_to_skip: ["skip"],
+          }[gameState] || [];
+          const quickButton = (key, parent, block) => `<span data-mock-el="game.quick.button.${key}" data-mock-child-of="${parent}" data-mock-extra='{"kind":"button","source":"theme","move":"none","resize":"none"}' style="${block ? "display:block;margin:2% 0;" : ""}padding:0.4% 0.8%;border:1px solid #4a5b7a;border-radius:5px;${off.includes(key) ? "opacity:.38;text-decoration:line-through" : ""}">${esc(quick[key] || key)}</span>`;
+          let middle = "";
+          if (gameState === "choice") {
+            const labels = ["Say hello", "好的 — уйти"];
+            middle = `<div data-mock-el="game.choices" data-mock-union style="${at(1280 * 0.2, 720 * 0.3, 1280 * 0.6, 720 * 0.32)};display:flex;flex-direction:column;gap:${u(16)};justify-content:center">${labels.map((label, i) => `<div data-mock-item data-mock-el="game.choice.${i}" data-mock-child-of="game.choices" data-mock-extra='{"kind":"choice","source":"theme","move":"none","resize":"none"}' style="padding:${u(14)} ${u(24)};border:1px solid #6f8fc9;border-radius:${u(6)};background:#1b2740;color:#fff;text-align:center;font-size:${u(26)}">${esc(label)}</div>`).join("")}</div>`;
+          } else if (gameState === "end") {
+            middle = `<div style="position:absolute;left:0;right:0;top:40%;text-align:center;font-weight:700;font-size:${u(60)};color:#fff">${esc((c.strings.headings && c.strings.headings.the_end) || "The End")}</div>`;
+          } else if (adv) {
+            middle = `<div data-mock-el="game.dialogue.adv.gradient" style="position:absolute;left:0;right:0;top:45%;bottom:0;background:linear-gradient(transparent,rgba(10,14,26,.9))">`
+              + `<div data-mock-el="game.dialogue.adv.text" style="${at(1280 * 0.08, 720 * 0.13, 1280 * 0.84, 720 * 0.24)};color:#fff;font-size:${u(28)}"><b>Анна</b><br>Ничего не случилось. Просто тихий вечер на крыше.</div>`
+              + `<div data-mock-el="game.dialogue.adv.continue" style="${at(1280 * 0.9, 720 * 0.4, 24, 24)};color:#ffcf8a;font-size:${u(20)}">▼</div></div>`;
+          } else {
+            middle = `<div data-mock-place="game.dialogue.box" data-mock-el="game.dialogue.box" style="position:absolute;left:4%;top:68%;width:92%;height:24%;box-sizing:border-box;background:rgba(10,16,30,.88);border:1px solid #36507d;border-radius:6px;color:#fff">`
+              + `<div data-mock-el="game.dialogue.name" style="position:absolute;left:3%;top:-12%;padding:0 ${u(12)};background:#1b2740;border:1px solid #7896d2;font-weight:700;font-size:${u(26)}">Анна</div>`
+              + `<div data-mock-el="game.dialogue.text" style="position:absolute;left:3%;top:24%;right:3%;font-size:${u(26)}">Ничего не случилось. Просто тихий вечер на крыше.</div>`
+              + `<div data-mock-el="game.dialogue.continue" style="position:absolute;right:2%;bottom:8%;color:#ffcf8a;font-size:${u(20)}">▼</div></div>`;
+          }
+          const bar = drawer
+            ? `<div data-mock-el="game.quick.drawer" style="position:absolute;right:0;top:0;bottom:0;width:36%;box-sizing:border-box;padding:2%;background:#1b2334;color:#fff;box-shadow:-3px 0 10px rgba(0,0,0,.4);font-size:${u(20)}"><b>MENU</b><div>${keys.map((key) => quickButton(key, "game.quick.drawer", true)).join("")}</div></div>`
+              + `<div data-mock-el="game.quick.drawer.handle" style="position:absolute;right:36%;top:46%;width:${u(22)};height:${u(64)};background:#1b2334;border-radius:${u(6)} 0 0 ${u(6)}"></div>`
+            : `<div data-mock-place="game.quick.inline" data-mock-el="game.quick.inline" style="position:absolute;left:10%;top:92%;width:80%;height:7%;box-sizing:border-box;display:flex;align-items:center;justify-content:space-evenly;white-space:nowrap;overflow:hidden;background:rgba(10,14,26,.78);color:#e7eefc;font-size:${u(17)}">${keys.map((key) => quickButton(key, "game.quick.inline")).join("")}</div>`;
+          const toast = gameState === "toast" ? `<div data-mock-el="game.toast" style="${at(1280 * 0.38, 720 * 0.1, 1280 * 0.24, 44)};display:flex;align-items:center;justify-content:center;background:#1b2740;border:1px solid #6f8fc9;border-radius:${u(8)};color:#fff;font-size:${u(18)}">Saved</div>` : "";
+          const background = adv ? "linear-gradient(#111827,#2a1c2c)" : "linear-gradient(#6f9ed8,#cfe4f7)";
+          return `<div data-mock-game style="position:absolute;inset:0;background:${background};${font}">${middle}${bar}${toast}</div>`;
+        }
+        // Extras as `extras_screen` (#ibs4n4b7: only the shown tab's items):
+        // heading, tabs, divider, the shown collection, Back. Geometry as
+        // `extras_geometry` / `jukebox_geometry`; tab widths as the query
+        // estimates a label (0.58 × size a letter, + 16 each side).
+        function extrasHtml(c) {
+          const screens = c.screens;
+          const order = Array.isArray(screens.extras_order) && screens.extras_order.length ? screens.extras_order : ["jukebox", "achievements", "credits"];
+          const has = {
+            jukebox: Boolean(screens.jukebox && (screens.jukebox.tracks || []).length),
+            achievements: Array.isArray(screens.achievements) && screens.achievements.length > 0,
+            credits: Array.isArray(screens.credits) && screens.credits.length > 0,
+          };
+          const collections = order.filter((kind, i) => has[kind] && order.indexOf(kind) === i);
+          // `preview_extras_tab`: the asked tab when there is one, else the first.
+          const asked = params.get("tab");
+          const shownIndex = Math.max(0, collections.indexOf(asked === "credits" || asked === "achievements" ? asked : ""));
+          const shown = collections[shownIndex];
+          const tabsSpec = (c.theme.extras && c.theme.extras.tabs) || {};
+          const vertical = tabsSpec.orientation !== "horizontal";
+          const tabs = collections.length ? tabBar(`data-mock-el="extras.tabs" data-mock-union`, collections.map((kind) => c.menu[kind] || kind), shownIndex, tabsSpec, 1280 * 0.06, 720 * 0.17, vertical) : "";
+          const tabSize = Number(((tabsSpec.style || {}).text || {}).size) || 24;
+          const widths = collections.map((kind) => String(c.menu[kind] || kind).length * tabSize * 0.58 + 32);
+          const tabGap = tabsSpec.gap == null ? 12 : Number(tabsSpec.gap);
+          const tabsRight = collections.length ? 1280 * 0.06 + (vertical ? Math.max(...widths) : widths.reduce((a, b) => a + b, 0) + tabGap * (widths.length - 1)) : 1280 * 0.06;
+          const dividerX = tabsRight + 10;
+          const content = [dividerX + 2 + 18, 720 * 0.17, 1280 * 0.94 - (dividerX + 2 + 18), 720 * 0.68];
+          const [cx, cy, cw, ch] = content;
+          let panel = "";
+          if (shown === "jukebox") {
+            // Tracks under "now playing" (34) and the progress bar (40).
+            const top = cy + 34 + 10 + 40 + 14;
+            panel = `<div data-mock-el="extras.jukebox" style="${at(...content)}">`
+              + `<div style="${at(0, 0, cw, 34)};font-size:${u(20)};color:#9fb4d8">♪</div>`
+              + (screens.jukebox.tracks || []).map((track, i) => `<div data-mock-el="extras.jukebox.track.${esc(track.id)}" data-mock-child-of="extras.jukebox" style="${at(0, top - cy + i * (46 + 8), cw, 46)};display:flex;align-items:center;padding:0 ${u(12)};border-bottom:1px solid #36507d;font-size:${u(22)}">♪ ${esc(track.title || track.id)}</div>`).join("")
+              + "</div>";
+          } else if (shown === "achievements") {
+            // `grid_rects` in the grid area (the page arrows take the last 54).
+            const grid = (c.theme.extras && c.theme.extras.achievements && c.theme.extras.achievements.grid) || {};
+            const columns = Math.min(8, Math.max(1, Number(grid.columns) || 2));
+            const rows = Math.min(8, Math.max(1, Number(grid.rows) || 2));
+            const gap = 14;
+            const cardW = (cw - gap * (columns - 1)) / columns;
+            const cardH = (ch - 54 - gap * (rows - 1)) / rows;
+            panel = `<div data-mock-el="extras.achievements" style="${at(...content)}">`
+              + (screens.achievements || []).slice(0, columns * rows).map((a, i) => `<div class="mock-achievement-card" data-id="${esc(a.id)}" data-mock-el="extras.achievement.${esc(a.id)}" data-mock-child-of="extras.achievements" style="${at((i % columns) * (cardW + gap), Math.floor(i / columns) * (cardH + gap), cardW, cardH)};padding:${u(12)};border:1px solid #36507d;border-radius:${u(8)};background:#141c2e;overflow:hidden"><div style="font-weight:700;font-size:${u(22)}">${esc(a.hidden ? "???" : a.title || a.id)}</div><div style="color:#9fb4d8;font-size:${u(18)}">${esc(a.hidden ? "" : a.description || "")}</div></div>`).join("")
+              + "</div>";
+          } else if (shown === "credits") {
+            // Each part's frame is its entries (`item_rects`, one per entry).
+            const parts = Array.isArray(screens.credits) ? screens.credits : [];
+            panel = `<div data-mock-el="extras.credits" style="${at(...content)};overflow:hidden">`
+              + parts.map((part, pi) => `<div style="font-weight:700;font-size:${u(26)};margin:${u(8)} 0 ${u(6)}">${esc(part.title || "")}</div>`
+                + `<div data-mock-el="extras.credits.${esc(part.id)}" data-mock-child-of="extras.credits" data-mock-items data-mock-section="${pi}">`
+                + (Array.isArray(part.sections) ? part.sections : []).map((entry, ei) => `<div class="mock-credit-entry" data-mock-item data-part="${pi}" data-entry="${ei}" style="padding:${u(4)} 0 ${u(6)};border-bottom:1px solid #36507d;font-size:${u(20)}"><div style="font-weight:700;color:#ffcf8a">${esc(entry.heading || "")}</div><div style="white-space:pre-line">${esc(entry.body || "")}</div></div>`).join("")
+                + "</div>").join("")
+              + "</div>";
+          }
+          const divider = `<div data-mock-el="extras.divider" style="${at(dividerX, cy, 2, ch)};background:#4664a0"></div>`;
+          const back = buttonHtml("extras.back", c.menu.back || "Back", 1280 * 0.06, 720 - 70, 180, 46, c.theme);
+          const headingStyle = (c.theme.menus || {}).heading || {};
+          return `<div data-mock-el="menus.background menus.chrome.backdrop" style="position:absolute;inset:0;background:rgba(11,17,32,.92);color:#e7eefc;${font}">`
+            + `<div data-mock-el="menus.heading" role="heading" aria-level="2" style="${at(0, 720 * 0.06, 1280, 54)};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:${u(Number(headingStyle.size) || 40)};color:${color(headingStyle.color, "#e7eefc")}">${esc(c.menu.extras || "Extras")}</div>`
+            + tabs + divider + panel + back + "</div>";
+        }
         function buildHtml() {
           const c = current();
           if (screen === "title") return titleHtml(c);
           if (screen === "splash") return splashHtml(c);
+          if (screen === "extras") return extrasHtml(c);
+          if (screen === "game" && !(state === "choice" && !hasChoice) && !(state === "end" && !hasEnd)) return gameHtml(c, state);
           return legacyHtml();
         }
         // The help screen as the player lays it out (`help_geometry`, in
@@ -1586,9 +1599,17 @@
             });
             return items;
           }
-          // Help and Splash are measured from what the mock drew, in the
-          // player's order (`help_screen`, `splash_screen`) (#bsjj28mu).
-          if (screen === "help" || screen === "splash") return drawnElements();
+          // Help, Splash and Extras are measured from what the mock drew, in
+          // the player's order (`help_screen`, `splash_screen`,
+          // `extras_screen`) (#bsjj28mu).
+          if (screen === "help" || screen === "splash" || screen === "extras") return drawnElements();
+          // The game screen card: its drawn parts, the box and the inline
+          // quick menu where `placeGameParts` puts them.
+          const gameRoot = stageNode && stageNode.querySelector("[data-mock-game]");
+          if (gameRoot) {
+            placeGameParts();
+            return drawnElements(gameRoot);
+          }
           if (screen === "settings" || screen === "pause" || screen === "backlog") {
             return [
               el("menus.background", r(0, 0, 1, 1)),
@@ -1613,44 +1634,6 @@
               el("save.pages", r(0.1, 0.82, 0.8, 0.08)),
               el("menus.buttons", r(0.34, 0.2, 0.32, 0.06)),
             ];
-          }
-          if (screen === "extras") {
-            const tab = params.get("tab");
-            const items = [
-              el("menus.background", r(0, 0, 1, 1)),
-              el("menus.heading", r(0.25, 0.05, 0.5, 0.08)),
-              el("extras.tabs", r(0.06, 0.17, 0.2, 0.42)),
-            ];
-            if (tab === "credits") {
-              items.push(el("extras.credits", r(0.32, 0.17, 0.62, 0.5)));
-              const entries = Array.from(document.querySelectorAll("#still-stage .mock-credit-entry"));
-              const byPart = new Map();
-              for (const node of entries) {
-                const part = Number(node.dataset.part);
-                if (!byPart.has(part)) byPart.set(part, []);
-                byPart.get(part).push(screenRect(node));
-              }
-              const screens = window.__mockScreens || {};
-              const parts = Array.isArray(screens.credits) ? screens.credits : [];
-              parts.forEach((part, index) => {
-                const rects = byPart.get(index) || [];
-                if (!rects.length) return;
-                const left = Math.min(...rects.map((x) => x.x));
-                const top = Math.min(...rects.map((x) => x.y));
-                const right = Math.max(...rects.map((x) => x.x + x.w));
-                const bottom = Math.max(...rects.map((x) => x.y + x.h));
-                items.push(el("extras.credits." + part.id, r(left, top, right - left, bottom - top), { item_rects: rects, item_section: index }));
-              });
-            } else if (tab === "achievements") {
-              items.push(el("extras.achievements", r(0.32, 0.17, 0.62, 0.5)));
-              for (const node of document.querySelectorAll("#still-stage .mock-achievement-card")) {
-                items.push(el("extras.achievement." + node.dataset.id, screenRect(node), { child_of: "extras.achievements" }));
-              }
-            } else {
-              items.push(el("extras.jukebox", r(0.32, 0.17, 0.62, 0.5)));
-            }
-            items.push(el("menus.buttons", r(0.05, 0.84, 0.22, 0.08)));
-            return items;
           }
           const drawer = params.get("drawer") === "1";
           const { box, bar } = placeGameParts();

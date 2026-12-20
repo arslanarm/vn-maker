@@ -50,6 +50,28 @@ async function drawn(page: Page, selector: string, ink = false): Promise<Box> {
   return { x: iframe.x + inFrame.x, y: iframe.y + inFrame.y, width: inFrame.width, height: inFrame.height };
 }
 
+const swaps = async (page: Page) => Number(await page.locator('iframe[title="player-preview"]').getAttribute("data-preview-swaps"));
+
+/**
+ * Waits until the preview took another swap than `since` and is ready: until
+ * then the frame and the drawing may still show the theme before the edit
+ * (a stale `data-preview-ready="1"`, or the drag's own draft frame).
+ */
+async function settled(page: Page, since: number) {
+  // The count starts again from 0 when the preview's address changes (a
+  // dragged element's offset is in it), so wait for another count.
+  await expect.poll(() => swaps(page)).not.toBe(since);
+  await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
+}
+
+/** Polls until `a` is `b` moved by (dx, dy), ±1 px on both axes. */
+async function movedBy(get: () => Promise<Box>, from: Box, dx: number, dy: number) {
+  await expect.poll(async () => {
+    const now = await get();
+    return Math.abs(now.x - from.x - dx) <= 1 && Math.abs(now.y - from.y - dy) <= 1;
+  }).toBe(true);
+}
+
 /** The preview's 1280×720 stage, in page pixels. */
 const stage = (page: Page) => drawn(page, "#still-stage");
 
@@ -89,7 +111,7 @@ type Case = {
 const CASES: Case[] = [
   { id: "title.title", card: "title", read: (t) => t?.title?.title_positioning, node: '[data-mock-text="title.title"]', ink: true, dx: 60, dy: 40, reset: true },
   { id: "game.dialogue.box", card: "game", read: (t) => t?.dialogue?.box?.positioning, node: '[data-mock-place="game.dialogue.box"]', at: [0.95, 0.8], dx: -24, dy: -50, reset: true },
-  { id: "game.quick.inline", card: "game", read: (t) => t?.quick_bar?.positioning, node: '[data-mock-place="game.quick.inline"]', at: [0.5, 0.5], dx: 40, dy: -80, reset: false },
+  { id: "game.quick.inline", card: "game", read: (t) => t?.quick_bar?.positioning, node: '[data-mock-place="game.quick.inline"]', at: [0.004, 0.15], dx: 40, dy: -80, reset: false },
 ];
 
 for (const lang of ["en", "ru"] as Lang[]) {
@@ -100,6 +122,8 @@ for (const lang of ["en", "ru"] as Lang[]) {
       const overlay = page.getByTestId("visual-overlay");
       await expect(overlay).toHaveAttribute("data-visual-supported", "1");
       expect(c.read(await store(page)) ?? null).toBeNull();
+      await expect.poll(() => swaps(page)).toBeGreaterThan(0);
+      await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
       const before = await drawn(page, c.node, c.ink);
       const fx = c.at ? c.at[0] : 0.5;
       const fy = c.at ? c.at[1] : 0.5;
@@ -108,38 +132,24 @@ for (const lang of ["en", "ru"] as Lang[]) {
       await expect(selected).toHaveAttribute("data-visual-element-id", c.id);
       const frameBefore = await box(selected);
 
+      const dragged = await swaps(page);
       await dragMove(page, c.dx, c.dy);
       await expect.poll(async () => c.read(await store(page)) ?? null).not.toBeNull();
-      await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
+      await settled(page, dragged);
       await expect(selected).toHaveAttribute("data-visual-element-id", c.id);
 
       // The frame, and what is drawn, both moved by the drag.
-      await expect
-        .poll(async () => {
-          const moved = await box(selected);
-          return Math.abs(moved.x - frameBefore.x - c.dx) <= 1 && Math.abs(moved.y - frameBefore.y - c.dy) <= 1;
-        })
-        .toBe(true);
-      const frame = await box(selected);
-      near(frame.x - frameBefore.x, c.dx, "frame dx");
-      near(frame.y - frameBefore.y, c.dy, "frame dy");
-      await expect.poll(async () => Math.abs((await drawn(page, c.node, c.ink)).y - before.y - c.dy) <= 1).toBe(true);
-      const after = await drawn(page, c.node, c.ink);
-      near(after.x - before.x, c.dx, "drawn dx");
-      near(after.y - before.y, c.dy, "drawn dy");
+      await movedBy(() => box(selected), frameBefore, c.dx, c.dy);
+      await movedBy(() => drawn(page, c.node, c.ink), before, c.dx, c.dy);
 
       // «Reset position» puts both back.
       if (!c.reset) return;
+      const moved = await swaps(page);
       await page.getByTestId("visual-reset-position").click();
       await expect.poll(async () => c.read(await store(page)) ?? null).toBeNull();
-      await expect.poll(async () => Math.abs((await drawn(page, c.node, c.ink)).y - before.y) <= 1).toBe(true);
-      const reset = await drawn(page, c.node, c.ink);
-      near(reset.x, before.x, "reset drawn x");
-      near(reset.y, before.y, "reset drawn y");
-      await expect.poll(async () => Math.abs((await box(selected)).y - frameBefore.y) <= 1).toBe(true);
-      const frameReset = await box(selected);
-      near(frameReset.x, frameBefore.x, "reset frame x");
-      near(frameReset.y, frameBefore.y, "reset frame y");
+      await settled(page, moved);
+      await movedBy(() => drawn(page, c.node, c.ink), before, 0, 0);
+      await movedBy(() => box(selected), frameBefore, 0, 0);
     });
   }
 
@@ -169,7 +179,8 @@ for (const lang of ["en", "ru"] as Lang[]) {
     await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1");
     let s = await stage(page);
     let want = at(s, 40, 30);
-    await expect.poll(async () => Math.abs((await drawn(page, '[data-mock-text="title.title"]', true)).x - want.x) <= 1).toBe(true);
+    await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
+    await movedBy(() => drawn(page, '[data-mock-text="title.title"]', true), { ...want, width: 0, height: 0 }, 0, 0);
     const title = await drawn(page, '[data-mock-text="title.title"]', true);
     near(title.x, want.x, "title x");
     near(title.y, want.y, "title y");
@@ -186,7 +197,8 @@ for (const lang of ["en", "ru"] as Lang[]) {
     await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1");
     s = await stage(page);
     want = at(s, 82.4, 537.2);
-    await expect.poll(async () => Math.abs((await drawn(page, '[data-mock-place="game.dialogue.box"]')).x - want.x) <= 1).toBe(true);
+    await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
+    await movedBy(() => drawn(page, '[data-mock-place="game.dialogue.box"]'), { ...want, width: 0, height: 0 }, 0, 0);
     const line = await drawn(page, '[data-mock-place="game.dialogue.box"]');
     near(line.x, want.x, "dialogue x");
     near(line.y, want.y, "dialogue y");
@@ -200,7 +212,8 @@ for (const lang of ["en", "ru"] as Lang[]) {
     const quick = await drawn(page, '[data-mock-place="game.quick.inline"]');
     near(quick.x, want.x, "quick menu x");
     near(quick.y, want.y, "quick menu y");
-    await page.mouse.click(want.x + 30, want.y + 10);
+    // The bar itself, left of its first button.
+    await page.mouse.click(want.x + 3, want.y + 3);
     await expect(selected).toHaveAttribute("data-visual-element-id", "game.quick.inline");
     const bar = await box(selected);
     near(bar.x, want.x, "quick menu frame x", 1.5);

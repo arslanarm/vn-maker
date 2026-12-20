@@ -1,10 +1,11 @@
 // #bsjj28mu: on every screen the web mock reports the player's element ids,
 // in the player's order, and each rect lies on what the mock draws:
 // - PLAYER below is vn-player's `visual_query` for the demo project at
-//   1280×720 (`title_screen`, `splash_screen`, `help_screen`);
-// - every reported rect overlaps the drawn node of that id; ids the player
-//   reports but does not draw either (the hint line on Help) are marked
-//   `data-mock-undrawn`;
+//   1280×720 (`title_screen`, `splash_screen`, `help_screen`,
+//   `extras_screen` per tab, `game_screen`);
+// - every reported rect is the drawn node of that id ±1.5 px (a group: the
+//   union of its drawn items); ids the player reports but does not draw
+//   either (the hint line on Help) are marked `data-mock-undrawn`;
 // - Help: rows start where `help_geometry` puts them, the tabs follow the
 //   theme's «words only» style, the heading and Back are the theme's words;
 // - the «Mock preview» note covers nothing the game draws, on every screen.
@@ -21,13 +22,28 @@ const T = {
   ru: { open: "Открыть демо-проект", screens: "Экраны" },
 } as const;
 
-// The other screens follow in #3fcvdj2a (game, pause, backlog) and
-// #2qbxfquy (settings, save/load, extras).
+// Pause, backlog, settings and save/load follow in #3fcvdj2a.
+const QUICK = ["backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings"].map((key) => `game.quick.button.${key}<game.quick.inline`);
+const EXTRAS = ["menus.background", "menus.chrome.backdrop", "menus.heading", "extras.tabs", "extras.divider"];
 const PLAYER: Record<string, string[]> = {
   title: ["title.background", "title.divider", "title.title", "title.subtitle", "title.buttons",
     ...["new_game", "continue", "load", "extras", "help", "credits", "settings", "quit"].map((key) => `title.button.${key}<title.buttons`)],
   splash: ["splash.background", "splash.text", "splash.text.studio<splash.text"],
   help: ["menus.background", "menus.chrome.backdrop", "menus.heading", "help.tabs", "help.rows", "help.back", "menus.hint"],
+  // Only the shown tab's items (#ibs4n4b7).
+  extras: [...EXTRAS, "extras.jukebox", "extras.jukebox.track.crystal_cave<extras.jukebox",
+    "extras.jukebox.track.completion_sound<extras.jukebox", "extras.back"],
+  "extras/credits": [...EXTRAS, "extras.credits", "extras.credits.main<extras.credits", "extras.back"],
+  "extras/achievements": [...EXTRAS, "extras.achievements",
+    ...["rooftop_talk", "hallway_visit", "secret_note"].map((id) => `extras.achievement.${id}<extras.achievements`), "extras.back"],
+  // Without the scene under it (`game.camera`, `game.background`,
+  // `game.sprite.*`): the step preview draws the scene, not this card.
+  game: ["game.dialogue.box", "game.dialogue.name", "game.dialogue.text", "game.dialogue.continue", "game.quick.inline", ...QUICK],
+};
+// How a card shows another tab: the editor selects one of its items.
+const OPEN_TAB: Record<string, { field: string; src: RegExp }> = {
+  "extras/credits": { field: "credits[0].sections[0].heading", src: /tab=credits/ },
+  "extras/achievements": { field: "achievements[0].title", src: /tab=achievements/ },
 };
 // Reported by the player but not drawn there either: the hint line on Help.
 const UNDRAWN: Record<string, string[]> = { help: ["menus.hint"] };
@@ -56,24 +72,42 @@ const reported = (page: Page) =>
     frame.postMessage({ type: "vn-preview-visual", op: "elements", seq }, "*");
   }));
 
-/** Drawn nodes of the mock, by `id<parent`, in stage fractions; `undrawn` marks ids the player does not draw. */
+/**
+ * Drawn nodes of the mock, by `id<parent`, in stage px; a group
+ * (`data-mock-union` / `data-mock-items`) is the union of its drawn items,
+ * a title text the box of its letters.
+ * `undrawn` marks ids the player does not draw.
+ */
 const drawnNodes = (page: Page) =>
   page.frameLocator('iframe[title="player-preview"]').locator("#still-stage").evaluate((stage) => {
     const s = stage.getBoundingClientRect();
     const out: Record<string, { rect: { x: number; y: number; w: number; h: number }; undrawn: boolean; visible: boolean }> = {};
+    const box = (node: HTMLElement) => {
+      // A title text is its letters, as the player measures text.
+      if (node.dataset.mockText && node.tagName !== "IMG") {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getBoundingClientRect();
+      }
+      if (!node.hasAttribute("data-mock-union") && !node.hasAttribute("data-mock-items")) return node.getBoundingClientRect();
+      const items = Array.from(node.querySelectorAll<HTMLElement>("[data-mock-item]")).map((item) => item.getBoundingClientRect());
+      const left = Math.min(...items.map((b) => b.left)), top = Math.min(...items.map((b) => b.top));
+      const right = Math.max(...items.map((b) => b.right)), bottom = Math.max(...items.map((b) => b.bottom));
+      return { left, top, width: right - left, height: bottom - top };
+    };
     for (const node of Array.from(stage.querySelectorAll<HTMLElement>("[data-mock-el]"))) {
-      const b = node.getBoundingClientRect();
+      const b = box(node);
       const style = getComputedStyle(node);
       for (const token of node.dataset.mockEl!.split(" ").filter(Boolean)) {
         const [id, parent] = token.split("<");
         out[`${id}<${parent ?? node.dataset.mockChildOf ?? ""}`] = {
-          rect: { x: (b.left - s.left) / s.width, y: (b.top - s.top) / s.height, w: b.width / s.width, h: b.height / s.height },
+          rect: { x: b.left - s.left, y: b.top - s.top, w: b.width, h: b.height },
           undrawn: node.hasAttribute("data-mock-undrawn"),
           visible: b.width > 0 && b.height > 0 && style.visibility !== "hidden" && style.display !== "none",
         };
       }
     }
-    return out;
+    return { nodes: out, stage: { w: s.width, h: s.height } };
   });
 
 const overlaps = (a: Rect, b: Rect) =>
@@ -110,23 +144,33 @@ async function iframeBox(page: Page) {
 
 for (const lang of ["en", "ru"] as Lang[]) {
   for (const card of Object.keys(PLAYER)) {
-    test(`${lang}: ${card}: the player's ids, each on what the mock draws`, async ({ page }) => {
+    test(`${lang}: ${card}: the player's ids, each framed on what the mock draws ±1.5 px`, async ({ page }) => {
+      const screen = card.split("/")[0];
       await openScreens(page, lang);
-      await page.getByTestId(`strip-card-${card}`).click();
-      await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-screen", card);
+      await page.getByTestId(`strip-card-${screen}`).click();
+      const frameEl = page.locator('iframe[title="player-preview"]');
+      await expect(frameEl).toHaveAttribute("data-preview-screen", screen);
+      const tab = OPEN_TAB[card];
+      if (tab) {
+        await page.evaluate((field) => (window as unknown as Win).__VN_EDITOR_STORE__.getState().focusIssue({ kind: "screens_invalid", field, severity: "warning", message: "probe" }), tab.field);
+        await expect(frameEl).toHaveAttribute("src", tab.src);
+      }
       await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1");
       const want = PLAYER[card];
       await expect.poll(async () => (await reported(page)).map((e) => e.id + (e.child_of ? `<${e.child_of}` : ""))).toEqual(want);
 
       const elements = await reported(page);
-      const nodes = await drawnNodes(page);
+      const { nodes, stage } = await drawnNodes(page);
       for (const element of elements) {
         const node = nodes[`${element.id}<${element.child_of ?? ""}`];
         expect(node, `${element.id} is drawn`).toBeTruthy();
         expect(node.undrawn, `${element.id} drawn as in the player`).toBe((UNDRAWN[card] ?? []).includes(element.id));
         if (node.undrawn) continue;
         expect(node.visible, `${element.id} visible`).toBe(true);
-        expect(overlaps(element.rect, node.rect), `${element.id}: ${JSON.stringify(element.rect)} on ${JSON.stringify(node.rect)}`).toBe(true);
+        const frame = { x: element.rect.x * stage.w, y: element.rect.y * stage.h, w: element.rect.w * stage.w, h: element.rect.h * stage.h };
+        const off = Math.max(Math.abs(frame.x - node.rect.x), Math.abs(frame.y - node.rect.y),
+          Math.abs(frame.x + frame.w - node.rect.x - node.rect.w), Math.abs(frame.y + frame.h - node.rect.y - node.rect.h));
+        expect(off, `${element.id}: frame ${JSON.stringify(frame)} on drawn ${JSON.stringify(node.rect)}`).toBeLessThanOrEqual(1.5);
       }
     });
   }
