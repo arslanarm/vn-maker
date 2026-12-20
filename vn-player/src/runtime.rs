@@ -18532,6 +18532,49 @@ mod tests {
     }
 
     #[test]
+    fn asset_authors_page_follows_the_artists_credits_only_when_packed() {
+        use std::collections::BTreeMap;
+        let pack = |theme: &str| {
+            let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+            files.insert(
+                "project.json".into(),
+                br#"{"format_version":10,"title":"Credits","start_scene":"s","assets":{"assets/images/bg.png":{"licence":"cc_by","author":"Jane Doe"}}}"#.to_vec(),
+            );
+            files.insert(
+                "scenes/s.json".into(),
+                br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[{"id":"l","type":"line","text":"hi"}],"exit":{"type":"end"}}"#.to_vec(),
+            );
+            files.insert(
+                "screens.json".into(),
+                br#"{"screens_version":1,"credits":[{"id":"c","title":"Credits","sections":[{"heading":"Story","body":"By us"}]}]}"#.to_vec(),
+            );
+            files.insert("theme.json".into(), theme.as_bytes().to_vec());
+            Bundle::open(&vn_export::pack_project(files).unwrap()).unwrap()
+        };
+        // No file: the same pages as before.
+        let off = pack(r#"{"theme_version":4}"#);
+        let credits = &off.screens().unwrap().credits;
+        assert_eq!(credits.len(), 1);
+        assert!(off
+            .read(vn_core::credits::ASSET_CREDITS_FILE)
+            .unwrap()
+            .is_none());
+
+        let on = pack(r#"{"theme_version":4,"extras":{"credits":{"asset_credits":true}}}"#);
+        let screens = on.screens().unwrap();
+        assert!(screens_ui::credits_available(Some(screens)));
+        let ids: Vec<&str> = screens
+            .credits
+            .iter()
+            .map(|page| page.id.as_str())
+            .collect();
+        assert_eq!(ids, ["c", vn_core::credits::ASSET_CREDITS_PAGE_ID]);
+        assert_eq!(screens.credits[1].title, "Asset credits");
+        assert_eq!(screens.credits[1].sections[0].heading, "CC BY 4.0");
+        assert_eq!(screens.credits[1].sections[0].body, "Jane Doe — bg");
+    }
+
+    #[test]
     fn bundle_with_screens_json_feeds_splash_help_credits_and_extras() {
         use std::collections::BTreeMap;
         assert_eq!(

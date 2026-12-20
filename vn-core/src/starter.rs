@@ -99,6 +99,8 @@ fn russian_strings() -> Strings {
             settings: s("Настройки"),
             backlog: s("История"),
             the_end: s("Конец"),
+            asset_credits: s("Авторы материалов"),
+            other_licences: s("Другие лицензии"),
         },
         settings: SettingsStrings {
             text_speed: s("Скорость текста"),
@@ -209,6 +211,16 @@ mod tests {
         assert_eq!(en.settings, SettingsStrings::default());
         assert_eq!(en.title.subtitle, "");
         assert_eq!(starter_strings("fr").menu, MenuStrings::default());
+    }
+
+    #[test]
+    fn russian_starts_with_russian_asset_authors_page_words() {
+        let ru = starter_strings("ru");
+        assert_eq!(ru.headings.asset_credits, "Авторы материалов");
+        assert_eq!(ru.headings.other_licences, "Другие лицензии");
+        assert_eq!(starter_strings("en").headings, Headings::default());
+        // The words alone leave the page off: an export packs no page.
+        assert!(!starter_theme("ru", 1280, 720).extras.credits.asset_credits);
     }
 
     #[test]

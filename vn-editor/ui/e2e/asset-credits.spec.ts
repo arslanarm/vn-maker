@@ -105,6 +105,23 @@ for (const lang of ["en", "ru"] as const) {
         .filter((issue: { kind: string }) => issue.kind === "missing_credits").length)).toBe(0);
   });
 
+  test(`asset credits: leaving a field trims its edges; spaces alone keep the problem (${lang})`, async ({ page }) => {
+    await openLibrary(page, lang);
+    await pickCard(page, "backgrounds", ROOFTOP);
+    const block = page.getByTestId("asset-credit");
+    await block.locator("[data-credit-field=licence]").selectOption("cc_by");
+    const author = block.locator("[data-credit-field=author]");
+    await author.fill("   ");
+    await block.locator("[data-credit-field=source]").click();
+    await expect(page.getByTestId("asset-credit-issue-author")).toHaveText(l.authorIssue);
+    expect(await credits(page)).toEqual({ [ROOFTOP]: { licence: "cc_by" } });
+    await author.fill("  Jane Doe ");
+    await block.locator("[data-credit-field=source]").click();
+    await expect(author).toHaveValue("Jane Doe");
+    await expect(page.getByTestId("asset-credit-issue-author")).toHaveCount(0);
+    expect(await credits(page)).toEqual({ [ROOFTOP]: { licence: "cc_by", author: "Jane Doe" } });
+  });
+
   test(`asset credits: "all the rest is my work" asks with the count, marks only files without a licence, one Undo (${lang})`, async ({ page }) => {
     await openLibrary(page, lang);
     await pickCard(page, "backgrounds", ROOFTOP);
@@ -115,11 +132,22 @@ for (const lang of ["en", "ru"] as const) {
     expect(count).toBeGreaterThan(1);
     await expect(chip).toHaveText(l.chip(count));
 
-    // The chip lists the files without a licence across sections.
+    // The chip lists the files without a licence across sections. It is a
+    // filter: pressed while on (aria-pressed and a look of its own), released after.
+    const look = () => chip.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return `${style.backgroundColor} ${style.fontWeight}`;
+    });
+    await expect(chip).toHaveAttribute("aria-pressed", "false");
+    const off = await look();
     await chip.click();
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
+    await page.mouse.move(0, 0);
+    expect(await look()).not.toBe(off);
     await expect(page.locator(".library-asset-grid .asset-card")).toHaveCount(count);
     await expect(page.locator(".library-asset-grid [data-testid=asset-credit-badge][data-licence='']")).toHaveCount(count);
     await chip.click();
+    await expect(chip).toHaveAttribute("aria-pressed", "false");
 
     await page.getByTestId("library-all-mine").click();
     await expect(page.getByTestId("library-all-mine-confirm").locator("p")).toHaveText(l.confirm(count));

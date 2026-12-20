@@ -140,6 +140,12 @@ if "control_sounds_version" not in template:
 if int(template["control_sounds_version"]) != 1:
     print(f"template.json declares control sounds v{template['control_sounds_version']}, expected 1")
     sys.exit(1)
+if "asset_credits_screen_version" not in template:
+    print("template.json has no asset_credits_screen_version")
+    sys.exit(1)
+if int(template["asset_credits_screen_version"]) != 1:
+    print(f"template.json declares asset credits screen v{template['asset_credits_screen_version']}, expected 1")
+    sys.exit(1)
 if "effect_scrub_version" not in template:
     print("template.json has no effect_scrub_version")
     sys.exit(1)
@@ -353,6 +359,76 @@ PYEOF
     [ -n "$OLD_GAME" ] || { echo "export with a template without effect_scrub_version produced nothing" >&2; exit 1; }
     echo "old template without effect_scrub_version, scene_transition_scrub_version, still_lead_in_version and caption_text_version: export ok ($(basename "$OLD_GAME"))"
     rm -rf "$OLD_TEMPLATES" "$OLD_OUT"
+fi
+
+# The asset authors page (`asset_credits_screen_version`): needed only when the
+# theme turns it on and some file has a credit it lists. A copy of the demo
+# with per-file credits: an older template refuses it in plain words, the
+# built one packs asset_credits.json; with only CC0 credits the older
+# template still exports and the bundle has no such file.
+if [ -n "$OLD_TARGET" ]; then
+    echo "==> asset authors page with a $OLD_TARGET template from before asset_credits_screen_version"
+    AC_DIR="$OUT/asset-credits"
+    rm -rf "$AC_DIR"
+    mkdir -p "$AC_DIR/templates" "$AC_DIR/out-old" "$AC_DIR/out-new" "$AC_DIR/out-free"
+    cp -R examples/demo "$AC_DIR/project"
+    cp -R "dist/templates/$OLD_TARGET" "$AC_DIR/templates/$OLD_TARGET"
+    "$PY" - "$AC_DIR/templates/$OLD_TARGET/template.json" "$AC_DIR/project" cc_by <<'PYEOF'
+import json, sys
+template, project, licence = sys.argv[1], sys.argv[2], sys.argv[3]
+meta = json.load(open(template, encoding="utf-8"))
+assert meta.pop("asset_credits_screen_version", None) == 1, "built template should declare asset_credits_screen_version 1"
+json.dump(meta, open(template, "w", encoding="utf-8"))
+data = json.load(open(f"{project}/project.json", encoding="utf-8"))
+data["format_version"] = 10
+data["assets"] = {"assets/images/bg_rooftop.png": {"licence": licence, "author": "Jane Doe", "source": "https://example.org/rooftop"}}
+json.dump(data, open(f"{project}/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+theme = json.load(open(f"{project}/theme.json", encoding="utf-8"))
+theme.setdefault("extras", {}).setdefault("credits", {})["asset_credits"] = True
+json.dump(theme, open(f"{project}/theme.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+    if "$CLI" "$AC_DIR/project" --target "$OLD_TARGET" --templates "$AC_DIR/templates" --out "$AC_DIR/out-old" >"$AC_DIR/old.log" 2>&1; then
+        echo "an older template exported a game with the asset authors page" >&2; exit 1
+    fi
+    grep -q "asset authors page" "$AC_DIR/old.log" || { echo "older template refused without the plain message:" >&2; cat "$AC_DIR/old.log" >&2; exit 1; }
+    echo "older template refused: $(grep -o 'it cannot show the asset authors page[^;]*' "$AC_DIR/old.log" | head -n 1)"
+    "$CLI" "$AC_DIR/project" --target "$OLD_TARGET" --templates dist/templates --out "$AC_DIR/out-new"
+    check_asset_credits() {
+        "$PY" - "$1" "$2" <<'PYEOF'
+import io, sys, tarfile, zipfile
+archive, want = sys.argv[1], sys.argv[2] == "yes"
+if archive.endswith(".zip"):
+    with zipfile.ZipFile(archive) as z:
+        name = next(n for n in z.namelist() if n.endswith("game.vnb"))
+        bundle = z.read(name)
+else:
+    with tarfile.open(archive) as t:
+        member = next(m for m in t.getmembers() if m.name.endswith("game.vnb"))
+        bundle = t.extractfile(member).read()
+names = zipfile.ZipFile(io.BytesIO(bundle)).namelist()
+has = "asset_credits.json" in names
+assert has == want, f"asset_credits.json in game.vnb: {has}, expected {want}"
+if want:
+    text = zipfile.ZipFile(io.BytesIO(bundle)).read("asset_credits.json").decode("utf-8")
+    assert '"author": "Jane Doe"' in text and '"licence": "cc_by"' in text, text
+    assert "assets/" not in text, "asset_credits.json must not carry paths"
+print(f"game.vnb asset_credits.json present={has}: ok")
+PYEOF
+    }
+    NEW_GAME=$(find "$AC_DIR/out-new" -maxdepth 1 \( -name "*-$OLD_TARGET.zip" -o -name "*-$OLD_TARGET.tar.gz" \) | head -n 1)
+    check_asset_credits "$NEW_GAME" yes
+    "$PY" - "$AC_DIR/project/project.json" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+data = json.load(open(path, encoding="utf-8"))
+data["assets"]["assets/images/bg_rooftop.png"]["licence"] = "cc0"
+json.dump(data, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+    "$CLI" "$AC_DIR/project" --target "$OLD_TARGET" --templates "$AC_DIR/templates" --out "$AC_DIR/out-free"
+    FREE_GAME=$(find "$AC_DIR/out-free" -maxdepth 1 \( -name "*-$OLD_TARGET.zip" -o -name "*-$OLD_TARGET.tar.gz" \) | head -n 1)
+    check_asset_credits "$FREE_GAME" no
+    echo "asset authors page: older template refused with lines, exports without them; built template packs the page"
+    rm -rf "$AC_DIR"
 fi
 
 echo "==> e2e export passed: ${TARGETS[*]}"
