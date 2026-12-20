@@ -269,6 +269,11 @@
       "height": 120.0,
       "opacity": 0.28
     },
+    "divider": {
+      "color": "#4664a0",
+      "thickness_px": 2.0,
+      "y_pct": 28.0
+    },
     "version_label": {
       "show": false,
       "position": {
