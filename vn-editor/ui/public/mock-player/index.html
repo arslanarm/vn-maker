@@ -217,11 +217,18 @@
         }
       }
 
+      // vn-player's `camera::clamp_to_view` + `hotspots::world_to_screen` with
+      // the mock's picture = the frame: the view never leaves the picture, and
+      // the hotspot layer inside the scene moves with it (zones are stored on
+      // the picture, #4nnjevcw).
       function cameraTransform(camera) {
         const cam = camera || { zoom: 1, x: 0.5, y: 0.5 };
-        const zoom = Number(cam.zoom || 1);
-        const dx = (0.5 - Number(cam.x ?? 0.5)) * zoom * 100;
-        const dy = (0.5 - Number(cam.y ?? 0.5)) * zoom * 100;
+        const zoom = Math.max(1, Number(cam.zoom || 1));
+        const half = Math.min(0.5, 0.5 / zoom);
+        const x = Math.min(1 - half, Math.max(half, Number(cam.x ?? 0.5)));
+        const y = Math.min(1 - half, Math.max(half, Number(cam.y ?? 0.5)));
+        const dx = (0.5 - x) * zoom * 100;
+        const dy = (0.5 - y) * zoom * 100;
         return { zoom, transform: `translate(${dx}%, ${dy}%) scale(${zoom})` };
       }
 

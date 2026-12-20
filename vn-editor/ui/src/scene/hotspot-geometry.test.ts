@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clientPointToNormalized, insertVertex, moveArea, moveVertex, normalizedRect, normalizedToPercent, polygonFromStroke, rectToPolygon, selfIntersects } from "./hotspot-geometry";
+import { areaInFrame, clientPointToNormalized, resizeRect, visibleBox, zoneSpace, insertVertex, moveArea, moveVertex, normalizedRect, normalizedToPercent, polygonFromStroke, rectToPolygon, selfIntersects } from "./hotspot-geometry";
 
 describe("hotspot preview coordinate conversion", () => {
   it.each([
@@ -111,5 +111,72 @@ describe("editing a hotspot on the stage", () => {
 
   it("ignores a stroke too small to click", () => {
     expect(polygonFromStroke([{ x: 0.5, y: 0.5 }, { x: 0.505, y: 0.505 }, { x: 0.5, y: 0.51 }])).toBeNull();
+  });
+});
+
+describe("zones on the picture, edited through a camera (#4nnjevcw)", () => {
+  const frame = { width: 1280, height: 720 };
+  const wide = { width: 1920, height: 1080 };
+  const zoomed = zoneSpace({ zoom: 2, x: 0.5, y: 0.5 }, wide, frame);
+
+  it("a rectangle is shown through the camera, and parts outside the frame are kept", () => {
+    const shown = areaInFrame({ kind: "rect", x: 0.1, y: 0.3, w: 0.3, h: 0.2 }, zoomed);
+    expect(shown.kind).toBe("rect");
+    if (shown.kind !== "rect") return;
+    // Window 0.25..0.75: x 0.1 -> -0.3, x 0.4 -> 0.3 of the frame.
+    expect(shown.x).toBeCloseTo(-0.3, 9);
+    expect(shown.w).toBeCloseTo(0.6, 9);
+    expect(shown.y).toBeCloseTo(0.1, 9);
+    expect(shown.h).toBeCloseTo(0.4, 9);
+  });
+
+  it("a polygon is shown point by point, and back again", () => {
+    const points = [{ x: 0.3, y: 0.3 }, { x: 0.6, y: 0.35 }, { x: 0.45, y: 0.7 }];
+    const shown = areaInFrame({ kind: "polygon", points }, zoomed);
+    if (shown.kind !== "polygon") throw new Error("polygon expected");
+    expect(shown.points[0].x).toBeCloseTo(0.1, 9);
+    shown.points.forEach((point, i) => {
+      const back = zoomed.toPicture(point);
+      expect(back.x).toBeCloseTo(points[i].x, 9);
+      expect(back.y).toBeCloseTo(points[i].y, 9);
+    });
+  });
+
+  it("dragging one corner keeps the opposite corner, even outside the frame", () => {
+    // Its left edge (x 0.1) is outside the zoomed window (0.25..0.75).
+    const stored = { x: 0.1, y: 0.3, w: 0.3, h: 0.2 };
+    const resized = resizeRect(stored, 2, zoomed.toPicture({ x: 0.9, y: 0.9 }));
+    expect(resized.x).toBe(0.1);
+    expect(resized.y).toBe(0.3);
+    expect(resized.x + resized.w).toBeCloseTo(0.25 + 0.9 * 0.5, 3);
+  });
+
+  it("without a camera nothing moves", () => {
+    const same = zoneSpace(null, wide, frame);
+    const shown = areaInFrame({ kind: "rect", x: 0.1, y: 0.2, w: 0.3, h: 0.4 }, same);
+    if (shown.kind !== "rect") throw new Error("rect expected");
+    expect(shown.x).toBeCloseTo(0.1, 12);
+    expect(shown.y).toBeCloseTo(0.2, 12);
+    expect(shown.w).toBeCloseTo(0.3, 12);
+    expect(shown.h).toBeCloseTo(0.4, 12);
+  });
+});
+
+describe("visibleBox: the on-stage part of a zone", () => {
+  it("cuts a zone reaching past the frame where the frame ends, without moving it", () => {
+    expect(visibleBox({ kind: "rect", x: -0.3, y: 0.1, w: 0.6, h: 0.4 })).toEqual({ x: 0, y: 0.1, w: 0.3, h: 0.4 });
+    const corner = visibleBox({ kind: "rect", x: 0.8, y: 0.9, w: 0.4, h: 0.4 });
+    expect(corner?.w).toBeCloseTo(0.2, 9);
+    expect(corner?.h).toBeCloseTo(0.1, 9);
+  });
+  it("is null for a zone wholly outside the frame", () => {
+    expect(visibleBox({ kind: "rect", x: -0.5, y: 0.1, w: 0.3, h: 0.4 })).toBeNull();
+  });
+  it("uses a polygon's bounds", () => {
+    const box = visibleBox({ kind: "polygon", points: [{ x: -0.1, y: 0.2 }, { x: 0.3, y: 0.2 }, { x: 0.1, y: 0.6 }] });
+    expect(box?.x).toBe(0);
+    expect(box?.y).toBeCloseTo(0.2, 9);
+    expect(box?.w).toBeCloseTo(0.3, 9);
+    expect(box?.h).toBeCloseTo(0.4, 9);
   });
 });
