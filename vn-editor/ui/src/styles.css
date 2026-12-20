@@ -1672,6 +1672,11 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .library-layout .library-filters button { background: transparent; border-color: transparent; color: var(--v2-mute); padding: 0 8px; }
 .library-layout .library-filters button:hover { background: var(--v2-raise); color: var(--v2-ink); }
 .library-layout .library-filters button.active { background: var(--v2-raise2); border-color: var(--v2-line); color: var(--v2-ink); font-weight: 600; }
+/* The «No licence» chip is a filter: off it reads like the section tabs at
+   rest, on it is pressed like the chosen tab (#mia5mqx3). */
+.library-layout button.library-credit-chip:not(.library-card):not(.asset-card-pick) { height: 24px; min-height: 24px; border-radius: 12px; background: transparent; color: var(--v2-mute); border-color: var(--v2-line); }
+.library-layout button.library-credit-chip:not(.library-card):not(.asset-card-pick):hover:not(:disabled) { background: var(--v2-raise); color: var(--v2-ink); }
+.library-layout button.library-credit-chip.active:not(.library-card):not(.asset-card-pick) { background: var(--v2-raise2); border-color: #a9a9ae; color: var(--v2-ink); font-weight: 600; box-shadow: inset 0 0 0 1px #a9a9ae; }
 .library-card { background: #1b1b1d; border: 1px solid var(--v2-line); color: var(--v2-ink); }
 .library-card.active { border-color: #a9a9ae; box-shadow: inset 0 0 0 1px #a9a9ae; background: #222224; }
 .library-card.character-card .library-picture { aspect-ratio: 1 / 1; }

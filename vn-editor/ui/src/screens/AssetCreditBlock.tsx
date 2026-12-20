@@ -12,6 +12,7 @@ import {
   setAssetCredit,
   themeFontLicence,
   themeFontLicenceField,
+  trimAssetCredit,
 } from "../project/assetCredits";
 import { navigateToTarget } from "../state/navigate";
 import { useEditor } from "../store";
@@ -70,7 +71,11 @@ export function AssetCreditBlock({ asset, focusIssue }: { asset: AssetEntry; foc
       maxLength: max,
       "aria-invalid": issue ? true : undefined,
       onFocus: () => useEditor.getState().endHistoryGroup(),
-      onBlur: () => useEditor.getState().endHistoryGroup(),
+      // Edges are trimmed when the field is left, not while typing.
+      onBlur: () => {
+        useEditor.getState().mutateProject((project) => trimAssetCredit(project, asset.path));
+        useEditor.getState().endHistoryGroup();
+      },
       onChange: (event: { target: { value: string } }) => edit(asset.path, { [field]: event.target.value }),
     };
     return (

@@ -4,6 +4,7 @@ import { BannerSlotContext } from "../components/BannerSlot";
 import type { Theme } from "../api/types";
 import { t } from "../i18n";
 import { useEditor } from "../store";
+import { assetCreditsJson } from "../project/assetCreditsScreen";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import { VisualEditOverlay } from "../visual/VisualEditOverlay";
 import { connectStills, disconnectStills } from "../visual/stills";
@@ -220,6 +221,7 @@ export function ScreenPreview({
           project_json: projectJson,
           theme_json: themeJson,
           screens_json: screensJson,
+          asset_credits_json: assetCreditsJson(projectJson, themeJson),
         },
         "*",
       );
