@@ -335,10 +335,12 @@ for (const lang of LANGS) {
     }
     await page.getByTestId("tutorial-step-change_line").locator("button.tutorial-step").click();
     await page.getByTestId("tutorial-show-change_line").click();
-    await page.keyboard.press("Escape");
     const inspector = page.getByTestId("stage-inspector");
     await expect(inspector).toBeVisible();
     const pause = inspector.getByText(ru ? "Пауза перед следующим словом" : "Pause before the next word").first();
+    // The caret's pause field exists only while the stage text is open; wait for
+    // it instead of sending Escape, which could close the opening field.
+    await expect(pause).toBeVisible();
     await pause.scrollIntoViewIfNeeded();
     const box = (await pause.boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(await tutorialTop());
