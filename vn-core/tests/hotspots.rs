@@ -469,3 +469,79 @@ fn choose_hotspot_is_rejected_while_examine_is_active() {
         "cannot activate a hotspot during examine"
     );
 }
+
+/// The editor's «Как видит игрок» (#hmr64dus): a click only marks the zone
+/// visited. Its effects and `then` don't run, so the preview stays on its step;
+/// `once` hides it like in play, and a real choice still works afterwards.
+#[test]
+fn preview_visit_marks_visited_without_effects_or_then() {
+    let scene = r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"hotspots","id":"h1","hotspots":[
+            {"id":"a","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2},
+             "effects":[{"type":"set","variable":"v","value":true}],"then":{"goto":"other"}},
+            {"id":"b","once":true,"area":{"kind":"rect","x":0.4,"y":0.4,"w":0.2,"h":0.2},"then":"continue"}
+        ]},
+        {"type":"line","id":"l2","text":"After"}
+    ],"exit":{"type":"end"}}"#;
+    let other = r#"{"id":"other","title":"Other","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"line","id":"o1","text":"Elsewhere"}],"exit":{"type":"end"}}"#;
+    let project = make_project(&[("start", scene), ("other", other)]);
+    let mut story = Story::new(&project).unwrap();
+    assert!(matches!(story.advance(), Event::Hotspots { .. }));
+
+    story.preview_visit_hotspot(0).unwrap();
+    let list = story
+        .current_hotspots()
+        .expect("still on the hotspots step");
+    assert!(list[0].visited, "{list:?}");
+    assert!(!list[1].visited);
+    assert_eq!(
+        story.variable("v"),
+        Some(&vn_core::Value::Bool(false)),
+        "effects don't run"
+    );
+    assert_eq!(story.state().scene, "start", "goto doesn't run");
+
+    story.preview_visit_hotspot(1).unwrap();
+    let list = story.current_hotspots().unwrap();
+    assert_eq!(
+        list.len(),
+        1,
+        "a visited `once` zone hides, as in play: {list:?}"
+    );
+    assert!(story.preview_visit_hotspot(5).is_err());
+
+    // Nothing else moved: a real click still goes where the zone says.
+    story.choose_hotspot(0).unwrap();
+    assert_eq!(story.state().scene, "other");
+    assert_eq!(story.variable("v"), Some(&vn_core::Value::Bool(true)));
+}
+
+/// A still of a zones moment «Как видит игрок» (#hmr64dus): the step under the
+/// still becomes pending as in play; other steps are refused.
+#[test]
+fn preview_pending_hotspots_makes_the_still_step_pending() {
+    let scene = r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"line","id":"l1","text":"Before"},
+        {"type":"hotspots","id":"h1","hotspots":[
+            {"id":"a","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2},"then":"continue"}
+        ]},
+        {"type":"line","id":"l2","text":"After"}
+    ],"exit":{"type":"end"}}"#;
+    let project = make_project(&[("start", scene)]);
+    let mut story = Story::new(&project).unwrap();
+    assert!(story.current_hotspots().is_none());
+    assert!(
+        !story.preview_pending_hotspots(0),
+        "a line is not a zones step"
+    );
+    assert!(!story.preview_pending_hotspots(9));
+    assert!(story.preview_pending_hotspots(1));
+    let list = story.current_hotspots().expect("pending");
+    assert_eq!(
+        list.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
+        ["a"]
+    );
+    story.preview_visit_hotspot(0).unwrap();
+    assert!(story.current_hotspots().unwrap()[0].visited);
+}

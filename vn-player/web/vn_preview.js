@@ -197,6 +197,9 @@
           // A still opens on the stage the scenes leading in left (`lead_in`,
           // still_lead_in_version 1).
           payload.still_lead_in = 1;
+          // `show_state` with `play: true`: hotspots react as in the game
+          // (still_play_version 1).
+          payload.still_play = 1;
         }
         var target = VISUAL_EDIT && VISUAL_EXPECTED_ORIGIN ? VISUAL_EXPECTED_ORIGIN : "*";
         window.parent.postMessage(payload, target);
@@ -262,6 +265,20 @@
     if (data.exit === true) params.set("exit", "1");
     params.set("still", "1");
     params.set("audio", "0");
+    // «Как видит игрок» (still_play_version 1): the still's hotspots take the
+    // player's mouse and keys; a click only marks a zone visited.
+    if (data.play === true) {
+      params.set("play", "1");
+      // Keys reach the game only through the focused canvas (macroquad's
+      // `canvas.onkeydown`). The editor focuses this frame when the mode turns
+      // on; we pass that focus on to the canvas. A frame without focus never
+      // takes it: the mode stays on while the artist types in the editor's
+      // fields, and every edit sends a new still (#hmr64dus review).
+      try {
+        var canvas = document.getElementById("glcanvas");
+        if (canvas && document.hasFocus() && document.activeElement !== canvas) canvas.focus();
+      } catch (e) {}
+    }
     var query = "?" + params.toString();
     // The scenes leading in, oldest first (still_lead_in_version 1): each id
     // encoded on its own, so the commas between them stay commas.

@@ -10,7 +10,7 @@ import { assetCreditsJson } from "../project/assetCreditsScreen";
 import { visualStateAt, type VisualStateAt } from "../scene/visual-state";
 import { parseRichText, type RichRun } from "../rich/rich-text";
 import { DEFAULT_THEME } from "../theme/defaults";
-import { endsHotspotEdit, hotspotsStepShown, useHotspotEdit, type StageSelection } from "../scene/hotspot-edit";
+import { endsHotspotEdit, hotspotsStepShown, stillPlays, useHotspotEdit, type StageSelection } from "../scene/hotspot-edit";
 import { pointerMayDrag, stillRequestKey, stillSettled } from "../scene/stillSettled";
 import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
@@ -125,6 +125,17 @@ export function StepPreview({
   }, [scene.id, step?.id, step?.type, exit]);
   const exitRef = useRef(exit);
   exitRef.current = exit;
+  // «Как видит игрок» on a zones moment: the still's zones take the mouse and
+  // keys as in the game (`play`, still_play_version 1, #hmr64dus).
+  const play = stillPlays(hotspotEdit.playerView, zonesShown);
+  const playRef = useRef(play);
+  playRef.current = play;
+  // Keys go to the game only from a focused frame: the mode's button keeps the
+  // focus in the editor otherwise (Space/Tab/H did nothing, #hmr64dus).
+  useEffect(() => {
+    if (play) frameFor(visibleSlotRef.current)?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [play]);
   // The effect opened from a chip of this moment (frame 08).
   const openedEffect = useStage((state) => state.effect);
   const effect = effectInMoment(openedEffect, scene, stepIndex);
@@ -161,7 +172,7 @@ export function StepPreview({
   // What the still below is built from. The frame says `data-still-settled`
   // once the player has been sent the state for exactly this (tests wait on it
   // instead of on time).
-  const wantedStill = stillRequestKey([projectJson, themeJson, screensJson, scene.id, step?.id ?? "", shownIndex, hotspotViewIndex, hotspotEdit.stepId ?? "", hotspotEdit.path, hotspotEdit.index ?? -1, hotspotEdit.tool, reloadTick, leadInKey, infoMock ? 1 : 0]);
+  const wantedStill = stillRequestKey([projectJson, themeJson, screensJson, scene.id, step?.id ?? "", shownIndex, hotspotViewIndex, hotspotEdit.stepId ?? "", hotspotEdit.path, hotspotEdit.index ?? -1, hotspotEdit.tool, reloadTick, leadInKey, infoMock ? 1 : 0, play ? 1 : 0]);
   const [sentStill, setSentStill] = useState("");
   const pendingStill = useRef("");
 
@@ -178,7 +189,7 @@ export function StepPreview({
     const target = stateAtRef.current;
     if (!target) return;
     frameFor(slot)?.contentWindow?.postMessage(
-      { type: "show_state", scene: scene.id, step: step?.id, ...(exitRef.current ? { exit: true } : {}), ...(leadInRef.current.length ? { lead_in: leadInRef.current } : {}), still: true, state: target, mock: infoMock },
+      { type: "show_state", scene: scene.id, step: step?.id, ...(exitRef.current ? { exit: true } : {}), ...(leadInRef.current.length ? { lead_in: leadInRef.current } : {}), ...(playRef.current ? { play: true } : {}), still: true, state: target, mock: infoMock },
       "*",
     );
   }

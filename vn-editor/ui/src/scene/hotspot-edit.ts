@@ -142,3 +142,12 @@ export function hotspotName(hotspot: { id?: string; tooltip?: string | null } | 
   const hint = plainWords(hotspot?.tooltip ?? "").replace(/\s+/g, " ").trim();
   return hint ? `${zone} · ${hint}` : zone;
 }
+
+/**
+ * Whether the still on the stage is shown «Как видит игрок»: the zones of the
+ * moment on the stage take the mouse and keys as in the game (`play` in
+ * `show_state`, still_play_version 1, #hmr64dus). Off for any other moment.
+ */
+export function stillPlays(playerView: boolean, zonesShown: boolean): boolean {
+  return playerView && zonesShown;
+}

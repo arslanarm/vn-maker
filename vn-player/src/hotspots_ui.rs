@@ -7,6 +7,8 @@ use vn_core::story::HotspotViewInfo;
 
 thread_local! {
     static STATE: RefCell<HotspotUi> = RefCell::new(HotspotUi::default());
+    /// What the last frame drew, for the `?debug_state=1` probe.
+    static DRAWN: RefCell<Drawn> = RefCell::new(Drawn::default());
     static LAST_CURSOR: RefCell<Option<macroquad::miniquad::CursorIcon>> =
         const { RefCell::new(None) };
 }
@@ -149,6 +151,33 @@ fn next_hover_anim(
             HoverStep::Set(HoverAnim { trans, on: true })
         }
     }
+}
+
+#[derive(Default)]
+struct Drawn {
+    hovered: Option<String>,
+    tooltip: Option<String>,
+    show_all: bool,
+}
+
+/// The zones of the pending step for the `?debug_state=1` probe: what the
+/// last frame drew (hover, tooltip, all zones) and which zones are visited.
+pub fn debug_snapshot(story: &Story) -> Option<crate::preview::HotspotsDebug> {
+    let list = story.current_hotspots()?;
+    let drawn = DRAWN.with(|cell| {
+        let d = cell.borrow();
+        (d.hovered.clone(), d.tooltip.clone(), d.show_all)
+    });
+    Some(crate::preview::HotspotsDebug {
+        hovered: drawn.0,
+        tooltip: drawn.1,
+        visited: list
+            .iter()
+            .filter(|h| h.visited)
+            .map(|h| h.id.clone())
+            .collect(),
+        show_all: drawn.2,
+    })
 }
 
 #[derive(Default)]
@@ -1002,6 +1031,16 @@ pub(super) fn draw(
             st.hint.target().cloned(),
         )
     });
+    DRAWN.with(|cell| {
+        *cell.borrow_mut() = Drawn {
+            hovered: hovered
+                .or(focus)
+                .and_then(|i| list.get(i))
+                .map(|h| h.id.clone()),
+            tooltip: None,
+            show_all,
+        };
+    });
     let dt_ms = get_frame_time() as f64 * 1000.0;
     let on_flags: Vec<(String, bool)> = list
         .iter()
@@ -1168,6 +1207,7 @@ pub(super) fn draw(
                         }
                     };
                     draw_tooltip(text, mx, my, theme, layout, fonts);
+                    DRAWN.with(|cell| cell.borrow_mut().tooltip = Some(text.to_string()));
                 }
             }
         }
