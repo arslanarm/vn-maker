@@ -91,6 +91,17 @@ fn russian_strings() -> Strings {
             show_hotspots: s("Показать зоны"),
             hint: s("Подсказка"),
             menu: s("МЕНЮ"),
+            back_tooltip: s("Назад (PageUp)"),
+            backlog_tooltip: s("История реплик"),
+            skip_tooltip: s("Пропустить прочитанное (удерживайте Ctrl)"),
+            auto_tooltip: s("Автопрокрутка"),
+            save_tooltip: s("Сохранить игру"),
+            load_tooltip: s("Загрузить игру"),
+            quicksave_tooltip: s("Быстрое сохранение (F5)"),
+            quickload_tooltip: s("Быстрая загрузка (F9)"),
+            settings_tooltip: s("Настройки (Esc)"),
+            show_hotspots_tooltip: s("Показать, где можно щёлкнуть"),
+            hint_tooltip: s("Подсказка"),
         },
         headings: Headings {
             pause: s("Пауза"),
@@ -221,6 +232,20 @@ mod tests {
         assert_eq!(starter_strings("en").headings, Headings::default());
         // The words alone leave the page off: an export packs no page.
         assert!(!starter_theme("ru", 1280, 720).extras.credits.asset_credits);
+    }
+
+    #[test]
+    fn russian_starts_with_russian_quick_menu_tooltips() {
+        let ru = starter_strings("ru");
+        assert_eq!(ru.quick.quicksave_tooltip, "Быстрое сохранение (F5)");
+        assert_eq!(
+            ru.quick.skip_tooltip,
+            "Пропустить прочитанное (удерживайте Ctrl)"
+        );
+        assert!(starter_theme("ru", 1280, 720).has_quick_tooltip_strings());
+        // English keeps the built-in texts, so its export needs no new player.
+        assert_eq!(starter_strings("en").quick, QuickStrings::default());
+        assert!(!starter_theme("en", 1280, 720).has_quick_tooltip_strings());
     }
 
     #[test]
