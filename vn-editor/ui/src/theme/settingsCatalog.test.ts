@@ -247,7 +247,7 @@ describe("settings catalog wording", () => {
   });
 
   it("leaves no English in the Russian texts and no Russian in the English ones", () => {
-    const allowed = /\{(?:done|total|slot|title|error)\}|\b(?:px|TTF|OTF|F11|S)\b/g;
+    const allowed = /\{(?:done|total|slot|title|error|n)\}|\b(?:px|TTF|OTF|F11|S)\b/g;
     const wrong = SETTINGS.filter((entry) =>
       texts(entry).some((text) => /[A-Za-z]/.test(text.ru.replace(allowed, "")) || /[А-Яа-яЁё]/.test(text.en)),
     );
