@@ -9,6 +9,7 @@ import { useEditor } from "../store";
 import { getSceneExitSelected, setSceneStepIndex, useSceneExitSelected } from "../v2/stage";
 import { swallowNextClick } from "./clickGuard";
 import { DragHandles } from "./DragHandles";
+import { useSelectedPlace } from "./useSelectedPlace";
 import { visualElementLabel } from "./elementLabel";
 import { clientToNormalized, resolveHit } from "./protocol";
 import { loadVisualElements } from "./registry";
@@ -392,6 +393,7 @@ export function StoryStage({
   const selected = selectable.find((hit) => hit.id === selectedId) ?? null;
   const hovered = selectable.find((hit) => hit.id === hoveredId) ?? null;
   const selectedInfo = selected && !storyTarget(selected) ? resolveHit(selected, registry)?.element ?? null : null;
+  useSelectedPlace(selectedInfo ? selectedInfo.move_fields.map((field) => field.path) : null, selected ? selected.place_rect ?? selected.rect : null, layout);
 
   const camera: StageCamera = useMemo(() => {
     const zoom = Number(hits.find((hit) => hit.id === "game.camera")?.values?.zoom ?? 1);

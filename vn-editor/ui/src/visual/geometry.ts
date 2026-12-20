@@ -82,6 +82,29 @@ export function clampRect(rect: Rect, area: Rect): Rect {
 }
 
 /** Nearest of the nine area anchors to the dragged rect's centre. */
+/** The «Sticks to» cell of an element with no saved anchor: the one a drag
+ * would write (`dragRectToPlacement`), from the box its placement positions.
+ * `place` and `layout.area` are 0..1 of the preview (#6ht9abd8). */
+export function usualAnchor(place: Rect, layout: VisualLayout): Anchor9 {
+  const { w, h } = layout.viewport;
+  const area = { x: layout.area.x * w, y: layout.area.y * h, w: layout.area.w * w, h: layout.area.h * h };
+  const rect = { x: place.x * w, y: place.y * h, w: place.w * w, h: place.h * h };
+  return nearestAnchor(clampRect(rect, area), area);
+}
+
+/** The computed cell for an anchor setting, when it belongs to the selected
+ * element (`<move field>.anchor`); null for any other setting. */
+export function usualAnchorFor(settingPath: string, place: { fields: string[]; anchor: string } | null): string | null {
+  if (!place) return null;
+  return place.fields.some((field) => settingPath === `${field}.anchor`) ? place.anchor : null;
+}
+
+/** The cell «Sticks to» shows: the saved anchor, else where the element sits. */
+export function effectiveAnchor(stored: unknown, usual: string | null | undefined, fallback: string): string {
+  if (typeof stored === "string" && stored) return stored;
+  return usual ?? fallback;
+}
+
 export function nearestAnchor(rect: Rect, area: Rect): Anchor9 {
   const cx = rect.x + rect.w * 0.5;
   const cy = rect.y + rect.h * 0.5;

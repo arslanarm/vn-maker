@@ -946,7 +946,7 @@
         const centered = "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;padding:4%;text-align:center;color:#e7eefc;font-family:system-ui,sans-serif";
         const titleBtn = "padding:1.5% 3%;margin:0.5%;border:1px solid #6f8fc9;border-radius:5px;background:#1b2740;color:#fff;font-size:clamp(7px,1.5vw,13px);display:inline-block";
         if (screen === "title") {
-          html = `<div style="${centered}"><h1 style="font-size:clamp(14px,5vw,46px);margin:0 0 1%">Крыша</h1><p style="color:#9fb4d8;font-size:clamp(8px,1.8vw,16px);margin:0 0 2%">Демо VN-Maker</p><div style="display:flex;flex-wrap:wrap;justify-content:center;gap:1%"><div style="${titleBtn}">New game</div><div style="${titleBtn}">Continue</div><div style="${titleBtn}">Load</div><div style="${titleBtn}">Settings</div><div style="${titleBtn}">Extras</div></div></div>`;
+          html = `<div style="${centered}"><h1 data-mock-text="title.title" style="font-size:clamp(14px,5vw,46px);margin:0 0 1%">Крыша</h1><p data-mock-text="title.subtitle" style="color:#9fb4d8;font-size:clamp(8px,1.8vw,16px);margin:0 0 2%">Демо VN-Maker</p><div style="display:flex;flex-wrap:wrap;justify-content:center;gap:1%"><div style="${titleBtn}">New game</div><div style="${titleBtn}">Continue</div><div style="${titleBtn}">Load</div><div style="${titleBtn}">Settings</div><div style="${titleBtn}">Extras</div></div></div>`;
         } else if (screen === "settings") {
           html = `<div style="${box}"><h2>Settings</h2><div style="${panel}"><div>Text speed <span style="float:right">50</span></div><div style="height:8px;background:#2a3b5c;border-radius:4px;margin:6px 0 14px"><div style="width:50%;height:8px;background:#8fb7ff;border-radius:4px"></div></div><div>Master volume <span style="float:right">100%</span></div><div style="height:8px;background:#2a3b5c;border-radius:4px;margin:6px 0 14px"><div style="width:100%;height:8px;background:#8fb7ff;border-radius:4px"></div></div><div>Text scale <span style="float:right">1.25×</span></div><div>Fullscreen <span style="float:right">Off</span></div><div style="margin-top:16px"><span style="${btn}">Back</span></div></div></div>`;
         } else if (screen === "load" || screen === "save") {
@@ -1033,6 +1033,19 @@
           base_height: 720,
         };
         function r(x, y, w, h) { return { x, y, w, h }; }
+        // The drawn glyphs of a title text, as fractions of the stage (like
+        // vn-player's `text_ink_area`): the frame encloses the letters it draws.
+        function textBox(id, fallback) {
+          const stageNode = document.getElementById("still-stage");
+          const node = stageNode && stageNode.querySelector(`[data-mock-text="${id}"]`);
+          if (!node || !node.firstChild) return fallback;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const glyphs = range.getBoundingClientRect();
+          const stage = stageNode.getBoundingClientRect();
+          if (!glyphs.width || !stage.width || !stage.height) return fallback;
+          return r((glyphs.left - stage.left) / stage.width, (glyphs.top - stage.top) / stage.height, glyphs.width / stage.width, glyphs.height / stage.height);
+        }
         function el(id, rect, extra) { return Object.assign({ id, rect, interactive: true }, extra || {}); }
         function positioned(base, positioning, paramName) {
           let ox = 0, oy = 0;
@@ -1149,8 +1162,8 @@
             const items = [
               el("title.background", r(0, 0, 1, 1)),
               el("title.logo", positioned(r(0.3, 0.05, 0.4, 0.14), title && title.logo_positioning, "logo_off")),
-              el("title.title", positioned(r(0.2, 0.19, 0.6, 0.13), title && title.title_positioning, "title_off")),
-              el("title.subtitle", positioned(r(0.25, 0.32, 0.5, 0.08), title && title.subtitle_positioning, "subtitle_off")),
+              el("title.title", positioned(textBox("title.title", r(0.2, 0.19, 0.6, 0.13)), title && title.title_positioning, "title_off")),
+              el("title.subtitle", positioned(textBox("title.subtitle", r(0.25, 0.32, 0.5, 0.08)), title && title.subtitle_positioning, "subtitle_off")),
               el("title.buttons", r(0.32, 0.55, 0.36, 0.22)),
             ];
             const line = titleDivider(lastGoodTheme);

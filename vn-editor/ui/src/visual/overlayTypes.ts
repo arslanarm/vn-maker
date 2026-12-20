@@ -22,6 +22,8 @@ export interface DragElementHit {
   id: string;
   /** Normalized 0..1 rect inside the preview canvas, as A-editor reports it. */
   rect: Rect;
+  /** Layout box the placement positions, when it differs from `rect`. */
+  place_rect?: Rect;
   source?: "theme" | "screens" | "scene";
   move?: "theme" | "screens" | "scene" | "none";
   resize?: "theme" | "screens" | "scene" | "none";

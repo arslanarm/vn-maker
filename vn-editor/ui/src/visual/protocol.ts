@@ -86,6 +86,7 @@ function parseElementHit(value: unknown): VisualElementHit | null {
   if (!(hit.source === "scene" ? isFiniteRect(hit.rect) : isValidRect(hit.rect))) return null;
   if (hit.visible_rect != null && !isFiniteRect(hit.visible_rect)) return null;
   if (hit.hit_rect != null && !isValidRect(hit.hit_rect)) return null;
+  if (hit.place_rect != null && !isFiniteRect(hit.place_rect)) return null;
   return hit as VisualElementHit;
 }
 
