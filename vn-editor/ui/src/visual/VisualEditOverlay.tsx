@@ -137,6 +137,7 @@ export function VisualEditOverlay({
   const visualHelpRow = useEditor((store) => store.visualHelpRow);
   const setVisualSelectedId = useEditor((store) => store.setVisualSelectedId);
   const setVisualHelpRow = useEditor((store) => store.setVisualHelpRow);
+  const setVisualHelpTab = useEditor((store) => store.setVisualHelpTab);
   const [registry, setRegistry] = useState<VisualElementInfo[]>([]);
   const [rects, setRects] = useState<VisualElementHit[]>([]);
   const [layout, setLayout] = useState<VisualLayout | null>(null);
@@ -471,6 +472,13 @@ export function VisualEditOverlay({
         if (row != null) setVisualHelpRow({ section: hit.item_section ?? 0, row });
       }
       selectResolved(resolved);
+      if (hit && resolved?.element.id === "help.tabs" && hit.item_rects) {
+        const tab = helpRowAtPoint(hit.item_rects, point);
+        if (tab != null) {
+          setVisualHelpRow(null);
+          setVisualHelpTab(tab);
+        }
+      }
     });
   }
 

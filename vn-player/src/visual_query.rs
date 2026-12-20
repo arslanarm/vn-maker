@@ -1775,6 +1775,9 @@ fn help_screen(
             state,
             None,
         );
+        if let Some(last) = out.last_mut() {
+            last.item_rects = Some(geom.tabs.clone());
+        }
     }
     // One element for every row, like the tabs: its settings style all rows,
     // so its frame and hit area cover them all (#tnbu9tpg).
@@ -2864,6 +2867,8 @@ mod tests {
         let json = response_element(element, &snap.layout);
         assert_eq!(json["item_section"], 0);
         assert_eq!(json["item_rects"].as_array().map(Vec::len), Some(rows));
+        let tabs = snap.elements.iter().find(|e| e.id == "help.tabs").unwrap();
+        assert_eq!(tabs.item_rects.as_ref().map(Vec::len), Some(sections.len()));
         for row in &geom.rows {
             let r = row.row;
             assert!(r.x >= element.rect.x && r.y >= element.rect.y);

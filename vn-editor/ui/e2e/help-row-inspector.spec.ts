@@ -97,3 +97,34 @@ test("en: Add element → Help row selects the new row, switches the preview to 
   const rows = (await screens(page)).help[1].rows;
   expect(rows[4]).toEqual({ keys: "Enter", action: "Continue" });
 });
+
+test("en: clicking the Tips tab in the preview switches the help tab and edits its rows", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("strip-card-help").click();
+  const overlay = page.getByTestId("visual-overlay");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const box = (await overlay.boundingBox())!;
+  // The mock's two help tabs: second one at 0.5..0.91, y 0.18..0.28.
+  await page.mouse.click(box.x + box.width * 0.705, box.y + box.height * 0.23);
+  await expect.poll(async () => {
+    const s = await page.evaluate(() => {
+      const st = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { visualSelectedId: string | null; visualHelpTab: number; visualHelpRow: unknown; dirty: boolean; canUndo: boolean } } }).__VN_EDITOR_STORE__.getState();
+      return { sel: st.visualSelectedId, tab: st.visualHelpTab, row: st.visualHelpRow, dirty: st.dirty, canUndo: st.canUndo };
+    });
+    return s;
+  }).toEqual({ sel: "help.tabs", tab: 1, row: null, dirty: false, canUndo: false });
+  await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", /help_tab=1/);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "help.tabs");
+  await expect(page.getByTestId("visual-outline-row")).toHaveCount(0);
+  // After the tab1 preview loads, its third row is row 3 of 4 and has the thin frame.
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const box2 = (await overlay.boundingBox())!;
+  await page.mouse.click(box2.x + box2.width * 0.5, box2.y + box2.height * 0.545);
+  await expect.poll(async () => (await view(page)).visualHelpRow).toEqual({ section: 1, row: 2 });
+  const inspector = page.getByTestId("v2-inspector");
+  await expect(inspector.locator(".v2-inspector-group h4").filter({ hasText: "Row 3 of 4" })).toHaveText("Row 3 of 4");
+  await expect(page.getByTestId("visual-outline-row")).toHaveAttribute("data-visual-row", "2");
+});

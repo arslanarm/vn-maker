@@ -1227,7 +1227,7 @@
             return [
               el("menus.background", r(0, 0, 1, 1)),
               el("menus.heading", r(0.25, 0.05, 0.5, 0.08)),
-              el("help.tabs", r(0.09, 0.18, 0.82, 0.1)),
+              el("help.tabs", r(0.09, 0.18, 0.82, 0.1), { item_rects: [r(0.09, 0.18, 0.41, 0.1), r(0.5, 0.18, 0.41, 0.1)] }),
               el("help.rows", r(0.09, 0.32, 0.82, 0.45), { item_rects: rowRects, item_section: helpTab }),
               el("menus.buttons", r(0.05, 0.84, 0.22, 0.08)),
             ];

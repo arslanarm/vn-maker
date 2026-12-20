@@ -8,7 +8,7 @@ import { assetCreditsJson } from "../project/assetCreditsScreen";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import { VisualEditOverlay } from "../visual/VisualEditOverlay";
 import { connectStills, disconnectStills } from "../visual/stills";
-import { helpPreviewSection } from "../scene/helpRow";
+import { helpPreviewSection, helpSectionIndex } from "../scene/helpRow";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 import {
   PREVIEW_GAME_STATES,
@@ -59,6 +59,7 @@ export function ScreenPreview({
   const visualEditMode = useEditor((state) => state.visualEditMode);
   const creditsTab = useEditor((state) => showsCreditsTab(screen, state.visualSelectedId));
   const visualHelpRow = useEditor((state) => state.visualHelpRow);
+  const visualHelpTab = useEditor((state) => state.visualHelpTab);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [size, setSize] = useState<"1280x720" | "1920x1080">("1280x720");
   const [url, setUrl] = useState("");
@@ -74,7 +75,11 @@ export function ScreenPreview({
   const realThemeJson = JSON.stringify(realTheme);
   const screensJson = JSON.stringify(snapshot?.screens ?? null);
   const assetSignature = previewAssetSignature(snapshot?.assets ?? []);
-  const helpTab = screen === "help" ? helpPreviewSection(snapshot?.screens, visualHelpRow) : 0;
+  const helpTab = screen === "help"
+    ? visualHelpRow
+      ? helpPreviewSection(snapshot?.screens, visualHelpRow)
+      : helpSectionIndex(snapshot?.screens?.help?.length ?? 0, visualHelpTab)
+    : 0;
   // What the loaded player was built for. An edit of the project or its theme
   // loads a new player as before; only a tried style comes and goes in place.
   const base = screenPreviewBase({ screen, gameState, creditsTab, helpTab, projectJson, themeJson: realThemeJson, screensJson, assetSignature, startScene });
