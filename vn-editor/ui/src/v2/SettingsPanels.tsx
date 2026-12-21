@@ -27,6 +27,7 @@ import {
   type ItemKind,
 } from "../scene/helpRow";
 import { quickButtonFocusPath, quickButtonGroupTitle } from "../scene/quickBar";
+import { useFocusPathSender } from "../visual/focus-path";
 import { storedScreens, storedTheme } from "./storedNow";
 import { resetPaths, settingsEditor } from "./settingsEdit";
 import { defaultAt } from "../theme/defaults";
@@ -1127,9 +1128,7 @@ export function InspectorPanel({
     }),
   );
   const groups = groupInspectorRows(owner, rows, ru, { theme, screens: currentScreens }, activeFocusPath);
-  const focus = (path: string | null, kind: "theme" | "screens") => {
-    window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: path ? { kind, path } : null }));
-  };
+  const focus = useFocusPathSender(owner);
   const screensOwner = rows.some((row) => row.settings[0]?.file === "screens");
   const focusKey = useMemo(
     () =>
@@ -1358,9 +1357,7 @@ export function AllSettingsPanel({
     }
     return groups;
   }, [activeFocusPath, currentScreens, hideHelpRows, query, owner, ru, theme, snapshotIssues]);
-  const focus = (path: string | null, kind: "theme" | "screens") => {
-    window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: path ? { kind, path } : null }));
-  };
+  const focus = useFocusPathSender(owner);
   const focusKey = useMemo(() => {
     if (!activeFocusPath) return null;
     for (const group of grouped) {
