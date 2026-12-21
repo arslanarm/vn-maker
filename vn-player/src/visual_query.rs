@@ -1508,7 +1508,11 @@ fn menus_screen(
         state,
         None,
     );
-    push(out, "menus.hint", hint, theme, screens, screen, state, None);
+    // Pause draws no hint line; Backlog draws `strings.hints.backlog` at the
+    // bottom. Only report the hint when it is on screen (#7x5f9aki).
+    if screen == "backlog" {
+        push(out, "menus.hint", hint, theme, screens, screen, state, None);
+    }
     if button_count > 0 {
         let rects = crate::runtime::menu_rects(layout, button_count);
         let areas: Vec<Area> = rects.iter().map(|r| rect_from_mq(*r)).collect();
@@ -1561,7 +1565,9 @@ fn settings_screen(
         None,
     );
     menu_chrome(out, theme, layout, screens, screen, state);
-    let geom = crate::options::options_geometry(theme, layout, 0);
+    let tab_count = crate::options::resolve_layout(theme).0.len();
+    let active_tab = crate::runtime::settings_tab_index(tab_count);
+    let geom = crate::options::options_geometry(theme, layout, active_tab);
     push(
         out,
         "menus.heading",
@@ -1594,6 +1600,9 @@ fn settings_screen(
             state,
             None,
         );
+        if let Some(last) = out.last_mut() {
+            last.item_rects = Some(tab_areas);
+        }
     }
     // Group ids match vn-core's `option_group_elements` (`options.group.<group.id>`).
     // The built-in layout has no theme groups, so its rows have no group area.
@@ -1830,13 +1839,8 @@ fn help_screen(
         state,
         None,
     );
-    let hint = Area {
-        x: layout.area.x,
-        y: layout.area.y + layout.area.h - layout.h(24.0) - layout.h(30.0),
-        w: layout.area.w,
-        h: layout.h(30.0),
-    };
-    push(out, "menus.hint", hint, theme, screens, screen, state, None);
+    // Help draws no hint line; the old full-width rect covered the lower part
+    // of Back (#7x5f9aki).
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -5609,6 +5613,147 @@ mod tests {
                 Some(&blocks),
             );
             assert_eq!(hit.at.expect("credits hit").id, part_id);
+        }
+    }
+
+    #[test]
+    fn menu_hint_is_reported_only_when_drawn_and_never_covers_a_control() {
+        let project = demo_project();
+        let screens = demo_screens();
+        let demo = Theme::from_json(include_str!("../../examples/demo/theme.json")).unwrap();
+        let button_like = |id: &str| {
+            id == "menus.buttons"
+                || id.starts_with("menus.button.")
+                || id == "help.back"
+                || id == "help.tabs"
+                || id == "help.rows"
+                || id == "save.pages"
+                || id.starts_with("save.slot.")
+                || id == "options.tabs"
+                || id.starts_with("options.group.")
+                || id.starts_with("options.widget.")
+        };
+        let overlaps = |a: Area, b: Area| {
+            a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+        };
+        for theme in [Theme::default(), demo] {
+            for (w, h) in [(1280.0, 720.0), (1024.0, 768.0)] {
+                for screen in ["help", "pause", "backlog", "settings", "save", "load"] {
+                    let snap = visual_query(
+                        &theme,
+                        &project,
+                        Some(&screens),
+                        screen,
+                        screen,
+                        (w, h),
+                        VisualOp::Rects,
+                        None,
+                        None,
+                        None,
+                    );
+                    let hints: Vec<&VisualElementRect> = snap
+                        .elements
+                        .iter()
+                        .filter(|e| e.id == "menus.hint")
+                        .collect();
+                    if screen == "help" || screen == "pause" {
+                        assert!(hints.is_empty(), "{screen} at {w}x{h} has no drawn hint");
+                    } else {
+                        assert_eq!(hints.len(), 1, "{screen} at {w}x{h} reports its drawn hint");
+                    }
+                    let Some(hint) = hints.first() else {
+                        continue;
+                    };
+                    for element in &snap.elements {
+                        if !button_like(&element.id) {
+                            continue;
+                        }
+                        let hit = element.hit_rect.unwrap_or(element.rect);
+                        assert!(
+                            !overlaps(hint.rect, hit),
+                            "{screen} at {w}x{h}: menus.hint {:?} covers {} {:?}",
+                            hint.rect,
+                            element.id,
+                            hit
+                        );
+                    }
+                    if screen == "help" {
+                        let back = snap
+                            .elements
+                            .iter()
+                            .find(|e| e.id == "help.back")
+                            .expect("help Back");
+                        let at = visual_query(
+                            &theme,
+                            &project,
+                            Some(&screens),
+                            screen,
+                            screen,
+                            (w, h),
+                            VisualOp::ElementAt,
+                            Some(back.rect.x + back.rect.w * 0.5),
+                            Some(back.rect.y + back.rect.h * 0.5),
+                            None,
+                        );
+                        assert_eq!(
+                            at.at.map(|e| e.id).as_deref(),
+                            Some("help.back"),
+                            "centre of Back at {w}x{h}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn settings_tabs_report_the_drawn_and_clicked_rect_for_every_tab() {
+        let project = demo_project();
+        let screens = demo_screens();
+        let custom = Theme::from_json(include_str!("../../examples/demo/theme.json")).unwrap();
+        for theme in [Theme::default(), custom] {
+            let layout = crate::layout::UiLayout::new(&theme, 1280.0, 720.0);
+            let geometry = crate::options::options_geometry(&theme, &layout, 0);
+            let snap = visual_query(
+                &theme,
+                &project,
+                Some(&screens),
+                "settings",
+                "settings",
+                (1280.0, 720.0),
+                VisualOp::Rects,
+                None,
+                None,
+                None,
+            );
+            let tabs = snap
+                .elements
+                .iter()
+                .find(|element| element.id == "options.tabs")
+                .expect("the tabs element is reported");
+            let item_rects = tabs.item_rects.as_ref().expect("per-tab rectangles");
+            assert_eq!(item_rects.len(), geometry.tabs.len());
+            for (index, tab) in geometry.tabs.iter().enumerate() {
+                assert_eq!(item_rects[index], tab.rect, "tab {index} draw rect");
+                let centre = (tab.rect.x + tab.rect.w * 0.5, tab.rect.y + tab.rect.h * 0.5);
+                let hit = visual_query(
+                    &theme,
+                    &project,
+                    Some(&screens),
+                    "settings",
+                    "settings",
+                    (1280.0, 720.0),
+                    VisualOp::ElementAt,
+                    Some(centre.0),
+                    Some(centre.1),
+                    None,
+                );
+                assert_eq!(
+                    hit.at.map(|element| element.id).as_deref(),
+                    Some("options.tabs"),
+                    "tab {index} hit rect"
+                );
+            }
         }
     }
 

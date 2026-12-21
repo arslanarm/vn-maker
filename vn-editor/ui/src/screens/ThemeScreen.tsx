@@ -19,6 +19,7 @@ import { emptyScreens } from "../project/screens";
 import { themeNow } from "../theme/editNow";
 import { storedTheme } from "../v2/storedNow";
 import { creditsFromPath, creditsPartOfOwner, helpRowFromPath, splashEntryIndex, splashEntryOfOwner, splashFromPath } from "../scene/helpRow";
+import { optionsTabFromPath } from "../scene/optionsTabs";
 
 function previewScreenForElement(element: VisualElementInfo, current: PreviewScreenId): PreviewScreenId {
   const screen = element.screen === "options" ? "settings" : element.screen;
@@ -49,6 +50,7 @@ export function ThemeScreen() {
   const setVisualHelpTab = useEditor((state) => state.setVisualHelpTab);
   const setVisualCredits = useEditor((state) => state.setVisualCredits);
   const setVisualSplashEntry = useEditor((state) => state.setVisualSplashEntry);
+  const setVisualOptionsTab = useEditor((state) => state.setVisualOptionsTab);
   const [theme, setTheme] = useState<Theme>(() => themeForEditing(snapshot?.theme ?? null));
   const themeRef = useRef<Theme>(theme);
   const [previewTheme, setPreviewTheme] = useState<Theme>(theme);
@@ -334,12 +336,21 @@ export function ThemeScreen() {
     if (!current || current.section !== row.section || current.row !== row.row) setVisualHelpRow(row);
     setVisualHelpTab(row.section);
   }, [activeHintPath, requestedScreensField, setVisualHelpRow, setVisualHelpTab]);
+  // The settings tab opened from Problems / Add element / All settings selects
+  // that tab for the inspector and the preview.
+  useEffect(() => {
+    const tab = optionsTabFromPath(activeHintPath ?? requestedThemeField, themeRef.current);
+    if (tab == null) return;
+    if (useEditor.getState().visualOptionsTab !== tab) setVisualOptionsTab(tab);
+    setPreviewScreen("settings");
+  }, [activeHintPath, requestedThemeField, setVisualOptionsTab, setPreviewScreen]);
   // The help tab lives while the Help screen is open; leaving it returns to the first.
   useEffect(() => {
     if (previewScreen !== "help") setVisualHelpTab(0);
     if (previewScreen !== "extras") setVisualCredits(null);
     if (previewScreen !== "splash") setVisualSplashEntry(0);
-  }, [previewScreen, setVisualHelpTab, setVisualCredits, setVisualSplashEntry]);
+    if (previewScreen !== "settings") setVisualOptionsTab(0);
+  }, [previewScreen, setVisualHelpTab, setVisualCredits, setVisualSplashEntry, setVisualOptionsTab]);
   // Credits blocks and splash entries opened from Problems / Add / All settings.
   useEffect(() => {
     const credits = creditsFromPath(activeHintPath) ?? creditsFromPath(requestedScreensField);
