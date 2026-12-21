@@ -360,8 +360,8 @@ test("F1: Content workspace -> adding a Help section opens its inspector; previe
   // Back to the Content workspace; clicking Help rows in the preview selects them.
   await page.getByRole("button", { name: "Content", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
-  const point = await pointOnPreview(page, 0.5, 0.55);
-  await page.mouse.click(point.x, point.y);
+  const row = (await page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-help-row="0"]').boundingBox())!;
+  await page.mouse.click(row.x + row.width / 2, row.y + row.height / 2);
   await expect.poll(() => selectedId(page)).toBe("help.rows");
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "help.rows");
 

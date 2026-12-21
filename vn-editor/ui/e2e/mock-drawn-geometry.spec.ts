@@ -103,6 +103,8 @@ for (const lang of ["en", "ru"] as Lang[]) {
 
   test(`${lang}: a dragged title text moves together with its frame`, async ({ page }) => {
     await openScreens(page, lang);
+    const frameEl = page.locator('iframe[title="player-preview"]');
+    await expect(frameEl).toHaveAttribute("data-preview-ready", "1");
     const before = await letters(page, "title.title");
     await click(page, before);
     const selected = page.getByTestId("visual-outline-selected");
@@ -117,6 +119,9 @@ for (const lang of ["en", "ru"] as Lang[]) {
     await expect
       .poll(() => page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().snapshot.theme?.title?.title_positioning ?? null))
       .not.toBeNull();
+    // The preview reloads at an address with the offset: measure that one.
+    await expect(frameEl).toHaveAttribute("src", /title_off=/);
+    await expect(frameEl).toHaveAttribute("data-preview-ready", "1");
 
     // The letters moved by the drag, and the frame is still on them.
     await expect.poll(async () => (await letters(page, "title.title")).x - before.x).toBeGreaterThan(30);
@@ -130,6 +135,8 @@ for (const lang of ["en", "ru"] as Lang[]) {
 
     // Reset puts the letters back where they were.
     await page.getByTestId("visual-reset-position").click();
+    await expect(frameEl).not.toHaveAttribute("src", /title_off=/);
+    await expect(frameEl).toHaveAttribute("data-preview-ready", "1");
     await expect.poll(async () => Math.abs((await letters(page, "title.title")).x - before.x)).toBeLessThan(1);
     same(await letters(page, "title.title"), before, 1);
   });

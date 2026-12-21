@@ -842,7 +842,9 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-shell.with-tutorial-panel .body { margin-right: 0; }
 .v2-shell .v2-stage .theme-preview-column, .v2-shell .v2-stage .theme-preview { top: 0; align-self: stretch; }
 .v2-shell .v2-stage .add-element-palette, .v2-shell .v2-stage [data-testid="add-element-palette"] { z-index: 61; }
-.v2-shell .v2-stage .theme-preview > .notice { display: block; position: absolute; left: 6px; bottom: 6px; z-index: 9; margin: 0; max-width: 60%; padding: 3px 6px; font-size: 11px; background: #1f1f21e8; color: var(--v2-mute); border: 0; border-radius: 5px; pointer-events: none; }
+/* Two short lines in the top-right corner, under «Reset position», where no
+   screen of the game draws anything (#bsjj28mu); clicks go through to the stage. */
+.v2-shell .v2-stage .theme-preview > .notice { display: block; position: absolute; right: 6px; top: 32px; z-index: 9; margin: 0; max-width: 240px; padding: 3px 6px; font-size: 10px; line-height: 1.25; background: #1f1f21e8; color: var(--v2-mute); border: 0; border-radius: 5px; pointer-events: none; }
 .v2-shell .v2-window { position: absolute; inset: 8px; z-index: 20; background: var(--v2-chrome); border: 1px solid var(--v2-line); border-radius: 8px; box-shadow: 0 20px 60px #000c; overflow: auto; padding: 8px; display: flex; flex-direction: column; }
 .v2-shell .v2-graph-window .graph-shell { flex: 1; min-height: 420px; height: 100%; }
 .v2-shell .v2-center { position: relative; }

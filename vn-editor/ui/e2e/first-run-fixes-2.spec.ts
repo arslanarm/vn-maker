@@ -76,6 +76,15 @@ for (const locale of ["en", "ru"] as const) {
     await label.click();
     await expect(selected).toHaveAttribute("data-visual-element-id", "game.quick.inline");
     await expect(frame).toHaveCount(0);
+    // After each drag or put-back the preview reloads at an address with (or
+    // without) the bar's offset `qb_off`; drag only once that one is ready.
+    const settled = async (dragged: boolean) => {
+      const still = page.locator('iframe[title="player-preview"]');
+      if (dragged) await expect(still).toHaveAttribute("src", /qb_off=/);
+      else await expect(still).not.toHaveAttribute("src", /qb_off=/);
+      await expect(still).toHaveAttribute("data-preview-ready", "1");
+      await expect(selected).toHaveAttribute("data-visual-element-id", "game.quick.inline");
+    };
     const dragBar = async (dx: number, dy: number) => {
       const drag = (await page.getByTestId("visual-drag-move").boundingBox())!;
       await page.keyboard.down("Alt");
@@ -105,6 +114,7 @@ for (const locale of ["en", "ru"] as const) {
     expect((await page.getByTestId("visual-drag-hint").boundingBox())!.width).toBeGreaterThanOrEqual(220);
 
     // A second drag: "Put back in the box" still puts it back, not only the last drag.
+    await settled(true);
     await dragBar(-30, -20);
     await note.getByRole("button", { name: locale === "ru" ? "Вернуть в окно" : "Put back in the box" }).click();
     await expect.poll(quickBar).toEqual({ positioning: null, position: null });
@@ -112,6 +122,7 @@ for (const locale of ["en", "ru"] as const) {
     await expect(standsAt.getByRole("radio", { checked: true })).toHaveText(locale === "ru" ? "В окне диалога" : "In the dialogue box");
 
     // "In the dialogue box" in the panel does the same.
+    await settled(false);
     await dragBar(24, -60);
     await expect(note).toBeVisible();
     await standsAt.getByRole("radio", { name: locale === "ru" ? "В окне диалога" : "In the dialogue box" }).click();
