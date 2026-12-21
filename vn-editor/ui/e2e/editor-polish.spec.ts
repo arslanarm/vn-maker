@@ -41,13 +41,6 @@ async function clickDrawn(page: Page, selector: string, id: string, selectedId =
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", selectedId);
 }
 
-async function selectId(page: Page, id: string | null) {
-  await page.evaluate((value) => {
-    (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { setVisualSelectedId: (id: string | null) => void } } })
-      .__VN_EDITOR_STORE__.getState().setVisualSelectedId(value);
-  }, id);
-}
-
 type Look = { style: string; width: string; color: string; fill: string };
 async function look(page: Page, testId: string): Promise<Look> {
   return page.getByTestId(testId).evaluate((node) => {
@@ -147,9 +140,7 @@ for (const lang of ["en", "ru"] as const) {
   test(`${lang}: Help Back edits its word first`, async ({ page }) => {
     await openScreens(page, lang);
     await showScreen(page, "help");
-    // The mock still lays the undrawn hint over «Назад» (#7x5f9aki), so pick it by id.
-    await selectId(page, "help.back");
-    await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "help.back");
+    await clickDrawn(page, '[data-mock-help="back"]', "help.back");
     await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "help.back");
     await expect.poll(() => firstSettingPath(page, "")).toBe("strings.menu.back");
   });
@@ -188,7 +179,7 @@ for (const lang of ["en", "ru"] as const) {
 
     // Help «Назад»: the built-in word.
     await showScreen(page, "help");
-    await selectId(page, "help.back");
+    await clickDrawn(page, '[data-mock-help="back"]', "help.back");
     await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "help.back");
     await expect(field("strings.menu.back")).toHaveAttribute("placeholder", /\S/);
   });
