@@ -1298,10 +1298,104 @@
             + `<div data-mock-el="menus.heading" role="heading" aria-level="2" style="${at(0, 720 * 0.06, 1280, 54)};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:${u(Number(headingStyle.size) || 40)};color:${color(headingStyle.color, "#e7eefc")}">${esc(c.menu.extras || "Extras")}</div>`
             + tabs + divider + panel + back + "</div>";
         }
+        // The settings screen: the heading, one tab per layout tab (the shown
+        // tab follows `options_tab`, #6usxsx45), the shown tab's groups and
+        // rows, the hint and Back. Every element id is on its drawn node
+        // (`data-mock-el`, see `drawnElements`): `options.tabs` gets its
+        // `item_rects` from its `data-mock-item` tabs, groups and widgets from
+        // their own drawn nodes.
+        function settingsHtml(c) {
+          const theme = c.theme || {};
+          const settingsWords = (theme.strings && theme.strings.settings) || {};
+          const tabWordFor = {
+            "options.tab.toggle": "options_toggle",
+            "options.tab.text": "options_text",
+            "options.tab.volume": "options_volume",
+            "options.tab.display": "group_display",
+            "options.tab.sound": "group_volume",
+            "options.group.display": "group_display",
+            "options.group.text": "group_text",
+            "options.group.accessibility": "group_accessibility",
+            "options.group.volume": "group_volume",
+            "options.group.effects_voice": "group_effects_voice",
+            "options.tab.effects_voice": "group_effects_voice",
+          };
+          const tabWord = (key) => {
+            const field = tabWordFor[key];
+            return (field && settingsWords[field]) || String(key || "").split(".").pop() || "";
+          };
+          const customOptions = theme.options && theme.options.tabs && Array.isArray(theme.options.tabs.items) && theme.options.tabs.items.length > 0;
+          const tabs = customOptions
+            ? theme.options.tabs.items.map((item) => ({ id: item.id, label: tabWord(item.label_key) }))
+            : [
+                { id: "display", label: settingsWords.group_display || "Display" },
+                { id: "text", label: settingsWords.options_text || "Text" },
+                { id: "sound", label: settingsWords.group_volume || "Sound" },
+              ];
+          const groupsFor = (tabId) => {
+            if (customOptions) {
+              const groups = Array.isArray(theme.options.groups) ? theme.options.groups : [];
+              return groups
+                .filter((group) => group && group.tab === tabId && Array.isArray(group.items) && group.items.length)
+                .map((group) => ({ ...group, items: group.items, custom: true }));
+            }
+            const builtin = {
+              display: [
+                { id: "display-0", title_key: "options.group.display", column: 0, items: ["display.fullscreen", "skip.unread", "skip.after_choices"] },
+                { id: "display-1", title_key: "options.group.accessibility", column: 1, items: ["accessibility.reduce_motion", "accessibility.text_scale"] },
+              ],
+              text: [{ id: "text-0", title_key: "options.group.text", column: 0, items: ["text.typeface", "text.speed", "text.auto_advance", "text.auto_delay"] }],
+              sound: [
+                { id: "sound-0", title_key: "options.group.volume", column: 0, items: ["volume.master", "volume.music", "volume.sound"] },
+                { id: "sound-1", title_key: "options.group.volume", column: 1, items: ["volume.voice", "volume.mute_all"] },
+              ],
+            };
+            return (builtin[tabId] || []).map((group) => ({ ...group, custom: false }));
+          };
+          const asked = Math.max(0, Math.floor(Number(params.get("options_tab")) || 0));
+          const shown = asked < tabs.length ? asked : 0;
+          const widgetWord = (id) => {
+            const [prefix, ...rest] = String(id || "").split(".");
+            const key = rest.join(".") || prefix;
+            const candidates = [String(id).replace(/\./g, "_"), (prefix === "skip" ? "skip_" : "") + key.replace(/\./g, "_")];
+            for (const candidate of candidates) if (settingsWords[candidate]) return settingsWords[candidate];
+            return key.replace(/[._]/g, " ");
+          };
+          const groups = groupsFor(tabs[shown] && tabs[shown].id);
+          const nextTop = [0.27 * 720, 0.27 * 720];
+          const groupsHtml = groups.map((group) => {
+            const column = Number(group.column) === 1 ? 1 : 0;
+            const left = (column ? 0.54 : 0.06) * 1280;
+            const top = nextTop[column];
+            const height = 0.05 * 720 + group.items.length * 0.06 * 720;
+            nextTop[column] = top + height + 0.03 * 720;
+            const groupId = group.custom ? `options.group.${esc(group.id)}` : null;
+            const rows = group.items.map((setting) => {
+              const id = `options.widget.${esc(setting)}`;
+              const extra = groupId ? ` data-mock-child-of="${groupId}"` : "";
+              return `<div data-mock-el="${id}"${extra} data-mock-extra='{"kind":"widget","source":"theme"}' style="height:${u(0.06 * 720)};box-sizing:border-box;padding-top:${u(6)};color:#c9d6ee;overflow:hidden;white-space:nowrap">${esc(widgetWord(setting))}</div>`;
+            }).join("");
+            const title = `<div data-mock-settings-group-title style="height:${u(0.05 * 720)};font-weight:700;color:#fff;overflow:hidden;white-space:nowrap">${esc(tabWord(group.title_key))}</div>`;
+            if (groupId) {
+              return `<div data-mock-el="${groupId}" data-mock-extra='{"kind":"group","source":"theme"}' style="position:absolute;left:${u(left)};top:${u(top)};width:${u(0.4 * 1280)};height:${u(height)};box-sizing:border-box">${title}${rows}</div>`;
+            }
+            return `<div data-mock-settings-group style="position:absolute;left:${u(left)};top:${u(top)};width:${u(0.4 * 1280)};height:${u(height)};box-sizing:border-box">${title}${rows}</div>`;
+          }).join("");
+          const tab = (item, index) =>
+            `<div data-mock-settings-tab="${index}" data-mock-item style="box-sizing:border-box;height:${u(43.2)};padding:0 ${u(16)};border:1px solid #6f8fc9;border-radius:${u(5)};display:flex;align-items:center;justify-content:center;white-space:nowrap;font-size:${u(24)};${index === shown ? "background:#33507f;color:#fff;font-weight:700;" : "background:#1b2740;color:#c9d6ee;"}">${esc(item.label)}</div>`;
+          const back = `<div data-mock-settings="back" data-mock-el="menus.buttons" role="button" style="position:absolute;left:${u(0.34 * 1280)};top:${u(0.82 * 720)};width:${u(0.32 * 1280)};height:${u(43.2)};box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:1px solid #6f8fc9;border-radius:${u(5)};background:#1b2740;color:#fff;font-weight:700">Back</div>`;
+          return `<div data-mock-el="menus.background menus.chrome.backdrop" style="position:absolute;inset:0;background:linear-gradient(#141c2e,#0b1120);color:#e7eefc;${font}">`
+            + `<h2 data-mock-settings="heading" data-mock-el="menus.heading" style="position:absolute;left:${u(0.25 * 1280)};width:${u(0.5 * 1280)};top:${u(0.05 * 720)};height:${u(54)};margin:0;display:flex;align-items:center;justify-content:center;font-size:${u(36)};font-weight:700">Settings</h2>`
+            + `<div data-mock-settings="tabs" data-mock-settings-shown="${shown}" data-mock-el="options.tabs" data-mock-items style="position:absolute;left:0;top:${u(0.15 * 720)};width:${u(1280)};display:flex;justify-content:center;gap:${u(12)}">${tabs.map(tab).join("")}</div>`
+            + groupsHtml
+            + `<div data-mock-settings="hint" data-mock-el="menus.hint" style="position:absolute;left:${u(0.25 * 1280)};width:${u(0.5 * 1280)};top:${u(0.87 * 720)};height:${u(30)};display:flex;align-items:center;justify-content:center;color:#9fb4d8;overflow:hidden;white-space:nowrap">Esc — back</div>`
+            + back + `</div>`;
+        }
         function buildHtml() {
           const c = current();
           if (screen === "title") return titleHtml(c);
           if (screen === "splash") return splashHtml(c);
+          if (screen === "settings") return settingsHtml(c);
           if (screen === "extras") return extrasHtml(c);
           if (screen === "game" && !(state === "choice" && !hasChoice) && !(state === "end" && !hasEnd)) return gameHtml(c, state);
           return legacyHtml();
@@ -1689,7 +1783,8 @@
             placeGameParts();
             return drawnElements(gameRoot);
           }
-          if (screen === "settings" || screen === "pause" || screen === "backlog") {
+          if (screen === "settings") return drawnElements();
+          if (screen === "pause" || screen === "backlog") {
             return [
               el("menus.background", r(0, 0, 1, 1)),
               el("options.tabs", r(0.25, 0.15, 0.5, 0.09)),
@@ -1698,7 +1793,7 @@
               el("menus.slider", r(0.15, 0.31, 0.7, 0.12)),
               el("menus.checkbox", r(0.15, 0.47, 0.7, 0.1)),
               el("menus.buttons", r(0.34, 0.82, 0.32, 0.08)),
-            ].concat(screen === "settings" ? optionGroupElements() : []);
+            ];
           }
           if (screen === "save" || screen === "load") {
             const grid = lastGoodTheme && lastGoodTheme.save_slots ? lastGoodTheme.save_slots.grid_positioning : null;
@@ -1889,31 +1984,6 @@
             else answer({ hash, bytes });
           });
         });
-        // The settings screen's own groups (first tab), named like vn-core and the
-        // player: `options.group.<group.id>`, its rows `options.widget.<setting>`.
-        // The built-in layout has no groups.
-        function optionGroupElements() {
-          const options = lastGoodTheme && lastGoodTheme.options;
-          const tabs = options && options.tabs && Array.isArray(options.tabs.items) ? options.tabs.items : [];
-          if (!tabs.length || !Array.isArray(options.groups)) return [];
-          const items = [];
-          const y = [0.27, 0.27];
-          options.groups
-            .filter((group) => group.tab === tabs[0].id && Array.isArray(group.items) && group.items.length)
-            .forEach((group) => {
-              const column = Number(group.column) === 1 ? 1 : 0;
-              const x = column ? 0.54 : 0.06;
-              const top = y[column];
-              const id = `options.group.${group.id}`;
-              // The title strip, then the rows: a click on the title picks the group.
-              items.push(el(id, r(x, top, 0.4, 0.05 + group.items.length * 0.06), { kind: "group", source: "theme" }));
-              group.items.forEach((setting, row) => {
-                items.push(el(`options.widget.${setting}`, r(x, top + 0.05 + row * 0.06, 0.4, 0.055), { kind: "widget", source: "theme", child_of: id }));
-              });
-              y[column] = top + 0.05 + group.items.length * 0.06 + 0.03;
-            });
-          return items;
-        }
         function inside(hit, x, y) {
           const rect = hit.hit_rect || hit.rect;
           return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
