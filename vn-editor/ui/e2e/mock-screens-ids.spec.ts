@@ -265,4 +265,27 @@ for (const lang of ["en", "ru"] as Lang[]) {
     expect(looks[0].underline).toContain("rgb(255, 207, 138)");
     expect(looks[1].underline).toBe("none");
   });
+
+  test(`${lang}: a theme without its own heading size has the player's 34 (menu_heading_area)`, async ({ page }) => {
+    // The editor sends the theme with vn-core's defaults filled in; the mock
+    // opened on its own reads the demo's theme.json, which sets no
+    // `menus.heading.size`, so it falls back to its own default.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(`/mock-player/index.html?still=1&audio=0&screen=pause`);
+    const heading = page.locator('[data-mock-el="menus.heading"]');
+    await expect(heading).toBeVisible();
+    const demo = await page.evaluate(async () => (await (await fetch("/mock-demo/theme.json")).json()) as { menus?: { heading?: { size?: number } } });
+    expect(demo.menus?.heading?.size).toBeUndefined();
+    const { stage, box, size } = await heading.evaluate((node) => {
+      const s = document.getElementById("still-stage")!.getBoundingClientRect();
+      const b = node.getBoundingClientRect();
+      return { stage: { x: s.x, y: s.y, w: s.width }, box: { y: b.y, h: b.height }, size: parseFloat(getComputedStyle(node).fontSize) };
+    });
+    const unit = stage.w / 1280;
+    const near = (actual: number, expected: number, what: string) => expect(Math.abs(actual - expected), `${what}: ${actual} vs ${expected}`).toBeLessThanOrEqual(1.5);
+    // menu_heading_area at 1280×720: y = 10 % (72), h = 34 × 1.35 = 45.9; letters 34.
+    near((box.y - stage.y) / unit, 72, "heading y");
+    near(box.h / unit, 45.9, "heading h");
+    near(size / unit, 34, "heading size");
+  });
 }

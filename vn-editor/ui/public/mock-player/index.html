@@ -1116,12 +1116,12 @@
           const menus = c.theme.menus || {};
           const headingStyle = menus.heading || {};
           const hintStyle = menus.hint || {};
-          const headingH = (Number(headingStyle.size) || 40) * 1.35;
+          const headingH = (Number(headingStyle.size) || 34) * 1.35;
           const hintH = (Number(hintStyle.size) || 18) * 1.35;
           const hy = headingY == null ? 72 : headingY;
           const ty = hintY == null ? 720 - 24 - hintH : hintY;
           return `<div data-mock-el="menus.background menus.chrome.backdrop" style="position:absolute;inset:0;background:rgba(11,17,32,.92);color:#e7eefc;${font}">`
-            + `<div data-mock-el="menus.heading" role="heading" aria-level="2" style="${at(0, hy, 1280, headingH)};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:${u(Number(headingStyle.size) || 40)};color:${color(headingStyle.color, "#e7eefc")}">${esc(heading)}</div>`
+            + `<div data-mock-el="menus.heading" role="heading" aria-level="2" style="${at(0, hy, 1280, headingH)};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:${u(Number(headingStyle.size) || 34)};color:${color(headingStyle.color, "#e7eefc")}">${esc(heading)}</div>`
             + (hint == null ? "" : `<div data-mock-el="menus.hint" style="${at(0, ty, 1280, hintH)};display:flex;align-items:center;justify-content:center;font-size:${u(Number(hintStyle.size) || 18)};color:${color(hintStyle.color, "#9fb4d8")}">${esc(hint)}</div>`)
             + inner + "</div>";
         }
@@ -1302,7 +1302,7 @@
             ? options.tabs.items.map((item) => ({ id: item.id, label_key: item.label_key, groups: (options.groups || []).filter((g) => g.tab === item.id) }))
             : BUILTIN_OPTIONS;
           const spec = (custom && options.tabs.base) || {};
-          const headingSize = Number(((c.theme.menus || {}).heading || {}).size) || 40;
+          const headingSize = Number(((c.theme.menus || {}).heading || {}).size) || 34;
           const headingY = 720 * 0.045;
           const tabY = headingY + headingSize * 1.35 + 8;
           const asked = Math.max(0, Math.floor(Number(params.get("options_tab")) || 0));
@@ -1406,7 +1406,7 @@
           const back = buttonHtml("extras.back", c.menu.back || "Back", 1280 * 0.06, 720 - 70, 180, 46, c.theme);
           const headingStyle = (c.theme.menus || {}).heading || {};
           return `<div data-mock-el="menus.background menus.chrome.backdrop" style="position:absolute;inset:0;background:rgba(11,17,32,.92);color:#e7eefc;${font}">`
-            + `<div data-mock-el="menus.heading" role="heading" aria-level="2" style="${at(0, 720 * 0.06, 1280, 54)};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:${u(Number(headingStyle.size) || 40)};color:${color(headingStyle.color, "#e7eefc")}">${esc(c.menu.extras || "Extras")}</div>`
+            + `<div data-mock-el="menus.heading" role="heading" aria-level="2" style="${at(0, 720 * 0.06, 1280, 54)};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:${u(Number(headingStyle.size) || 34)};color:${color(headingStyle.color, "#e7eefc")}">${esc(c.menu.extras || "Extras")}</div>`
             + tabs + divider + panel + back + "</div>";
         }
         function buildHtml() {
@@ -1482,7 +1482,7 @@
           const buttonText = button.text || {};
           const buttonFace = button.normal || {};
           stage.innerHTML = `<div data-mock-el="menus.background menus.chrome.backdrop" style="position:absolute;inset:0;background:linear-gradient(#141c2e,#0b1120);color:#e7eefc;font-family:system-ui,sans-serif">`
-            + `<h2 data-mock-help="heading" data-mock-el="menus.heading" style="position:absolute;left:0;width:100%;top:${u(720 * 0.06)};height:${u(54)};margin:0;display:flex;align-items:center;justify-content:center;font-size:${u(Number(heading.size) || 40)};color:${color(heading.color, "#e7eefc")}">${esc(words.help || "Help")}</h2>`
+            + `<h2 data-mock-help="heading" data-mock-el="menus.heading" style="position:absolute;left:0;width:100%;top:${u(720 * 0.06)};height:${u(54)};margin:0;display:flex;align-items:center;justify-content:center;font-size:${u(Number(heading.size) || 34)};color:${color(heading.color, "#e7eefc")}">${esc(words.help || "Help")}</h2>`
             + (tabCount ? `<div data-mock-help="tabs" data-mock-el="help.tabs" data-mock-items data-mock-help-shown="${shown}" style="position:absolute;left:${u(tabX)};top:${u(tabY)};display:inline-flex;flex-direction:${vertical ? "column" : "row"};gap:${u(tabGap)}">${sections.map(tab).join("")}</div>` : "")
             + (items.length ? `<div data-mock-help="rows" data-mock-el="help.rows" data-mock-items data-mock-section="${shown}" style="position:absolute;left:${u(area.x)};width:${u(area.w)};top:${u(top)};height:${u(items.length * rowH)}">${items.map(rowNode).join("")}</div>` : "")
             + `<div data-mock-help="back" data-mock-el="help.back" style="position:absolute;left:${u(back.x)};top:${u(back.y)};width:${u(back.w)};height:${u(back.h)};box-sizing:border-box;display:flex;align-items:center;justify-content:center;border-radius:${u(6)};background:${color(buttonFace.color, "#1b2740")};border:1px solid #6f8fc9;font-size:${u(Number(buttonText.size) || 24)};color:${color(buttonText.color, "#fff")}">${esc(words.back || "Back")}</div></div>`;
