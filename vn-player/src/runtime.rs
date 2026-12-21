@@ -51,6 +51,8 @@ const FONT_BYTES: &[u8] = include_bytes!("../assets/font/NotoSansCJKsc-subset.ot
 
 const MENU_ITEM_H: f32 = 52.0;
 const MENU_GAP: f32 = 12.0;
+/// Space between the menu heading and the first pause button.
+const MENU_HEADING_GAP: f32 = 16.0;
 const TOAST_SECONDS: f64 = 3.0;
 
 /// Height of one settings row (label + value + slider track).
@@ -2366,7 +2368,7 @@ fn menu_input(
                 return Intent::Resume;
             }
             let actions = pause_actions(theme, screens);
-            match list_input(selected, &pause_items(theme, screens), layout) {
+            match list_input(selected, &pause_items(theme, screens), theme, layout) {
                 Intent::Choose(i) => match actions.get(i).map(|(action, _)| *action) {
                     Some(PauseAction::Resume) => Intent::Resume,
                     Some(PauseAction::Save) => Intent::OpenSave(Back::Pause),
@@ -3148,7 +3150,12 @@ fn slot_items(slots: &[Option<SaveSlot>], load: bool, theme: &Theme) -> Vec<(Str
 
 /// Shared list navigation: Up/Down, mouse hover and click. Returns
 /// `Intent::Choose(index)` on a confirmed enabled item.
-fn list_input(selected: &mut usize, items: &[(String, bool)], layout: &UiLayout) -> Intent {
+fn list_input(
+    selected: &mut usize,
+    items: &[(String, bool)],
+    theme: &Theme,
+    layout: &UiLayout,
+) -> Intent {
     if items.is_empty() {
         return Intent::None;
     }
@@ -3163,7 +3170,7 @@ fn list_input(selected: &mut usize, items: &[(String, bool)], layout: &UiLayout)
             *selected = next;
         }
     }
-    let rects = menu_rects(layout, items.len());
+    let rects = pause_menu_rects(theme, layout, items.len());
     if let Some(index) = hovered(&rects) {
         if items.get(index).is_some_and(|(_, enabled)| *enabled) {
             *selected = index;
@@ -12370,6 +12377,50 @@ pub(crate) fn menu_rects(layout: &UiLayout, count: usize) -> Vec<Rect> {
     rects
 }
 
+/// The heading line shared by menu draw, hit-test and visual query.
+pub(crate) fn menu_heading_area(theme: &Theme, layout: &UiLayout) -> crate::layout::Area {
+    let area = layout.area;
+    crate::layout::Area {
+        x: area.x,
+        y: area.y + area.h * 0.1,
+        w: area.w,
+        h: layout.font_size(theme.menus.heading.size) as f32 * 1.35,
+    }
+}
+
+/// The bottom hint line shared by menu draw, hit-test and visual query.
+pub(crate) fn menu_hint_area(theme: &Theme, layout: &UiLayout) -> crate::layout::Area {
+    let area = layout.area;
+    let hint_h = layout.font_size(theme.menus.hint.size) as f32 * 1.35;
+    crate::layout::Area {
+        x: area.x,
+        y: area.y + area.h - layout.h(24.0) - hint_h,
+        w: area.w,
+        h: hint_h,
+    }
+}
+
+/// Pause buttons start below the heading (same heading geometry as
+/// `menu_heading_area`), centered in the room left under it (#7x5f9aki).
+pub(crate) fn pause_menu_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
+    let area = layout.area;
+    let heading = menu_heading_area(theme, layout);
+    let w = (area.w * 0.7).min(layout.w(820.0));
+    let h = layout.h(MENU_ITEM_H as f64);
+    let gap = layout.h(MENU_GAP as f64);
+    let total = count as f32 * h + count.saturating_sub(1) as f32 * gap;
+    let x = area.x + (area.w - w) * 0.5;
+    let top_min = heading.y + heading.h + layout.h(MENU_HEADING_GAP as f64);
+    let bottom = area.y + area.h;
+    let mut y = top_min + ((bottom - top_min - total).max(0.0) * 0.5);
+    let mut rects = Vec::with_capacity(count);
+    for _ in 0..count {
+        rects.push(Rect { x, y, w, h });
+        y += h + gap;
+    }
+    rects
+}
+
 fn list_visible_count(layout: &UiLayout) -> usize {
     let step = layout.h(MENU_ITEM_H as f64) + layout.h(MENU_GAP as f64);
     // Reserve room for the heading and the hint, as the pre-theme list did.
@@ -12386,7 +12437,7 @@ fn draw_item_list(
     bundle: &Bundle,
     textures: &mut Textures,
 ) {
-    let rects = menu_rects(layout, items.len());
+    let rects = pause_menu_rects(theme, layout, items.len());
     for (index, (label, enabled)) in items.iter().enumerate() {
         draw_list_item(
             rects[index],
@@ -14660,7 +14711,7 @@ fn hover_target(
                 hovered(&rects).map(|index| (SOUND_TITLE, index))
             }
             Menu::Pause { .. } => {
-                let rects = menu_rects(layout, pause_items(theme, screens).len());
+                let rects = pause_menu_rects(theme, layout, pause_items(theme, screens).len());
                 hovered(&rects).map(|index| (SOUND_MENUS, index))
             }
             Menu::Save {
