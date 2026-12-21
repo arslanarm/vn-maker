@@ -5668,10 +5668,19 @@ mod tests {
                             .filter(|e| e.id.starts_with("menus.button."))
                             .collect();
                         assert!(!buttons.is_empty(), "pause buttons at {w}x{h}");
-                        for button in buttons {
+                        for button in &buttons {
                             assert!(
                                 button.rect.y >= heading.rect.y + heading.rect.h,
                                 "{} starts above the heading bottom at {w}x{h}",
+                                button.id
+                            );
+                        }
+                        let layout = crate::layout::UiLayout::new(&theme, w, h);
+                        let menu_bottom = layout.area.y + layout.area.h;
+                        for button in &buttons {
+                            assert!(
+                                button.rect.y + button.rect.h <= menu_bottom,
+                                "{} leaves the menu area at {w}x{h}",
                                 button.id
                             );
                         }
