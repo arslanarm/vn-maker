@@ -1110,6 +1110,21 @@
           const face = style.normal || {};
           return `<div data-mock-el="${id}"${extra || ""} style="${at(x, y, w, h)};display:flex;align-items:center;justify-content:center;border-radius:${u(6)};background:${color(face.color, "#1b2740")};border:1px solid #6f8fc9;white-space:nowrap;overflow:hidden;font-size:${u(Number(text.size) || 24)};color:${color(text.color, "#fff")}">${esc(label)}</div>`;
         }
+        // The menu frame: dimmed backdrop, heading, hint (`menu_text_areas`).
+        // `hint` null: the player reports the hint line but draws nothing.
+        function menuFrame(c, heading, hint, inner, headingY, hintY) {
+          const menus = c.theme.menus || {};
+          const headingStyle = menus.heading || {};
+          const hintStyle = menus.hint || {};
+          const headingH = (Number(headingStyle.size) || 40) * 1.35;
+          const hintH = (Number(hintStyle.size) || 18) * 1.35;
+          const hy = headingY == null ? 72 : headingY;
+          const ty = hintY == null ? 720 - 24 - hintH : hintY;
+          return `<div data-mock-el="menus.background menus.chrome.backdrop" style="position:absolute;inset:0;background:rgba(11,17,32,.92);color:#e7eefc;${font}">`
+            + `<div data-mock-el="menus.heading" role="heading" aria-level="2" style="${at(0, hy, 1280, headingH)};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:${u(Number(headingStyle.size) || 40)};color:${color(headingStyle.color, "#e7eefc")}">${esc(heading)}</div>`
+            + `<div data-mock-el="menus.hint"${hint == null ? " data-mock-undrawn" : ""} style="${at(0, ty, 1280, hintH)};display:flex;align-items:center;justify-content:center;font-size:${u(Number(hintStyle.size) || 18)};color:${color(hintStyle.color, "#9fb4d8")}">${esc(hint || "")}</div>`
+            + inner + "</div>";
+        }
         // A tab bar in the theme's tab style: words with an underline under
         // the selected one, or boxes.
         function tabBar(id, labels, selected, spec, x, y, vertical, attrs) {
@@ -1185,20 +1200,14 @@
           const text = entry ? `<div data-mock-el="splash.text splash.text.${esc(entry.id)}<splash.text" style="${at(1280 * 0.1, 720 * 0.38, 1280 * 0.8, 720 * 0.24)};display:flex;align-items:center;justify-content:center;text-align:center;white-space:pre-line;font-size:${u(40)};color:#f6e7cf">${esc(entry.text)}</div>` : "";
           return `<div data-mock-el="splash.background" style="position:absolute;inset:0;background:#0b1120;${font}">${text}</div>`;
         }
-        // Screens not yet drawn from the theme (#3fcvdj2a): the
-        // older fixed pictures.
+        // A game state the project has no moment for, or an unknown screen.
         function legacyHtml() {
           let html = "";
           const box = "max-width:900px;margin:auto;padding:24px;color:#e7eefc;font:16px system-ui,sans-serif;text-align:center";
           const btn = "display:inline-block;margin:8px 12px;padding:8px 18px;border:1px solid #6f8fc9;border-radius:8px;background:#1b2740;color:#fff";
           const panel = "background:rgba(10,16,30,.88);border:1px solid #36507d;border-radius:12px;padding:18px;text-align:left;margin:10px 0";
           const centered = "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;padding:4%;text-align:center;color:#e7eefc;font-family:system-ui,sans-serif";
-          if (screen === "settings") {
-            html = `<div style="${box}"><h2>Settings</h2><div style="${panel}"><div>Text speed <span style="float:right">50</span></div><div style="height:8px;background:#2a3b5c;border-radius:4px;margin:6px 0 14px"><div style="width:50%;height:8px;background:#8fb7ff;border-radius:4px"></div></div><div>Master volume <span style="float:right">100%</span></div><div style="height:8px;background:#2a3b5c;border-radius:4px;margin:6px 0 14px"><div style="width:100%;height:8px;background:#8fb7ff;border-radius:4px"></div></div><div>Text scale <span style="float:right">1.25×</span></div><div>Fullscreen <span style="float:right">Off</span></div><div style="margin-top:16px"><span style="${btn}">Back</span></div></div></div>`;
-          } else if (screen === "load" || screen === "save") {
-            const slots = [1, 2, 3, 4, 5, 6].map((n) => `<div style="${panel};display:flex;gap:14px;align-items:center"><div style="width:96px;height:54px;background:linear-gradient(#405a86,#1c2942);border-radius:4px"></div><div><b>Slot ${n}</b><div style="color:#9fb4d8">Sample scene — A sample preview line.</div></div></div>`).join("");
-            html = `<div style="${box}"><h2>${screen === "load" ? "Load" : "Save"}</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">${slots}</div></div>`;
-          } else if (screen === "game" && state === "choice" && !hasChoice) {
+          if (screen === "game" && state === "choice" && !hasChoice) {
             html = `<div style="${centered}"><h2 style="font-size:clamp(10px,2.6vw,24px)">This project has no choice to preview</h2></div>`;
           } else if (screen === "game" && state === "end" && !hasEnd) {
             html = `<div style="${centered}"><h2 style="font-size:clamp(10px,2.6vw,24px)">This project has no end to preview</h2></div>`;
@@ -1234,6 +1243,103 @@
           const toast = gameState === "toast" ? `<div data-mock-el="game.toast" style="${at(1280 * 0.38, 720 * 0.1, 1280 * 0.24, 44)};display:flex;align-items:center;justify-content:center;background:#1b2740;border:1px solid #6f8fc9;border-radius:${u(8)};color:#fff;font-size:${u(18)}">Saved</div>` : "";
           const background = adv ? "linear-gradient(#111827,#2a1c2c)" : "linear-gradient(#6f9ed8,#cfe4f7)";
           return `<div data-mock-game style="position:absolute;inset:0;background:${background};${font}">${middle}${bar}${toast}</div>`;
+        }
+        // Pause and Backlog: the game screen under the menu (as the player's
+        // query lists them). Pause: `pause_actions` in `menu_rects`.
+        function overMenuHtml(c, which) {
+          const headings = c.strings.headings || {};
+          let inner = "";
+          if (which === "pause") {
+            const screens = c.screens;
+            const extras = (screens.jukebox && (screens.jukebox.tracks || []).length) || (screens.achievements || []).length || (screens.credits || []).length;
+            const help = Array.isArray(screens.help) && screens.help.length > 0;
+            const labels = [c.menu.resume, c.menu.save, c.menu.load, c.menu.backlog]
+              .concat(extras ? [c.menu.extras] : [], help ? [c.menu.help] : [], [c.menu.settings, c.menu.title]);
+            const w = Math.min(1280 * 0.7, 820);
+            const total = labels.length * 52 + (labels.length - 1) * 12;
+            const top = (720 - total) / 2;
+            inner = `<div data-mock-el="menus.buttons" data-mock-union style="position:absolute;inset:0">${labels.map((label, i) => buttonHtml(`menus.button.${i}`, label, (1280 - w) / 2, top + i * 64, w, 52, c.theme, ` data-mock-item data-mock-child-of="menus.buttons"`)).join("")}</div>`;
+          } else {
+            inner = `<div style="${at(1280 * 0.1, 720 * 0.25, 1280 * 0.8, 720 * 0.5)};font-size:${u(24)};line-height:1.6"><div><b>Анна</b>: Ничего не случилось. Просто тихий вечер на крыше.</div></div>`;
+          }
+          const hints = c.strings.hints || {};
+          return gameHtml(c, "normal") + `<div data-mock-overlay style="position:absolute;inset:0">${menuFrame(c, which === "pause" ? headings.pause || "Pause" : headings.backlog || "Backlog", which === "pause" ? null : hints.backlog || "", inner, 72)}</div>`;
+        }
+        function settingLabel(c, id) {
+          const s = c.strings.settings || {};
+          const [a, b] = String(id).split(".");
+          return s[`${a}_${b}`] || s[`${b}_${a}`] || s[b] || b || id;
+        }
+        // `options::tab_label`.
+        function optionLabel(c, key) {
+          const s = c.strings.settings || {};
+          const known = {
+            "options.tab.toggle": s.options_toggle, "options.tab.text": s.options_text, "options.tab.volume": s.options_volume,
+            "options.tab.display": s.group_display, "options.tab.sound": s.group_volume, "options.group.display": s.group_display,
+            "options.group.text": s.group_text, "options.group.accessibility": s.group_accessibility, "options.group.volume": s.group_volume,
+            "options.group.effects_voice": s.group_effects_voice, "options.tab.effects_voice": s.group_effects_voice,
+          };
+          return known[key] || String(key).split(".").pop();
+        }
+        const BUILTIN_OPTIONS = [
+          { id: "display", label_key: "options.tab.display", groups: [
+            { id: "display-0", title_key: "options.group.display", column: 0, items: ["display.fullscreen", "skip.unread", "skip.after_choices"] },
+            { id: "display-1", title_key: "options.group.accessibility", column: 1, items: ["accessibility.reduce_motion", "accessibility.text_scale"] },
+          ] },
+          { id: "text", label_key: "options.tab.text", groups: [] },
+          { id: "sound", label_key: "options.tab.sound", groups: [] },
+        ];
+        const TOGGLES = ["display.fullscreen", "skip.unread", "skip.after_choices", "accessibility.reduce_motion", "volume.mute_all"];
+        // `options_geometry` with `resolve_layout`: the theme's tabs and
+        // groups (or the built-in ones, which have no group element).
+        function settingsHtml(c) {
+          const options = c.theme.options || null;
+          const custom = Boolean(options && options.tabs && Array.isArray(options.tabs.items) && options.tabs.items.length);
+          const tabs = custom
+            ? options.tabs.items.map((item) => ({ id: item.id, label_key: item.label_key, groups: (options.groups || []).filter((g) => g.tab === item.id) }))
+            : BUILTIN_OPTIONS;
+          const spec = (custom && options.tabs.base) || {};
+          const headingSize = Number(((c.theme.menus || {}).heading || {}).size) || 40;
+          const headingY = 720 * 0.045;
+          const tabY = headingY + headingSize * 1.35 + 8;
+          const tabs1 = tabBar(`data-mock-el="options.tabs" data-mock-union`, tabs.map((t) => optionLabel(c, t.label_key)), 0, spec, 0, tabY, false);
+          const top = tabY + 64 + 8;
+          const colW = (1280 * 0.92 - 16) / 2;
+          const colX = (1280 - (colW * 2 + 16)) / 2;
+          const columns = [0, 1].map((column) => {
+            const groups = (tabs[0] ? tabs[0].groups : []).filter((g) => (Number(g.column) || 0) === column);
+            const body = groups.map((group) => {
+              const id = custom ? `options.group.${group.id}` : "";
+              const rows = (group.items || []).map((setting) => `<div data-mock-el="options.widget.${esc(setting)}"${id ? ` data-mock-child-of="${id}"` : ""} data-mock-extra='{"kind":"widget","source":"theme"}' style="display:flex;align-items:center;justify-content:space-between;height:${u(44)};padding:0 ${u(10)};font-size:${u(20)}"><span>${esc(settingLabel(c, setting))}</span>${TOGGLES.includes(setting) ? `<span style="width:${u(22)};height:${u(22)};border:2px solid #ffcf8a;border-radius:${u(4)}"></span>` : `<span style="width:40%;height:${u(8)};background:#8fb7ff;border-radius:${u(4)}"></span>`}</div>`).join("");
+              return `<div${id ? ` data-mock-el="${id}" data-mock-extra='{"kind":"group","source":"theme"}'` : ""} style="margin-bottom:${u(12)}"><div style="font-size:${u(16)};color:#9fb4d8;padding:0 ${u(10)} ${u(4)}">${esc(optionLabel(c, group.title_key))}</div>${rows}</div>`;
+            }).join("");
+            return `<div style="${at(colX + column * (colW + 16), top, colW, 420)}">${body}</div>`;
+          }).join("");
+          const hints = c.strings.hints || {};
+          const hintSize = Number(((c.theme.menus || {}).hint || {}).size) || 18;
+          return menuFrame(c, (c.strings.headings || {}).settings || "Settings", hints.settings || "", tabs1 + columns, headingY, 720 - 10 - hintSize * 1.35);
+        }
+        // Save/Load: the grid of the first page's slots (each with its
+        // thumbnail) and the page row (`save_pages_geometry`). The grid is
+        // placed by `placeGameParts` (its positioning).
+        function saveHtml(c, which) {
+          const slots = c.theme.save_slots || {};
+          const grid = slots.grid || {};
+          const columns = Math.max(1, Number(grid.columns || slots.columns) || 2);
+          const rows = Math.max(1, Number(grid.rows || slots.rows) || 3);
+          const gapX = grid.gap_x == null ? 14 : Number(grid.gap_x);
+          const gapY = grid.gap_y == null ? 14 : Number(grid.gap_y);
+          const card = slots.card || {};
+          const border = card.border || {};
+          const empty = c.menu.empty_slot || "— empty —";
+          const cards = Array.from({ length: columns * rows }, (_, i) => `<div data-mock-item data-mock-el="save.slot.${i}" data-mock-child-of="save.slots" data-mock-extra='{"kind":"slot"}' style="display:flex;gap:${u(12)};align-items:center;padding:${u(10)};box-sizing:border-box;background:${color(card.background, "#1b2740")};border:${u(Number(border.width) || 1)} solid ${color(border.color, "#36507d")};border-radius:${u(8)};overflow:hidden;font-size:${u(18)}"><div data-mock-el="save.thumbnail" data-mock-child-of="save.slot.${i}" style="flex:0 0 ${u(128)};height:${u(72)};background:linear-gradient(#405a86,#1c2942);border-radius:${u(4)}"></div><div>${i + 1}. ${esc(empty)}</div></div>`).join("");
+          const pages = slots.pages || {};
+          const labels = ["‹"].concat((pages.include || ["manual"]).includes("auto") ? ["A"] : [], (pages.include || ["manual"]).includes("quick") ? ["Q"] : [], Array.from({ length: Math.min(Number(pages.manual_pages) || 1, 10) }, (_, i) => String(i + 1)), ["›"]);
+          const pageRow = `<div data-mock-el="save.pages" data-mock-union style="${at(1280 * 0.1, 720 * 0.82, 1280 * 0.8, 40)};display:flex;justify-content:center;gap:${u(10)}">${labels.map((label, i) => `<div data-mock-item style="min-width:${u(34)};height:${u(34)};display:flex;align-items:center;justify-content:center;border:1px solid #6f8fc9;border-radius:${u(6)};${i === 1 ? "background:#33507f;" : ""}font-size:${u(18)}">${esc(label)}</div>`).join("")}</div>`;
+          const inner = `<div data-mock-place="save.slots" data-mock-el="save.slots" data-mock-union style="position:absolute;left:10%;top:20%;width:80%;height:58%;display:grid;grid-template-columns:repeat(${columns},1fr);grid-template-rows:repeat(${rows},1fr);column-gap:${u(gapX)};row-gap:${u(gapY)}">${cards}</div>` + pageRow;
+          const headings = c.strings.headings || {};
+          const hints = c.strings.hints || {};
+          return menuFrame(c, which === "load" ? headings.load_game || "Load" : headings.save_game || "Save", (which === "load" ? hints.load : hints.save) || "", inner);
         }
         // Extras as `extras_screen` (#ibs4n4b7: only the shown tab's items):
         // heading, tabs, divider, the shown collection, Back. Geometry as
@@ -1303,6 +1409,9 @@
           if (screen === "title") return titleHtml(c);
           if (screen === "splash") return splashHtml(c);
           if (screen === "extras") return extrasHtml(c);
+          if (screen === "settings") return settingsHtml(c);
+          if (screen === "save" || screen === "load") return saveHtml(c, screen);
+          if (screen === "pause" || screen === "backlog") return overMenuHtml(c, screen);
           if (screen === "game" && !(state === "choice" && !hasChoice) && !(state === "end" && !hasEnd)) return gameHtml(c, state);
           return legacyHtml();
         }
@@ -1381,7 +1490,7 @@
         window.__mockRender = function () {
           if (screen === "help") window.__mockRenderHelp();
           else stage.innerHTML = buildHtml();
-          if (screen === "game") renderMockQuickBar();
+          if (screen === "game" || screen === "pause" || screen === "backlog") renderMockQuickBar();
         };
         window.__mockRender();
         if (window.parent && window.parent !== window) {
@@ -1480,9 +1589,10 @@
           const parts = {
             box: positioned(r(0.04, 0.68, 0.92, 0.24), dialoguePos, "dlg_off"),
             bar: positioned(r(0.1, 0.92, 0.8, 0.07), quickPos, "qb_off"),
+            grid: positioned(r(0.1, 0.2, 0.8, 0.58), theme.save_slots ? theme.save_slots.grid_positioning : null, "grid_off"),
           };
           const stageNode = document.getElementById("still-stage");
-          for (const [id, rect] of [["game.dialogue.box", parts.box], ["game.quick.inline", parts.bar]]) {
+          for (const [id, rect] of [["game.dialogue.box", parts.box], ["game.quick.inline", parts.bar], ["save.slots", parts.grid]]) {
             const node = stageNode && stageNode.querySelector(`[data-mock-place="${id}"]`);
             if (!node) continue;
             node.style.left = `${rect.x * 100}%`;
@@ -1681,38 +1791,20 @@
           // Help, Splash and Extras are measured from what the mock drew, in
           // the player's order (`help_screen`, `splash_screen`,
           // `extras_screen`) (#bsjj28mu).
-          if (screen === "help" || screen === "splash" || screen === "extras") return drawnElements();
-          // The game screen card: its drawn parts, the box and the inline
-          // quick menu where `placeGameParts` puts them.
+          if (["help", "splash", "extras", "settings"].includes(screen)) return drawnElements();
+          // Save/Load: the grid where its positioning puts it (#ct5qqije).
+          if (screen === "save" || screen === "load") {
+            placeGameParts();
+            return drawnElements();
+          }
+          // The game screen card (and Pause/Backlog over it, as the player
+          // lists them): its drawn parts, the box and the inline quick menu
+          // where `placeGameParts` puts them.
           const gameRoot = stageNode && stageNode.querySelector("[data-mock-game]");
           if (gameRoot) {
             placeGameParts();
-            return drawnElements(gameRoot);
-          }
-          if (screen === "settings" || screen === "pause" || screen === "backlog") {
-            return [
-              el("menus.background", r(0, 0, 1, 1)),
-              el("options.tabs", r(0.25, 0.15, 0.5, 0.09)),
-              el("menus.heading", r(0.25, 0.05, 0.5, 0.08)),
-              el("menus.hint", r(0.25, 0.87, 0.5, 0.07)),
-              el("menus.slider", r(0.15, 0.31, 0.7, 0.12)),
-              el("menus.checkbox", r(0.15, 0.47, 0.7, 0.1)),
-              el("menus.buttons", r(0.34, 0.82, 0.32, 0.08)),
-            ].concat(screen === "settings" ? optionGroupElements() : []);
-          }
-          if (screen === "save" || screen === "load") {
-            const grid = lastGoodTheme && lastGoodTheme.save_slots ? lastGoodTheme.save_slots.grid_positioning : null;
-            const slots = positioned(r(0.1, 0.2, 0.8, 0.58), grid, "grid_off");
-            return [
-              el("menus.background", r(0, 0, 1, 1)),
-              el("menus.heading", r(0.25, 0.05, 0.5, 0.08)),
-              el("save.slots", slots),
-              // Slots move with their grid, as the player lays them out in it.
-              el("save.slot.0", r(slots.x, slots.y, 0.38, 0.25), { child_of: "save.slots", kind: "slot" }),
-              el("save.slot.1", r(slots.x + 0.42, slots.y, 0.38, 0.25), { child_of: "save.slots", kind: "slot" }),
-              el("save.pages", r(0.1, 0.82, 0.8, 0.08)),
-              el("menus.buttons", r(0.34, 0.2, 0.32, 0.06)),
-            ];
+            const overlay = stageNode.querySelector("[data-mock-overlay]");
+            return drawnElements(gameRoot).concat(overlay ? drawnElements(overlay) : []);
           }
           const drawer = params.get("drawer") === "1";
           const { box, bar } = placeGameParts();
@@ -1889,31 +1981,6 @@
             else answer({ hash, bytes });
           });
         });
-        // The settings screen's own groups (first tab), named like vn-core and the
-        // player: `options.group.<group.id>`, its rows `options.widget.<setting>`.
-        // The built-in layout has no groups.
-        function optionGroupElements() {
-          const options = lastGoodTheme && lastGoodTheme.options;
-          const tabs = options && options.tabs && Array.isArray(options.tabs.items) ? options.tabs.items : [];
-          if (!tabs.length || !Array.isArray(options.groups)) return [];
-          const items = [];
-          const y = [0.27, 0.27];
-          options.groups
-            .filter((group) => group.tab === tabs[0].id && Array.isArray(group.items) && group.items.length)
-            .forEach((group) => {
-              const column = Number(group.column) === 1 ? 1 : 0;
-              const x = column ? 0.54 : 0.06;
-              const top = y[column];
-              const id = `options.group.${group.id}`;
-              // The title strip, then the rows: a click on the title picks the group.
-              items.push(el(id, r(x, top, 0.4, 0.05 + group.items.length * 0.06), { kind: "group", source: "theme" }));
-              group.items.forEach((setting, row) => {
-                items.push(el(`options.widget.${setting}`, r(x, top + 0.05 + row * 0.06, 0.4, 0.055), { kind: "widget", source: "theme", child_of: id }));
-              });
-              y[column] = top + 0.05 + group.items.length * 0.06 + 0.03;
-            });
-          return items;
-        }
         function inside(hit, x, y) {
           const rect = hit.hit_rect || hit.rect;
           return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;

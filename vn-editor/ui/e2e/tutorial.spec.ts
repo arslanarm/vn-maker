@@ -105,6 +105,13 @@ test("tutorial: first run, all 8 steps, style_floor, persistence, reset", async 
   await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
   const player = page.frameLocator('iframe[title="player-preview"]');
   // Click a drawn button, then its parent label to select the bar itself.
+  // Hover first: once the outline names the button, the preview that
+  // answers is the one drawn (it may still reload after the colour edit).
+  await expect(async () => {
+    const box = (await player.locator('[data-mock-quick-button="auto"]').boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute("data-visual-element-id", "game.quick.button.auto", { timeout: 1000 });
+  }).toPass();
   const buttonBox = (await player.locator('[data-mock-quick-button="auto"]').boundingBox())!;
   await page.mouse.click(buttonBox.x + buttonBox.width * 0.5, buttonBox.y + buttonBox.height * 0.5);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.button.auto");
