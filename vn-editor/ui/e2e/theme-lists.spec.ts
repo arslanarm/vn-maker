@@ -157,11 +157,11 @@ for (const locale of ["en", "ru"] as const) {
     const overlay = page.getByTestId("visual-overlay");
     await page.getByTestId("strip-card-settings").click();
     await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
-    const box = (await overlay.boundingBox())!;
-    const at = (fx: number, fy: number) => ({ x: box.x + box.width * fx, y: box.y + box.height * fy });
     const inspector = page.getByTestId("v2-inspector");
 
-    const title = at(0.74, 0.29);
+    // The group's drawn title.
+    const drawnTitle = (await page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-el="options.group.display-access"] > div').first().boundingBox())!;
+    const title = { x: drawnTitle.x + drawnTitle.width / 2, y: drawnTitle.y + drawnTitle.height / 2 };
     await page.mouse.click(title.x, title.y);
     await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "options.group.display-access");
     await expect(inspector).toHaveAttribute("data-owner", "options.group.display-access");
@@ -176,15 +176,16 @@ for (const locale of ["en", "ru"] as const) {
       }),
     ).toBe(true);
 
-    const first = at(0.26, 0.29);
-    await page.mouse.click(first.x, first.y);
+    const firstTitle = (await page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-el="options.group.display"] > div').first().boundingBox())!;
+    await page.mouse.click(firstTitle.x + firstTitle.width / 2, firstTitle.y + firstTitle.height / 2);
     await expect(inspector).toHaveAttribute("data-owner", "options.group.display");
     const items = inspector.getByTestId("list-options-items");
     await expect(items.locator("[data-list-row]")).toHaveCount(3);
     await expect(items.locator('[data-list-row][aria-current="true"]')).toHaveCount(0);
 
     // A row is still its setting, marked in its group's list.
-    const row = at(0.26, 0.4);
+    const drawnRow = (await page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-el="options.widget.skip.unread"]').boundingBox())!;
+    const row = { x: drawnRow.x + drawnRow.width / 2, y: drawnRow.y + drawnRow.height / 2 };
     await page.mouse.click(row.x, row.y);
     await expect(inspector).toHaveAttribute("data-owner", "options.widget.skip.unread");
     await expect(items.locator('[data-list-row][aria-current="true"]')).toHaveAttribute("data-list-row", "skip.unread");

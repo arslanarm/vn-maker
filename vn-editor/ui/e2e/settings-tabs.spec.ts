@@ -80,8 +80,8 @@ for (const lang of ["en", "ru"] as const) {
     // Selecting another element on Settings keeps the shown tab.
     await clickDrawn(page, '[data-mock-settings-tab="1"]');
     await expect.poll(async () => (await store(page)).tab).toBe(1);
-    await clickDrawn(page, '[data-mock-settings="back"]');
-    await expect.poll(async () => (await store(page)).sel).toBe("menus.buttons");
+    await clickDrawn(page, '[data-mock-el="menus.heading"]');
+    await expect.poll(async () => (await store(page)).sel).toBe("menus.heading");
     await expect.poll(async () => (await store(page)).tab).toBe(1);
     await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", /options_tab=1/);
     await expect(page.getByTestId("visual-outline-row")).toHaveCount(0);
