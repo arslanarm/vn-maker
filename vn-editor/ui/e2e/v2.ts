@@ -74,7 +74,11 @@ export async function lineField(page: Page) {
     await expect(item).toBeAttached();
     await item.focus();
     await expect(item).toHaveAttribute("aria-pressed", "true");
-    await page.keyboard.press("Enter");
+    // A newly added line may open this editor by itself (QA F11). A real
+    // Enter press can land in the auto-opened field and split the line into a
+    // second, empty step. Synthesize the key on the stage item instead: the
+    // stage handler opens the editor (or keeps it) and never reaches the field.
+    await item.dispatchEvent("keydown", { key: "Enter", code: "Enter", bubbles: true });
   }
   // Also when it was already opening: typing before it is ready races its caret.
   await expect(page.getByTestId("stage-text")).toHaveAttribute("data-ready", "true");
