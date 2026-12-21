@@ -326,6 +326,12 @@ export function VisualEditOverlay({
     if (visualSelectedId && (!selected || selected.hit.id !== visualSelectedId)) {
       const hit = rects.find((item) => item.id === visualSelectedId);
       if (hit) setSelected(resolveHit(hit, registryRef.current, rects));
+      else if (selected) {
+        // The newly selected element is not drawn (e.g. a hidden quick-bar
+        // button): never leave the previous element's frame behind.
+        setSelected(null);
+        setPopoverOpen(false);
+      }
     } else if (selected) {
       const hit = rects.find((item) => item.id === selected.hit.id);
       if (hit && rectChanged(hit.rect, selected.hit.rect)) {
@@ -536,6 +542,7 @@ export function VisualEditOverlay({
     : null;
   const selectedCreditsRect = selectedCreditsRow != null && creditsHit?.item_rects ? creditsHit.item_rects[selectedCreditsRow] : null;
   const selectedOutlineHit = selectedHelpRect ? helpRowsHit! : selected?.hit;
+  const selectedThin = Boolean(selected && /^game\.quick\.button\./.test(selected.element.id));
   const selectedOutlineLabel = selectedHelpRect
     ? visualElementLabel(registryRef.current.find((element) => element.id === "help.rows") ?? selected!.element)
     : selected ? visualElementLabel(selected.element) : "";
@@ -577,7 +584,7 @@ export function VisualEditOverlay({
         <FaceOutline
           hit={selectedOutlineHit}
           label={selectedOutlineLabel}
-          className="selected"
+          className={selectedThin ? "selected thin" : "selected"}
           testId="visual-outline-selected"
         />
       )}
