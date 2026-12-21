@@ -110,6 +110,7 @@ export function StageAnswers({
   home,
   buttons,
   typing,
+  fresh = false,
   frame,
   onType,
   onFallback,
@@ -119,6 +120,8 @@ export function StageAnswers({
   /** The answer buttons on the stage, by answer. */
   buttons: Array<{ index: number; rect: VisualRect }>;
   typing: number | null;
+  /** The answer being typed is a new choice's: its default word is selected. */
+  fresh?: boolean;
   frame: { width: number; height: number };
   onType: (index: number | null) => void;
   onFallback: () => void;
@@ -171,6 +174,7 @@ export function StageAnswers({
                 key={`${home.kind}-${index}`}
                 index={index}
                 text={answer.text}
+                whole={fresh}
                 rect={rect}
                 frame={frame}
                 onText={(text) => useEditor.getState().mutateProject((current) => setAnswerText(current, home, index, text))}
@@ -249,6 +253,8 @@ export function StageAnswers({
 
 type AnswerProps = {
   text: string;
+  /** The field opens with all its words selected. */
+  whole?: boolean;
   rect: VisualRect;
   onText: (text: string) => void;
   onEnter: () => void;
@@ -311,7 +317,7 @@ function AnswerOnButton({ index, frame, ...props }: AnswerProps & { index: numbe
         metrics={metrics}
         source={props.text}
         frame={frame}
-        start={{ offset: parseLine(props.text)?.text.length ?? 0 }}
+        start={{ offset: parseLine(props.text)?.text.length ?? 0, whole: props.whole }}
         mode="answer"
         onHide={(hidden) => void client.choiceText(index, hidden)}
         onChange={props.onText}
@@ -344,6 +350,7 @@ function AnswerOnButton({ index, frame, ...props }: AnswerProps & { index: numbe
  * templates, or a font the stage can't load). Formatting stays as it is. */
 function AnswerField({
   text,
+  whole = false,
   rect,
   frameHeight,
   onText,
@@ -354,6 +361,7 @@ function AnswerField({
   onFallback,
 }: {
   text: string;
+  whole?: boolean;
   rect: VisualRect;
   frameHeight: number;
   onText: (text: string) => void;
@@ -372,7 +380,10 @@ function AnswerField({
   }
   useEffect(() => {
     if (!doc.current) onFallback();
-    else input.current?.focus({ preventScroll: true });
+    else {
+      input.current?.focus({ preventScroll: true });
+      if (whole) input.current?.select();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (!doc.current) return null;

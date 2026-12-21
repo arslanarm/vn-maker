@@ -9,10 +9,11 @@ import { barPlace } from "./stageFormatModel";
 import { StageFonts } from "./stageFonts";
 import { lineStep, setLineText, setSpeaker, splitLineStep } from "./stageLines";
 import { measureShown as measureWith, onSeveralPages } from "./stagePages";
-import { parseLine } from "./stageRich";
+import { parseLine, replaceText, writeLine } from "./stageRich";
 import { useStage } from "./stageSession";
 import type { StageTextMetrics } from "./stageText";
 import { StageTextField } from "./StageTextField";
+import { typeAhead, type HeldKey } from "./typeAhead";
 import type { VisualRect } from "./types";
 
 const fonts = new StageFonts();
@@ -20,6 +21,19 @@ const fonts = new StageFonts();
 /** The line as the player on the stage shows it now (see `measureWith`). */
 const measureShown = (source: string, hide: boolean, stale?: () => boolean) =>
   measureWith(async (hidden) => (await useStage.getState().client?.text(hidden)) ?? null, source, hide, stale);
+
+/** The line with held keys typed at its end, for a line that is typed in the
+ * panel instead: letters and Backspace, no new lines. */
+export function withHeld(source: string, keys: readonly HeldKey[]): string {
+  let doc = parseLine(source);
+  if (!doc) return source;
+  for (const key of keys) {
+    const end = doc.text.length;
+    if (key.kind === "text") doc = replaceText(doc, end, end, key.text);
+    else if (key.kind === "backspace" && end > 0) doc = replaceText(doc, end - 1, end, "");
+  }
+  return writeLine(doc);
+}
 
 /** Why a line is typed in the panel instead. */
 export type LineFallback = "tags" | "pages" | "font" | "place";
@@ -54,6 +68,17 @@ export function StageTyping({
   /** Enter made the next line (at step `index`): type there. */
   onNext: (stepId: string, index: number) => void;
 }) {
+  // Typed in the panel instead: the keys held for this line go into it.
+  const fallBack = (reason: LineFallback) => {
+    const held = typeAhead.take();
+    if (held.length > 0) {
+      useEditor.getState().mutateProject((current) => {
+        const text = lineStep(current, sceneId, stepId)?.text;
+        return text === undefined ? current : setLineText(current, sceneId, stepId, withHeld(text, held));
+      });
+    }
+    onFallback(reason);
+  };
   const client = useStage((state) => state.client);
   const captionText = useStage((state) => state.captionText);
   const project = useEditor((state) => state.snapshot?.project);
@@ -69,20 +94,20 @@ export function StageTyping({
   useEffect(() => {
     let cancelled = false;
     if (parseLine(source) === null) {
-      onFallback("tags");
+      fallBack("tags");
       return;
     }
     // An older player has no caption text rect: type the caption in the panel.
     if (step?.type === "line" && step.presentation === "caption" && !captionText) {
-      onFallback("place");
+      fallBack("place");
       return;
     }
     void measureShown(source, false, () => cancelled).then((answer) => {
       if (cancelled) return;
       // An older player may show the line differently (with its ADV quotes
       // in the source): the field would not sit on it.
-      if (!answer || answer.source !== source) onFallback("place");
-      else if (onSeveralPages(answer)) onFallback("pages");
+      if (!answer || answer.source !== source) fallBack("place");
+      else if (onSeveralPages(answer)) fallBack("pages");
       else {
         opened.current = true;
         setMetrics(answer);
@@ -112,7 +137,7 @@ export function StageTyping({
         // Typed past one page: the field can't show the rest where the
         // player draws it, so the line goes to the panel (QA F5).
         if (onSeveralPages(answer)) {
-          onFallback("pages");
+          fallBack("pages");
           return;
         }
         const moved = (["x", "y", "w"] as const).some((key) => Math.abs(answer.rect[key] - metrics.rect[key]) > 1e-4) ||
@@ -196,7 +221,8 @@ export function StageTyping({
           onNext(split.stepId, index);
         }}
         onClose={close}
-        onFallback={onFallback}
+        onFallback={fallBack}
+        takeHeld={() => typeAhead.take()}
         onApi={(api) => useStage.setState({ textField: api ? { api, state: {}, wait: 0, words: false, x: 0.5 } : null })}
         onSelect={({ style, wait, words, x }) => {
           const current = useStage.getState().textField;

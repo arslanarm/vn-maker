@@ -23,6 +23,7 @@ import { panelCaret } from "./stagePages";
 import { scrubModeFor } from "./effectTarget";
 import { hotspotsStepIsEmpty } from "../scene/hotspot-edit";
 import { StageTyping, type LineFallback } from "./StageTyping";
+import { typeAhead } from "./typeAhead";
 import { keepsTyping, STAGE_LEAVE_EVENT, type TypingAt } from "./stageLeave";
 import { askAction } from "./stageAsk";
 import { cycleHit, hitsAt, outlineRect, reachOf, remapLineSelection, storyTarget, type Reach } from "./storyElements";
@@ -142,12 +143,13 @@ export function StoryStage({
   const [note, setNote] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [typing, setTyping] = useState<{ stepId: string; start: { x: number; y: number } | { offset: number }; serial: number; at: TypingAt } | null>(null);
-  const [answerTyping, setAnswerTypingNow] = useState<{ index: number; at: TypingAt } | null>(null);
+  /** `fresh`: a new choice's answer, its default word selected (QA P2-8). */
+  const [answerTyping, setAnswerTypingNow] = useState<{ index: number; at: TypingAt; fresh?: boolean } | null>(null);
   const sessionNote = useStage((state) => state.note);
   const typingAt = (answer: number | null): TypingAt => ({ scene: sceneId, moment: stepIndex, answer });
-  const setAnswerTyping = (index: number | null) => {
+  const setAnswerTyping = (index: number | null, fresh = false) => {
     const before = answerTypingRef.current;
-    setAnswerTypingNow(index === null ? null : { index, at: typingAt(index) });
+    setAnswerTypingNow(index === null ? null : { index, at: typingAt(index), fresh });
     // Typing is held until the answer's own field first has the focus (QA D8);
     // the same answer again (its field is already there) is not held anew.
     if (index === null) setAwaitingField(false);
@@ -175,7 +177,8 @@ export function StoryStage({
   const focusHolding = useCallback((node: HTMLTextAreaElement | null) => {
     if (!node || node === document.activeElement) return;
     node.focus({ preventScroll: true });
-    node.setSelectionRange(node.value.length, node.value.length);
+    // A new choice's default word is selected; otherwise typing goes on at the end.
+    node.setSelectionRange(answerTypingRef.current?.fresh ? 0 : node.value.length, node.value.length);
   }, []);
   const overlay = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -290,6 +293,12 @@ export function StoryStage({
     if (answerTyping && !keepsTyping(answerTyping.at, now)) setAnswerTypingNow(null);
   }, [sceneId, stepIndex, selectedId, live, typing, answerTyping]);
 
+  // Typing stopped (Escape, another moment, Play): keys held for a next line
+  // have no line to go to; the keyboard is the page's again.
+  useEffect(() => {
+    if (!typing) typeAhead.take();
+  }, [typing]);
+
   // A line just added from the strip: select it and type there, from its
   // start, once the stage shows a line (QA F11). The field waits for the
   // player to draw the new words.
@@ -318,7 +327,7 @@ export function StoryStage({
       setTyping({ stepId: action.line, start: { offset: Number.MAX_SAFE_INTEGER }, serial: Date.now(), at: typingAt(null) });
     } else {
       // The answer's field opens with the cursor after its last letter.
-      setAnswerTyping(action.answer);
+      setAnswerTyping(action.answer, action.fresh);
     }
     // `typingAt` reads this render's moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1045,6 +1054,8 @@ export function StoryStage({
           onChange={(event) => {
             const text = event.target.value.replace(/\n/g, "");
             useEditor.getState().mutateProject((current) => setAnswerText(current, answerHome, answerIndex, text));
+            // The word was replaced here: its field opens with the cursor at the end.
+            if (answerTyping?.fresh) setAnswerTypingNow({ ...answerTyping, fresh: false });
           }}
           onKeyDown={(event) => {
             if (event.key === "Enter") event.preventDefault();
@@ -1064,6 +1075,7 @@ export function StoryStage({
           home={answerHome}
           buttons={answerButtons}
           typing={answerIndex}
+          fresh={answerTyping?.fresh ?? false}
           frame={{ width: size().w, height: size().h }}
           onType={(index) => {
             setAnswerTyping(index);

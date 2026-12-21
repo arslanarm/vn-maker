@@ -2617,3 +2617,5 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 
 /* An empty stage: what to do first. Clicks go through to the stage. */
 .stage-empty-hint { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); margin: 0; padding: 8px 14px; border: 1px dashed var(--v2-line); border-radius: 6px; color: var(--v2-mute); background: rgba(20, 20, 22, 0.6); font-size: 13px; pointer-events: none; white-space: nowrap; }
+/* Holds what is typed while the next line's field opens (#hjnmsegm): focused, never seen. */
+.stage-type-ahead { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; resize: none; border: 0; padding: 0; }

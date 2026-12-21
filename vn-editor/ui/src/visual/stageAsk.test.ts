@@ -18,7 +18,9 @@ describe("Show me asks the stage to type (QA M1)", () => {
 
   it("types the asked answer once its button is on the stage", () => {
     const hits = [{ id: "game.choices" }, { id: "game.choice.0" }, { id: "game.choice.1" }];
-    expect(askAction(answer, { scene: "workshop", stepId: "branch", live: true, hits })).toEqual({ select: "game.choice.1", answer: 1 });
+    expect(askAction(answer, { scene: "workshop", stepId: "branch", live: true, hits })).toEqual({ select: "game.choice.1", answer: 1, fresh: false });
+    // A new choice (QA P2-8): its default word is selected.
+    expect(askAction({ ...answer, fresh: true }, { scene: "workshop", stepId: "branch", live: true, hits })).toEqual({ select: "game.choice.1", answer: 1, fresh: true });
     expect(askAction(answer, { scene: "workshop", stepId: "branch", live: true, hits: hits.slice(0, 2) })).toBeNull();
   });
 });
