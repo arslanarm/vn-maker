@@ -27,7 +27,16 @@ import {
   type ItemKind,
 } from "../scene/helpRow";
 import { quickButtonFocusPath, quickButtonGroupTitle } from "../scene/quickBar";
-import { optionsTabCount, optionsTabFocusPath, optionsTabFromPath, optionsTabGroupTitle } from "../scene/optionsTabs";
+import {
+  isBuiltinOptionsTabKey,
+  optionsTabCount,
+  optionsTabDefaultKey,
+  optionsTabFocusPath,
+  optionsTabFromPath,
+  optionsTabGroupTitle,
+  optionsTabKeyWord,
+  optionsTabWordPath,
+} from "../scene/optionsTabs";
 import { storedScreens, storedTheme } from "./storedNow";
 import { resetPaths, settingsEditor } from "./settingsEdit";
 import { defaultAt } from "../theme/defaults";
@@ -721,7 +730,14 @@ export function SettingRow({
   const joinedPath = joined ? materializePath(joined, document, owner, pathHint) : null;
   const joinedValue = joinedPath ? getValueAtPath(document, joinedPath) : undefined;
   const rowKey = joined ?? first.path;
-  const changed = rowSettings.some((setting) => settingChanged(document, setting, owner, pathHint));
+  const optionsTabWord = !joined && !isScreens
+    ? optionsTabWordPath(materializePath(first.path, document, owner, pathHint))
+    : null;
+  const optionsTabWordValue = optionsTabWord ? getValueAtPath(document, optionsTabWord.path) : undefined;
+  const optionsTabWordBuiltin = Boolean(optionsTabWord && isBuiltinOptionsTabKey(optionsTabWordValue));
+  const changed = optionsTabWord
+    ? !optionsTabWordBuiltin
+    : rowSettings.some((setting) => settingChanged(document, setting, owner, pathHint));
   const rowFocusPath = joinedPath ?? materializePath(first.path, document, owner, pathHint);
   const snapshotIssues = useEditor((state) => state.snapshot?.issues ?? NO_ISSUES);
   const issues = useMemo(
@@ -846,6 +862,21 @@ export function SettingRow({
       const current = getValueAtPath(document, actualPath);
       const value = current === undefined ? absentSettingValue(document, setting, actualPath) : current;
       const resolvedShown = typeof value === "number" ? shownValue(setting.show, value) : value;
+      if (optionsTabWord) {
+        // Built-in tab keys stay invisible: an empty field shows the word the
+        // player draws for it; a typed word replaces the key (#6usxsx45).
+        const placeholder = optionsTabWordBuiltin ? optionsTabKeyWord(theme, resolvedShown) ?? "" : undefined;
+        return (
+          <input
+            key={setting.path}
+            className="v2-field"
+            aria-label={ru ? setting.label.ru : setting.label.en}
+            value={optionsTabWordBuiltin ? "" : String(resolvedShown ?? "")}
+            placeholder={placeholder}
+            onChange={(event) => onEdit((now) => updateSettingDocument(now, setting, event.target.value, false, owner, pathHint))}
+          />
+        );
+      }
       if (!isScreens && actualPath === QUICK_BAR_POSITION) {
         const doc = document as Record<string, unknown>;
         const shownSetting = { ...setting, options: quickBarPlaceOptions(doc, setting.options ?? {}) };
@@ -899,7 +930,16 @@ export function SettingRow({
         label={rowLabel(rowSettings, ru)}
         changed={changed}
         scope="all"
-        onReset={() => onReset(joined && joinedPath ? [joinedPath] : rowSettings.map((setting) => materializePath(setting.path, document, owner, pathHint)))}
+        onReset={() => {
+          if (optionsTabWord) {
+            const key = optionsTabDefaultKey(theme, optionsTabWord.tab);
+            if (key) {
+              onEdit((now) => updateSettingDocument(now, { ...first, path: optionsTabWord.path, show: undefined, join: undefined }, key, false, undefined, undefined));
+              return;
+            }
+          }
+          onReset(joined && joinedPath ? [joinedPath] : rowSettings.map((setting) => materializePath(setting.path, document, owner, pathHint)));
+        }}
         resetLabel={ru ? "Сбросить" : "Reset"}
         hint={hint}
       >

@@ -7,6 +7,20 @@ type OptionsThemeLike = {
   };
 } | null | undefined;
 
+const TAB_KEY_WORDS: Record<string, string> = {
+  "options.tab.toggle": "options_toggle",
+  "options.tab.text": "options_text",
+  "options.tab.volume": "options_volume",
+  "options.tab.display": "group_display",
+  "options.tab.sound": "group_volume",
+  "options.group.display": "group_display",
+  "options.group.text": "group_text",
+  "options.group.accessibility": "group_accessibility",
+  "options.group.volume": "group_volume",
+  "options.group.effects_voice": "group_effects_voice",
+  "options.tab.effects_voice": "group_effects_voice",
+};
+
 const BUILTIN_TAB_PATHS = [
   "strings.settings.group_display",
   "strings.settings.options_text",
@@ -70,4 +84,34 @@ export function optionsTabFocusPath(theme: OptionsThemeLike, tab: number | null 
 /** Group heading for the tab being edited. */
 export function optionsTabGroupTitle(tab: number, total: number, ru: boolean): string {
   return itemGroupTitle("tab", tab, total, ru);
+}
+
+/** Whether a tab label value is one of the player's built-in word keys. */
+export function isBuiltinOptionsTabKey(value: unknown): value is string {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(TAB_KEY_WORDS, value);
+}
+
+/** The word the player draws for a built-in tab key, in the theme's language. */
+export function optionsTabKeyWord(theme: unknown, key: unknown): string | null {
+  if (!isBuiltinOptionsTabKey(key)) return null;
+  const field = TAB_KEY_WORDS[key];
+  const settings = (theme as { strings?: { settings?: Record<string, unknown> } } | null | undefined)?.strings?.settings;
+  const word = settings?.[field];
+  return typeof word === "string" && word ? word : null;
+}
+
+/** The built-in key a tab falls back to on reset: `options.tab.<id>`. */
+export function optionsTabDefaultKey(theme: OptionsThemeLike, tab: number): string | null {
+  const items = theme?.options?.tabs?.items;
+  if (Array.isArray(items) && items.length > 0) {
+    const item = items[optionsTabIndex(items.length, tab)];
+    return item && typeof item.id === "string" && item.id ? `options.tab.${item.id}` : null;
+  }
+  return ["options.tab.display", "options.tab.text", "options.tab.sound"][optionsTabIndex(3, tab)] ?? null;
+}
+
+/** The tab index and concrete path when a field edits an options tab's label_key. */
+export function optionsTabWordPath(path: string | null | undefined): { tab: number; path: string } | null {
+  const match = /^options\.tabs\.items\[(\d+)\]\.label_key$/.exec(path ?? "");
+  return match ? { tab: Number(match[1]), path: match[0] } : null;
 }

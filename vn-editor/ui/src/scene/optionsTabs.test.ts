@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  isBuiltinOptionsTabKey,
   optionsTabCount,
+  optionsTabDefaultKey,
   optionsTabFocusPath,
   optionsTabFromPath,
   optionsTabGroupTitle,
   optionsTabIndex,
+  optionsTabKeyWord,
+  optionsTabWordPath,
 } from "./optionsTabs";
 
 const custom = {
@@ -51,5 +55,17 @@ describe("Settings tabs view helpers", () => {
   it("names the selected tab in both languages", () => {
     expect(optionsTabGroupTitle(1, 3, false)).toBe("Tab 2 of 3");
     expect(optionsTabGroupTitle(1, 3, true)).toBe("Вкладка 2 из 3");
+  });
+
+  it("shows the player word for a built-in tab key and the tab id's key on reset", () => {
+    const theme = { ...custom, strings: { settings: { options_text: "Текст", group_display: "Отображение" } } };
+    expect(isBuiltinOptionsTabKey("options.tab.text")).toBe(true);
+    expect(isBuiltinOptionsTabKey("My tab")).toBe(false);
+    expect(optionsTabKeyWord(theme, "options.tab.text")).toBe("Текст");
+    expect(optionsTabKeyWord(theme, "options.tab.display")).toBe("Отображение");
+    expect(optionsTabKeyWord(theme, "My tab")).toBeNull();
+    expect(optionsTabDefaultKey(custom, 1)).toBe("options.tab.text");
+    expect(optionsTabWordPath("options.tabs.items[2].label_key")).toEqual({ tab: 2, path: "options.tabs.items[2].label_key" });
+    expect(optionsTabWordPath("options.tabs.items[].label_key")).toBeNull();
   });
 });

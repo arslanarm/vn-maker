@@ -86,18 +86,36 @@ for (const lang of ["en", "ru"] as const) {
     await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", /options_tab=1/);
     await expect(page.getByTestId("visual-outline-row")).toHaveCount(0);
 
-    // The name field edits the selected tab only.
+    // The name field edits the selected tab only. A built-in key is hidden:
+    // the field is empty with the player's word as its placeholder, a typed
+    // word replaces the key, and Reset brings the key back.
     await clickDrawn(page, '[data-mock-settings-tab="1"]');
     await expect.poll(async () => (await store(page)).tab).toBe(1);
+    await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
+    const frameLoc = page.frameLocator('iframe[title="player-preview"]');
+    const drawnLabel = (await frameLoc.locator('[data-mock-settings-tab="1"]').innerText()).trim();
     const before = await tabsOf(page);
-    const word = inspector.locator('[data-setting-path="options.tabs.items[].label_key"] input, [data-setting-path="options.tabs.items[].label_key"] textarea').first();
-    await expect(word).toHaveValue(before[1].label_key);
-    await word.fill("options.tab.sound");
-    await expect.poll(async () => (await tabsOf(page))[1].label_key).toBe("options.tab.sound");
-    const after = await tabsOf(page);
+    const row = inspector.locator('[data-setting-path="options.tabs.items[].label_key"]');
+    const word = row.locator("input").first();
+    await expect(word).toHaveValue("");
+    await expect(word).not.toHaveValue(before[1].label_key);
+    await expect(word).toHaveAttribute("placeholder", drawnLabel);
+    await expect(word).not.toHaveAttribute("placeholder", /options\.tab\./);
+    await word.fill("My tab");
+    await expect.poll(async () => (await tabsOf(page))[1].label_key).toBe("My tab");
+    await expect(word).toHaveValue("My tab");
+    let after = await tabsOf(page);
     expect(after[0]).toEqual(before[0]);
     expect(after[2]).toEqual(before[2]);
     expect((await store(page)).dirty).toBe(true);
+    await row.locator("button.v2-reset").click();
+    await expect.poll(async () => (await tabsOf(page))[1].label_key).toBe("options.tab.text");
+    await expect(word).toHaveValue("");
+    await expect(word).toHaveAttribute("placeholder", drawnLabel);
+    await expect(row.locator("button.v2-reset")).toBeHidden();
+    after = await tabsOf(page);
+    expect(after[0]).toEqual(before[0]);
+    expect(after[2]).toEqual(before[2]);
 
     // Leaving Settings resets the shown tab to the first.
     await page.getByTestId("strip-card-title").click();
