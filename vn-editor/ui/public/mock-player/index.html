@@ -1465,7 +1465,7 @@
             + `<h2 data-mock-help="heading" data-mock-el="menus.heading" style="position:absolute;left:0;width:100%;top:${u(720 * 0.06)};height:${u(54)};margin:0;display:flex;align-items:center;justify-content:center;font-size:${u(Number(heading.size) || 40)};color:${color(heading.color, "#e7eefc")}">${esc(words.help || "Help")}</h2>`
             + (tabCount ? `<div data-mock-help="tabs" data-mock-el="help.tabs" data-mock-items data-mock-help-shown="${shown}" style="position:absolute;left:${u(tabX)};top:${u(tabY)};display:inline-flex;flex-direction:${vertical ? "column" : "row"};gap:${u(tabGap)}">${sections.map(tab).join("")}</div>` : "")
             + (items.length ? `<div data-mock-help="rows" data-mock-el="help.rows" data-mock-items data-mock-section="${shown}" style="position:absolute;left:${u(area.x)};width:${u(area.w)};top:${u(top)};height:${u(items.length * rowH)}">${items.map(rowNode).join("")}</div>` : "")
-            + `<div data-mock-help="back" data-mock-el="help.back" style="position:absolute;left:${u(back.x)};top:${u(back.y)};width:${u(back.w)};height:${u(back.h)};box-sizing:border-box;display:flex;align-items:center;justify-content:center;border-radius:${u(6)};background:${color(buttonFace.color, "#1b2740")};border:1px solid #6f8fc9;font-size:${u(Number(buttonText.size) || 24)};color:${color(buttonText.color, "#fff")}">${esc(words.back || "Back")}</div>` + `<div data-mock-el="menus.hint" data-mock-undrawn style="position:absolute;left:0;width:100%;top:${u(720 - 24 - 30)};height:${u(30)}"></div></div>`;
+            + `<div data-mock-help="back" data-mock-el="help.back" style="position:absolute;left:${u(back.x)};top:${u(back.y)};width:${u(back.w)};height:${u(back.h)};box-sizing:border-box;display:flex;align-items:center;justify-content:center;border-radius:${u(6)};background:${color(buttonFace.color, "#1b2740")};border:1px solid #6f8fc9;font-size:${u(Number(buttonText.size) || 24)};color:${color(buttonText.color, "#fff")}">${esc(words.back || "Back")}</div></div>`;
         };
         // One theme unit (of 1280×720) in stage pixels, for `calc(var(--u) * n)`.
         const setUnit = () => stage.style.setProperty("--u", `${(stage.getBoundingClientRect().width || 1280) / 1280}px`);
@@ -1785,11 +1785,12 @@
           }
           if (screen === "settings") return drawnElements();
           if (screen === "pause" || screen === "backlog") {
+            // Pause draws no hint line; Backlog draws its hint at the bottom.
             return [
               el("menus.background", r(0, 0, 1, 1)),
               el("options.tabs", r(0.25, 0.15, 0.5, 0.09)),
               el("menus.heading", r(0.25, 0.05, 0.5, 0.08)),
-              el("menus.hint", r(0.25, 0.87, 0.5, 0.07)),
+              ...(screen === "backlog" ? [el("menus.hint", r(0.25, 0.87, 0.5, 0.07))] : []),
               el("menus.slider", r(0.15, 0.31, 0.7, 0.12)),
               el("menus.checkbox", r(0.15, 0.47, 0.7, 0.1)),
               el("menus.buttons", r(0.34, 0.82, 0.32, 0.08)),

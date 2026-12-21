@@ -148,3 +148,24 @@ test("en: clicking the Tips tab in the preview switches the help tab and edits i
   await expect(inspector.locator(".v2-inspector-group h4").filter({ hasText: "Row 3 of 4" })).toHaveText("Row 3 of 4");
   await expect(page.getByTestId("visual-outline-row")).toHaveAttribute("data-visual-row", "2");
 });
+
+for (const lang of ["en", "ru"] as const) {
+  test(`${lang}: a centre click on Help Back selects help.back, never menus.hint`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/");
+    if (lang === "ru") await page.getByTestId("language-switch").selectOption("ru");
+    await page.getByRole("button", { name: lang === "ru" ? "Открыть демо-проект" : "Open demo project" }).click();
+    await page.getByRole("button", { name: lang === "ru" ? "Экраны" : "Screens", exact: true }).click();
+    await page.getByTestId("strip-card-help").click();
+    await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1");
+    await clickDrawn(page, '[data-mock-help="back"]');
+    await expect.poll(async () => {
+      const s = await page.evaluate(() => {
+        const st = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { visualSelectedId: string | null; dirty: boolean; canUndo: boolean } } }).__VN_EDITOR_STORE__.getState();
+        return { sel: st.visualSelectedId, dirty: st.dirty, canUndo: st.canUndo };
+      });
+      return s;
+    }).toEqual({ sel: "help.back", dirty: false, canUndo: false });
+    await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "help.back");
+  });
+}

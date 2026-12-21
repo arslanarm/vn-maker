@@ -6,7 +6,7 @@
 // - every reported rect is the drawn node of that id ±1.5 px (a group: the
 //   union of its drawn items), and each of its `item_rects` is one drawn
 //   part ±1.5 px (the quick menu's buttons, as in #m6gdew4f); ids the player reports but does not draw
-//   either (the hint line on Help) are marked `data-mock-undrawn`;
+//   either are marked `data-mock-undrawn`;
 // - Help: rows start where `help_geometry` puts them, the tabs follow the
 //   theme's «words only» style, the heading and Back are the theme's words;
 // - the «Mock preview» note covers nothing the game draws, on every screen.
@@ -30,7 +30,7 @@ const PLAYER: Record<string, string[]> = {
   title: ["title.background", "title.divider", "title.title", "title.subtitle", "title.buttons",
     ...["new_game", "continue", "load", "extras", "help", "credits", "settings", "quit"].map((key) => `title.button.${key}<title.buttons`)],
   splash: ["splash.background", "splash.text", "splash.text.studio<splash.text"],
-  help: ["menus.background", "menus.chrome.backdrop", "menus.heading", "help.tabs", "help.rows", "help.back", "menus.hint"],
+  help: ["menus.background", "menus.chrome.backdrop", "menus.heading", "help.tabs", "help.rows", "help.back"],
   // Only the shown tab's items (#ibs4n4b7).
   extras: [...EXTRAS, "extras.jukebox", "extras.jukebox.track.crystal_cave<extras.jukebox",
     "extras.jukebox.track.completion_sound<extras.jukebox", "extras.back"],
@@ -46,8 +46,8 @@ const OPEN_TAB: Record<string, { field: string; src: RegExp }> = {
   "extras/credits": { field: "credits[0].sections[0].heading", src: /tab=credits/ },
   "extras/achievements": { field: "achievements[0].title", src: /tab=achievements/ },
 };
-// Reported by the player but not drawn there either: the hint line on Help.
-const UNDRAWN: Record<string, string[]> = { help: ["menus.hint"] };
+// Reported by the player but not drawn there either (none on these cards).
+const UNDRAWN: Record<string, string[]> = {};
 
 async function openScreens(page: Page, lang: Lang) {
   await page.setViewportSize({ width: 1280, height: 720 });
