@@ -939,7 +939,7 @@ pub fn base_elements() -> Vec<VisualElement> {
         "help.back",
         "help",
         "back",
-        &["menus.button"],
+        &["menus.button", "strings.menu.back"],
         &[],
         &["menus.button.normal.color", "menus.button.text.color"],
         vec![],

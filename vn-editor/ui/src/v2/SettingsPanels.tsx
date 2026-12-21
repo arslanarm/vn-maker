@@ -38,6 +38,7 @@ import {
   optionsTabWordPath,
 } from "../scene/optionsTabs";
 import { useFocusPathSender } from "../visual/focus-path";
+import { defaultWordFor } from "../theme/defaultWord";
 import { storedScreens, storedTheme } from "./storedNow";
 import { resetPaths, settingsEditor } from "./settingsEdit";
 import { defaultAt } from "../theme/defaults";
@@ -391,6 +392,7 @@ export function SettingControl({
   ru,
   sample,
   theme,
+  placeholder,
 }: {
   setting: Setting;
   shown: unknown;
@@ -399,6 +401,8 @@ export function SettingControl({
   ru: boolean;
   sample: string;
   theme: Theme;
+  /** Grey word an empty text field shows: the word the player draws for it. */
+  placeholder?: string;
 }) {
   const label = settingLabel(setting, ru);
   const control = setting.control;
@@ -518,7 +522,7 @@ export function SettingControl({
     if (setting.path.endsWith(".path")) {
       return <ProjectFileSelect label={label} kind="font" assets={assets} value={shown} empty={setting.whenEmpty} ru={ru} onChange={onChange} />;
     }
-    return <input className="v2-field" aria-label={label} value={String(shown ?? "")} onChange={(e) => onChange(e.target.value)} />;
+    return <input className="v2-field" aria-label={label} value={String(shown ?? "")} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />;
   }
   if (control === "asset" && setting.path.endsWith(".license")) {
     return <ProjectFileSelect label={label} kind="licence" assets={assets} value={shown} empty={{ en: "No file chosen", ru: "Файл не выбран" }} ru={ru} onChange={onChange} />;
@@ -555,7 +559,7 @@ export function SettingControl({
       </span>
     );
   }
-  return <input className="v2-field" aria-label={label} value={String(shown ?? "")} onChange={(e) => onChange(e.target.value)} />;
+  return <input className="v2-field" aria-label={label} value={String(shown ?? "")} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />;
 }
 
 const JOIN_LABELS: Record<string, [string, string]> = {
@@ -902,6 +906,7 @@ export function SettingRow({
           key={setting.path}
           setting={setting}
           shown={resolvedShown}
+          placeholder={defaultWordFor(theme, actualPath) ?? undefined}
           assets={assets}
           ru={ru}
           sample={sample}
@@ -1112,6 +1117,7 @@ export function InspectorPanel({
   onOpenAllSettings,
   focusPath,
   head = true,
+  screen = null,
 }: {
   theme: Theme;
   screens: Screens | null;
@@ -1124,6 +1130,8 @@ export function InspectorPanel({
   focusPath?: string | null;
   /** False when the stage's panel draws the header itself. */
   head?: boolean;
+  /** The previewed screen: a shared element (the menus' heading) lists that screen's word first. */
+  screen?: string | null;
 }) {
   const ru = getLocale() === "ru";
   const sample = useMemo(() => firstStoryLine(project), [project]);
@@ -1166,7 +1174,7 @@ export function InspectorPanel({
   // shows even with its switch off.
   // A caption without a frame shows only "No frame · Add frame", not the fields of a frame it hasn't got.
   const captionFrame = captionFrameOwner(owner, theme);
-  const rows = inspectorRows(owner).filter((row) =>
+  const rows = inspectorRows(owner, screen).filter((row) =>
     !row.settings.some((setting) => LIST_BLOCK_PATHS.has(setting.path)) &&
     !row.settings.some((setting) => hideHelpRows && setting.path.startsWith("help[].rows[]")) &&
     !row.settings.some((setting) => hideCreditsEntries && setting.path.startsWith("credits[].sections[]")) &&

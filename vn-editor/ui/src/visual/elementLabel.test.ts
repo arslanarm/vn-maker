@@ -76,3 +76,12 @@ describe("visual element labels", () => {
     }
   });
 });
+
+describe("the side quick menu's name (#fqrtuzj5)", () => {
+  it("matches the «Боковое меню» mode", () => {
+    setCurrentLocale("en");
+    expect(visualElementLabel(synthetic("game.quick.drawer"))).toBe("Quick menu (side)");
+    setCurrentLocale("ru");
+    expect(visualElementLabel(synthetic("game.quick.drawer"))).toBe("Быстрое меню (боковое)");
+  });
+});
