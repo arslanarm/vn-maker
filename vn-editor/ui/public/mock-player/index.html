@@ -1256,8 +1256,11 @@
             const labels = [c.menu.resume, c.menu.save, c.menu.load, c.menu.backlog]
               .concat(extras ? [c.menu.extras] : [], help ? [c.menu.help] : [], [c.menu.settings, c.menu.title]);
             const w = Math.min(1280 * 0.7, 820);
+            const headingSize = Number(((c.theme.menus || {}).heading || {}).size) || 34;
+            const headingBottom = 720 * 0.1 + headingSize * 1.35;
             const total = labels.length * 52 + (labels.length - 1) * 12;
-            const top = (720 - total) / 2;
+            const topMin = headingBottom + 16;
+            const top = topMin + (Math.max(0, 720 - topMin - total) / 2);
             inner = `<div data-mock-el="menus.buttons" data-mock-union style="position:absolute;inset:0">${labels.map((label, i) => buttonHtml(`menus.button.${i}`, label, (1280 - w) / 2, top + i * 64, w, 52, c.theme, ` data-mock-item data-mock-child-of="menus.buttons"`)).join("")}</div>`;
           } else {
             inner = `<div style="${at(1280 * 0.1, 720 * 0.25, 1280 * 0.8, 720 * 0.5)};font-size:${u(24)};line-height:1.6"><div><b>Анна</b>: Ничего не случилось. Просто тихий вечер на крыше.</div></div>`;

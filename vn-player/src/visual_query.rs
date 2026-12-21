@@ -1454,22 +1454,11 @@ fn clip_text(text: &str, max_chars: usize) -> String {
     text.chars().take(max_chars).collect()
 }
 
-fn menu_text_areas(layout: &UiLayout, heading_size: f64, hint_size: f64) -> (Area, Area) {
-    let area = layout.area;
-    let heading = Area {
-        x: area.x,
-        y: area.y + area.h * 0.1,
-        w: area.w,
-        h: layout.font_size(heading_size) as f32 * 1.35,
-    };
-    let hint_h = layout.font_size(hint_size) as f32 * 1.35;
-    let hint = Area {
-        x: area.x,
-        y: area.y + area.h - layout.h(24.0) - hint_h,
-        w: area.w,
-        h: hint_h,
-    };
-    (heading, hint)
+fn menu_text_areas(theme: &Theme, layout: &UiLayout) -> (Area, Area) {
+    (
+        crate::runtime::menu_heading_area(theme, layout),
+        crate::runtime::menu_hint_area(theme, layout),
+    )
 }
 
 fn menus_screen(
@@ -1497,7 +1486,7 @@ fn menus_screen(
         None,
     );
     menu_chrome(out, theme, layout, screens, screen, state);
-    let (heading, hint) = menu_text_areas(layout, theme.menus.heading.size, theme.menus.hint.size);
+    let (heading, hint) = menu_text_areas(theme, layout);
     push(
         out,
         "menus.heading",
@@ -1514,7 +1503,11 @@ fn menus_screen(
         push(out, "menus.hint", hint, theme, screens, screen, state, None);
     }
     if button_count > 0 {
-        let rects = crate::runtime::menu_rects(layout, button_count);
+        let rects = if screen == "pause" {
+            crate::runtime::pause_menu_rects(theme, layout, button_count)
+        } else {
+            crate::runtime::menu_rects(layout, button_count)
+        };
         let areas: Vec<Area> = rects.iter().map(|r| rect_from_mq(*r)).collect();
         push(
             out,
@@ -1663,7 +1656,7 @@ fn save_screen(
         None,
     );
     menu_chrome(out, theme, layout, screens, screen, state);
-    let (heading, hint) = menu_text_areas(layout, theme.menus.heading.size, theme.menus.hint.size);
+    let (heading, hint) = menu_text_areas(theme, layout);
     push(
         out,
         "menus.heading",
@@ -5613,6 +5606,78 @@ mod tests {
                 Some(&blocks),
             );
             assert_eq!(hit.at.expect("credits hit").id, part_id);
+        }
+    }
+
+    #[test]
+    fn menu_buttons_stay_below_the_heading_on_pause_and_other_menu_screens() {
+        let project = demo_project();
+        let screens = demo_screens();
+        let demo = Theme::from_json(include_str!("../../examples/demo/theme.json")).unwrap();
+        let control_like = |screen: &str, id: &str| match screen {
+            "pause" => id == "menus.buttons" || id.starts_with("menus.button."),
+            "help" => id == "help.back" || id == "help.tabs" || id == "help.rows",
+            "save" | "load" => id == "save.pages",
+            "settings" => {
+                id == "options.tabs"
+                    || id.starts_with("options.group.")
+                    || id.starts_with("options.widget.")
+            }
+            _ => false,
+        };
+        let overlaps = |a: Area, b: Area| {
+            a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+        };
+        for theme in [Theme::default(), demo] {
+            for (w, h) in [(1280.0, 720.0), (1024.0, 768.0)] {
+                for screen in ["pause", "help", "save", "settings"] {
+                    let snap = visual_query(
+                        &theme,
+                        &project,
+                        Some(&screens),
+                        screen,
+                        screen,
+                        (w, h),
+                        VisualOp::Rects,
+                        None,
+                        None,
+                        None,
+                    );
+                    let heading = snap
+                        .elements
+                        .iter()
+                        .find(|e| e.id == "menus.heading")
+                        .unwrap_or_else(|| panic!("{screen} at {w}x{h} has a heading"));
+                    for element in &snap.elements {
+                        if !control_like(screen, &element.id) {
+                            continue;
+                        }
+                        let rect = element.hit_rect.unwrap_or(element.rect);
+                        assert!(
+                            !overlaps(heading.rect, rect),
+                            "{screen} at {w}x{h}: {} {:?} overlaps menus.heading {:?}",
+                            element.id,
+                            rect,
+                            heading.rect
+                        );
+                    }
+                    if screen == "pause" {
+                        let buttons: Vec<&VisualElementRect> = snap
+                            .elements
+                            .iter()
+                            .filter(|e| e.id.starts_with("menus.button."))
+                            .collect();
+                        assert!(!buttons.is_empty(), "pause buttons at {w}x{h}");
+                        for button in buttons {
+                            assert!(
+                                button.rect.y >= heading.rect.y + heading.rect.h,
+                                "{} starts above the heading bottom at {w}x{h}",
+                                button.id
+                            );
+                        }
+                    }
+                }
+            }
         }
     }
 
