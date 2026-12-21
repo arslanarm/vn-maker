@@ -1204,6 +1204,7 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-inspector .v2-row { min-height: var(--v2-row); margin-bottom: 2px; gap: 6px; }
 .v2-inspector .v2-row-label { font-size: 12px; }
 .v2-inspector .v2-field, .v2-inspector .v2-swatch { height: 22px; }
+.v2-setting-row .v2-field::placeholder { color: var(--v2-mute); opacity: 1; }
 .v2-inspector .v2-number { width: 54px; }
 .v2-inspector .v2-slider-wrap { min-width: 40px; }
 .v2-inspector .v2-reset { width: 22px; height: 22px; }

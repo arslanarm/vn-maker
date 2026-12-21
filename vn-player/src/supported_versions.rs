@@ -99,3 +99,9 @@ pub const SUPPORTED_CAPTION_TEXT_VERSION: u32 = 1;
 /// not send it, so its stills open on a clean stage as before.
 #[allow(dead_code)]
 pub const SUPPORTED_STILL_LEAD_IN_VERSION: u32 = 1;
+
+/// Narrow gate for the editor's Settings preview opening a tab
+/// (`?screen=settings&options_tab=<n>`). Preview-only: export never requires
+/// it; an older template ignores the parameter and opens the first tab.
+#[allow(dead_code)]
+pub const SUPPORTED_OPTIONS_TAB_VERSION: u32 = 1;

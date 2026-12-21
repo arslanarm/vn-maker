@@ -358,6 +358,12 @@ async fn run_loaded(
         );
     } else {
         start_title_music(&theme, &mut audio, music_gain(&persistent.settings));
+        if matches!(
+            preview_screen,
+            Some((crate::preview::PreviewScreen::Settings, _))
+        ) {
+            SETTINGS_TAB.with(|cell| cell.set(crate::preview::options_tab()));
+        }
         let initial = match preview_screen {
             Some((screen, _)) => preview_menu(
                 screen,
@@ -415,6 +421,8 @@ async fn run_loaded(
     let mut last_text_scale = persistent.settings.text_scale;
     let mut last_scene = story.current_scene().to_string();
     let mut last_bg = story.visual().background.clone();
+    #[cfg(target_arch = "wasm32")]
+    let mut extras_tab_widths_cache: Option<ExtrasTabWidthsCache> = None;
     let mut backdrop_state = crate::blur::BackdropState::default();
     let debug_enabled = crate::preview::debug_enabled();
     let mut debug_last = String::new();
@@ -1087,7 +1095,34 @@ async fn run_loaded(
                     .iter()
                     .map(|kind| screens_ui::extra_label(*kind, &theme))
                     .collect();
-                screens_ui::tab_widths(&labels, &theme.extras.tabs, &fonts, &visual_layout)
+                // Text measurement is slow on wasm: cache the widths until the
+                // labels (theme/language), tab text style or window scale change.
+                let font = theme.extras.tabs.style.text.font;
+                let size_bits = theme.extras.tabs.style.text.size.to_bits();
+                let window = [
+                    visual_layout.window_w.to_bits(),
+                    visual_layout.window_h.to_bits(),
+                    visual_layout.font_scale.to_bits(),
+                ];
+                if let Some(cached) = extras_tab_widths_cache.as_ref() {
+                    if cached.labels == labels
+                        && cached.font == font
+                        && cached.size_bits == size_bits
+                        && cached.window == window
+                    {
+                        return cached.widths.clone();
+                    }
+                }
+                let widths =
+                    screens_ui::tab_widths(&labels, &theme.extras.tabs, &fonts, &visual_layout);
+                extras_tab_widths_cache = Some(ExtrasTabWidthsCache {
+                    labels,
+                    font,
+                    size_bits,
+                    window,
+                    widths: widths.clone(),
+                });
+                widths
             });
             let credit_blocks = if visual_screen == "extras" && visual_state == "credits" {
                 bundle.screens().map(|screens| {
@@ -5752,6 +5787,17 @@ fn still_key(
         &assets,
         &frame,
     ])
+}
+
+/// Cached Extras tab text widths for the wasm preview (theme/language/window
+/// changes invalidate it; the tab spec and `UiLayout` are its other inputs).
+#[cfg(target_arch = "wasm32")]
+struct ExtrasTabWidthsCache {
+    labels: Vec<String>,
+    font: Option<vn_core::theme::FontRole>,
+    size_bits: u64,
+    window: [u32; 3],
+    widths: Vec<f32>,
 }
 
 /// State of the visible stage that drawing a still would disturb.
@@ -13370,7 +13416,7 @@ thread_local! {
     static SETTINGS_TAB_RECTS: std::cell::RefCell<Vec<Rect>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-fn settings_tab_index(count: usize) -> usize {
+pub(crate) fn settings_tab_index(count: usize) -> usize {
     if count == 0 {
         0
     } else {

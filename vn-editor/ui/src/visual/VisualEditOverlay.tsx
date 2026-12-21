@@ -138,6 +138,8 @@ export function VisualEditOverlay({
   const setVisualSelectedId = useEditor((store) => store.setVisualSelectedId);
   const setVisualHelpRow = useEditor((store) => store.setVisualHelpRow);
   const setVisualHelpTab = useEditor((store) => store.setVisualHelpTab);
+  const visualOptionsTab = useEditor((store) => store.visualOptionsTab);
+  const setVisualOptionsTab = useEditor((store) => store.setVisualOptionsTab);
   const visualCredits = useEditor((store) => store.visualCredits);
   const setVisualCredits = useEditor((store) => store.setVisualCredits);
   const [registry, setRegistry] = useState<VisualElementInfo[]>([]);
@@ -504,6 +506,10 @@ export function VisualEditOverlay({
           setVisualHelpTab(tab);
         }
       }
+      if (hit && resolved?.element.id === "options.tabs" && hit.item_rects) {
+        const tab = itemAtPoint(hit.item_rects, point);
+        if (tab != null) setVisualOptionsTab(tab);
+      }
     });
   }
 
@@ -551,6 +557,16 @@ export function VisualEditOverlay({
     ? itemIndex(creditsHit.item_rects.length, visualCredits.entry)
     : null;
   const selectedCreditsRect = selectedCreditsRow != null && creditsHit?.item_rects ? creditsHit.item_rects[selectedCreditsRow] : null;
+  const optionsTabsHit = screen === "settings"
+    ? rects.find((hit) => hit.id === "options.tabs" && hit.item_rects) ??
+      (selected?.hit.id === "options.tabs" && selected.hit.item_rects ? selected.hit : null)
+    : null;
+  const selectedOptionsTab = optionsTabsHit && selected?.element.id === "options.tabs" && optionsTabsHit.item_rects
+    ? itemIndex(optionsTabsHit.item_rects.length, visualOptionsTab)
+    : null;
+  const selectedOptionsRect = selectedOptionsTab != null && optionsTabsHit?.item_rects
+    ? optionsTabsHit.item_rects[selectedOptionsTab]
+    : null;
   const selectedOutlineHit = selectedHelpRect ? helpRowsHit! : selected?.hit;
   const selectedThin = Boolean(selected && /^game\.quick\.button\./.test(selected.element.id));
   const selectedOutlineLabel = selectedHelpRect
@@ -624,12 +640,27 @@ export function VisualEditOverlay({
           data-visual-row={selectedHelpRow}
         />
       )}
+      {selectedOptionsTab != null && selectedOptionsRect && (
+        <div
+          className="visual-item-frame"
+          style={{
+            left: `${selectedOptionsRect.x * 100}%`,
+            top: `${selectedOptionsRect.y * 100}%`,
+            width: `${selectedOptionsRect.w * 100}%`,
+            height: `${selectedOptionsRect.h * 100}%`,
+          }}
+          data-testid="visual-outline-row"
+          data-visual-row={selectedOptionsTab}
+          data-visual-options-tab={selectedOptionsTab}
+        />
+      )}
       {parent && (
         <ParentFrame hit={parent.hit} child={selected!.hit} label={visualElementLabel(parent.element)} onSelect={() => selectResolved(parent)} />
       )}
       {selected && (
         <DragHandles
           active={active}
+          clickThrough={selected.element.id === "options.tabs"}
           element={selected.element}
           hit={selected.hit}
           layout={layout}

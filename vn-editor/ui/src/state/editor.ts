@@ -113,6 +113,8 @@ export interface EditorState {
   visualCredits: CreditsSelection | null;
   /// The splash entry shown in the splash preview and edited by its inspector.
   visualSplashEntry: number;
+  /// The Settings tab shown in the preview and edited by the tabs inspector.
+  visualOptionsTab: number;
   /// The selected element's move fields and the «Sticks to» cell it sits at
   /// when no anchor is saved (computed from the preview; never written).
   visualSelectedPlace: { fields: string[]; anchor: string } | null;
@@ -177,6 +179,7 @@ export interface EditorState {
   setVisualHelpTab(tab: number): void;
   setVisualCredits(selection: CreditsSelection | null): void;
   setVisualSplashEntry(entry: number): void;
+  setVisualOptionsTab(tab: number): void;
   setVisualSelectedPlace(place: { fields: string[]; anchor: string } | null): void;
   beginHistoryGroup(): void;
   endHistoryGroup(): void;
@@ -553,7 +556,7 @@ export function createEditorStore(api: EditorApi) {
         ...historyFlags(),
         historyRevision: get().historyRevision + 1,
         visualEditMode: false,
-        visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualSelectedPlace: null,
+        visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualOptionsTab: 0, visualSelectedPlace: null,
         requestedThemeWorkspace: null,
         requestedPreviewScreen: null,
         requestedStep: null,
@@ -596,7 +599,7 @@ export function createEditorStore(api: EditorApi) {
     canRedo: false,
     historyRevision: 0,
     visualEditMode: false,
-    visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualSelectedPlace: null,
+    visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualOptionsTab: 0, visualSelectedPlace: null,
     recoveryPrompt: null,
     saving: false,
     editingBlocked: false,
@@ -774,7 +777,7 @@ export function createEditorStore(api: EditorApi) {
           ...historyFlags(),
           historyRevision: get().historyRevision + 1,
           visualEditMode: false,
-          visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualSelectedPlace: null,
+          visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualOptionsTab: 0, visualSelectedPlace: null,
           requestedThemeWorkspace: null,
           requestedPreviewScreen: null,
           tutorialResetConfirm: false,
@@ -809,7 +812,7 @@ export function createEditorStore(api: EditorApi) {
           ...historyFlags(),
           historyRevision: get().historyRevision + 1,
           visualEditMode: false,
-          visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualSelectedPlace: null,
+          visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualOptionsTab: 0, visualSelectedPlace: null,
           requestedThemeWorkspace: null,
           requestedPreviewScreen: null,
           tutorialResetConfirm: false,
@@ -881,7 +884,7 @@ export function createEditorStore(api: EditorApi) {
       set({ editingBlocked: blocked });
     },
     setVisualEditMode(active) {
-      set({ visualEditMode: active, ...(active ? {} : { visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualSelectedPlace: null }) });
+      set({ visualEditMode: active, ...(active ? {} : { visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualOptionsTab: 0, visualSelectedPlace: null }) });
     },
     setVisualSelectedId(id) {
       set({
@@ -904,6 +907,9 @@ export function createEditorStore(api: EditorApi) {
     },
     setVisualSplashEntry(entry) {
       set({ visualSplashEntry: Math.max(0, Math.floor(Number.isFinite(entry) ? entry : 0)) });
+    },
+    setVisualOptionsTab(tab) {
+      set({ visualOptionsTab: Math.max(0, Math.floor(Number.isFinite(tab) ? tab : 0)) });
     },
     setVisualSelectedPlace(place) {
       set({ visualSelectedPlace: place });

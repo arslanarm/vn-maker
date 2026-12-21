@@ -108,6 +108,10 @@ pub struct TemplateMeta {
     /// Export never refuses a template for it.
     #[serde(default)]
     pub caption_text_version: u32,
+    /// Preview-only gate for opening a Settings tab from the editor preview.
+    /// Export never refuses a template for it.
+    #[serde(default)]
+    pub options_tab_version: u32,
     pub player_version: String,
 }
 
@@ -136,6 +140,7 @@ impl TemplateMeta {
             scene_transition_scrub_version: SUPPORTED_SCENE_TRANSITION_SCRUB_VERSION,
             still_lead_in_version: SUPPORTED_STILL_LEAD_IN_VERSION,
             caption_text_version: SUPPORTED_CAPTION_TEXT_VERSION,
+            options_tab_version: SUPPORTED_OPTIONS_TAB_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }

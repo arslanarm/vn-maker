@@ -48,12 +48,14 @@ export function previewQuery(
   splashEntry = 0,
   creditsEntry: { part: number; entry: number } | null = null,
   achievementsTab = false,
+  optionsTab = 0,
 ): string {
   if (screen === "extras" && creditsTab) {
     return `screen=extras&tab=credits${creditsEntry ? `&credits_entry=${creditsEntry.part}:${creditsEntry.entry}` : ""}`;
   }
   if (screen === "extras" && achievementsTab) return "screen=extras&tab=achievements";
   if (screen === "help" && helpTab > 0) return `screen=help&help_tab=${helpTab}`;
+  if (screen === "settings" && optionsTab > 0) return `screen=settings&options_tab=${Math.floor(optionsTab)}`;
   if (screen === "splash" && splashEntry > 0) return `screen=splash&splash_entry=${splashEntry}`;
   return screen === "game" ? `screen=game&state=${state}` : `screen=${screen}`;
 }
@@ -91,6 +93,7 @@ export function screenPreviewBase(parts: {
   helpTab?: number;
   splashEntry?: number;
   creditsEntry?: { part: number; entry: number } | null;
+  optionsTab?: number;
   projectJson: string;
   /** The project's theme, not the style being tried on. */
   themeJson: string;
@@ -111,6 +114,7 @@ export function screenPreviewBase(parts: {
     parts.screensJson,
     parts.assetSignature,
     parts.startScene,
+    parts.optionsTab ?? 0,
   ]);
 }
 

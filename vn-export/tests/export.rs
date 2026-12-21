@@ -3168,6 +3168,10 @@ fn effect_scrub_gate_is_preview_only_and_never_refuses_an_export() {
     assert_eq!(vn_export::TemplateMeta::current().caption_text_version, 1);
     assert!(!old.contains("caption_text_version"));
     assert_eq!(meta.caption_text_version, 0);
+    // Opening a Settings tab from the editor preview is the same kind of gate.
+    assert_eq!(vn_export::TemplateMeta::current().options_tab_version, 1);
+    assert!(!old.contains("options_tab_version"));
+    assert_eq!(meta.options_tab_version, 0);
     // ...and exporting with it is never refused: the gate is for the
     // editor's preview only.
     for target in [ExportTarget::Linux, ExportTarget::Web] {
