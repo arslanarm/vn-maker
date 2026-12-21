@@ -158,6 +158,16 @@ export function VisualEditOverlay({
     const quick = state.snapshot?.theme?.quick_bar as { positioning?: unknown } | undefined;
     return quick?.positioning !== undefined && quick?.positioning !== null;
   });
+  // The reverse highlight lives only while the field that lit it is focused
+  // and mounted (#n4hp57nh): a new selection, another screen or leaving the
+  // visual mode clears it. Reset during render, so a field of the new
+  // selection that lights a path in its own effects still wins.
+  const reverseKey = `${active ? 1 : 0}|${screen}|${selected?.hit.id ?? ""}`;
+  const [reverseFor, setReverseFor] = useState(reverseKey);
+  if (reverseFor !== reverseKey) {
+    setReverseFor(reverseKey);
+    if (reverse) setReverse(null);
+  }
   const registryRef = useRef<VisualElementInfo[]>([]);
   const rectsRef = useRef<VisualElementHit[]>([]);
   const sendRef = useRef<

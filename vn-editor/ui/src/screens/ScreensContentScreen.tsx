@@ -51,6 +51,7 @@ import { getLocale } from "../i18n";
 import { DetailsFold } from "../components/DetailsFold";
 import { t, tp } from "../i18n";
 import { useEditor } from "../store";
+import { useFocusPathSender } from "../visual/focus-path";
 
 function focusBase(field: string): string {
   if (field.startsWith("extras_order")) return "extras_order";
@@ -410,6 +411,8 @@ export function ScreensContentScreen() {
   // Each action finds the drawn entry again in the store's screens (#n4dmst45).
   const store = contentActionsNow(useEditor.getState(), screens, storedScreens);
 
+  const focusPath = useFocusPathSender(null);
+
   const fieldProps = (base: string) => ({
     "data-screens-field": base,
     className: focused === base ? "screens-item focused" : "screens-item",
@@ -422,13 +425,13 @@ export function ScreensContentScreen() {
         const node = (event.target as HTMLElement).closest<HTMLElement>("[data-screens-field]");
         const path = node?.dataset.screensField;
         if (path) {
-          window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: { kind: "screens", path } }));
+          focusPath(path, "screens");
         }
       }}
       onBlurCapture={(event) => {
         const next = event.relatedTarget as HTMLElement | null;
         if (next && event.currentTarget.contains(next)) return;
-        window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: null }));
+        focusPath(null, "screens");
       }}
     >
       <div className="panel">
