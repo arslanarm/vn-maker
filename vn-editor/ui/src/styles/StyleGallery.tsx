@@ -12,6 +12,8 @@ import { StillImage } from "../visual/StillImage";
 import { stillCard } from "../visual/stillRules";
 import type { PreviewGameState, PreviewScreenId } from "../screens/preview-intent";
 import { styledTheme, useStyleStills } from "./styleStills";
+import { fileFateText } from "./fileFates";
+import { drawnColors } from "./drawnColors";
 import {
   BUNDLED_STYLE_IDS,
   STYLE_LICENSES,
@@ -63,7 +65,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
   const [selected, setSelected] = useState<StylePreset | null>(null);
   const [hovered, setHovered] = useState<StylePreset | null>(null);
   /** `base`: the store's theme the merge was built on (#ywu3cd6a). */
-  const [merged, setMerged] = useState<{ id: string; theme: Theme; issues: Issue[]; base: Theme | null } | null>(null);
+  const [merged, setMerged] = useState<{ id: string; theme: Theme; issues: Issue[]; kept: string[]; replaced: string[]; base: Theme | null } | null>(null);
   const [previewError, setPreviewError] = useState<unknown>(null);
   const [status, setStatus] = useState<string | null>(null);
   // The pictures the old look left when a style was applied (#w3djrmeg),
@@ -150,7 +152,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
     void styledTheme(active, theme, assetPaths, snapshotTheme)
       .then((result) => {
         if (cancelled || current !== token.current) return;
-        setMerged({ id: active.id, theme: result.theme, issues: result.issues, base: snapshotTheme });
+        setMerged({ id: active.id, theme: result.theme, issues: result.issues, kept: result.kept, replaced: result.replaced, base: snapshotTheme });
         setPreviewError(null);
         onPreview(result.theme);
       })
@@ -428,6 +430,8 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
   }
 
   const detail = selected;
+  /** What the style keeps of the project's files and what it replaces. */
+  const fates = merged && detail && merged.id === detail.id ? fileFateText(merged.kept, merged.replaced) : null;
   const detailBuiltIn = detail ? bundled.some((item) => item.id === detail.id) : false;
   const detailIssues = detail && merged && merged.id === detail.id ? merged.issues : [];
   const detailMissing = styleMissingAssetsFromIssues(detailIssues);
@@ -513,7 +517,11 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
       {detail && (
         <StagePortal>
           <div className="style-tryon-bar" data-testid="style-tryon-bar" role="status">
-            <span>{t("visual.styleTrying", { name: presetDisplayName(detail, detailBuiltIn) })}</span>
+            <span className="style-tryon-text">
+              <span>{t("visual.styleTrying", { name: presetDisplayName(detail, detailBuiltIn) })}</span>
+              {fates?.kept && <small data-testid="style-tryon-kept">{fates.kept}</small>}
+              {fates?.replaced && <small data-testid="style-tryon-replaced">{fates.replaced}</small>}
+            </span>
             <button type="button" className="small" data-testid="style-cancel" onClick={cancelDraft}>
               {t("common.cancel")}
             </button>
@@ -668,39 +676,16 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
 
 /** Drawn stand-in for a style card without a still. */
 function drawnWindow(preset: StylePreset) {
+  const colors = drawnColors(preset);
   return (
-    <span
-      className="style-thumb-drawn"
-      style={{
-        background: swatchColor(preset, "title.background_color", "#1a0e18"),
-        fontFamily: styleFontFamily(preset),
-      }}
-    >
-      <span
-        className="style-thumb-title"
-        style={{ color: swatchColor(preset, "title.title_text.color", "#e4eaf8") }}
-      >
+    <span className="style-thumb-drawn" style={{ background: colors.background, fontFamily: styleFontFamily(preset) }}>
+      <span className="style-thumb-title" style={{ color: colors.title }}>
         Aa
       </span>
-      <span
-        className="style-thumb-window"
-        style={{
-          background: swatchColor(preset, "dialogue.box.color", "#080a12"),
-          color: swatchColor(preset, "dialogue.text.color", "#f6e7cf"),
-          borderColor: swatchColor(preset, "dialogue.box.border.color", "#7896d2"),
-        }}
-      >
-        The day begins…
+      <span className="style-thumb-window" style={{ background: colors.box, color: colors.text, borderColor: colors.border }}>
+        {t("visual.styleSample")}
       </span>
     </span>
   );
 }
 
-function swatchColor(preset: StylePreset, path: string, fallback: string): string {
-  let value: unknown = preset.theme;
-  for (const key of path.split(".")) {
-    if (typeof value !== "object" || value === null) return fallback;
-    value = (value as Record<string, unknown>)[key];
-  }
-  return typeof value === "string" ? value : fallback;
-}

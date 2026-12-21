@@ -1287,6 +1287,8 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .style-thumb-window { position: relative; width: 86%; min-height: 24px; border: 1px solid; border-radius: 3px; padding: 3px 6px; font-size: 10px; line-height: 1.25; display: flex; align-items: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .style-tryon-bar { position: absolute; z-index: 80; left: 50%; top: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 8px; background: #171718ee; border: 1px solid #55555c; color: #f0efec; font-size: 12px; box-shadow: 0 8px 24px #000a; white-space: nowrap; }
 .style-tryon-bar span { font-weight: 500; }
+.style-tryon-bar .style-tryon-text { display: flex; flex-direction: column; gap: 1px; }
+.style-tryon-bar .style-tryon-text small { font-size: 11px; font-weight: 400; color: #c9c8c4; white-space: normal; max-width: 420px; }
 /* R7 selected overlay is violet and label sits at the element */
 .v2-shell .v2-stage .visual-box.selected { border-color: #c9a2ff !important; background: rgb(201 162 255 / .12) !important; }
 .v2-shell .v2-stage .visual-box.selected.item, .v2-shell .v2-stage .visual-box.selected.item:hover, .v2-shell .v2-stage .visual-item-frame { border: 1px solid var(--v2-here) !important; background: color-mix(in srgb, var(--v2-here) 12%, transparent) !important; }
@@ -1502,7 +1504,10 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
   .v2-shell .v2-next { flex: 0 1 auto; min-width: 0; max-width: 100%; flex-wrap: wrap; white-space: normal; position: static; }
   .v2-shell .v2-moment-card { width: 116px; height: 58px; min-height: 0; padding: 3px; gap: 0; }
   .v2-shell .v2-moment-pic { height: 100%; }
-  .v2-shell .v2-moment-tx, .v2-shell .v2-moment-chips { display: none; }
+  .v2-shell .v2-moment-chips { display: none; }
+  /* The card's words are the editor's, in its own colours, on a band over the
+     picture: readable under any game style (#cy9e4fyb). */
+  .v2-shell .v2-moment-tx { position: absolute; left: 3px; right: 3px; bottom: 3px; z-index: 1; padding: 1px 4px; border-radius: 0 0 4px 4px; background: #19191b; color: var(--v2-ink); font-size: 10.5px; line-height: 14px; }
   .v2-shell .v2-new-moment { width: 100px; height: 58px; }
   .v2-shell .v2-moment-plus { top: 19px; }
 }
@@ -2353,9 +2358,10 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .camera-aim-fields .v2-field { width: 68px; min-width: 68px; flex: 0 0 68px; }
 .camera-actions { display: flex; gap: 6px; padding: 6px 10px; }
 .camera-actions .v2-button { flex: 1; }
-/* Compact strip (≤1360 px wide or ≤780 px high): only the chosen card shows its effect chips, as icons over its picture. */
+/* Compact strip (≤1360 px wide or ≤780 px high): only the chosen card shows its effect chips, as icons over its picture,
+   at its top beside the number: the card's words keep the band at the bottom (#cy9e4fyb). */
 @media (max-width: 1360px), (max-height: 780px) {
-  .v2-shell .v2-moment-col.active .v2-moment-chips.v2-chips-over { display: flex; bottom: 4px; left: 4px; right: 4px; height: 16px; }
+  .v2-shell .v2-moment-col.active .v2-moment-chips.v2-chips-over { display: flex; top: 4px; bottom: auto; left: 22px; right: 22px; height: 16px; }
   .v2-shell .v2-moment-col.active .v2-chips-over i.v2-chip { display: none; }
   .v2-shell .v2-moment-col.active .v2-chips-over button.v2-chip-effect { font-size: 0; gap: 0; padding: 0 3px; background: #1f1f21e6; box-shadow: 0 0 0 1px var(--v2-line); }
   .v2-shell .v2-moment-col.active .v2-chips-over button.v2-chip-effect.open { background: var(--v2-here); }

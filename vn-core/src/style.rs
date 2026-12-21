@@ -11,13 +11,23 @@
 //!
 //! `merge_theme_patch` merges objects leaf-wise; arrays (such as
 //! `title.decorations` / `menus.chrome.decorations`) are replaced as a whole.
+//!
+//! **What a style owns** (#cy9e4fyb): every look field it carries — colours,
+//! sizes, layout — and the frames its words sit on (button, box, plate, tab,
+//! card, arrow, slider pictures): a built-in style clears inherited frames so
+//! its text colours stay readable. It also owns any file it brings itself.
+//! **What stays the artist's:** the pictures, sounds and fonts that are the
+//! game's own (`artist_file_fields`: title background, logo and music, menu
+//! backgrounds, window icon, UI sounds, custom fonts). A style's `null` there
+//! means "no file of mine", never "erase yours": only a style that brings its
+//! own file replaces the artist's.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::error::{FormatError, Result};
 use crate::model::is_valid_id;
-use crate::theme::{Theme, THEME_VERSION};
+use crate::theme::{validated_asset_color_paths, Theme, THEME_VERSION};
 use crate::validate::{AssetIndex, Issue};
 
 pub const STYLE_FILE: &str = "style.vnstyle.json";
@@ -182,6 +192,10 @@ pub struct StyleApplication {
     pub theme: Theme,
     /// All `theme::validate` issues for the merged theme against the project.
     pub issues: Vec<Issue>,
+    /// The artist's files the style leaves as they are, by theme field.
+    pub kept: Vec<String>,
+    /// The artist's files the style swaps for its own, by theme field.
+    pub replaced: Vec<String>,
 }
 
 impl StylePreset {
@@ -383,30 +397,118 @@ fn validate_patch_shape(patch: &Value) -> Result<()> {
     Ok(())
 }
 
-fn merge_json(base: &mut Value, patch: Value) {
+/// A file field that is the game's own rather than a frame of the style.
+fn is_game_file(path: &str) -> bool {
+    matches!(
+        path,
+        "title.background"
+            | "title.logo"
+            | "title.music"
+            | "screen.icon"
+            | "dialogue.typewriter_sound.path"
+    ) || path.starts_with("menus.background_images.")
+        || path.contains(".sounds.")
+}
+
+/// Theme fields whose file is the artist's and stays when a style is applied:
+/// the game's own pictures, music and sounds that `theme::validate` checks,
+/// and the three custom fonts.
+pub fn artist_file_fields() -> &'static [String] {
+    static FIELDS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    FIELDS.get_or_init(|| {
+        let mut fields: Vec<String> = validated_asset_color_paths()
+            .images
+            .into_iter()
+            .filter(|path| is_game_file(path))
+            .collect();
+        fields.extend(["fonts.dialogue", "fonts.name", "fonts.ui"].map(String::from));
+        fields.sort();
+        fields.dedup();
+        fields
+    })
+}
+
+fn is_artist_file(path: &str) -> bool {
+    artist_file_fields()
+        .binary_search_by(|field| field.as_str().cmp(path))
+        .is_ok()
+}
+
+fn merge_json(base: &mut Value, patch: Value, path: &str) {
     match (base, patch) {
         (Value::Object(base), Value::Object(patch)) => {
             for (key, value) in patch {
+                let child = if path.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{path}.{key}")
+                };
                 match base.get_mut(&key) {
-                    Some(slot) => merge_json(slot, value),
+                    Some(slot) => merge_json(slot, value, &child),
                     None => {
                         base.insert(key, value);
                     }
                 }
             }
         }
+        // The style has no file here: the artist's own stays.
+        (slot, Value::Null) if !slot.is_null() && is_artist_file(path) => {}
         (slot, value) => *slot = value,
     }
 }
 
+fn value_at<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
+    path.split('.').try_fold(value, |node, key| node.get(key))
+}
+
+/// What a style does to the files of `base`: the artist's own files it keeps,
+/// and the files it replaces — an artist's file swapped for the style's own,
+/// or a frame picture the style clears or changes. Theme field paths.
+fn file_fates(base: &Value, merged: &Value) -> (Vec<String>, Vec<String>) {
+    static FILES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    let files = FILES.get_or_init(|| {
+        let mut files: Vec<String> = validated_asset_color_paths()
+            .images
+            .into_iter()
+            .filter(|path| !path.contains('['))
+            .chain(artist_file_fields().iter().cloned())
+            .collect();
+        files.sort();
+        files.dedup();
+        files
+    });
+    let mut kept = Vec::new();
+    let mut replaced = Vec::new();
+    for field in files {
+        let Some(mine) = value_at(base, field).filter(|value| !value.is_null()) else {
+            continue;
+        };
+        let same = value_at(merged, field) == Some(mine);
+        if same && is_artist_file(field) {
+            kept.push(field.clone());
+        } else if !same {
+            replaced.push(field.clone());
+        }
+    }
+    (kept, replaced)
+}
+
+/// The merged theme, with the files the patch kept and replaced.
+struct Merged {
+    theme: Theme,
+    kept: Vec<String>,
+    replaced: Vec<String>,
+}
+
 /// Deterministically merge a look patch over a theme. Objects merge leaf-wise;
-/// arrays (e.g. decorations) are replaced as a whole. The patch itself is
+/// arrays (e.g. decorations) are replaced as a whole; a `null` never clears
+/// one of the artist's own files (`artist_file_fields`). The patch itself is
 /// validated for allowed look keys and partial theme shape.
 fn merge_theme_patch_inner(
     base: &Theme,
     patch: &Value,
     metadata_version: Option<u32>,
-) -> Result<Theme> {
+) -> Result<Merged> {
     reject_style_theme_version(patch)?;
     let from = effective_style_theme_version(metadata_version, patch)?;
     let patch = migrate_style_patch(patch.clone(), from)?;
@@ -414,17 +516,24 @@ fn merge_theme_patch_inner(
     validate_patch_shape(&patch)?;
     let mut value =
         serde_json::to_value(base).map_err(|error| serialize_error(error.to_string()))?;
-    merge_json(&mut value, patch);
-    serde_json::from_value(value).map_err(|error| {
+    let before = value.clone();
+    merge_json(&mut value, patch, "");
+    let (kept, replaced) = file_fates(&before, &value);
+    let theme = serde_json::from_value(value).map_err(|error| {
         parse_error(format!(
             "merged theme: {}",
             error.to_string().trim_start_matches("theme.json: ")
         ))
+    })?;
+    Ok(Merged {
+        theme,
+        kept,
+        replaced,
     })
 }
 
 pub fn merge_theme_patch(base: &Theme, patch: &Value) -> Result<Theme> {
-    merge_theme_patch_inner(base, patch, None)
+    merge_theme_patch_inner(base, patch, None).map(|merged| merged.theme)
 }
 
 /// Merge a preset over `base` and validate the result with `theme::validate`.
@@ -435,9 +544,18 @@ pub fn apply_style_preset(
     assets: &AssetIndex,
 ) -> Result<StyleApplication> {
     preset.validate_schema()?;
-    let theme = merge_theme_patch_inner(base, &preset.theme, preset.theme_version)?;
+    let Merged {
+        theme,
+        kept,
+        replaced,
+    } = merge_theme_patch_inner(base, &preset.theme, preset.theme_version)?;
     let issues = crate::theme::validate(&theme, assets);
-    Ok(StyleApplication { theme, issues })
+    Ok(StyleApplication {
+        theme,
+        issues,
+        kept,
+        replaced,
+    })
 }
 
 /// Validate a preset on top of the default theme against project assets.
@@ -705,7 +823,12 @@ mod tests {
             applied.issues
         );
         let theme = applied.theme;
-        assert!(theme.title.background.is_none(), "{} on {label}", preset.id);
+        // The game's own pictures stay the artist's (#cy9e4fyb); frames go.
+        assert_eq!(
+            theme.title.background, base.title.background,
+            "{} on {label}",
+            preset.id
+        );
         assert!(
             theme.dialogue.r#box.image.is_none(),
             "{} on {label}",
@@ -716,12 +839,9 @@ mod tests {
             "{} on {label}",
             preset.id
         );
-        assert!(
-            theme.menus.background_images.pause.is_none()
-                && theme.menus.background_images.save.is_none()
-                && theme.menus.background_images.load.is_none()
-                && theme.menus.background_images.settings.is_none()
-                && theme.menus.background_images.backlog.is_none(),
+        assert_eq!(
+            serde_json::to_value(&theme.menus.background_images).unwrap(),
+            serde_json::to_value(&base.menus.background_images).unwrap(),
             "{} on {label}",
             preset.id
         );
@@ -1005,7 +1125,7 @@ mod tests {
     }
 
     #[test]
-    fn bundled_presets_clear_inherited_images_under_preset_text_colours() {
+    fn bundled_presets_clear_inherited_frames_but_keep_the_games_own_pictures() {
         let heavy = image_heavy_theme();
         let demo = demo_theme();
         let sunbeam = last_sunbeam_theme();
@@ -1326,5 +1446,145 @@ mod tests {
             assert_eq!(preset.theme, raw["theme"], "bundled preset {id} changed");
             assert!(!preset.theme.to_string().contains("settings_art"));
         }
+    }
+
+    /// A theme with the artist's own files: title background, logo and music,
+    /// a menu background, a click sound and a custom dialogue font, plus a
+    /// button frame (which a style owns).
+    fn artist_theme() -> Theme {
+        use crate::theme::FontSpec;
+        let mut theme = demo_theme();
+        theme.title.background = Some("assets/images/bg_rooftop.png".into());
+        theme.title.logo = Some("assets/images/anna_neutral.png".into());
+        theme.title.music = Some("assets/audio/theme.ogg".into());
+        theme.menus.background_images.pause = Some("assets/images/bg_hallway.png".into());
+        theme.menus.button.sounds.click = Some("assets/audio/ui_click.ogg".into());
+        theme.fonts.dialogue = Some(FontSpec {
+            path: "assets/fonts/LiberationSerif-Regular.ttf".into(),
+            license: "assets/fonts/LiberationSerif-LICENSE.txt".into(),
+            ..FontSpec::default()
+        });
+        theme.title.button.normal.image = Some("assets/images/theme_button.png".into());
+        theme
+    }
+
+    #[test]
+    fn style_owns_look_and_frames_the_artist_keeps_the_games_own_files() {
+        let fields = artist_file_fields();
+        for field in [
+            "title.background",
+            "title.logo",
+            "title.music",
+            "screen.icon",
+            "menus.background_images.pause",
+            "menus.button.sounds.click",
+            "dialogue.typewriter_sound.path",
+            "fonts.dialogue",
+            "fonts.name",
+            "fonts.ui",
+        ] {
+            assert!(fields.iter().any(|f| f == field), "{field} is the artist's");
+        }
+        for field in [
+            "title.button.normal.image",
+            "dialogue.box.image",
+            "dialogue.name.plate.image",
+            "title.background_color",
+        ] {
+            assert!(!fields.iter().any(|f| f == field), "{field} is the style's");
+        }
+
+        let base = artist_theme();
+        for preset in bundled_presets() {
+            let applied = preset.apply(&base, &demo_assets()).unwrap();
+            let theme = &applied.theme;
+            assert_eq!(
+                theme.title.background, base.title.background,
+                "{}",
+                preset.id
+            );
+            assert_eq!(theme.title.logo, base.title.logo, "{}", preset.id);
+            assert_eq!(theme.title.music, base.title.music, "{}", preset.id);
+            assert_eq!(
+                theme.menus.background_images.pause, base.menus.background_images.pause,
+                "{}",
+                preset.id
+            );
+            assert_eq!(
+                theme.menus.button.sounds.click, base.menus.button.sounds.click,
+                "{}",
+                preset.id
+            );
+            assert_eq!(theme.fonts.dialogue, base.fonts.dialogue, "{}", preset.id);
+            // The style's own look and frames do apply.
+            assert_eq!(
+                serde_json::to_value(&theme.title.background_color).unwrap(),
+                preset.theme["title"]["background_color"],
+                "{}",
+                preset.id
+            );
+            assert!(theme.title.button.normal.image.is_none(), "{}", preset.id);
+            // Only frames are replaced (the demo's button and box pictures).
+            assert!(
+                applied
+                    .replaced
+                    .iter()
+                    .any(|f| f == "title.button.normal.image"),
+                "{}: {:?}",
+                preset.id,
+                applied.replaced
+            );
+            for field in &applied.replaced {
+                assert!(!is_artist_file(field), "{}: {field}", preset.id);
+                assert!(
+                    field.ends_with(".image"),
+                    "{}: {field} is a frame",
+                    preset.id
+                );
+            }
+            for field in [
+                "fonts.dialogue",
+                "menus.background_images.pause",
+                "menus.button.sounds.click",
+                "title.background",
+                "title.logo",
+                "title.music",
+            ] {
+                assert!(
+                    applied.kept.iter().any(|f| f == field),
+                    "{}: {field} in {:?}",
+                    preset.id,
+                    applied.kept
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_style_that_brings_its_own_file_replaces_the_artists() {
+        let base = artist_theme();
+        let mut preset = sample_preset();
+        preset.theme = json!({
+            "title": { "background": "assets/images/bg_hallway.png", "logo": null },
+            "fonts": { "dialogue": null }
+        });
+        let applied = preset.apply(&base, &demo_assets()).unwrap();
+        assert_eq!(
+            applied.theme.title.background.as_deref(),
+            Some("assets/images/bg_hallway.png")
+        );
+        assert_eq!(applied.theme.title.logo, base.title.logo);
+        assert_eq!(applied.theme.fonts.dialogue, base.fonts.dialogue);
+        assert_eq!(applied.replaced, vec!["title.background".to_string()]);
+        assert!(applied.kept.iter().any(|f| f == "title.logo"));
+        assert!(applied.kept.iter().any(|f| f == "fonts.dialogue"));
+        // An empty theme has no files of the artist's to keep or replace.
+        let fresh = preset.apply(&Theme::default(), &demo_assets()).unwrap();
+        assert!(
+            fresh.kept.is_empty() && fresh.replaced.is_empty(),
+            "{:?} {:?}",
+            fresh.kept,
+            fresh.replaced
+        );
     }
 }

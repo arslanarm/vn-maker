@@ -33,6 +33,10 @@ export interface StyleMetadata {
 export interface MergedStylePreview {
   theme: Theme;
   issues: Issue[];
+  /** The artist's own files (theme fields) the style leaves as they are. */
+  kept: string[];
+  /** The artist's own files the style swaps for files it brings. */
+  replaced: string[];
 }
 
 let wasmReady: Promise<unknown> | null = null;
@@ -74,6 +78,8 @@ export async function mergeStylePreset(
   return {
     theme: result.theme as Theme,
     issues: Array.isArray(result.issues) ? (result.issues as Issue[]) : [],
+    kept: Array.isArray(result.kept) ? (result.kept as string[]) : [],
+    replaced: Array.isArray(result.replaced) ? (result.replaced as string[]) : [],
   };
 }
 

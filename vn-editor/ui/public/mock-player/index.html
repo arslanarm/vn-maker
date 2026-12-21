@@ -1055,10 +1055,8 @@
           const context = canvas.getContext("2d");
           context.fillStyle = (what.theme && what.theme.title && what.theme.title.background_color) || "#1b2740";
           context.fillRect(0, 0, canvas.width, canvas.height);
-          context.fillStyle = "#f6e7cf";
-          context.font = canvas.width / 12 + "px sans-serif";
-          // Low on the picture: the card's number sits in its top-left corner.
-          context.fillText(what.name.slice(0, 24), canvas.width / 16, canvas.height * 0.72);
+          // No words on the picture: the card says what the moment is in the
+          // editor's own colours (#cy9e4fyb), whatever the style.
           const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.8));
           const bytes = await blob.arrayBuffer();
           window.parent.postMessage(Object.assign(reply, { bytes }), "*", [bytes]);

@@ -17,7 +17,7 @@ export async function styledTheme(
   const next = { ...merged.theme } as Theme;
   if (saved?.strings !== undefined) next.strings = saved.strings;
   else if (saved !== null) delete next.strings;
-  return { theme: next, issues: merged.issues };
+  return { ...merged, theme: next };
 }
 
 /** What to ask the player for each style card: the screen on the stage in that

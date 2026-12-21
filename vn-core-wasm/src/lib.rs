@@ -405,7 +405,10 @@ pub fn validate_style(style_json: &str, assets: Vec<String>) -> String {
 }
 
 /// Merge a style preset over a theme and validate the result. Returns
-/// `{"theme": <Theme>, "issues": [Issue, ...]}` or `{"error": "..."}`.
+/// `{"theme": <Theme>, "issues": [Issue, ...], "kept": [field, ...],
+/// "replaced": [field, ...]}` or `{"error": "..."}`. `kept`/`replaced` name
+/// the artist's own files (title background, logo, fonts…) the style leaves
+/// or swaps for its own.
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn merge_style(style_json: &str, theme_json: &str, assets: Vec<String>) -> String {
     let preset = match vn_core::style::StylePreset::from_json(style_json) {
@@ -418,7 +421,13 @@ pub fn merge_style(style_json: &str, theme_json: &str, assets: Vec<String>) -> S
     };
     let index = AssetIndex::from_paths(assets);
     match vn_core::style::apply_style_preset(&base, &preset, &index) {
-        Ok(applied) => json!({ "theme": applied.theme, "issues": applied.issues }).to_string(),
+        Ok(applied) => json!({
+            "theme": applied.theme,
+            "issues": applied.issues,
+            "kept": applied.kept,
+            "replaced": applied.replaced,
+        })
+        .to_string(),
         Err(error) => error_json(error),
     }
 }
