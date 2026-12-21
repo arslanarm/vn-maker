@@ -200,7 +200,7 @@ test("cards keep their stand-ins with a player that draws no stills", async ({ p
   await page.getByRole("button", { name: "Screens", exact: true }).click();
   await page.getByRole("button", { name: "Styles", exact: true }).click();
   await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
-  await expect(page.getByTestId("style-card-paper").locator(".style-thumb-window")).toBeVisible();
+  await expect(page.getByTestId("style-thumb-drawn-paper")).toBeVisible();
   await expect(page.locator('[data-still="1"]')).toHaveCount(0);
   expect(await log(page)).toEqual([]);
 });

@@ -21,6 +21,7 @@ const UI = {
     keeps: "Kept: title background, logo",
     frames: "Replaced: button and dialogue-box frames — your pictures stay in the Library",
     imported: "Replaced: logo — your pictures stay in the Library",
+    mine: "Replaced: title background — your pictures stay in the Library",
   },
   ru: {
     open: "Открыть демо-проект",
@@ -29,6 +30,7 @@ const UI = {
     keeps: "Останутся ваши: фон титула, логотип",
     frames: "Заменит: рамки кнопок и окна диалога — ваши картинки останутся в Библиотеке",
     imported: "Заменит: логотип — ваши картинки останутся в Библиотеке",
+    mine: "Заменит: фон титула — ваши картинки останутся в Библиотеке",
   },
 } as const;
 const STYLES = ["classic_night", "paper", "high_contrast", "warm_ink", "arcade_blue", "mono"];
@@ -127,6 +129,61 @@ for (const lang of ["en", "ru"] as const) {
     await expect(page.getByTestId("style-apply")).toBeEnabled();
     await page.getByTestId("style-apply").click();
     await expect.poll(() => own(page)).toEqual({ background: BACKGROUND, logo: "assets/images/mira_neutral.png", font: FONT, frame: FRAME });
+  });
+
+  test(`a My styles round-trip brings the files it was saved with (${lang})`, async ({ page }) => {
+    await openWithOwnFiles(page, lang);
+    await page.getByTestId("style-save-open").click();
+    await page.getByTestId("style-save-name").fill("Mine");
+    await page.getByTestId("style-save-license").selectOption("CC0-1.0");
+    await page.getByTestId("style-save-submit").click();
+    await expect(page.getByTestId("style-my-styles").getByTestId("style-card-mine")).toBeVisible();
+    // The artist then picks another title background.
+    await page.evaluate(() => {
+      const state = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState();
+      const theme = state.snapshot!.theme!;
+      state.updateTheme({ ...theme, title: { ...theme.title, background: "assets/images/bg_rooftop.png" } });
+    });
+    await expect.poll(async () => (await own(page)).background).toBe("assets/images/bg_rooftop.png");
+    await clickCard(page, "mine");
+    // The saved style brings its own title background: the bar says it replaces the artist's.
+    await expect(page.getByTestId("style-tryon-replaced")).toHaveText(UI[lang].mine);
+    await expect(page.getByTestId("style-apply")).toBeEnabled();
+    await page.getByTestId("style-apply").click();
+    await expect.poll(() => own(page)).toEqual({ background: BACKGROUND, logo: LOGO, font: FONT, frame: FRAME });
+  });
+
+  test(`a style's own picture is its: the next style clears it, unless the artist picked one (${lang})`, async ({ page }) => {
+    await openWithOwnFiles(page, lang);
+    // The artist has no title background of their own.
+    await page.evaluate(() => {
+      const state = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState();
+      const theme = state.snapshot!.theme!;
+      state.updateTheme({ ...theme, title: { ...theme.title, background: null } });
+    });
+    await expect.poll(async () => (await own(page)).background).toBeNull();
+    const file = test.info().outputPath("with-art.vnstyle.json");
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ style_version: 1, id: "with_art", name: "With art", license: "CC0-1.0", theme: { title: { background: "assets/images/bg_rooftop.png" } } }),
+    );
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByTestId("style-import").click();
+    await (await chooser).setFiles(file);
+    await expect(page.getByTestId("style-detail")).toHaveAttribute("data-style-id", "with_art");
+    // Nothing of the artist's is replaced: they had no background.
+    await expect(page.getByTestId("style-tryon-replaced")).toHaveCount(0);
+    await expect(page.getByTestId("style-apply")).toBeEnabled();
+    await page.getByTestId("style-apply").click();
+    await expect.poll(async () => (await own(page)).background).toBe("assets/images/bg_rooftop.png");
+
+    // Paper next: the last style's picture goes, and the bar doesn't call it the artist's.
+    await clickCard(page, "paper");
+    await expect(page.getByTestId("style-tryon-kept")).not.toContainText(lang === "ru" ? "фон титула" : "title background");
+    await page.getByTestId("style-apply").click();
+    await expect.poll(async () => (await own(page)).background).toBeNull();
+    // Its logo and font were the artist's: they stay.
+    expect(await own(page)).toEqual({ background: null, logo: LOGO, font: FONT, frame: null });
   });
 
   test(`every built-in style keeps the artist's title background and logo; Undo/Redo still work (${lang})`, async ({ page }) => {

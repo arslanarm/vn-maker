@@ -13,6 +13,8 @@ export class StageStills {
   private pictures = new Map<string, string>();
   /** Content key last seen for a card. */
   private keys = new Map<string, string>();
+  /** Cards whose last request got no picture (refused or timed out). */
+  private failed = new Set<string>();
   /** Requests not sent yet, by card; a newer one takes the older one's place. */
   private waiting = new Map<string, { request: StillRequest; done: Promise<void> }>();
   private queue: Promise<unknown> = Promise.resolve();
@@ -63,6 +65,11 @@ export class StageStills {
     return (key !== undefined && this.pictures.get(key)) || null;
   }
 
+  /** The card's last request got no picture: its stand-in stops waiting. */
+  hasFailed(card: string): boolean {
+    return this.failed.has(card);
+  }
+
   /** Bring the card's picture up to date. The player decides by content whether
    * anything has to be drawn or sent. */
   request(card: string, request: StillRequest): Promise<void> {
@@ -87,6 +94,7 @@ export class StageStills {
     for (const url of this.pictures.values()) this.dropUrl(url);
     this.pictures.clear();
     this.keys.clear();
+    this.failed.clear();
     this.refresh();
   }
 
@@ -98,11 +106,14 @@ export class StageStills {
     const answer = await client.still({ ...stillForPlayer(request, this.leadIn), have });
     // A player that was replaced meanwhile may have answered about old content;
     // the new one was asked by the same card again.
-    if (!answer || client !== this.client) return;
-    if (answer === "refused") {
-      if (this.keys.delete(card)) this.notify();
+    if (client !== this.client) return;
+    if (!answer || answer === "refused") {
+      if (answer === "refused") this.keys.delete(card);
+      this.failed.add(card);
+      this.notify();
       return;
     }
+    if (this.failed.delete(card)) this.notify();
     this.keep(card, answer);
   }
 

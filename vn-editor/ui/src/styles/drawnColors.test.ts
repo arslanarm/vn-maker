@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { StylePreset } from "../api/types";
 import { drawnColors } from "./drawnColors";
 
-// #cy9e4fyb (QA P2-5): a style card's sample words are readable on the style's
-// own colours, for every built-in style.
+// #cy9e4fyb (QA P2-5): a style card's stand-in, until its still comes, is
+// drawn in the style's own colours (no words), for every built-in style.
 
 const PRESETS = path.resolve(__dirname, "../../../../presets");
 
@@ -28,13 +28,15 @@ describe("style card samples (#cy9e4fyb)", () => {
   });
 
   for (const file of files) {
-    it(`${file}: sample words and title are at least 4.5:1 on the style's colours`, () => {
+    it(`${file}: the stand-in is drawn in the style's own colours, its button set off from the background`, () => {
       const preset = JSON.parse(fs.readFileSync(path.join(PRESETS, file), "utf8")) as StylePreset;
       const colors = drawnColors(preset);
-      // Every colour is the style's own, not a stand-in.
-      for (const value of Object.values(colors)) expect(value).toMatch(/^#[0-9a-fA-F]{6}$/);
-      expect(contrast(colors.text, colors.box)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(colors.title, colors.background)).toBeGreaterThanOrEqual(4.5);
+      // Every colour is the style's own, not a stand-in's default.
+      expect(colors.background).toBe((preset.theme as any).title.background_color);
+      expect(colors.button).toBe((preset.theme as any).title.button.normal.color);
+      expect(colors.accent).toBe((preset.theme as any).title.button.normal.border.color);
+      // The button's border shows on the background.
+      expect(contrast(colors.accent, colors.background)).toBeGreaterThanOrEqual(1.3);
     });
   }
 });

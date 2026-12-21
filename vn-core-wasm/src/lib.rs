@@ -408,19 +408,34 @@ pub fn validate_style(style_json: &str, assets: Vec<String>) -> String {
 /// `{"theme": <Theme>, "issues": [Issue, ...], "kept": [field, ...],
 /// "replaced": [field, ...]}` or `{"error": "..."}`. `kept`/`replaced` name
 /// the artist's own files (title background, logo, fonts…) the style leaves
-/// or swaps for its own.
+/// or swaps for its own. `previous_json`: the style the theme wears now, if
+/// known; the files it brought are not the artist's.
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub fn merge_style(style_json: &str, theme_json: &str, assets: Vec<String>) -> String {
+pub fn merge_style(
+    style_json: &str,
+    theme_json: &str,
+    assets: Vec<String>,
+    previous_json: Option<String>,
+) -> String {
     let preset = match vn_core::style::StylePreset::from_json(style_json) {
         Ok(preset) => preset,
         Err(error) => return error_json(error),
+    };
+    // The style the theme wears now: the files it brought are its, not the artist's.
+    let previous = match previous_json
+        .as_deref()
+        .map(vn_core::style::StylePreset::from_json)
+    {
+        None => None,
+        Some(Ok(previous)) => Some(previous),
+        Some(Err(error)) => return error_json(error),
     };
     let base = match parse_theme_input(theme_json) {
         Ok(theme) => theme,
         Err(error) => return error_json(error),
     };
     let index = AssetIndex::from_paths(assets);
-    match vn_core::style::apply_style_preset(&base, &preset, &index) {
+    match vn_core::style::apply_style_preset_after(&base, &preset, previous.as_ref(), &index) {
         Ok(applied) => json!({
             "theme": applied.theme,
             "issues": applied.issues,

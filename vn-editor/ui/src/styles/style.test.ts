@@ -268,4 +268,22 @@ describe("style gallery helpers", () => {
     expect(activeStylePreset(theme, [paper])?.id).toBe("paper");
     expect(activeStylePreset({ ...theme, dialogue: { box: { color: "#000000" } } }, [paper])).toBeNull();
   });
+
+  it("still sees the style once applied over the artist's own files, which its null leaves (#cy9e4fyb)", () => {
+    const paper = {
+      style_version: 1,
+      id: "paper",
+      name: "Paper",
+      license: "CC0-1.0",
+      theme: { title: { background_color: "#e8dcc6", background: null, button: { normal: { image: null } } }, fonts: { dialogue: null } },
+    };
+    const applied = {
+      title: { background_color: "#e8dcc6", background: "assets/images/own.png", button: { normal: {} } },
+      fonts: { dialogue: { path: "assets/fonts/own.ttf" } },
+    };
+    expect(activeStylePreset(applied, [paper])?.id).toBe("paper");
+    // A frame is the style's: the artist's own button picture means another look.
+    const framed = { ...applied, title: { ...applied.title, button: { normal: { image: "assets/images/own_button.png" } } } };
+    expect(activeStylePreset(framed, [paper])).toBeNull();
+  });
 });

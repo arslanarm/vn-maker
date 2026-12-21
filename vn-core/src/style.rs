@@ -434,7 +434,34 @@ fn is_artist_file(path: &str) -> bool {
         .is_ok()
 }
 
-fn merge_json(base: &mut Value, patch: Value, path: &str) {
+/// Whose a file in the theme is (#cy9e4fyb): the artist's only if they set it,
+/// i.e. it is not the default (a new project's) value and not the value the
+/// previous style brought. A picture the last style shipped is that style's,
+/// so the next style may clear or swap it.
+struct Origin {
+    default: Value,
+    previous: Option<Value>,
+}
+
+impl Origin {
+    fn new(previous: Option<Value>) -> Result<Self> {
+        let default = serde_json::to_value(Theme::default())
+            .map_err(|error| serialize_error(error.to_string()))?;
+        Ok(Origin { default, previous })
+    }
+
+    fn is_artists(&self, path: &str, value: &Value) -> bool {
+        !value.is_null()
+            && value_at(&self.default, path) != Some(value)
+            && self
+                .previous
+                .as_ref()
+                .and_then(|previous| value_at(previous, path))
+                != Some(value)
+    }
+}
+
+fn merge_json(base: &mut Value, patch: Value, path: &str, origin: &Origin) {
     match (base, patch) {
         (Value::Object(base), Value::Object(patch)) => {
             for (key, value) in patch {
@@ -444,7 +471,7 @@ fn merge_json(base: &mut Value, patch: Value, path: &str) {
                     format!("{path}.{key}")
                 };
                 match base.get_mut(&key) {
-                    Some(slot) => merge_json(slot, value, &child),
+                    Some(slot) => merge_json(slot, value, &child, origin),
                     None => {
                         base.insert(key, value);
                     }
@@ -452,7 +479,7 @@ fn merge_json(base: &mut Value, patch: Value, path: &str) {
             }
         }
         // The style has no file here: the artist's own stays.
-        (slot, Value::Null) if !slot.is_null() && is_artist_file(path) => {}
+        (slot, Value::Null) if is_artist_file(path) && origin.is_artists(path, slot) => {}
         (slot, value) => *slot = value,
     }
 }
@@ -461,10 +488,10 @@ fn value_at<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
     path.split('.').try_fold(value, |node, key| node.get(key))
 }
 
-/// What a style does to the files of `base`: the artist's own files it keeps,
-/// and the files it replaces — an artist's file swapped for the style's own,
-/// or a frame picture the style clears or changes. Theme field paths.
-fn file_fates(base: &Value, merged: &Value) -> (Vec<String>, Vec<String>) {
+/// What a style does to the artist's files in `base` (files they set, see
+/// `Origin`): the ones it keeps, and the ones it replaces — swapped for the
+/// style's own, or a frame picture it clears or changes. Theme field paths.
+fn file_fates(base: &Value, merged: &Value, origin: &Origin) -> (Vec<String>, Vec<String>) {
     static FILES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     let files = FILES.get_or_init(|| {
         let mut files: Vec<String> = validated_asset_color_paths()
@@ -480,7 +507,8 @@ fn file_fates(base: &Value, merged: &Value) -> (Vec<String>, Vec<String>) {
     let mut kept = Vec::new();
     let mut replaced = Vec::new();
     for field in files {
-        let Some(mine) = value_at(base, field).filter(|value| !value.is_null()) else {
+        let Some(mine) = value_at(base, field).filter(|value| origin.is_artists(field, value))
+        else {
             continue;
         };
         let same = value_at(merged, field) == Some(mine);
@@ -508,17 +536,18 @@ fn merge_theme_patch_inner(
     base: &Theme,
     patch: &Value,
     metadata_version: Option<u32>,
+    previous: Option<&StylePreset>,
 ) -> Result<Merged> {
-    reject_style_theme_version(patch)?;
-    let from = effective_style_theme_version(metadata_version, patch)?;
-    let patch = migrate_style_patch(patch.clone(), from)?;
-    validate_look_patch(&patch)?;
-    validate_patch_shape(&patch)?;
+    let patch = prepared_patch(patch, metadata_version)?;
+    let previous = previous
+        .map(|style| prepared_patch(&style.theme, style.theme_version))
+        .transpose()?;
+    let origin = Origin::new(previous)?;
     let mut value =
         serde_json::to_value(base).map_err(|error| serialize_error(error.to_string()))?;
     let before = value.clone();
-    merge_json(&mut value, patch, "");
-    let (kept, replaced) = file_fates(&before, &value);
+    merge_json(&mut value, patch, "", &origin);
+    let (kept, replaced) = file_fates(&before, &value, &origin);
     let theme = serde_json::from_value(value).map_err(|error| {
         parse_error(format!(
             "merged theme: {}",
@@ -532,8 +561,19 @@ fn merge_theme_patch_inner(
     })
 }
 
+/// A style patch migrated to the current theme version and checked for look
+/// keys and partial theme shape.
+fn prepared_patch(patch: &Value, metadata_version: Option<u32>) -> Result<Value> {
+    reject_style_theme_version(patch)?;
+    let from = effective_style_theme_version(metadata_version, patch)?;
+    let patch = migrate_style_patch(patch.clone(), from)?;
+    validate_look_patch(&patch)?;
+    validate_patch_shape(&patch)?;
+    Ok(patch)
+}
+
 pub fn merge_theme_patch(base: &Theme, patch: &Value) -> Result<Theme> {
-    merge_theme_patch_inner(base, patch, None).map(|merged| merged.theme)
+    merge_theme_patch_inner(base, patch, None, None).map(|merged| merged.theme)
 }
 
 /// Merge a preset over `base` and validate the result with `theme::validate`.
@@ -543,12 +583,24 @@ pub fn apply_style_preset(
     preset: &StylePreset,
     assets: &AssetIndex,
 ) -> Result<StyleApplication> {
+    apply_style_preset_after(base, preset, None, assets)
+}
+
+/// `apply_style_preset` over a theme that wears `previous`: the files that
+/// style brought are its, not the artist's, so this style may clear or swap
+/// them (switching between styles that ship art).
+pub fn apply_style_preset_after(
+    base: &Theme,
+    preset: &StylePreset,
+    previous: Option<&StylePreset>,
+    assets: &AssetIndex,
+) -> Result<StyleApplication> {
     preset.validate_schema()?;
     let Merged {
         theme,
         kept,
         replaced,
-    } = merge_theme_patch_inner(base, &preset.theme, preset.theme_version)?;
+    } = merge_theme_patch_inner(base, &preset.theme, preset.theme_version, previous)?;
     let issues = crate::theme::validate(&theme, assets);
     Ok(StyleApplication {
         theme,
@@ -1585,6 +1637,102 @@ mod tests {
             "{:?} {:?}",
             fresh.kept,
             fresh.replaced
+        );
+    }
+
+    /// The editor reads the same list from a fixture (its "active style"
+    /// check skips the artist's files a style leaves).
+    #[test]
+    fn editor_artist_files_fixture_matches_core() {
+        let fixture: Vec<String> = serde_json::from_str(include_str!(
+            "../../vn-editor/ui/src/styles/artist-files.json"
+        ))
+        .unwrap();
+        assert_eq!(artist_file_fields(), fixture.as_slice());
+    }
+
+    /// A style that ships a picture or font where the artist never picked one
+    /// applies it; switching to the next style then treats it as the previous
+    /// style's, not the artist's (@lead, #cy9e4fyb).
+    #[test]
+    fn switching_between_styles_that_ship_art_swaps_or_clears_the_last_styles_files() {
+        use crate::theme::FontSpec;
+        let font = |path: &str| json!({ "path": path, "license": "assets/fonts/LiberationSerif-LICENSE.txt" });
+        let style = |id: &str, theme: Value| StylePreset {
+            id: id.into(),
+            theme,
+            ..sample_preset()
+        };
+        let with_art = style(
+            "with_art",
+            json!({
+                "title": { "background": "assets/images/bg_hallway.png" },
+                "fonts": { "dialogue": font("assets/fonts/LiberationSerif-Regular.ttf") }
+            }),
+        );
+        let plain = style(
+            "plain",
+            json!({ "title": { "background": null }, "fonts": { "dialogue": null } }),
+        );
+        let other_art = style(
+            "other_art",
+            json!({ "title": { "background": "assets/images/bg_rooftop.png" } }),
+        );
+        let assets = demo_assets();
+
+        // The artist never picked a title background or font: the style's apply.
+        let fresh = Theme::default();
+        let first = apply_style_preset(&fresh, &with_art, &assets).unwrap();
+        assert_eq!(
+            first.theme.title.background.as_deref(),
+            Some("assets/images/bg_hallway.png")
+        );
+        assert!(first.theme.fonts.dialogue.is_some());
+        assert!(
+            first.kept.is_empty() && first.replaced.is_empty(),
+            "{:?} {:?}",
+            first.kept,
+            first.replaced
+        );
+
+        // The next style without files clears what the last style brought.
+        let cleared =
+            apply_style_preset_after(&first.theme, &plain, Some(&with_art), &assets).unwrap();
+        assert_eq!(cleared.theme.title.background, None);
+        assert_eq!(cleared.theme.fonts.dialogue, None);
+        assert!(cleared.kept.is_empty() && cleared.replaced.is_empty());
+        // One with its own picture swaps it, and says nothing about the artist's.
+        let swapped =
+            apply_style_preset_after(&first.theme, &other_art, Some(&with_art), &assets).unwrap();
+        assert_eq!(
+            swapped.theme.title.background.as_deref(),
+            Some("assets/images/bg_rooftop.png")
+        );
+        assert!(swapped.replaced.is_empty(), "{:?}", swapped.replaced);
+
+        // The artist's own picture and font, though, survive a style without
+        // files whatever style came before.
+        let mut own = first.theme.clone();
+        own.title.background = Some("assets/images/anna_smile.png".into());
+        own.fonts.dialogue = Some(FontSpec {
+            path: "assets/fonts/LiberationSerif-Regular.ttf".into(),
+            license: "assets/fonts/LiberationSerif-LICENSE.txt".into(),
+            bold: None,
+            ..FontSpec::default()
+        });
+        let kept = apply_style_preset_after(&own, &plain, Some(&with_art), &assets).unwrap();
+        assert_eq!(
+            kept.theme.title.background.as_deref(),
+            Some("assets/images/anna_smile.png")
+        );
+        assert_eq!(kept.kept, vec!["title.background".to_string()]);
+        // ...but the same font as the last style's counts as that style's.
+        assert_eq!(kept.theme.fonts.dialogue, None);
+        // Without knowing the previous style, every set file is the artist's.
+        let unknown = apply_style_preset(&first.theme, &plain, &assets).unwrap();
+        assert_eq!(
+            unknown.theme.title.background.as_deref(),
+            Some("assets/images/bg_hallway.png")
         );
     }
 }

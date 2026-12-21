@@ -56,10 +56,11 @@ export function disconnectStills(owner: object): void {
 
 /** URL of the card's still, or null while there is none. Asks only while the
  * element is on screen, and again when `request` or the player's content
- * changes. Keep `request` stable between renders. */
+ * changes. Keep `request` stable between renders. `undefined`: not known yet
+ * (the card keeps its last picture meanwhile); null: nothing to ask for. */
 export function useStill(
   card: string,
-  request: StillRequest | null,
+  request: StillRequest | null | undefined,
   element: RefObject<Element>,
 ): string | null {
   const seen = useOnScreen(element);
@@ -73,7 +74,12 @@ export function useStill(
     );
     return () => window.clearTimeout(timer);
   }, [card, request, round, seen]);
-  return request ? url : null;
+  return request === null ? null : url;
+}
+
+/** The card's last request got no picture. */
+export function useStillFailed(card: string): boolean {
+  return useSyncExternalStore(stills.subscribe, () => stills.hasFailed(card));
 }
 
 function useOnScreen(element: RefObject<Element>): boolean {

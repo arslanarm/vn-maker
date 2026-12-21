@@ -1282,9 +1282,15 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 /* Style card mini window and stage try-on bar */
 .style-card-thumb { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; border: 1px solid #3a3a40; }
 .style-card-thumb .v2-still { display: block; width: 100%; height: 100%; object-fit: cover; }
-.style-thumb-drawn { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding: 6px; }
-.style-thumb-title { position: absolute; top: 12px; left: 0; right: 0; text-align: center; font-size: 22px; font-weight: 600; line-height: 1; }
-.style-thumb-window { position: relative; width: 86%; min-height: 24px; border: 1px solid; border-radius: 3px; padding: 3px 6px; font-size: 10px; line-height: 1.25; display: flex; align-items: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.style-thumb-drawn { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; overflow: hidden; }
+.style-thumb-button { display: block; width: 46%; height: 13px; border: 1.5px solid; border-radius: 3px; }
+.style-thumb-button.short { width: 34%; }
+/* Waiting for the still: a light sweep, for about as long as a still may take
+   (20 s); none once the still can't come. */
+.style-thumb-drawn::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / .16) 50%, transparent 70%); transform: translateX(-100%); animation: style-thumb-shimmer 1.4s ease-in-out 14; }
+[data-still-failed="1"] .style-thumb-drawn::after { display: none; }
+@keyframes style-thumb-shimmer { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .style-thumb-drawn::after { animation: none; display: none; } }
 .style-tryon-bar { position: absolute; z-index: 80; left: 50%; top: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 8px; background: #171718ee; border: 1px solid #55555c; color: #f0efec; font-size: 12px; box-shadow: 0 8px 24px #000a; white-space: nowrap; }
 .style-tryon-bar span { font-weight: 500; }
 .style-tryon-bar .style-tryon-text { display: flex; flex-direction: column; gap: 1px; }

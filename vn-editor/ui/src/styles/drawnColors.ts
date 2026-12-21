@@ -1,14 +1,12 @@
 import type { StylePreset } from "../api/types";
 
-/** The colours of a style's drawn stand-in card: its title screen and
- * dialogue box (#cy9e4fyb: its sample words must read on them). */
+/** The colours of a style card's stand-in (#cy9e4fyb): the style's title
+ * background, its title button and that button's border as the accent. */
 export function drawnColors(preset: StylePreset) {
   return {
     background: swatchColor(preset, "title.background_color", "#1a0e18"),
-    title: swatchColor(preset, "title.title_text.color", "#e4eaf8"),
-    box: swatchColor(preset, "dialogue.box.color", "#080a12"),
-    text: swatchColor(preset, "dialogue.text.color", "#f6e7cf"),
-    border: swatchColor(preset, "dialogue.box.border.color", "#7896d2"),
+    button: swatchColor(preset, "title.button.normal.color", "#2a2f3a"),
+    accent: swatchColor(preset, "title.button.normal.border.color", "#7896d2"),
   };
 }
 
