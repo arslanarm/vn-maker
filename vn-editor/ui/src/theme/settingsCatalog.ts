@@ -1243,7 +1243,7 @@ export const MAIN_SETTINGS: Record<string, string[]> = {
   "menus.chrome.side_tab": [...under_("menus.chrome.side_tab", "label_key", "side", "width"), ...under_("menus.chrome.side_tab.style", "normal.color", "normal.opacity", "normal.border", "text.size", "text.color")],
   "menus.chrome.close_button": [...under_("menus.chrome.close_button", "icon", "label_key", "position"), ...under_("menus.chrome.close_button.style", "normal.color", "normal.border", "hover.color", "text.size", "text.color")],
   "menus.chrome.decoration.*": under_("menus.chrome.decorations[]", "image", "color", "anchor", "width", "height", "opacity", "layer"),
-  "options.tabs": [...under_("options.tabs", "orientation", "gap", "position"), ...under_("options.tabs.style", "variant", "normal.color", "hover.color", "text.font", "text.size", "text.color")],
+  "options.tabs": ["options.tabs.items[].id", "options.tabs.items[].label_key", ...under_("options.tabs", "orientation", "gap", "position"), ...under_("options.tabs.style", "variant", "normal.color", "hover.color", "text.font", "text.size", "text.color")],
   "options.group.*": under_("options.groups[]", "title_key", "tab", "column", "items", "id"),
   "save.slots": [...under_("save_slots", "thumbnail", "layout", "grid.columns", "grid.rows", "grid.gap_x", "grid.gap_y"), ...under_("save_slots.card", "background", "opacity", "image", "border", "padding", "title_style.size")],
   "save.pages": [...under_("save_slots.pages", "enabled", "manual_pages", "include", "show_page_labels"), ...under_("save_slots.pages.page_arrows", "variant", "normal.color", "hover.color", "text.size", "text.color"), "strings.menu.empty_slot"],

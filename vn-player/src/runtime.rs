@@ -358,6 +358,12 @@ async fn run_loaded(
         );
     } else {
         start_title_music(&theme, &mut audio, music_gain(&persistent.settings));
+        if matches!(
+            preview_screen,
+            Some((crate::preview::PreviewScreen::Settings, _))
+        ) {
+            SETTINGS_TAB.with(|cell| cell.set(crate::preview::options_tab()));
+        }
         let initial = match preview_screen {
             Some((screen, _)) => preview_menu(
                 screen,
@@ -13370,7 +13376,7 @@ thread_local! {
     static SETTINGS_TAB_RECTS: std::cell::RefCell<Vec<Rect>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-fn settings_tab_index(count: usize) -> usize {
+pub(crate) fn settings_tab_index(count: usize) -> usize {
     if count == 0 {
         0
     } else {

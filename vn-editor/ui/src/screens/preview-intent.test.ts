@@ -76,6 +76,12 @@ it("opens the Achievements tab of Extras only while an achievement is selected",
   expect(previewQuery("extras", "normal", true, 0, 0, null, true)).toBe("screen=extras&tab=credits");
 });
 
+it("opens a Settings tab only while the Settings screen is shown", () => {
+  expect(previewQuery("settings", "normal", false, 0, 0, null, false, 2)).toBe("screen=settings&options_tab=2");
+  expect(previewQuery("settings", "normal")).toBe("screen=settings");
+  expect(previewQuery("title", "normal", false, 0, 0, null, false, 2)).toBe("screen=title");
+});
+
 describe("Screens preview: swap a tried style in place, load a new player for edits", () => {
   const parts = {
     screen: "title",
@@ -95,7 +101,7 @@ describe("Screens preview: swap a tried style in place, load a new player for ed
   });
   it("loads a new player for the first load, another screen, an edit, or when it cannot swap", () => {
     expect(screenPreviewPlan({ loadedBase: null, base: loaded, canSwap: true })).toBe("reload");
-    for (const edit of [{ screen: "settings" }, { achievementsTab: true }, { themeJson: '{"t":2}' }, { projectJson: '{"p":2}' }, { assetSignature: "b" }]) {
+    for (const edit of [{ screen: "settings" }, { achievementsTab: true }, { optionsTab: 1 }, { themeJson: '{"t":2}' }, { projectJson: '{"p":2}' }, { assetSignature: "b" }]) {
       expect(screenPreviewPlan({ loadedBase: loaded, base: screenPreviewBase({ ...parts, ...edit }), canSwap: true })).toBe("reload");
     }
     expect(screenPreviewPlan({ loadedBase: loaded, base: loaded, canSwap: false })).toBe("reload");

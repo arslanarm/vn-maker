@@ -1561,7 +1561,9 @@ fn settings_screen(
         None,
     );
     menu_chrome(out, theme, layout, screens, screen, state);
-    let geom = crate::options::options_geometry(theme, layout, 0);
+    let tab_count = crate::options::resolve_layout(theme).0.len();
+    let active_tab = crate::runtime::settings_tab_index(tab_count);
+    let geom = crate::options::options_geometry(theme, layout, active_tab);
     push(
         out,
         "menus.heading",
@@ -1594,6 +1596,9 @@ fn settings_screen(
             state,
             None,
         );
+        if let Some(last) = out.last_mut() {
+            last.item_rects = Some(tab_areas);
+        }
     }
     // Group ids match vn-core's `option_group_elements` (`options.group.<group.id>`).
     // The built-in layout has no theme groups, so its rows have no group area.
@@ -5609,6 +5614,57 @@ mod tests {
                 Some(&blocks),
             );
             assert_eq!(hit.at.expect("credits hit").id, part_id);
+        }
+    }
+
+    #[test]
+    fn settings_tabs_report_the_drawn_and_clicked_rect_for_every_tab() {
+        let project = demo_project();
+        let screens = demo_screens();
+        let custom = Theme::from_json(include_str!("../../examples/demo/theme.json")).unwrap();
+        for theme in [Theme::default(), custom] {
+            let layout = crate::layout::UiLayout::new(&theme, 1280.0, 720.0);
+            let geometry = crate::options::options_geometry(&theme, &layout, 0);
+            let snap = visual_query(
+                &theme,
+                &project,
+                Some(&screens),
+                "settings",
+                "settings",
+                (1280.0, 720.0),
+                VisualOp::Rects,
+                None,
+                None,
+                None,
+            );
+            let tabs = snap
+                .elements
+                .iter()
+                .find(|element| element.id == "options.tabs")
+                .expect("the tabs element is reported");
+            let item_rects = tabs.item_rects.as_ref().expect("per-tab rectangles");
+            assert_eq!(item_rects.len(), geometry.tabs.len());
+            for (index, tab) in geometry.tabs.iter().enumerate() {
+                assert_eq!(item_rects[index], tab.rect, "tab {index} draw rect");
+                let centre = (tab.rect.x + tab.rect.w * 0.5, tab.rect.y + tab.rect.h * 0.5);
+                let hit = visual_query(
+                    &theme,
+                    &project,
+                    Some(&screens),
+                    "settings",
+                    "settings",
+                    (1280.0, 720.0),
+                    VisualOp::ElementAt,
+                    Some(centre.0),
+                    Some(centre.1),
+                    None,
+                );
+                assert_eq!(
+                    hit.at.map(|element| element.id).as_deref(),
+                    Some("options.tabs"),
+                    "tab {index} hit rect"
+                );
+            }
         }
     }
 

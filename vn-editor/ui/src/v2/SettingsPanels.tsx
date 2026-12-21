@@ -27,6 +27,7 @@ import {
   type ItemKind,
 } from "../scene/helpRow";
 import { quickButtonFocusPath, quickButtonGroupTitle } from "../scene/quickBar";
+import { optionsTabCount, optionsTabFocusPath, optionsTabFromPath, optionsTabGroupTitle } from "../scene/optionsTabs";
 import { storedScreens, storedTheme } from "./storedNow";
 import { resetPaths, settingsEditor } from "./settingsEdit";
 import { defaultAt } from "../theme/defaults";
@@ -1030,6 +1031,12 @@ function groupInspectorRows(
       : rowPart(row, owner, ru);
     const itemHeading = first ? itemGroupHeading(first, owner, documents, focusPath, ru) : null;
     if (itemHeading) label = itemHeading;
+    if (owner === "options.tabs" && first && (first.path.startsWith("options.tabs.items[]") || first.path.startsWith("strings.settings."))) {
+      const concrete = materializePath(first.path, documents.theme, owner, focusPath);
+      const theme = documents.theme as Parameters<typeof optionsTabFromPath>[1];
+      const tab = optionsTabFromPath(concrete, theme) ?? optionsTabFromPath(focusPath, theme) ?? 0;
+      label = optionsTabGroupTitle(tab, optionsTabCount(theme), ru);
+    }
     if (first?.file === "screens" && first.path.startsWith("help[].rows[]")) {
       const concrete = materializePath(first.path, documents.screens, owner, focusPath);
       const picked = helpRowFromPath(concrete);
@@ -1086,6 +1093,7 @@ export function InspectorPanel({
   const visualHelpTab = useEditor((state) => state.visualHelpTab);
   const visualCredits = useEditor((state) => state.visualCredits);
   const visualSplashEntry = useEditor((state) => state.visualSplashEntry);
+  const visualOptionsTab = useEditor((state) => state.visualOptionsTab);
   const setVisualSelectedId = useEditor((state) => state.setVisualSelectedId);
   const setVisualSplashEntry = useEditor((state) => state.setVisualSplashEntry);
   const selectedHelpPath = owner === "help.rows" ? helpRowFocusPath(currentScreens, visualHelpRow) : null;
@@ -1093,6 +1101,7 @@ export function InspectorPanel({
   const selectedHelpTabPath = owner === "help.tabs" && helpSections.length > 0
     ? `help[${helpSectionIndex(helpSections.length, visualHelpTab)}].title`
     : null;
+  const selectedOptionsPath = owner === "options.tabs" ? optionsTabFocusPath(theme, visualOptionsTab) : null;
   const creditsOwnerPart = creditsPartOfOwner(currentScreens, owner);
   const creditsPart = creditsOwnerPart ?? (owner === "extras.credits" ? visualCredits?.part ?? 0 : null);
   const creditsEntry = visualCredits && visualCredits.part === creditsPart ? visualCredits.entry : 0;
@@ -1109,7 +1118,7 @@ export function InspectorPanel({
     : null;
   const selectedTitleButtonPath = titleButtonFocusPath(theme, owner);
   const selectedQuickButtonPath = quickButtonFocusPath(theme, owner);
-  const activeFocusPath = selectedHelpPath ?? selectedHelpTabPath ?? selectedCreditsPath ?? selectedSplashPath ?? selectedTitleButtonPath ?? selectedQuickButtonPath ?? focusPath ?? null;
+  const activeFocusPath = selectedHelpPath ?? selectedHelpTabPath ?? selectedOptionsPath ?? selectedCreditsPath ?? selectedSplashPath ?? selectedTitleButtonPath ?? selectedQuickButtonPath ?? focusPath ?? null;
   const hideHelpRows = owner === "help.rows" && !selectedHelpPath;
   const hideCreditsEntries = owner.startsWith("extras.credits") && creditsPart != null && creditsEntryCount(currentScreens, creditsPart) === 0;
   // As in All settings: the field a problem points at, or one with an error,
@@ -1304,6 +1313,7 @@ export function AllSettingsPanel({
   const visualHelpTab = useEditor((state) => state.visualHelpTab);
   const visualCredits = useEditor((state) => state.visualCredits);
   const visualSplashEntry = useEditor((state) => state.visualSplashEntry);
+  const visualOptionsTab = useEditor((state) => state.visualOptionsTab);
   const setVisualSelectedId = useEditor((state) => state.setVisualSelectedId);
   const setVisualSplashEntry = useEditor((state) => state.setVisualSplashEntry);
   const selectedHelpPath = owner === "help.rows" ? helpRowFocusPath(currentScreens, visualHelpRow) : null;
@@ -1311,6 +1321,7 @@ export function AllSettingsPanel({
   const selectedHelpTabPath = owner === "help.tabs" && helpSections.length > 0
     ? `help[${helpSectionIndex(helpSections.length, visualHelpTab)}].title`
     : null;
+  const selectedOptionsPath = owner === "options.tabs" ? optionsTabFocusPath(theme, visualOptionsTab) : null;
   const creditsOwnerPart = creditsPartOfOwner(currentScreens, owner);
   const creditsPart = creditsOwnerPart ?? (owner === "extras.credits" ? visualCredits?.part ?? 0 : null);
   const creditsEntry = visualCredits && visualCredits.part === creditsPart ? visualCredits.entry : 0;
@@ -1327,7 +1338,7 @@ export function AllSettingsPanel({
     : null;
   const selectedTitleButtonPath = titleButtonFocusPath(theme, owner);
   const selectedQuickButtonPath = quickButtonFocusPath(theme, owner);
-  const activeFocusPath = selectedHelpPath ?? selectedHelpTabPath ?? selectedCreditsPath ?? selectedSplashPath ?? selectedTitleButtonPath ?? selectedQuickButtonPath ?? focusPath ?? null;
+  const activeFocusPath = selectedHelpPath ?? selectedHelpTabPath ?? selectedOptionsPath ?? selectedCreditsPath ?? selectedSplashPath ?? selectedTitleButtonPath ?? selectedQuickButtonPath ?? focusPath ?? null;
   const hideHelpRows = owner === "help.rows" && !selectedHelpPath;
   const hideCreditsEntries = owner.startsWith("extras.credits") && creditsPart != null && creditsEntryCount(currentScreens, creditsPart) === 0;
   const grouped = useMemo(() => {
@@ -1458,6 +1469,11 @@ export function AllSettingsPanel({
         : "";
       const itemHeading = itemGroupHeading(first, materialOwner ?? owner, { theme, screens: currentScreens }, activeFocusPath, ru);
       if (itemHeading) part = itemHeading;
+      if (owner === "options.tabs" && (first.path.startsWith("options.tabs.items[]") || first.path.startsWith("strings.settings."))) {
+        const concrete = materializePath(first.path, theme, materialOwner, activeFocusPath);
+        const tab = optionsTabFromPath(concrete, theme) ?? optionsTabFromPath(activeFocusPath, theme) ?? 0;
+        part = optionsTabGroupTitle(tab, optionsTabCount(theme), ru);
+      }
       if (first.file === "screens" && first.path.startsWith("help[].rows[]")) {
         const concrete = materializePath(first.path, currentScreens, materialOwner, activeFocusPath);
         const picked = helpRowFromPath(concrete);
