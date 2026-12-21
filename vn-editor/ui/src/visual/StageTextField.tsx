@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { flushSync } from "react-dom";
 import { t } from "../i18n";
 import { useEditor } from "../store";
 import { caretAt, compositionLines, offsetIn, rangeIn, type Box } from "./stageCaret";
@@ -6,6 +7,7 @@ import { STAGE_FALLBACK_FONT, type StageFonts } from "./stageFonts";
 import type { StageClient } from "./stageProtocol";
 import { parseLine, replaceText, retype, runsOf, splitLine, styleIn, toggleFlag, writeLine, type LetterStyle, type RichDoc } from "./stageRich";
 import { formatFlagKey, physicalLetter } from "./formatKeys";
+import { typeAhead, type HeldKey } from "./typeAhead";
 import {
   measureFirstBaseline,
   stageSpanStyle,
@@ -62,6 +64,7 @@ export function StageTextField({
   start,
   onChange,
   onEnter,
+  takeHeld,
   onClose,
   onFallback,
   onApi,
@@ -77,10 +80,14 @@ export function StageTextField({
   /** The line as written, with its tags; `parseLine` must read it. */
   source: string;
   frame: { width: number; height: number };
-  /** Where the caret starts: a point in the window, or a letter. */
-  start: { x: number; y: number } | { offset: number };
+  /** Where the caret starts: a point in the window, or a letter; `whole`
+   * selects every letter before it (a new choice's default word). */
+  start: { x: number; y: number } | { offset: number; whole?: boolean };
   onChange: (source: string) => void;
   onEnter: (first: string, second: string) => void;
+  /** Keys typed before this field could take them (#hjnmsegm), replayed at
+   * its caret once it is ready. */
+  takeHeld?: () => HeldKey[];
   onClose: () => void;
   onFallback: (reason: TextFieldFallback) => void;
   onApi?: (api: TextFieldApi | null) => void;
@@ -297,6 +304,44 @@ export function StageTextField({
     update();
   };
 
+  /** Backspace through the line: the selection, or the letter before the caret. */
+  const erase = () => {
+    const [from, to] = selected();
+    if (from === to && from === 0) return;
+    const start = from === to ? from - 1 : from;
+    doc.current = replaceText(doc.current, start, to, "");
+    draw([start, start]);
+    written.current = writeLine(doc.current);
+    callbacks.current.onChange(written.current);
+    update();
+  };
+
+  /** Enter in a line: split it at the caret into this line and the next.
+   * An empty line stays as it is: a stray Enter while the field opens never
+   * makes an empty step (#hjnmsegm, #e9zjzkjx). `rest`: held keys for the
+   * next line. False when nothing happened. */
+  const enter = (rest: HeldKey[] = []): boolean => {
+    if (doc.current.text === "") return false;
+    const [from, to] = selected();
+    const [first, second] = splitLine(retype(doc.current, doc.current.text.slice(0, from) + doc.current.text.slice(to), from), from);
+    // The next line opens later: hold the keys typed until then.
+    typeAhead.start(rest, t("stage.typeLine"));
+    callbacks.current.onEnter(writeLine(first), writeLine(second));
+    return true;
+  };
+
+  /** Keys held while this field opened, in order. */
+  const replay = (keys: HeldKey[]) => {
+    for (let index = 0; index < keys.length; index += 1) {
+      const key = keys[index];
+      if (key.kind === "text") insert(mode === "answer" ? key.text.replace(/\n/g, " ") : key.text);
+      else if (key.kind === "backspace") erase();
+      else if (key.shift) {
+        if (mode === "line") insert("\n");
+      } else if (mode === "line" && enter(keys.slice(index + 1))) return;
+    }
+  };
+
   // A change from outside (undo, the panel): show it.
   useEffect(() => {
     if (source === written.current) return;
@@ -336,8 +381,20 @@ export function StageTextField({
     }
     const selection = node.ownerDocument.getSelection();
     selection?.removeAllRanges();
-    selection?.addRange(rangeIn(node, at, at));
-    return () => hide.current(false);
+    const from = "offset" in start && start.whole ? 0 : at;
+    selection?.addRange(rangeIn(node, from, at));
+    lastRange.current = [from, at];
+    // Keys held since Enter go in now. Run outside this effect, in one sync
+    // batch: an Enter among them moves the stage to the next moment and opens
+    // its line together, as a real key press does; split across two renders,
+    // the moment would move first and close the typing.
+    const held = takeHeld?.() ?? [];
+    let alive = true;
+    if (held.length > 0) queueMicrotask(() => { if (alive) flushSync(() => replay(held)); });
+    return () => {
+      alive = false;
+      hide.current(false);
+    };
     // The caret is placed once; the player is hidden again for each new one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, client]);
@@ -473,9 +530,7 @@ export function StageTextField({
             insert("\n");
             return;
           }
-          const [from, to] = selected();
-          const [first, second] = splitLine(retype(doc.current, doc.current.text.slice(0, from) + doc.current.text.slice(to), from), from);
-          callbacks.current.onEnter(writeLine(first), writeLine(second));
+          enter();
         }}
       />
       {mode === "line" && ready && doc.current.text === "" && (

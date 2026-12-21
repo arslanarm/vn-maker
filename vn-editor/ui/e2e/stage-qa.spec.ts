@@ -379,20 +379,62 @@ for (const locale of ["en", "ru"] as const) {
     await expect(page.getByTestId("moment-1")).toHaveClass(/active/);
   });
 
-  for (const type of ["choice", "set"] as const) {
-    test(`M5: Add → ${type} opens the new step's panel, not the shelf (${locale})`, async ({ page }) => {
-      await openScene(page, locale);
-      const before = new Set((await scene(page)).steps.map((step) => step.id));
-      await page.getByTestId("moment-add-1").click();
-      await page.getByTestId(`moment-add-type-${type}`).click();
-      await expect.poll(async () => (await scene(page)).steps.filter((step) => !before.has(step.id)).map((step) => step.type)).toEqual([type]);
-      const added = (await scene(page)).steps.find((step) => !before.has(step.id))!;
-      const inspector = page.getByTestId("stage-inspector");
-      if (type === "choice") await expect(inspector).toHaveAttribute("data-choice", "step");
-      else await expect(inspector).toHaveAttribute("data-step", added.id);
-      await expect(page.getByTestId("stage-shelf")).toHaveCount(0);
-    });
+  const RUN = locale === "ru" ? "Бежать" : "Run";
+  const CONTINUE = locale === "ru" ? "Продолжить" : "Continue";
+  async function addChoice(page: Page) {
+    await openScene(page, locale);
+    const before = new Set((await scene(page)).steps.map((step) => step.id));
+    await page.getByTestId("moment-add-1").click();
+    await page.getByTestId("moment-add-type-choice").click();
+    await expect.poll(async () => (await scene(page)).steps.filter((step) => !before.has(step.id)).map((step) => step.type)).toEqual(["choice"]);
+    await expect.poll(async () => (await state(page)).visualSelectedId, { timeout: 15_000 }).toBe("game.choice.0");
+    const field = page.locator('[data-testid="stage-answer-field"], [data-testid="stage-answer-text"] .stage-text-field');
+    await expect(field).toBeFocused({ timeout: 15_000 });
+    await expect(page.getByTestId("stage-shelf")).toHaveCount(0);
+    const added = async () => (await scene(page)).steps.find((step) => !before.has(step.id)) as { options?: { label: string }[] } | undefined;
+    return { added, labels: async () => (await added())?.options?.map((option) => option.label) };
   }
+
+  test(`P2-8: Add → Choice selects its first answer's word; typing replaces it, two Undo steps (${locale})`, async ({ page }) => {
+    const { added, labels } = await addChoice(page);
+    expect(await labels()).toEqual([CONTINUE]);
+    await page.keyboard.type(RUN);
+    await expect.poll(labels).toEqual([RUN]);
+    await page.keyboard.press("Escape");
+    await expect(page.locator('[data-testid="stage-answer-field"], [data-testid="stage-answer-text"]')).toHaveCount(0);
+    await page.keyboard.press("Control+z");
+    await expect.poll(labels).toEqual([CONTINUE]);
+    await page.keyboard.press("Control+z");
+    await expect.poll(added).toBeUndefined();
+  });
+
+  test(`P2-8: Esc on a new choice's answer keeps its word (${locale})`, async ({ page }) => {
+    const { labels } = await addChoice(page);
+    await page.keyboard.press("Escape");
+    await expect(page.locator('[data-testid="stage-answer-field"], [data-testid="stage-answer-text"]')).toHaveCount(0);
+    expect(await labels()).toEqual([CONTINUE]);
+  });
+
+  test(`P2-8: Enter after a new choice's answer types the next one from empty (${locale})`, async ({ page }) => {
+    const { labels } = await addChoice(page);
+    await page.keyboard.type(RUN);
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await state(page)).visualSelectedId, { timeout: 15_000 }).toBe("game.choice.1");
+    await expect(page.locator('[data-testid="stage-answer-field"], [data-testid="stage-answer-text"] .stage-text-field')).toBeFocused({ timeout: 15_000 });
+    await page.keyboard.type("B");
+    await expect.poll(labels).toEqual([RUN, "B"]);
+  });
+
+  test(`M5: Add → set opens the new step's panel, not the shelf (${locale})`, async ({ page }) => {
+    await openScene(page, locale);
+    const before = new Set((await scene(page)).steps.map((step) => step.id));
+    await page.getByTestId("moment-add-1").click();
+    await page.getByTestId("moment-add-type-set").click();
+    await expect.poll(async () => (await scene(page)).steps.filter((step) => !before.has(step.id)).map((step) => step.type)).toEqual(["set"]);
+    const added = (await scene(page)).steps.find((step) => !before.has(step.id))!;
+    await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-step", added.id);
+    await expect(page.getByTestId("stage-shelf")).toHaveCount(0);
+  });
 }
 
 for (const locale of ["en", "ru"] as const) {

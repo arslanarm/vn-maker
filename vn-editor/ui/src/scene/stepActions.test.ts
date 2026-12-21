@@ -45,7 +45,7 @@ describe("step actions in the strip", () => {
 describe("after a step is added from the strip (QA M5)", () => {
   it("types a new line on the stage and opens every other new step's panel", () => {
     expect(afterInsert({ type: "line" })).toBe("type");
-    expect(afterInsert({ type: "choice" })).toBe("panel");
+    expect(afterInsert({ type: "choice" })).toBe("answer");
     expect(afterInsert({ type: "set" })).toBe("panel");
     expect(afterInsert(undefined)).toBeNull();
     expect(panelKind("step", { type: "choice" })).toBe("choice");

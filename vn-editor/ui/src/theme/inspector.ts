@@ -64,7 +64,6 @@ const DIALOGUE_BOX_KEYS = [
   "dialogue.box.padding",
 ];
 
-/** Main settings for an owner, with joined controls kept in one row, no inactive rows, max 12. */
 /** The heading word of each menu screen (`strings.headings.*`). */
 const HEADING_WORD: Record<string, string> = {
   pause: "pause",
@@ -87,6 +86,7 @@ export function headingWordsFirst(rows: InspectorRow[], screen: string | null | 
   return next;
 }
 
+/** Main settings for an owner, with joined controls kept in one row, no inactive rows, max 12. */
 export function inspectorRows(owner: string, screen?: string | null): InspectorRow[] {
   const rows: InspectorRow[] = [];
   if (owner === "game.dialogue.box") {

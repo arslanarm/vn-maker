@@ -637,11 +637,17 @@ export function Shell() {
                         useEditor.getState().insertStep(activeScene.id, index, type);
                         setSceneStepIndex(index);
                         setExitSelected(false);
-                        // A new line is typed on the stage straight away (QA F11);
-                        // any other new step opens its settings (QA M5).
+                        // A new line is typed on the stage straight away (QA F11),
+                        // a new choice in its first answer (QA P2-8); any other
+                        // new step opens its settings (QA M5).
                         const added = useEditor.getState().snapshot?.project.scenes[activeScene.id]?.steps[index];
                         const next = afterInsert(added);
                         if (next === "type") useStage.setState({ typeNew: added!.id });
+                        if (next === "answer") {
+                          // Making the choice and replacing its word are two Undo steps.
+                          useEditor.getState().endHistoryGroup();
+                          useStage.setState({ typeAsk: { scene: activeScene.id, stepId: added!.id, answer: 0, fresh: true } });
+                        }
                         if (next === "panel") {
                           useEditor.getState().setVisualSelectedId(null);
                           setScenePanel("step");

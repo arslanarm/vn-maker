@@ -9,9 +9,12 @@ export interface TypeAsk {
   stepId: string;
   /** An answer of the choice step; null: the line. */
   answer: number | null;
+  /** A new choice: the answer's default word is selected, so the first
+   * letter typed replaces it (QA P2-8). Otherwise the cursor is after it. */
+  fresh?: boolean;
 }
 
-export type AskAction = { select: string; line: string } | { select: string; answer: number };
+export type AskAction = { select: string; line: string } | { select: string; answer: number; fresh: boolean };
 
 export function askAction(
   ask: TypeAsk | null,
@@ -24,5 +27,5 @@ export function askAction(
     return text ? { select: text.id, line: ask.stepId } : null;
   }
   const id = `game.choice.${ask.answer}`;
-  return now.hits.some((hit) => hit.id === id) ? { select: id, answer: ask.answer } : null;
+  return now.hits.some((hit) => hit.id === id) ? { select: id, answer: ask.answer, fresh: ask.fresh ?? false } : null;
 }
