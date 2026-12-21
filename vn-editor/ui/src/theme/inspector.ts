@@ -65,7 +65,29 @@ const DIALOGUE_BOX_KEYS = [
 ];
 
 /** Main settings for an owner, with joined controls kept in one row, no inactive rows, max 12. */
-export function inspectorRows(owner: string): InspectorRow[] {
+/** The heading word of each menu screen (`strings.headings.*`). */
+const HEADING_WORD: Record<string, string> = {
+  pause: "pause",
+  save: "save_game",
+  load: "load_game",
+  settings: "settings",
+  backlog: "backlog",
+};
+
+/** The menus share one heading element; on each menu screen that screen's own
+ * word comes first among the heading words (#fqrtuzj5). */
+export function headingWordsFirst(rows: InspectorRow[], screen: string | null | undefined): InspectorRow[] {
+  const word = screen ? HEADING_WORD[screen] : undefined;
+  if (!word) return rows;
+  const own = rows.findIndex((row) => row.key === `strings.headings.${word}`);
+  const first = rows.findIndex((row) => row.key.startsWith("strings.headings."));
+  if (own < 0 || first < 0 || own === first) return rows;
+  const next = rows.filter((_, index) => index !== own);
+  next.splice(first, 0, rows[own]);
+  return next;
+}
+
+export function inspectorRows(owner: string, screen?: string | null): InspectorRow[] {
   const rows: InspectorRow[] = [];
   if (owner === "game.dialogue.box") {
     const byKey = new Map(SETTINGS.map((setting) => [setting.join ?? setting.path, setting]));
@@ -111,7 +133,7 @@ export function inspectorRows(owner: string): InspectorRow[] {
     }
     row.settings.push(setting);
   }
-  return rows;
+  return owner === "menus.heading" ? headingWordsFirst(rows, screen) : rows;
 }
 
 /** False for a setting whose switch (`onlyWhen`) is off in its document. */

@@ -1065,6 +1065,7 @@ export function InspectorPanel({
   onOpenAllSettings,
   focusPath,
   head = true,
+  screen = null,
 }: {
   theme: Theme;
   screens: Screens | null;
@@ -1077,6 +1078,8 @@ export function InspectorPanel({
   focusPath?: string | null;
   /** False when the stage's panel draws the header itself. */
   head?: boolean;
+  /** The previewed screen: a shared element (the menus' heading) lists that screen's word first. */
+  screen?: string | null;
 }) {
   const ru = getLocale() === "ru";
   const sample = useMemo(() => firstStoryLine(project), [project]);
@@ -1117,7 +1120,7 @@ export function InspectorPanel({
   // shows even with its switch off.
   // A caption without a frame shows only "No frame · Add frame", not the fields of a frame it hasn't got.
   const captionFrame = captionFrameOwner(owner, theme);
-  const rows = inspectorRows(owner).filter((row) =>
+  const rows = inspectorRows(owner, screen).filter((row) =>
     !row.settings.some((setting) => LIST_BLOCK_PATHS.has(setting.path)) &&
     !row.settings.some((setting) => hideHelpRows && setting.path.startsWith("help[].rows[]")) &&
     !row.settings.some((setting) => hideCreditsEntries && setting.path.startsWith("credits[].sections[]")) &&

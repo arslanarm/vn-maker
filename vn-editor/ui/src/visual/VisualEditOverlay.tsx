@@ -24,6 +24,7 @@ import { useSelectedPlace } from "./useSelectedPlace";
 import { visualElementLabel } from "./elementLabel";
 import { VisualPopover } from "./VisualPopover";
 import { helpRowAtPoint, helpRowIndex, itemAtPoint, itemIndex } from "../scene/helpRow";
+import { isListItemElement } from "./listItem";
 import type {
   VisualElementHit,
   VisualElementInfo,
@@ -83,6 +84,19 @@ function FaceOutline({
   );
 }
 
+/** The selected item of a list drawn by a group's `item_rects` (a help row or
+ * tab, a credits entry): one item style for every list (#fqrtuzj5). */
+function ItemFrame({ rect, testId, index }: { rect: { x: number; y: number; w: number; h: number }; testId: string; index: number }) {
+  return (
+    <div
+      className="visual-item-frame"
+      style={{ left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.w * 100}%`, height: `${rect.h * 100}%` }}
+      data-testid={testId}
+      data-visual-row={index}
+    />
+  );
+}
+
 /** The whole bar around a selected part that moves with it (QA M3): a dashed
  * frame and its name. A click on the name selects the bar, which then drags. */
 function ParentFrame({ hit, child, label, onSelect }: { hit: VisualElementHit; child: VisualElementHit; label: string; onSelect: () => void }) {
@@ -135,6 +149,7 @@ export function VisualEditOverlay({
   const snapshot = useEditor((store) => store.snapshot);
   const visualSelectedId = useEditor((store) => store.visualSelectedId);
   const visualHelpRow = useEditor((store) => store.visualHelpRow);
+  const visualHelpTab = useEditor((store) => store.visualHelpTab);
   const setVisualSelectedId = useEditor((store) => store.setVisualSelectedId);
   const setVisualHelpRow = useEditor((store) => store.setVisualHelpRow);
   const setVisualHelpTab = useEditor((store) => store.setVisualHelpTab);
@@ -552,7 +567,11 @@ export function VisualEditOverlay({
     : null;
   const selectedCreditsRect = selectedCreditsRow != null && creditsHit?.item_rects ? creditsHit.item_rects[selectedCreditsRow] : null;
   const selectedOutlineHit = selectedHelpRect ? helpRowsHit! : selected?.hit;
-  const selectedThin = Boolean(selected && /^game\.quick\.button\./.test(selected.element.id));
+  // A selected tab of Help: the strip keeps its frame, the tab gets the item style.
+  const helpTabsHit = selected?.element.id === "help.tabs" ? rects.find((hit) => hit.id === "help.tabs") ?? selected.hit : null;
+  const selectedHelpTab = helpTabsHit?.item_rects ? itemIndex(helpTabsHit.item_rects.length, visualHelpTab) : null;
+  const selectedHelpTabRect = selectedHelpTab != null && helpTabsHit?.item_rects ? helpTabsHit.item_rects[selectedHelpTab] : null;
+  const selectedItem = Boolean(selected && isListItemElement(selected.element.id));
   const selectedOutlineLabel = selectedHelpRect
     ? visualElementLabel(registryRef.current.find((element) => element.id === "help.rows") ?? selected!.element)
     : selected ? visualElementLabel(selected.element) : "";
@@ -594,35 +613,18 @@ export function VisualEditOverlay({
         <FaceOutline
           hit={selectedOutlineHit}
           label={selectedOutlineLabel}
-          className={selectedThin ? "selected thin" : "selected"}
+          className={selectedItem ? "selected item" : "selected"}
           testId="visual-outline-selected"
         />
       )}
       {selectedCreditsRow != null && selectedCreditsRect && (
-        <div
-          className="visual-item-frame"
-          style={{
-            left: `${selectedCreditsRect.x * 100}%`,
-            top: `${selectedCreditsRect.y * 100}%`,
-            width: `${selectedCreditsRect.w * 100}%`,
-            height: `${selectedCreditsRect.h * 100}%`,
-          }}
-          data-testid="visual-outline-row"
-          data-visual-row={selectedCreditsRow}
-        />
+        <ItemFrame rect={selectedCreditsRect} testId="visual-outline-row" index={selectedCreditsRow} />
       )}
       {selectedHelpRow != null && selectedHelpRect && (
-        <div
-          className="visual-item-frame"
-          style={{
-            left: `${selectedHelpRect.x * 100}%`,
-            top: `${selectedHelpRect.y * 100}%`,
-            width: `${selectedHelpRect.w * 100}%`,
-            height: `${selectedHelpRect.h * 100}%`,
-          }}
-          data-testid="visual-outline-row"
-          data-visual-row={selectedHelpRow}
-        />
+        <ItemFrame rect={selectedHelpRect} testId="visual-outline-row" index={selectedHelpRow} />
+      )}
+      {selectedHelpTab != null && selectedHelpTabRect && (
+        <ItemFrame rect={selectedHelpTabRect} testId="visual-outline-tab" index={selectedHelpTab} />
       )}
       {parent && (
         <ParentFrame hit={parent.hit} child={selected!.hit} label={visualElementLabel(parent.element)} onSelect={() => selectResolved(parent)} />

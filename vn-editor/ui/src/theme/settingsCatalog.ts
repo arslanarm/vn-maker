@@ -1048,7 +1048,6 @@ strings("menu", null, tx("Words in menus", "Слова в меню"), [
   ["save", "Save", "Сохранить", "Opens the Save screen", "Открывает экран сохранения"],
   ["backlog", "History", "История", "Opens the list of past lines", "Открывает список прошлых реплик"],
   ["title", "To the title screen", "На титульный экран", "Leaves the story and opens the title screen", "Выходит из истории на титульный экран"],
-  ["back", "Back", "Назад", "Returns to the previous screen", "Возвращает на предыдущий экран"],
   ["extras", "Extras", "Дополнительно", "Opens music, achievements and credits", "Открывает музыку, достижения и титры"],
   ["credits", "Credits", "Титры", "The button and the tab with the credits", "Кнопка и вкладка с титрами"],
   ["achievements", "Achievements", "Достижения", "The tab with achievements", "Вкладка с достижениями"],
@@ -1062,6 +1061,8 @@ strings("menu", null, tx("Words in menus", "Слова в меню"), [
 ]);
 strings("menu", "save.pages", tx("Words", "Слова"), [["empty_slot", "Empty slot", "Пустое место", "Stands where there is no save yet", "Стоит там, где ещё нет сохранения"]]);
 strings("menu", "help.heading", tx("Words", "Слова"), [["help", "Help", "Справка", "The heading of the help screen and its button", "Заголовок экрана справки и её кнопка"]]);
+// The Back button's word is its main field (Help «Назад», #fqrtuzj5).
+strings("menu", "help.back", tx("Words", "Слова"), [["back", "Back", "Назад", "Returns to the previous screen", "Возвращает на предыдущий экран"]]);
 const QUICK_WORDS: Word[] = [
   ["back", "One line back", "На реплику назад", "Returns to the line before", "Возвращает к прошлой реплике"],
   ["backlog", "History", "История", "Opens the list of past lines", "Открывает список прошлых реплик"],
@@ -1233,7 +1234,7 @@ export const MAIN_SETTINGS: Record<string, string[]> = {
   "splash.background": ["splash.background.color"],
   "splash.text": ["splash[].text", "splash[].duration_ms", "splash[].click_to_continue", ...under_("splash", "position", "text.font", "text.size", "text.color", "text.align", "text.line_spacing")],
   "menus.background": ["menus.background_color", "menus.background_opacity", ...under_("menus.background_images", "pause", "save", "load", "settings", "backlog")],
-  "menus.heading": [...under_("menus.heading", "font", "size", "color"), "strings.headings.pause", "strings.headings.settings"],
+  "menus.heading": [...under_("menus.heading", "font", "size", "color"), ...under_("strings.headings", "pause", "save_game", "load_game", "settings", "backlog")],
   "menus.hint": [...under_("menus.hint", "font", "size", "color"), "strings.hints.save", "strings.hints.settings"],
   "menus.buttons": [...under_("menus.button", ...BUTTON_TOP), "menus.button.sounds.hover", "menus.button.sounds.click", CONTROL_SOUNDS],
   "menus.slider": under_("menus.slider", "track_color", "track_height", "fill_color", "knob_color", "knob_size", "knob_image", "track_image"),
@@ -1250,6 +1251,7 @@ export const MAIN_SETTINGS: Record<string, string[]> = {
   "save.thumbnail": under_("save_slots.card.thumb", "width", "height", "fit", "frame_image", "frame_slice"),
   "help.tabs": ["help[].title", ...under_("help.tabs", "orientation", "gap", "position"), ...under_("help.tabs.style", "variant", "normal.color", "hover.color", "text.font", "text.size", "text.color")],
   "help.heading": ["strings.menu.help"],
+  "help.back": ["strings.menu.back"],
   "help.rows": ["help[].rows[].keys", "help[].rows[].action", ...under_("help.row", "key_style.size", "key_style.color", "action_style.size", "action_style.color", "gap", "rule")],
   "extras.tabs": ["extras_order", ...under_("extras.tabs", "orientation", "gap", "position"), ...under_("extras.tabs.style", "variant", "normal.color", "hover.color", "text.font", "text.size", "text.color")],
   "extras.divider": under_("extras.divider", "image", "width", "opacity"),

@@ -342,3 +342,33 @@ describe("All settings inactive folding", () => {
     expect(searching.inactive).toEqual([]);
   });
 });
+
+describe("menu heading words and the Help Back button (#fqrtuzj5)", () => {
+  const words = (screen?: string) =>
+    inspectorRows("menus.heading", screen).map((row) => row.key).filter((key) => key.startsWith("strings.headings."));
+
+  it("lists every menu screen's heading word", () => {
+    expect(words()).toEqual([
+      "strings.headings.pause",
+      "strings.headings.save_game",
+      "strings.headings.load_game",
+      "strings.headings.settings",
+      "strings.headings.backlog",
+    ]);
+  });
+
+  it("puts the previewed screen's own word first", () => {
+    expect(words("pause")[0]).toBe("strings.headings.pause");
+    expect(words("save")[0]).toBe("strings.headings.save_game");
+    expect(words("load")[0]).toBe("strings.headings.load_game");
+    expect(words("settings")[0]).toBe("strings.headings.settings");
+    expect(words("backlog")[0]).toBe("strings.headings.backlog");
+    expect(words("backlog")).toHaveLength(5);
+    // The heading's look stays first; only the words reorder.
+    expect(inspectorRows("menus.heading", "backlog")[0].key).toBe("menus.heading.font");
+  });
+
+  it("gives the Help Back button its word as the main field", () => {
+    expect(inspectorRows("help.back").map((row) => row.key)).toEqual(["strings.menu.back"]);
+  });
+});

@@ -578,6 +578,7 @@ export function ThemeScreen() {
         ) : hasSelection ? (
           <InspectorPanel
             key={selectedOwner}
+            screen={previewScreen}
             theme={theme}
             screens={screens}
             assets={assets}
