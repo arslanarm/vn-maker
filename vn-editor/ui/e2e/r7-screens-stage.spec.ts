@@ -223,11 +223,17 @@ test("Try on a style previews the stage, Use this style is one undo and keeps po
   const frame = page.locator('iframe[title="player-preview"]');
   await expect(frame).toHaveAttribute("data-preview-ready", "1");
   const beforeSrc = await frame.getAttribute("src");
-  const stageBg = () => page.frameLocator('iframe[title="player-preview"]').locator("#still-stage").evaluate((el) => getComputedStyle(el).backgroundColor);
-  const beforeBg = await stageBg();
+  // The demo's title has its own picture: a style keeps it (#cy9e4fyb) and
+  // brings its own look, here the title buttons in the style's colour.
+  const stage = page.frameLocator('iframe[title="player-preview"]').locator("#still-stage");
+  const buttonBg = () => stage.locator('[data-mock-title-button="new_game"]').evaluate((el) => getComputedStyle(el).backgroundColor);
+  const titlePicture = () => stage.locator('[data-mock-el="title.background"]').evaluate((el) => getComputedStyle(el).backgroundImage);
+  const beforeButton = await buttonBg();
+  expect(await titlePicture()).toContain("bg_rooftop.png");
   await page.getByTestId("style-card-paper").locator("button.style-card-main").hover();
-  await expect.poll(stageBg).not.toBe(beforeBg);
-  await expect.poll(stageBg).toBe("rgb(232, 220, 198)");
+  await expect.poll(buttonBg).not.toBe(beforeButton);
+  await expect.poll(buttonBg).toBe("rgb(245, 235, 216)");
+  expect(await titlePicture()).toContain("bg_rooftop.png");
   // Swapped into the same player, not loaded anew (#5viqyvy3).
   expect(await frame.getAttribute("src")).toBe(beforeSrc);
   await expect.poll(async () => await page.evaluate(() => {

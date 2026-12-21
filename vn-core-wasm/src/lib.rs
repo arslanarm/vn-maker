@@ -405,20 +405,44 @@ pub fn validate_style(style_json: &str, assets: Vec<String>) -> String {
 }
 
 /// Merge a style preset over a theme and validate the result. Returns
-/// `{"theme": <Theme>, "issues": [Issue, ...]}` or `{"error": "..."}`.
+/// `{"theme": <Theme>, "issues": [Issue, ...], "kept": [field, ...],
+/// "replaced": [field, ...]}` or `{"error": "..."}`. `kept`/`replaced` name
+/// the artist's own files (title background, logo, fonts…) the style leaves
+/// or swaps for its own. `previous_json`: the style the theme wears now, if
+/// known; the files it brought are not the artist's.
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub fn merge_style(style_json: &str, theme_json: &str, assets: Vec<String>) -> String {
+pub fn merge_style(
+    style_json: &str,
+    theme_json: &str,
+    assets: Vec<String>,
+    previous_json: Option<String>,
+) -> String {
     let preset = match vn_core::style::StylePreset::from_json(style_json) {
         Ok(preset) => preset,
         Err(error) => return error_json(error),
+    };
+    // The style the theme wears now: the files it brought are its, not the artist's.
+    let previous = match previous_json
+        .as_deref()
+        .map(vn_core::style::StylePreset::from_json)
+    {
+        None => None,
+        Some(Ok(previous)) => Some(previous),
+        Some(Err(error)) => return error_json(error),
     };
     let base = match parse_theme_input(theme_json) {
         Ok(theme) => theme,
         Err(error) => return error_json(error),
     };
     let index = AssetIndex::from_paths(assets);
-    match vn_core::style::apply_style_preset(&base, &preset, &index) {
-        Ok(applied) => json!({ "theme": applied.theme, "issues": applied.issues }).to_string(),
+    match vn_core::style::apply_style_preset_after(&base, &preset, previous.as_ref(), &index) {
+        Ok(applied) => json!({
+            "theme": applied.theme,
+            "issues": applied.issues,
+            "kept": applied.kept,
+            "replaced": applied.replaced,
+        })
+        .to_string(),
         Err(error) => error_json(error),
     }
 }
@@ -1105,9 +1129,27 @@ mod tests {
             serde_json::from_str(&validate_style(preset, vec![])).unwrap();
         assert_eq!(issues.as_array().unwrap().len(), 0);
         let merged: serde_json::Value =
-            serde_json::from_str(&merge_style(preset, "", vec![])).unwrap();
+            serde_json::from_str(&merge_style(preset, "", vec![], None)).unwrap();
         assert_eq!(merged["theme"]["dialogue"]["box"]["color"], "#fffaf0");
         assert_eq!(merged["issues"].as_array().unwrap().len(), 0);
+
+        // #cy9e4fyb: the artist's title background stays under Paper's null
+        // (and is reported kept); one the previous style brought is cleared.
+        let art = r#"{"style_version":1,"id":"art","name":"Art","license":"MIT","theme":{"title":{"background":"assets/images/bg.png"}}}"#;
+        let own = r#"{"title":{"background":"assets/images/bg.png"}}"#;
+        let kept: serde_json::Value =
+            serde_json::from_str(&merge_style(preset, own, vec![], None)).unwrap();
+        assert_eq!(kept["theme"]["title"]["background"], "assets/images/bg.png");
+        assert_eq!(kept["kept"], serde_json::json!(["title.background"]));
+        let cleared: serde_json::Value =
+            serde_json::from_str(&merge_style(preset, own, vec![], Some(art.into()))).unwrap();
+        assert!(cleared["theme"]["title"]
+            .get("background")
+            .is_none_or(|v| v.is_null()));
+        assert_eq!(cleared["kept"], serde_json::json!([]));
+        let bad: serde_json::Value =
+            serde_json::from_str(&merge_style(preset, own, vec![], Some("{".into()))).unwrap();
+        assert!(bad["error"].is_string());
         let bundled: serde_json::Value = serde_json::from_str(&bundled_style_presets()).unwrap();
         assert_eq!(bundled.as_array().unwrap().len(), 6);
         let patch: serde_json::Value = serde_json::from_str(&style_patch(
@@ -1136,7 +1178,7 @@ mod tests {
         .unwrap();
         assert_eq!(forbidden["code"], "style.forbidden_key");
         let bad_merge: serde_json::Value =
-            serde_json::from_str(&merge_style(preset, "{", vec![])).unwrap();
+            serde_json::from_str(&merge_style(preset, "{", vec![], None)).unwrap();
         assert!(bad_merge["error"].as_str().is_some());
     }
     #[test]

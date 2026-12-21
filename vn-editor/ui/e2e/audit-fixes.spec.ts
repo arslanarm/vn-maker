@@ -145,7 +145,8 @@ test("A-45: VN-Maker on Russian style cards is not broken across lines", async (
   await page.getByRole("button", { name: "Экраны", exact: true }).click();
   await page.getByRole("button", { name: "Стили", exact: true }).click();
   await expect(page.getByTestId("style-card-paper").locator(".style-card-thumb")).toBeVisible();
-  await expect(page.getByTestId("style-card-paper").locator(".style-thumb-window")).toContainText("The day begins");
+  // The card's picture has no English sample words (#cy9e4fyb).
+  await expect(page.getByTestId("style-card-paper").locator(".style-card-thumb")).not.toContainText("The day begins");
   await expect(page.getByTestId("style-card-paper").locator(".style-card-meta")).toHaveCount(0);
 });
 

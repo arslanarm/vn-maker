@@ -3,6 +3,7 @@ import type { StylePreset, Theme } from "../api/types";
 import type { Issue } from "../gen/Issue";
 import { styleMissingAssets } from "../api/style";
 import { hasMessageKey, t } from "../i18n";
+import artistFiles from "./artist-files.json";
 import { issueText } from "../problems/translate";
 
 export const BUNDLED_STYLE_IDS = [
@@ -33,6 +34,10 @@ export interface StyleMetadata {
 export interface MergedStylePreview {
   theme: Theme;
   issues: Issue[];
+  /** The artist's own files (theme fields) the style leaves as they are. */
+  kept: string[];
+  /** The artist's own files the style swaps for files it brings. */
+  replaced: string[];
 }
 
 let wasmReady: Promise<unknown> | null = null;
@@ -64,9 +69,10 @@ export async function mergeStylePreset(
   preset: StylePreset,
   baseTheme: Theme,
   assets: string[],
+  previous: StylePreset | null = null,
 ): Promise<MergedStylePreview> {
   await ensureStyleWasm();
-  const raw = merge_style(JSON.stringify(preset), JSON.stringify(baseTheme ?? null), assets);
+  const raw = merge_style(JSON.stringify(preset), JSON.stringify(baseTheme ?? null), assets, previous ? JSON.stringify(previous) : null);
   const result = parseWasmObject(raw, "style merge");
   if (typeof result.theme !== "object" || result.theme === null) {
     throw new Error("style merge did not return a theme");
@@ -74,6 +80,8 @@ export async function mergeStylePreset(
   return {
     theme: result.theme as Theme,
     issues: Array.isArray(result.issues) ? (result.issues as Issue[]) : [],
+    kept: Array.isArray(result.kept) ? (result.kept as string[]) : [],
+    replaced: Array.isArray(result.replaced) ? (result.replaced as string[]) : [],
   };
 }
 
@@ -185,16 +193,21 @@ export function presetDisplayDescription(preset: StylePreset, builtIn: boolean):
 }
 
 
-function styleValueMatches(patch: unknown, value: unknown): boolean {
-  if (patch === null) return value === null || value === undefined;
+/** The artist's own files: a style's `null` there leaves them (#cy9e4fyb),
+ * so a theme with them still counts as wearing that style. Same list as
+ * `vn-core::style::artist_file_fields` (checked by a core test). */
+const ARTIST_FILES = new Set<string>(artistFiles);
+
+function styleValueMatches(patch: unknown, value: unknown, path = ""): boolean {
+  if (patch === null) return value === null || value === undefined || ARTIST_FILES.has(path);
   if (Array.isArray(patch)) {
     if (!Array.isArray(value) || value.length !== patch.length) return false;
-    return patch.every((item, index) => styleValueMatches(item, value[index]));
+    return patch.every((item, index) => styleValueMatches(item, value[index], `${path}[${index}]`));
   }
   if (typeof patch === "object") {
     if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
     return Object.entries(patch as Record<string, unknown>).every(([key, child]) =>
-      styleValueMatches(child, (value as Record<string, unknown>)[key]),
+      styleValueMatches(child, (value as Record<string, unknown>)[key], path ? `${path}.${key}` : key),
     );
   }
   return Object.is(patch, value);

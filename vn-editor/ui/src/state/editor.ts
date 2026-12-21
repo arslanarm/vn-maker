@@ -12,6 +12,7 @@ import { apiErrorFields, textErrorFields, type StoreErrorSource } from "./storeE
 import { History, slicesEqual, type SnapshotSlices } from "./history";
 import { assetFingerprints, assetsChanged } from "../api/asset-fingerprint";
 import type { Issue } from "../gen/Issue";
+import type { StylePreset } from "../gen/StylePreset";
 import {
   completedSteps,
   sameProgress,
@@ -151,6 +152,9 @@ export interface EditorState {
   /// The pictures the old look left when a style was applied in the project
   /// at `path` (#w3djrmeg). The note counts them again from the project.
   styleLeft?: { path: string | null; pictures: string[] } | null;
+  /// The style last applied in the project at `path`, this session: the files
+  /// it brought are its, not the artist's (#cy9e4fyb).
+  styleWorn?: { path: string | null; preset: StylePreset } | null;
   requestedExportTarget?: string | null;
   requestedProjectField?: string | null;
   requestedThemeReset?: boolean;
