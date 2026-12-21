@@ -780,6 +780,82 @@
           }
         }
       }
+      const MOCK_QUICK_LABELS = {
+        back: "Back", backlog: "Backlog", skip: "Skip", auto: "Auto", save: "Save",
+        load: "Load", quicksave: "Quick save", quickload: "Quick load", settings: "Settings",
+      };
+      const MOCK_QUICK_DEFAULT = ["backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings"];
+      function mockQuickTheme() {
+        let theme = lastGoodTheme;
+        try {
+          if (!theme && window.parent && window.parent !== window) {
+            theme = window.parent.__vnMockSnapshot && window.parent.__vnMockSnapshot.theme;
+          }
+        } catch (e) {}
+        return theme || {};
+      }
+      function mockQuickButtons(theme) {
+        const quick = theme && theme.quick_bar ? theme.quick_bar : {};
+        if (quick.enabled === false) return [];
+        const mode = quick.mode || "inline";
+        if (mode === "hidden") return [];
+        const list = Array.isArray(quick.buttons)
+          ? quick.buttons
+          : MOCK_QUICK_DEFAULT.map((action) => ({ action, show: true }));
+        return list.filter((button) => button && button.show !== false && button.action !== "show_hotspots" && button.action !== "hint");
+      }
+      function quickEsc(value) {
+        return String(value == null ? "" : value).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+      }
+      // The button's own word, else the theme's (the game's language), else
+      // the built-in English word.
+      function quickLabel(button, theme) {
+        const words = (theme && theme.strings && theme.strings.quick) || {};
+        return button.label || words[button.action] || MOCK_QUICK_LABELS[button.action] || button.action;
+      }
+      // Buttons the previewed game state can't use are drawn dimmed.
+      const MOCK_QUICK_OFF = {
+        no_quicksave: ["quickload"],
+        choice: ["skip", "auto"],
+        end: ["skip", "auto", "save", "quicksave"],
+        empty_backlog: ["backlog"],
+        nothing_to_skip: ["skip"],
+      };
+      // The quick menu's buttons, one per shown theme button (#m6gdew4f), each
+      // with the player's id `game.quick.button.<action>` as a part of its
+      // bar or drawer (#bsjj28mu).
+      function renderMockQuickBar(themeArg) {
+        const theme = themeArg || mockQuickTheme();
+        const off = MOCK_QUICK_OFF[new URLSearchParams(location.search).get("state") || "normal"] || [];
+        const tags = (button, parent) => `data-mock-quick-button="${quickEsc(button.action)}" data-mock-el="game.quick.button.${quickEsc(button.action)}" data-mock-child-of="${parent}" data-mock-item data-mock-extra='{"kind":"button","source":"theme","move":"none","resize":"none"}'`;
+        const dim = (button) => (off.includes(button.action) ? "opacity:.38;text-decoration:line-through;" : "");
+        const mode = (theme.quick_bar && theme.quick_bar.mode) || "inline";
+        const visible = mockQuickButtons(theme);
+        const stage = document.getElementById("still-stage");
+        if (!stage) return;
+        const inline = stage.querySelector('[data-mock-place="game.quick.inline"]');
+        if (inline) {
+          const show = mode === "inline" && visible.length > 0;
+          inline.style.display = show ? "flex" : "none";
+          if (show) {
+            inline.innerHTML = visible.map((button) =>
+              `<span ${tags(button, "game.quick.inline")} style="${dim(button)}margin:0;padding:0.4% 0.8%;border:1px solid #4a5b7a;border-radius:5px;display:inline-block">${quickEsc(quickLabel(button, theme))}</span>`
+            ).join("");
+          }
+        }
+        const drawerNode = stage.querySelector('[data-mock-place="game.quick.drawer"]');
+        if (drawerNode) {
+          const show = mode === "drawer" && visible.length > 0;
+          drawerNode.style.display = show ? "" : "none";
+          const list = drawerNode.querySelector('[data-mock-quick-list]');
+          if (show && list) {
+            list.innerHTML = visible.map((button) =>
+              `<div ${tags(button, "game.quick.drawer")} style="${dim(button)}margin:2% 0;padding:2% 3%;border:1px solid #4a5b7a;border-radius:5px;display:block">${quickEsc(quickLabel(button, theme))}</div>`
+            ).join("");
+          }
+        }
+      }
+      window.__mockRenderQuickBar = renderMockQuickBar;
       function acceptSwap(data, project, theme) {
         lastGoodProject = project;
         lastGoodTheme = theme;
@@ -1135,16 +1211,6 @@
         // a toast. The box and the inline quick menu are placed by
         // `placeGameParts` where the query puts them (#ct5qqije).
         function gameHtml(c, gameState) {
-          const quick = c.strings.quick || {};
-          const keys = ["backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings"];
-          const off = {
-            no_quicksave: ["quickload"],
-            choice: ["skip", "auto"],
-            end: ["skip", "auto", "save", "quicksave"],
-            empty_backlog: ["backlog"],
-            nothing_to_skip: ["skip"],
-          }[gameState] || [];
-          const quickButton = (key, parent, block) => `<span data-mock-el="game.quick.button.${key}" data-mock-child-of="${parent}" data-mock-extra='{"kind":"button","source":"theme","move":"none","resize":"none"}' style="${block ? "display:block;margin:2% 0;" : ""}padding:0.4% 0.8%;border:1px solid #4a5b7a;border-radius:5px;${off.includes(key) ? "opacity:.38;text-decoration:line-through" : ""}">${esc(quick[key] || key)}</span>`;
           let middle = "";
           if (gameState === "choice") {
             const labels = ["Say hello", "好的 — уйти"];
@@ -1161,10 +1227,10 @@
               + `<div data-mock-el="game.dialogue.text" style="position:absolute;left:3%;top:24%;right:3%;font-size:${u(26)}">Ничего не случилось. Просто тихий вечер на крыше.</div>`
               + `<div data-mock-el="game.dialogue.continue" style="position:absolute;right:2%;bottom:8%;color:#ffcf8a;font-size:${u(20)}">▼</div></div>`;
           }
+          // The quick menu's buttons come from `renderMockQuickBar` (#m6gdew4f).
           const bar = drawer
-            ? `<div data-mock-el="game.quick.drawer" style="position:absolute;right:0;top:0;bottom:0;width:36%;box-sizing:border-box;padding:2%;background:#1b2334;color:#fff;box-shadow:-3px 0 10px rgba(0,0,0,.4);font-size:${u(20)}"><b>MENU</b><div>${keys.map((key) => quickButton(key, "game.quick.drawer", true)).join("")}</div></div>`
-              + `<div data-mock-el="game.quick.drawer.handle" style="position:absolute;right:36%;top:46%;width:${u(22)};height:${u(64)};background:#1b2334;border-radius:${u(6)} 0 0 ${u(6)}"></div>`
-            : `<div data-mock-place="game.quick.inline" data-mock-el="game.quick.inline" style="position:absolute;left:10%;top:92%;width:80%;height:7%;box-sizing:border-box;display:flex;align-items:center;justify-content:space-evenly;white-space:nowrap;overflow:hidden;background:rgba(10,14,26,.78);color:#e7eefc;font-size:${u(17)}">${keys.map((key) => quickButton(key, "game.quick.inline")).join("")}</div>`;
+            ? `<div data-mock-place="game.quick.drawer" data-mock-el="game.quick.drawer" data-mock-item-rects style="position:absolute;right:0;top:0;bottom:0;width:36%;box-sizing:border-box;padding:2%;background:#1b2334;color:#fff;box-shadow:-3px 0 10px rgba(0,0,0,.4);font-size:${u(20)}"><b>MENU</b><div data-mock-quick-list></div></div>`
+            : `<div data-mock-place="game.quick.inline" data-mock-el="game.quick.inline" data-mock-item-rects style="position:absolute;left:10%;top:92%;width:80%;height:7%;box-sizing:border-box;display:flex;align-items:center;justify-content:space-evenly;white-space:nowrap;overflow:hidden;background:rgba(10,14,26,.78);color:#e7eefc;font-size:${u(17)}"></div>`;
           const toast = gameState === "toast" ? `<div data-mock-el="game.toast" style="${at(1280 * 0.38, 720 * 0.1, 1280 * 0.24, 44)};display:flex;align-items:center;justify-content:center;background:#1b2740;border:1px solid #6f8fc9;border-radius:${u(8)};color:#fff;font-size:${u(18)}">Saved</div>` : "";
           const background = adv ? "linear-gradient(#111827,#2a1c2c)" : "linear-gradient(#6f9ed8,#cfe4f7)";
           return `<div data-mock-game style="position:absolute;inset:0;background:${background};${font}">${middle}${bar}${toast}</div>`;
@@ -1315,6 +1381,7 @@
         window.__mockRender = function () {
           if (screen === "help") window.__mockRenderHelp();
           else stage.innerHTML = buildHtml();
+          if (screen === "game") renderMockQuickBar();
         };
         window.__mockRender();
         if (window.parent && window.parent !== window) {
@@ -1479,8 +1546,12 @@
           const stageNode = root || document.getElementById("still-stage");
           const out = [];
           for (const node of stageNode.querySelectorAll("[data-mock-el]")) {
+            // Not drawn (a quick menu the theme hides): not reported.
+            if (getComputedStyle(node).display === "none") continue;
             let rect = screenRect(node);
             const extra = {};
+            // Its own rect, with its drawn parts as `item_rects` (the quick menu).
+            if (node.hasAttribute("data-mock-item-rects")) extra.item_rects = Array.from(node.querySelectorAll("[data-mock-item]")).map(screenRect);
             if (node.hasAttribute("data-mock-items") || node.hasAttribute("data-mock-union")) {
               const items = Array.from(node.querySelectorAll("[data-mock-item]")).map(screenRect);
               if (!items.length) continue;
@@ -1690,12 +1761,27 @@
             items.push(el("game.choice.1", r(0.2, 0.48, 0.6, 0.14), { child_of: "game.choices", kind: "choice", source: "theme", move: "none", resize: "none" }));
           }
           if (state === "toast") items.push(el("game.toast", r(0.44, 0.12, 0.12, 0.045)));
-          if (drawer) items.push(el("game.quick.drawer", r(0.64, 0.1, 0.34, 0.8)));
-          else {
-            items.push(el("game.quick.inline", bar));
-            // One of its buttons, as the player reports it: a part of the bar
-            // (at its right end, clear of the mock's own banner).
-            items.push(el("game.quick.button.backlog", r(bar.x + bar.w - 0.09, bar.y + 0.01, 0.08, Math.max(0.01, bar.h - 0.02)), { child_of: "game.quick.inline", kind: "button", source: "theme", move: "none", resize: "none" }));
+          const quickNodes = Array.from(document.querySelectorAll("#still-stage [data-mock-quick-button]"));
+          const quickRects = quickNodes.map((node) => ({ action: node.dataset.mockQuickButton, rect: screenRect(node) }));
+          if (quickRects.length) {
+            const rects = quickRects.map((item) => item.rect);
+            if (drawer) {
+              const drawerNode = document.querySelector('#still-stage [data-mock-place="game.quick.drawer"]');
+              if (drawerNode) {
+                items.push(el("game.quick.drawer", screenRect(drawerNode), { item_rects: rects }));
+                for (const item of quickRects) {
+                  items.push(el("game.quick.button." + item.action, item.rect, { child_of: "game.quick.drawer", kind: "button", source: "theme", move: "none", resize: "none" }));
+                }
+              }
+            } else {
+              const barNode = document.querySelector('#still-stage [data-mock-place="game.quick.inline"]');
+              if (barNode) {
+                items.push(el("game.quick.inline", screenRect(barNode), { item_rects: rects }));
+                for (const item of quickRects) {
+                  items.push(el("game.quick.button." + item.action, item.rect, { child_of: "game.quick.inline", kind: "button", source: "theme", move: "none", resize: "none" }));
+                }
+              }
+            }
           }
           return items;
         }

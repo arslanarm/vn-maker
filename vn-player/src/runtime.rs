@@ -1082,6 +1082,13 @@ async fn run_loaded(
             };
             let sprite_bounds = |path: &str| ui.textures.opaque_bounds(bundle, path);
             let insert_dims = |id: &str| DRAWN_INSERTS.with(|c| c.borrow().get(id).copied());
+            let extras_tab_widths = bundle.screens().map(|screens| {
+                let labels: Vec<String> = screens_ui::extras_collections(screens)
+                    .iter()
+                    .map(|kind| screens_ui::extra_label(*kind, &theme))
+                    .collect();
+                screens_ui::tab_widths(&labels, &theme.extras.tabs, &fonts, &visual_layout)
+            });
             let credit_blocks = if visual_screen == "extras" && visual_state == "credits" {
                 bundle.screens().map(|screens| {
                     let content =
@@ -1118,6 +1125,7 @@ async fn run_loaded(
                     sprite_bounds: Some(&sprite_bounds),
                     insert_dims: Some(&insert_dims),
                     credit_blocks: credit_blocks.as_deref(),
+                    extras_tab_widths: extras_tab_widths.as_deref(),
                 },
                 &|| {
                     text_overlay(
@@ -13792,7 +13800,7 @@ fn draw_settings(
 // Quick menu
 // ---------------------------------------------------------------------------
 
-fn quick_buttons(theme: &Theme) -> Vec<&QuickButton> {
+pub(crate) fn quick_buttons(theme: &Theme) -> Vec<&QuickButton> {
     if !theme.quick_bar.enabled {
         return Vec::new();
     }

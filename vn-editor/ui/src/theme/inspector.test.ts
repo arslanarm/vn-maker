@@ -275,6 +275,16 @@ describe("title button inspector", () => {
   });
 });
 
+describe("quick button inspector", () => {
+  it("keeps the selected quick button's own fields inside the row limit, before the shared group", () => {
+    const rows = inspectorRows("game.quick.button.save");
+    expect(rows.length).toBeLessThanOrEqual(12);
+    const paths = rows.flatMap((row) => row.settings.map((setting) => setting.path));
+    expect(paths.slice(0, 3)).toEqual(["quick_bar.buttons[].action", "quick_bar.buttons[].label", "quick_bar.buttons[].show"]);
+    expect(inspectorRows("game.quick.inline").flatMap((row) => row.settings.map((setting) => setting.path))).not.toContain("quick_bar.buttons[].label");
+  });
+});
+
 describe("screens record indices", () => {
   it("materializes every array index from the focused field and selected element id", () => {
     const screens = emptyScreens();

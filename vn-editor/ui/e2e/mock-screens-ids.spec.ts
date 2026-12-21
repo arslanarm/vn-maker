@@ -4,7 +4,8 @@
 //   1280×720 (`title_screen`, `splash_screen`, `help_screen`,
 //   `extras_screen` per tab, `game_screen`);
 // - every reported rect is the drawn node of that id ±1.5 px (a group: the
-//   union of its drawn items); ids the player reports but does not draw
+//   union of its drawn items), and each of its `item_rects` is one drawn
+//   part ±1.5 px (the quick menu's buttons, as in #m6gdew4f); ids the player reports but does not draw
 //   either (the hint line on Help) are marked `data-mock-undrawn`;
 // - Help: rows start where `help_geometry` puts them, the tabs follow the
 //   theme's «words only» style, the heading and Back are the theme's words;
@@ -16,7 +17,7 @@ import { expect, test, type Page } from "@playwright/test";
 type Lang = "en" | "ru";
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };
 type Rect = { x: number; y: number; w: number; h: number };
-type Reported = { id: string; child_of?: string; rect: Rect };
+type Reported = { id: string; child_of?: string; rect: Rect; item_rects?: Rect[] };
 const T = {
   en: { open: "Open demo project", screens: "Screens" },
   ru: { open: "Открыть демо-проект", screens: "Экраны" },
@@ -81,7 +82,8 @@ const reported = (page: Page) =>
 const drawnNodes = (page: Page) =>
   page.frameLocator('iframe[title="player-preview"]').locator("#still-stage").evaluate((stage) => {
     const s = stage.getBoundingClientRect();
-    const out: Record<string, { rect: { x: number; y: number; w: number; h: number }; undrawn: boolean; visible: boolean }> = {};
+    type R = { x: number; y: number; w: number; h: number };
+    const out: Record<string, { rect: R; items: R[]; undrawn: boolean; visible: boolean }> = {};
     const box = (node: HTMLElement) => {
       // A title text is its letters, as the player measures text.
       if (node.dataset.mockText && node.tagName !== "IMG") {
@@ -102,6 +104,10 @@ const drawnNodes = (page: Page) =>
         const [id, parent] = token.split("<");
         out[`${id}<${parent ?? node.dataset.mockChildOf ?? ""}`] = {
           rect: { x: b.left - s.left, y: b.top - s.top, w: b.width, h: b.height },
+          items: Array.from(node.querySelectorAll<HTMLElement>("[data-mock-item]")).map((item) => {
+            const i = item.getBoundingClientRect();
+            return { x: i.left - s.left, y: i.top - s.top, w: i.width, h: i.height };
+          }),
           undrawn: node.hasAttribute("data-mock-undrawn"),
           visible: b.width > 0 && b.height > 0 && style.visibility !== "hidden" && style.display !== "none",
         };
@@ -171,6 +177,16 @@ for (const lang of ["en", "ru"] as Lang[]) {
         const off = Math.max(Math.abs(frame.x - node.rect.x), Math.abs(frame.y - node.rect.y),
           Math.abs(frame.x + frame.w - node.rect.x - node.rect.w), Math.abs(frame.y + frame.h - node.rect.y - node.rect.h));
         expect(off, `${element.id}: frame ${JSON.stringify(frame)} on drawn ${JSON.stringify(node.rect)}`).toBeLessThanOrEqual(1.5);
+        // Its parts (quick menu buttons, help rows and tabs, credit entries):
+        // one rect per drawn part, each on it ±1.5 px.
+        if (!element.item_rects) continue;
+        expect(element.item_rects.length, `${element.id}: one item rect per drawn part`).toBe(node.items.length);
+        element.item_rects.forEach((item, i) => {
+          const at = { x: item.x * stage.w, y: item.y * stage.h, w: item.w * stage.w, h: item.h * stage.h };
+          const d = node.items[i];
+          const gap = Math.max(Math.abs(at.x - d.x), Math.abs(at.y - d.y), Math.abs(at.x + at.w - d.x - d.w), Math.abs(at.y + at.h - d.y - d.h));
+          expect(gap, `${element.id} item ${i}: ${JSON.stringify(at)} on drawn ${JSON.stringify(d)}`).toBeLessThanOrEqual(1.5);
+        });
       }
     });
   }

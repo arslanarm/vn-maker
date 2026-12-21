@@ -500,7 +500,7 @@ pub(crate) fn help_geometry(
 
 #[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ScreenHit {
+pub(crate) enum ScreenHit {
     Tab(usize),
     Back,
     Card(usize),
@@ -652,7 +652,7 @@ pub(crate) fn extras_geometry(
 }
 
 #[allow(dead_code)]
-pub(super) fn extras_hit(geom: &ExtrasGeometry, x: f32, y: f32) -> Option<ScreenHit> {
+pub(crate) fn extras_hit(geom: &ExtrasGeometry, x: f32, y: f32) -> Option<ScreenHit> {
     if in_area(&geom.back, x, y) {
         return Some(ScreenHit::Back);
     }
@@ -1410,7 +1410,7 @@ fn draw_credits_lines(
 // Drawing helpers
 // ---------------------------------------------------------------------------
 
-fn tab_widths(
+pub(crate) fn tab_widths(
     labels: &[String],
     style: &vn_core::theme::TabBarSpec,
     fonts: &FontRoles,
