@@ -1216,7 +1216,7 @@
             for (let i = 0; i < count; i += 1) { rects.push([cx - w / 2, y, w, h]); y += h + gap; }
           }
           const items = buttons.map((button, i) => buttonHtml(`title.button.${esc(button.action)}`, button.label || c.menu[button.action === "continue" ? "continue" : button.action] || button.action, ...rects[i], c.theme, ` data-mock-item data-mock-title-button="${esc(button.action)}" data-mock-child-of="title.buttons" data-mock-extra='{"kind":"button"}'`)).join("");
-          const picture = typeof title.background === "string" && title.background ? ` url("/mock-demo/${esc(title.background)}") center/cover no-repeat` : "";
+          const picture = typeof title.background === "string" && title.background ? ` url('/mock-demo/${esc(title.background).replace(/'/g, "%27")}') center/cover no-repeat` : "";
           return `<div data-mock-el="title.background" style="position:absolute;inset:0;background:${color(title.background_color, "#141c2e")}${picture};${font}">${head}${sub}${count ? `<div data-mock-title-buttons data-mock-el="title.buttons" data-mock-union style="position:absolute;inset:0">${items}</div>` : ""}</div>`;
         }
         function splashHtml(c) {
