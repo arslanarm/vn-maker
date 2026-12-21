@@ -2,7 +2,8 @@
 // in the player's order, and each rect lies on what the mock draws:
 // - PLAYER below is vn-player's `visual_query` for the demo project at
 //   1280×720 (`title_screen`, `splash_screen`, `help_screen`,
-//   `extras_screen` per tab, `game_screen`);
+//   `extras_screen` per tab, `game_screen`, `menus_screen` for Pause and
+//   Backlog over the game, `settings_screen`, `save_screen`);
 // - every reported rect is the drawn node of that id ±1.5 px (a group: the
 //   union of its drawn items), and each of its `item_rects` is one drawn
 //   part ±1.5 px (the quick menu's buttons, as in #m6gdew4f); ids the player reports but does not draw
@@ -23,8 +24,10 @@ const T = {
   ru: { open: "Открыть демо-проект", screens: "Экраны" },
 } as const;
 
-// Pause, backlog, settings and save/load follow in #3fcvdj2a.
 const QUICK = ["backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings"].map((key) => `game.quick.button.${key}<game.quick.inline`);
+const GAME = ["game.dialogue.box", "game.dialogue.name", "game.dialogue.text", "game.dialogue.continue", "game.quick.inline", ...QUICK];
+const MENU = ["menus.background", "menus.chrome.backdrop", "menus.heading", "menus.hint"];
+const SLOTS = [0, 1, 2, 3, 4, 5].flatMap((i) => [`save.slot.${i}<save.slots`, `save.thumbnail<save.slot.${i}`]);
 const EXTRAS = ["menus.background", "menus.chrome.backdrop", "menus.heading", "extras.tabs", "extras.divider"];
 const PLAYER: Record<string, string[]> = {
   title: ["title.background", "title.divider", "title.title", "title.subtitle", "title.buttons",
@@ -39,15 +42,23 @@ const PLAYER: Record<string, string[]> = {
     ...["rooftop_talk", "hallway_visit", "secret_note"].map((id) => `extras.achievement.${id}<extras.achievements`), "extras.back"],
   // Without the scene under it (`game.camera`, `game.background`,
   // `game.sprite.*`): the step preview draws the scene, not this card.
-  game: ["game.dialogue.box", "game.dialogue.name", "game.dialogue.text", "game.dialogue.continue", "game.quick.inline", ...QUICK],
+  game: GAME,
+  // The game screen under the menu (#3fcvdj2a).
+  pause: [...GAME, ...MENU, "menus.buttons", ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `menus.button.${i}<menus.buttons`)],
+  backlog: [...GAME, ...MENU],
+  settings: [...MENU, "options.tabs",
+    "options.group.display", ...["display.fullscreen", "skip.unread", "skip.after_choices"].map((id) => `options.widget.${id}<options.group.display`),
+    "options.group.display-access", "options.widget.accessibility.reduce_motion<options.group.display-access"],
+  save: [...MENU, "save.slots", ...SLOTS, "save.pages"],
+  load: [...MENU, "save.slots", ...SLOTS, "save.pages"],
 };
 // How a card shows another tab: the editor selects one of its items.
 const OPEN_TAB: Record<string, { field: string; src: RegExp }> = {
   "extras/credits": { field: "credits[0].sections[0].heading", src: /tab=credits/ },
   "extras/achievements": { field: "achievements[0].title", src: /tab=achievements/ },
 };
-// Reported by the player but not drawn there either: the hint line on Help.
-const UNDRAWN: Record<string, string[]> = { help: ["menus.hint"] };
+// Reported by the player but not drawn there either: the hint line on Help and Pause.
+const UNDRAWN: Record<string, string[]> = { help: ["menus.hint"], pause: ["menus.hint"] };
 
 async function openScreens(page: Page, lang: Lang) {
   await page.setViewportSize({ width: 1280, height: 720 });

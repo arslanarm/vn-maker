@@ -69,11 +69,12 @@ test("Title and Settings menu previews stay visible after switching cards", asyn
   };
   await drawn("title", "Крыша");
   await page.getByTestId("strip-card-settings").click();
-  await drawn("settings", "Settings");
+  // The heading is the theme's word, the game's language (#3fcvdj2a).
+  await drawn("settings", "Настройки");
   await page.getByTestId("strip-card-title").click();
   await drawn("title", "Крыша");
   await page.getByTestId("strip-card-settings").click();
-  await drawn("settings", "Settings");
+  await drawn("settings", "Настройки");
   await expect(page.getByTestId("screen-preview-error")).toHaveCount(0);
 });
 

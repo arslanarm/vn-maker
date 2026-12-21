@@ -101,8 +101,9 @@ test("form focus finds Options tabs and a save card without missing anchors", as
   const overlay = await openPreview(page);
   await page.getByTestId("strip-card-settings").click();
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
-  const tabsPoint = await pointOn(overlay, 0.5, 0.19);
-  await page.mouse.click(tabsPoint.x, tabsPoint.y);
+  // A drawn tab: the tabs are one element.
+  const tab = (await page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-el="options.tabs"] [data-mock-item]').first().boundingBox())!;
+  await page.mouse.click(tab.x + tab.width / 2, tab.y + tab.height / 2);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "options.tabs");
   await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "options.tabs");
   await expect(page.getByTestId("inspector-setting-options.tabs.orientation")).toBeVisible();
