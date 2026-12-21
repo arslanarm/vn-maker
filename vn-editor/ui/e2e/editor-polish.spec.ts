@@ -153,4 +153,43 @@ for (const lang of ["en", "ru"] as const) {
     await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "help.back");
     await expect.poll(() => firstSettingPath(page, "")).toBe("strings.menu.back");
   });
+
+  test(`${lang}: an empty button word shows the player's default word in grey`, async ({ page }) => {
+    await openScreens(page, lang);
+    const theme = () =>
+      page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { theme: any } } } }).__VN_EDITOR_STORE__.getState().snapshot.theme);
+    const field = (path: string) =>
+      page.getByTestId("v2-inspector").locator(`[data-setting-path="${path}"] input`).first();
+
+    // A title button without its own label: the menu word of its action.
+    await showScreen(page, "title");
+    await clickDrawn(page, '[data-mock-title-button="continue"]', "title.button.continue");
+    const title = await theme();
+    const continueButton = title.title.buttons.find((button: { action: string }) => button.action === "continue");
+    expect(continueButton.label ?? null).toBeNull();
+    const titleField = field("title.buttons[].label");
+    await expect(titleField).toHaveValue("");
+    await expect(titleField).toHaveAttribute("placeholder", title.strings.menu.continue);
+
+    // A quick-menu button: the quick word of its action.
+    await showScreen(page, "game");
+    await clickDrawn(page, '[data-mock-quick-button="auto"]', "game.quick.button.auto");
+    const quickField = field("quick_bar.buttons[].label");
+    await expect(quickField).toBeVisible();
+    const words = (await theme()).strings.quick;
+    await expect(quickField).toHaveAttribute("placeholder", words.auto);
+    // Emptying the word leaves the default word in grey.
+    await quickField.fill("");
+    await expect(quickField).toHaveValue("");
+    await expect(quickField).toHaveAttribute("placeholder", words.auto);
+    const grey = await quickField.evaluate((node) => getComputedStyle(node, "::placeholder").color);
+    const ink = await quickField.evaluate((node) => getComputedStyle(node).color);
+    expect(grey).not.toBe(ink);
+
+    // Help «Назад»: the built-in word.
+    await showScreen(page, "help");
+    await selectId(page, "help.back");
+    await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "help.back");
+    await expect(field("strings.menu.back")).toHaveAttribute("placeholder", /\S/);
+  });
 }

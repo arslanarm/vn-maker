@@ -38,6 +38,7 @@ import {
   optionsTabWordPath,
 } from "../scene/optionsTabs";
 import { useFocusPathSender } from "../visual/focus-path";
+import { defaultWordFor } from "../theme/defaultWord";
 import { storedScreens, storedTheme } from "./storedNow";
 import { resetPaths, settingsEditor } from "./settingsEdit";
 import { defaultAt } from "../theme/defaults";
@@ -391,6 +392,7 @@ export function SettingControl({
   ru,
   sample,
   theme,
+  placeholder,
 }: {
   setting: Setting;
   shown: unknown;
@@ -399,6 +401,8 @@ export function SettingControl({
   ru: boolean;
   sample: string;
   theme: Theme;
+  /** Grey word an empty text field shows: the word the player draws for it. */
+  placeholder?: string;
 }) {
   const label = settingLabel(setting, ru);
   const control = setting.control;
@@ -518,7 +522,7 @@ export function SettingControl({
     if (setting.path.endsWith(".path")) {
       return <ProjectFileSelect label={label} kind="font" assets={assets} value={shown} empty={setting.whenEmpty} ru={ru} onChange={onChange} />;
     }
-    return <input className="v2-field" aria-label={label} value={String(shown ?? "")} onChange={(e) => onChange(e.target.value)} />;
+    return <input className="v2-field" aria-label={label} value={String(shown ?? "")} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />;
   }
   if (control === "asset" && setting.path.endsWith(".license")) {
     return <ProjectFileSelect label={label} kind="licence" assets={assets} value={shown} empty={{ en: "No file chosen", ru: "Файл не выбран" }} ru={ru} onChange={onChange} />;
@@ -555,7 +559,7 @@ export function SettingControl({
       </span>
     );
   }
-  return <input className="v2-field" aria-label={label} value={String(shown ?? "")} onChange={(e) => onChange(e.target.value)} />;
+  return <input className="v2-field" aria-label={label} value={String(shown ?? "")} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />;
 }
 
 const JOIN_LABELS: Record<string, [string, string]> = {
@@ -902,6 +906,7 @@ export function SettingRow({
           key={setting.path}
           setting={setting}
           shown={resolvedShown}
+          placeholder={defaultWordFor(theme, actualPath) ?? undefined}
           assets={assets}
           ru={ru}
           sample={sample}
