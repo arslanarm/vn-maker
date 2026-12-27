@@ -334,6 +334,8 @@ export function ScreenPreview({
             src={url}
             onLoad={() => {
               loadedUrl.current = url;
+              // Whoever the cards were asking is gone with its page.
+              disconnectStills(frameRef);
               // It may have said what it can do before it finished loading.
               frameRef.current?.contentWindow?.postMessage({ type: "preview_capabilities_request" }, "*");
             }}

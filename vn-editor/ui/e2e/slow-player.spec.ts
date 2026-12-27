@@ -6,12 +6,15 @@ import { expect, test, type Page } from "@playwright/test";
 const PAGE = /mock-player\/index\.html/;
 
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };
-type Watch = { __newAddress: boolean; __lost: number };
+type Watch = { __newAddress: boolean; __lost: number; __vnStillLog: { screen?: string; title?: string }[] };
 
 // An edit of the theme loads the player again. While its page is on the way, the
 // player before it is still in the frame and answers. The cards must not take it
 // for the new one: what they ask it is lost once the new page comes.
-test("a screen's card shows an edit of the theme when the player loads slowly", async ({ page }) => {
+for (const [name, first, second] of [
+  ["an edit of the theme", "#123456", null],
+  ["the last of two edits of the theme, made before the first one's player came", "#123456", "#654321"],
+] as const) test(`a screen's card shows ${name}, when the player loads slowly`, async ({ page }) => {
   await page.setViewportSize({ width: 1800, height: 900 });
   await page.addInitScript(() => {
     if (window !== window.top) return;
@@ -33,27 +36,39 @@ test("a screen's card shows an edit of the theme when the player loads slowly", 
   // From now on a player's page comes only when the test lets it.
   let arrive = () => {};
   const held = new Promise<void>((resolve) => { arrive = resolve; });
-  let coming = false;
+  let coming = 0;
   await page.route(PAGE, async (route) => {
     await page.evaluate(() => { (window as unknown as Watch).__newAddress = true; });
-    coming = true;
+    coming += 1;
     await held;
-    await route.continue();
+    // The page of the first edit is not wanted any more after the second.
+    await route.continue().catch(() => undefined);
   });
-  await page.evaluate(() => {
+  const paint = (colour: string) => page.evaluate((value) => {
     const store = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
     const theme = structuredClone(store.snapshot.theme ?? {});
-    theme.title = { ...theme.title, background_color: "#123456" };
+    theme.title = { ...theme.title, background_color: value };
     store.updateTheme(theme);
-  });
-  await expect.poll(() => coming).toBe(true);
+  }, colour);
+  await paint(first);
+  await expect.poll(() => coming).toBe(1);
   // The cards ask the player in the frame, the old one.
   await page.waitForFunction(() => (window as unknown as Watch).__lost > 0);
   const card = page.getByTestId("strip-card-title").locator(".v2-screen-thumb img");
   const old = await card.getAttribute("src");
-  await page.evaluate(() => { (window as unknown as Watch).__newAddress = false; });
+  if (second) {
+    await paint(second);
+    await expect.poll(() => coming).toBe(2);
+  }
+  const asked = await page.evaluate(() => {
+    (window as unknown as Watch).__newAddress = false;
+    return (window as unknown as Watch).__vnStillLog.length;
+  });
   arrive();
   await expect.poll(() => card.getAttribute("src")).not.toBe(old);
+  // Drawn by the player that came, in the last look and no other.
+  const drawn = await page.evaluate((from) => (window as unknown as Watch).__vnStillLog.slice(from).filter((entry) => entry.screen === "title").map((entry) => entry.title), asked);
+  expect(new Set(drawn)).toEqual(new Set([second ?? first]));
 });
 
 /** The demo's scene cut down to Anna and one line. */
@@ -112,10 +127,18 @@ test("a character being dragged stays under the pointer when another player take
   await expect(frame).not.toHaveAttribute("src", before!);
   const sprite = page.frameLocator('[data-testid="preview-frame"]').locator('[data-sprite="anna"]');
   // The pointer has not moved since.
-  await expect.poll(async () => Math.abs(middle(await sprite.boundingBox()) - (x - 97))).toBeLessThan(3);
+  await expect.poll(async () => Math.abs(middle(await sprite.boundingBox()) - (x - 97))).toBeLessThan(1.5);
+
+  // Released without another move: the project, the frame and the picture agree.
   await page.mouse.up();
-  await expect.poll(() => page.evaluate(() => {
+  await expect(page.getByTestId("stage-ghost")).toHaveCount(0);
+  const area = (await stage.boundingBox())!;
+  const placed = await page.evaluate(() => {
     const state = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
-    return state.snapshot.project.scenes[state.sceneId].steps.find((step: any) => step.id === "enter").position.x;
-  })).toBeLessThan(0.45);
+    return state.snapshot.project.scenes[state.sceneId].steps.find((step: any) => step.id === "enter").position.x as number;
+  });
+  expect(Math.abs(area.x + placed * area.width - (x - 97))).toBeLessThan(1.5);
+  await expect(frame).toHaveAttribute("data-still-settled", "1");
+  await expect.poll(async () => Math.abs(middle(await outline.boundingBox()) - (x - 97))).toBeLessThan(1.5);
+  await expect.poll(async () => Math.abs(middle(await sprite.boundingBox()) - (x - 97))).toBeLessThan(1.5);
 });
