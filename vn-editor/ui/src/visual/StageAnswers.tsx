@@ -21,7 +21,7 @@ import { answerFits, choiceKey } from "./answerFit";
 import { StageFonts } from "./stageFonts";
 import { measureAnswer, type StageClient } from "./stageProtocol";
 import { parseLine, retype, writeLine } from "./stageRich";
-import { undoNote, useStage } from "./stageSession";
+import { answerRemovedNote, useStage } from "./stageSession";
 import type { StageTextMetrics } from "./stageText";
 import { StageTextField, type FieldSelection, type TextFieldApi } from "./StageTextField";
 import { StageFormatBar } from "./StageFormat";
@@ -34,18 +34,23 @@ const fonts = new StageFonts();
  * warning follows typing without flickering at every letter. */
 const FIT_DEBOUNCE_MS = 400;
 
+/** An answer's button: `index` is the answer's number in the choice, `place`
+ * its place among the drawn buttons (the player counts those). They differ
+ * when a condition hides an earlier answer. */
+export type AnswerButton = { index: number; place: number; rect: VisualRect };
+
 /** Measures every answer of the choice on the stage and tells the panel and
  * the tags which ones spill over their button (`useStage().unfit`). Words
  * being typed stay hidden: the question leaves `hide` out. An old template
  * answers nothing, so nothing is flagged. */
-function useAnswerFit(home: ChoiceHome, buttons: Array<{ index: number; rect: VisualRect }>, frame: { width: number; height: number }) {
+function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: { width: number; height: number }) {
   const measures = useStage((state) => state.choiceText);
   const live = useStage((state) => state.mode === "live");
   const client = useStage((state) => (measures ? state.client : null));
   const project = useEditor((state) => state.snapshot?.project);
   const key = choiceKey(home);
   const texts = project ? answers(project, home).map((answer) => answer.text) : [];
-  const shape = buttons.map(({ index, rect }) => `${index}:${rect.w.toFixed(4)}:${rect.h.toFixed(4)}`).join(",");
+  const shape = buttons.map(({ index, place, rect }) => `${index}:${place}:${rect.w.toFixed(4)}:${rect.h.toFixed(4)}`).join(",");
   const watch = `${key}|${JSON.stringify(texts)}|${shape}|${frame.width}x${frame.height}`;
   useEffect(() => {
     if (!client) {
@@ -56,10 +61,10 @@ function useAnswerFit(home: ChoiceHome, buttons: Array<{ index: number; rect: Vi
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void Promise.all(
-        buttons.map(async ({ index, rect }) => {
+        buttons.map(async ({ index, place, rect }) => {
           const text = texts[index];
           if (text === undefined) return null;
-          const metrics = await measureAnswer(client, index, text, undefined);
+          const metrics = await measureAnswer(client, place, text, undefined);
           return answerFits(metrics, rect.w * frame.width) ? null : index;
         }),
       ).then((found) => {
@@ -118,7 +123,7 @@ export function StageAnswers({
   sceneId: string;
   home: ChoiceHome;
   /** The answer buttons on the stage, by answer. */
-  buttons: Array<{ index: number; rect: VisualRect }>;
+  buttons: AnswerButton[];
   typing: number | null;
   /** The answer being typed is a new choice's: its default word is selected. */
   fresh?: boolean;
@@ -153,13 +158,15 @@ export function StageAnswers({
   };
 
   const remove = (index: number) => {
+    const latest = useEditor.getState().snapshot?.project;
+    const text = (latest && answers(latest, home)[index]?.text) ?? "";
     useEditor.getState().mutateProject((current) => removeAnswer(current, home, index));
-    undoNote(t("stage.answerRemoved"));
+    answerRemovedNote(text, index);
   };
 
   return (
     <>
-      {buttons.map(({ index, rect }) => {
+      {buttons.map(({ index, place, rect }, at) => {
         const answer = list[index];
         if (!answer) return null;
         const right = rect.x + rect.w < 0.8;
@@ -172,7 +179,7 @@ export function StageAnswers({
             {typing === index && (
               <AnswerOnButton
                 key={`${home.kind}-${index}`}
-                index={index}
+                place={place}
                 text={answer.text}
                 whole={fresh}
                 rect={rect}
@@ -189,7 +196,8 @@ export function StageAnswers({
                     return;
                   }
                   remove(index);
-                  onType(index > 0 ? index - 1 : null);
+                  // On to the answer before it on the stage: a hidden one has no button.
+                  onType(buttons[at - 1]?.index ?? null);
                 }}
                 onMove={(by) => {
                   const to = index + by;
@@ -268,7 +276,7 @@ type AnswerProps = {
  * in the button's font, size and colour, where the player draws them (like a
  * line, see `StageTextField`). A player that can't measure answers (an old
  * template), or a font that can't load, gets the editor's own box instead. */
-function AnswerOnButton({ index, frame, ...props }: AnswerProps & { index: number; frame: { width: number; height: number } }) {
+function AnswerOnButton({ place, frame, ...props }: AnswerProps & { place: number; frame: { width: number; height: number } }) {
   // A player that can't measure answers (an old template) says so up front:
   // straight to the editor's own box, no wait for a reply that never comes.
   const measures = useStage((state) => state.choiceText);
@@ -286,20 +294,20 @@ function AnswerOnButton({ index, frame, ...props }: AnswerProps & { index: numbe
       setMetrics("own");
       return;
     }
-    void measureAnswer(client, index, props.text, false).then((answer) => {
+    void measureAnswer(client, place, props.text, false).then((answer) => {
       if (!cancelled) setMetrics(answer ?? "own");
     });
     return () => { cancelled = true; };
     // Measured once per answer; later edits are the field's own.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, index]);
+  }, [client, place]);
 
   // A new preview of the edit draws the button again: keep its words hidden.
   useEffect(() => {
     if (!client || !metrics || metrics === "own") return;
-    const timer = window.setTimeout(() => void client.choiceText(index, true), 250);
+    const timer = window.setTimeout(() => void client.choiceText(place, true), 250);
     return () => window.clearTimeout(timer);
-  }, [client, index, metrics, props.text]);
+  }, [client, place, metrics, props.text]);
 
   if (metrics === null) return null;
   if (metrics === "own" || !client) return <AnswerField {...props} frameHeight={frame.height} />;
@@ -307,7 +315,7 @@ function AnswerOnButton({ index, frame, ...props }: AnswerProps & { index: numbe
   const close = () => {
     if (closing) return;
     setClosing(true);
-    void measureAnswer(client, index, latest.current.text, true).then(() => latest.current.onClose());
+    void measureAnswer(client, place, latest.current.text, true).then(() => latest.current.onClose());
   };
   return (
     <>
@@ -319,7 +327,7 @@ function AnswerOnButton({ index, frame, ...props }: AnswerProps & { index: numbe
         frame={frame}
         start={{ offset: parseLine(props.text)?.text.length ?? 0, whole: props.whole }}
         mode="answer"
-        onHide={(hidden) => void client.choiceText(index, hidden)}
+        onHide={(hidden) => void client.choiceText(place, hidden)}
         onChange={props.onText}
         onEnter={() => props.onEnter()}
         onRemove={props.onRemove}

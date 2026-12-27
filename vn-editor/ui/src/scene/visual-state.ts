@@ -51,6 +51,9 @@ export interface VisualStateAt {
     target?: { kind: string; character?: string; insert?: string } | null;
   }>;
   choice: { text: string; target: string; runs?: import("../rich/rich-text").RichRun[] }[];
+  /** Number of every shown answer among all answers of the choice (those
+   * hidden by a condition are not in `choice`). */
+  choice_options?: number[];
   assumed: string[];
   finished: boolean;
 }

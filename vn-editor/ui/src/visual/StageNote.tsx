@@ -7,8 +7,10 @@ export type NoteAction = { label: string; run: () => void };
 
 /** The one note on the stage. It stays long enough to reach its button: see
  * noteLife. Remount it (key) for a new note so its time starts again. */
-export function StageNote({ text, action, onGone, everyScene = false }: {
+export function StageNote({ text, title, action, onGone, everyScene = false }: {
   text: string;
+  /** Tooltip: what the text had to cut. */
+  title?: string;
   action?: NoteAction;
   onGone: () => void;
   /** A change to every scene: the violet "for all" look. Otherwise neutral. */
@@ -56,6 +58,7 @@ export function StageNote({ text, action, onGone, everyScene = false }: {
     <p
       className={everyScene ? "stage-note stage-note-all" : "stage-note"}
       role="status"
+      title={title}
       data-testid="stage-note"
       data-reach={everyScene ? "all" : "here"}
       onPointerEnter={() => { pointer.current = true; }}
