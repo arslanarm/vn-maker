@@ -55,6 +55,8 @@ pub mod talk;
 #[cfg(feature = "runtime")]
 pub mod thumbnail;
 #[cfg(feature = "runtime")]
+pub mod title_stack;
+#[cfg(feature = "runtime")]
 pub mod ui_blocks;
 
 #[cfg(not(target_arch = "wasm32"))]
