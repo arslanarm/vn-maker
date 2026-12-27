@@ -197,3 +197,70 @@ describe("new moment placement (F12)", () => {
     expect(newMomentPlacement([line("a"), line("b"), bg("c")], choice2, 3)).toEqual({ index: 3, beforeChoice: 3 });
   });
 });
+
+import { ghostLineAt, stripEnding } from "./moments";
+describe("the strip's footer says the scene's real end (QA P2-1)", () => {
+  const ask = (options: Array<[string, unknown]>) => ({ id: "c", type: "choice", options: options.map(([label, then]) => ({ label, then })) }) as Step;
+  it("ends the story when the scene ends, even after an answer that leaves earlier", () => {
+    const ending = stripEnding({ steps: [ask([["Climb", { goto: "climb" }], ["Go home", "continue"]]), line("after")], exit: { type: "end" } });
+    expect(ending.kind).toBe("end");
+    expect(ending.ways).toEqual([]);
+    expect(ending.earlier).toEqual([{ scene: "climb", answers: ["Climb"] }]);
+  });
+  it("goes to the scene of a Go to, or of a last jump that always happens", () => {
+    expect(stripEnding({ steps: [line("a")], exit: { type: "goto", scene: "hall" } })).toEqual({ kind: "goes", ways: [{ scene: "hall", answers: [] }], earlier: [] });
+    expect(stripEnding({ steps: [line("a"), { id: "j", type: "jump", to: "roof" } as Step], exit: { type: "end" } })).toMatchObject({ kind: "goes", ways: [{ scene: "roof", answers: [] }] });
+  });
+  it("lets the answers decide when the last step is a choice that leaves", () => {
+    const ending = stripEnding({ steps: [line("a"), ask([["Climb", { goto: "climb" }], ["Go home", "continue"]])], exit: { type: "end" } });
+    expect(ending.kind).toBe("answers");
+    expect(ending.ways).toEqual([{ scene: "climb", answers: ["Climb"] }, { scene: null, answers: ["Go home"] }]);
+    const onward = stripEnding({ steps: [ask([["Climb", { goto: "climb" }], ["Stay", "continue"]])], exit: { type: "goto", scene: "hall" } });
+    expect(onward.ways).toEqual([{ scene: "climb", answers: ["Climb"] }, { scene: "hall", answers: ["Stay"] }]);
+  });
+  it("lets the answers decide for the scene's own end choice; a last choice that stays is not an ending", () => {
+    expect(stripEnding({ steps: [line("a")], exit: { type: "choice", options: [{ text: "Hi", target: "talk" }, { text: "Bye", target: "hall" }] } }))
+      .toEqual({ kind: "answers", ways: [{ scene: "talk", answers: ["Hi"] }, { scene: "hall", answers: ["Bye"] }], earlier: [] });
+    expect(stripEnding({ steps: [ask([["A", "continue"], ["B", "continue"]])], exit: { type: "end" } }).kind).toBe("end");
+  });
+  it("depends on conditions for a branch or a last jump with a condition: one row per case, then otherwise", () => {
+    const when = { all: [{ variable: "met", op: "eq", value: true }] };
+    expect(stripEnding({ steps: [], exit: { type: "branch", cases: [{ condition: when, target: "a" }, { condition: when, target: "a" }], default: "b" } as never }).ways)
+      .toEqual([{ scene: "a", answers: [], when }, { scene: "a", answers: [], when }, { scene: "b", answers: [], otherwise: true }]);
+    expect(stripEnding({ steps: [{ id: "j", type: "jump", to: "roof", when } as unknown as Step], exit: { type: "end" } }))
+      .toEqual({ kind: "conditions", ways: [{ scene: "roof", answers: [], when }, { scene: null, answers: [], otherwise: true }], earlier: [] });
+    expect(stripEnding({ steps: [{ id: "j", type: "jump", to: "roof", when } as unknown as Step], exit: { type: "goto", scene: "hall" } }).ways[1])
+      .toEqual({ scene: "hall", answers: [], otherwise: true });
+  });
+  it("mixed answers: one row per target, the staying answers get the scene's exit", () => {
+    const ask3 = ask([["Run", { goto: "forest" }], ["Stay", "continue"], ["Think", "continue"]]);
+    expect(stripEnding({ steps: [ask3], exit: { type: "goto", scene: "village" } }).ways)
+      .toEqual([{ scene: "forest", answers: ["Run"] }, { scene: "village", answers: ["Stay", "Think"] }]);
+    expect(stripEnding({ steps: [ask3], exit: { type: "end" } }).ways)
+      .toEqual([{ scene: "forest", answers: ["Run"] }, { scene: null, answers: ["Stay", "Think"] }]);
+  });
+});
+
+describe("the ghost dialogue box adds a line where the moment has none (QA P2-9)", () => {
+  it("puts the line at the end of a moment that waits on nothing", () => {
+    expect(ghostLineAt([line("a"), bg("b")], { type: "end" }, 1)).toBe(2);
+    expect(ghostLineAt([], { type: "end" }, 0)).toBe(0);
+  });
+  it("puts it before a moment's jump", () => {
+    expect(ghostLineAt([bg("a"), jump("j")], { type: "end" }, 1)).toBe(1);
+  });
+  it("shows none on a moment with a line, answers or hotspots", () => {
+    expect(ghostLineAt([bg("a"), line("b")], { type: "end" }, 1)).toBeNull();
+    expect(ghostLineAt([choice("c")], { type: "end" }, 0)).toBeNull();
+    expect(ghostLineAt([hotspots("h")], { type: "end" }, 0)).toBeNull();
+    expect(ghostLineAt([bg("a")], { type: "choice", options: [{ text: "x", target: "t" }] }, 0)).toBeNull();
+  });
+});
+
+describe("ways out before the end", () => {
+  it("are not named again when the end goes there anyway", () => {
+    const jumpEarly = { id: "j", type: "jump", to: "hall", when: { all: [] } } as unknown as Step;
+    expect(stripEnding({ steps: [jumpEarly, line("a")], exit: { type: "goto", scene: "hall" } }).earlier).toEqual([]);
+    expect(stripEnding({ steps: [jumpEarly, line("a")], exit: { type: "end" } }).earlier).toEqual([{ scene: "hall", answers: [] }]);
+  });
+});

@@ -442,7 +442,7 @@ for (const locale of ["en", "ru"] as const) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openScene(page, locale);
     // "Stay" goes on here; only "Climb down" leaves, for the demo's next scene.
-    const next = page.locator('[data-testid^="moment-next-"]');
+    const next = page.locator('[data-testid^="moment-next-"], [data-testid^="moment-earlier-"]');
     const quoted = locale === "ru" ? "«Climb down»" : "“Climb down”";
     await expect(next.filter({ hasText: quoted })).toHaveCount(1);
     await expect(next.filter({ hasText: quoted })).toHaveText(new RegExp(`${quoted}.* → `));
@@ -527,7 +527,7 @@ test("F18: a moment that only changes the background is captioned with the pictu
     });
   });
   const last = page.getByTestId("moment-3");
-  await expect(last.locator(".v2-moment-tx")).toHaveText("bg_hallway");
+  await expect(last.locator(".v2-moment-tx")).toHaveText("Background: bg hallway");
 });
 
 test("F2: a template without the end choice on the stage quietly shows the moment as before", async ({ page }) => {

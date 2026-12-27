@@ -602,6 +602,8 @@ export function ThemeScreen() {
           />
         ) : (
           <div className="v2-empty-design" data-testid="v2-empty-design">
+            {/* Nothing selected: the panel names the screen on view (QA P2-4). */}
+            <h2 className="v2-empty-screen" data-testid="v2-empty-screen" data-screen={previewScreen}>{t(("preview.screen." + previewScreen) as Parameters<typeof t>[0])}</h2>
             <AddElementPalette screen={previewScreen} />
             <div className="v2-empty-hint">
               <b>{t("visual.editMode")}</b>
