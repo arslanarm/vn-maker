@@ -12,6 +12,7 @@ import { measureShown as measureWith, onSeveralPages } from "./stagePages";
 import { parseLine, replaceText, writeLine } from "./stageRich";
 import { useStage } from "./stageSession";
 import type { StageTextMetrics } from "./stageText";
+import type { StageFrame } from "./gameFrame";
 import { StageTextField } from "./StageTextField";
 import { typeAhead, type HeldKey } from "./typeAhead";
 import type { VisualRect } from "./types";
@@ -72,7 +73,7 @@ export function StageTyping({
   sceneId: string;
   stepId: string;
   start: { x: number; y: number } | { offset: number };
-  frame: { width: number; height: number };
+  frame: StageFrame;
   /** The dialogue box on the stage, to keep the bar off the line. */
   box: VisualRect | null;
   onClose: () => void;

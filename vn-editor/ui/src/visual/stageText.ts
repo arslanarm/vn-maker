@@ -1,6 +1,9 @@
 /** Geometry and styles of the editor's text field over the player's dialogue
  * text. The player reports the text rectangle normalized to the iframe; font
- * sizes, line height and baseline are already CSS pixels of that iframe. */
+ * sizes, line height and baseline are CSS pixels of the player's own window,
+ * which the stage may show scaled (`StageFrame.scale`). */
+
+import type { StageFrame } from "./gameFrame";
 
 export interface StageFontFaces {
   regular: string | null;
@@ -96,16 +99,17 @@ const ROUNDED_TEXT_ZOOM = 32;
  * calculate it. Call it after the field's font has loaded. */
 /** Where the letters start inside a block from `stageTextStyle`: its
  * whole-pixel place plus the padding that carries the rest. */
-export function letterOrigin(style: { left: number; top: number; paddingLeft: number; paddingTop: number }, zoom = 1) {
-  return { left: style.left + style.paddingLeft / zoom, top: style.top + style.paddingTop / zoom };
+export function letterOrigin(style: { left: number; top: number; paddingLeft: number; paddingTop: number }, zoom = 1, scale = 1) {
+  return { left: style.left + (style.paddingLeft * scale) / zoom, top: style.top + (style.paddingTop * scale) / zoom };
 }
 
-/** The first baseline from the top of the block's letters (padding left out). */
-export function measureFirstBaseline(element: HTMLElement, padding = 0): number {
+/** The first baseline from the top of the block's letters (padding left out),
+ * in the player's pixels. */
+export function measureFirstBaseline(element: HTMLElement, padding = 0, scale = 1): number {
   const probe = element.ownerDocument.createElement("span");
   probe.style.cssText = "display:inline-block;width:0;height:0";
   element.prepend(probe);
-  const baseline = probe.getBoundingClientRect().bottom - element.getBoundingClientRect().top - padding;
+  const baseline = (probe.getBoundingClientRect().bottom - element.getBoundingClientRect().top) / scale - padding;
   probe.remove();
   return baseline;
 }
@@ -121,22 +125,26 @@ export function measureFirstBaseline(element: HTMLElement, padding = 0): number 
  * `metrics.lines.length` of them. */
 export function stageTextStyle(
   metrics: StageTextMetrics,
-  frame: { width: number; height: number },
+  frame: Omit<StageFrame, "scale"> & { scale?: number },
   measuredBaseline?: number,
   zoom = 1,
   rows?: number,
 ) {
   const { font } = metrics;
+  // Letters are laid out in the player's pixels (times `zoom`), so rows break
+  // where the player breaks them; the transform brings them to the stage's size.
+  const scale = frame.scale ?? 1;
+  const grow = zoom / scale;
   const cssBaseline =
     measuredBaseline ?? (font.line_height - font.ascent - font.descent) / 2 + font.ascent;
   const aligned = metrics.align;
   const centred = aligned === "center";
   const left = centred
-    ? (metrics.rect.x + metrics.rect.w / 2) * frame.width - metrics.wrap_width / 2
+    ? (metrics.rect.x + metrics.rect.w / 2) * frame.width - (metrics.wrap_width * scale) / 2
     : metrics.rect.x * frame.width;
   const shown = Math.max(1, metrics.lines.length);
   const moved = aligned !== undefined && rows !== undefined ? ((shown - rows) * font.line_height) / 2 : 0;
-  const top = metrics.rect.y * frame.height + font.baseline - cssBaseline + moved;
+  const top = metrics.rect.y * frame.height + (font.baseline - cssBaseline + moved) * scale;
   // The box sits on whole pixels and the rest of the way is padding inside it:
   // WebKitGTK draws a scaled box from a whole pixel, which put every letter
   // about 0.3 px off the player's. The letters land on the exact place.
@@ -145,13 +153,13 @@ export function stageTextStyle(
   return {
     left: x,
     top: y,
-    paddingLeft: (left - x) * zoom,
-    paddingTop: (top - y) * zoom,
+    paddingLeft: (left - x) * grow,
+    paddingTop: (top - y) * grow,
     boxSizing: "content-box" as const,
     width: metrics.wrap_width * zoom,
     fontSize: font.size * zoom,
     lineHeight: `${font.line_height * zoom}px`,
-    ...(zoom === 1 ? {} : { transform: `scale(${1 / zoom})`, transformOrigin: "0 0" }),
+    ...(grow === 1 ? {} : { transform: `scale(${1 / grow})`, transformOrigin: "0 0" }),
     color: font.color,
     // The player places letters one by one: no kerning, no ligatures.
     fontKerning: "none" as const,
@@ -161,7 +169,7 @@ export function stageTextStyle(
     // out of the row's width when it centres an answer.
     whiteSpace: "pre-wrap" as const,
     ...(aligned ? { textAlign: aligned } : {}),
-    ...(font.letter_spacing ? { letterSpacing: `${font.letter_spacing}px` } : {}),
+    ...(font.letter_spacing ? { letterSpacing: `${font.letter_spacing * zoom}px` } : {}),
   };
 }
 

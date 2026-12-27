@@ -39,8 +39,8 @@ test("Screens workspace switches preview screens, state and reloads on theme edi
   await page.getByTestId("strip-card-game").click();
   await page.getByTestId("show-with-no_quicksave").click();
   await expect(frame).toHaveAttribute("src", /screen=game&state=no_quicksave/);
-  await page.getByRole("button", { name: "1920×1080" }).click();
-  await expect(frame).toHaveAttribute("data-preview-size", "1920x1080");
+  // The window sizes come back when they are real (#rsgdsygx).
+  await expect(page.getByRole("button", { name: /^\d+×\d+$/ })).toHaveCount(0);
 
   const before = await frame.getAttribute("src");
   const all = await openAllSettingsFor(page, "game.dialogue.box");

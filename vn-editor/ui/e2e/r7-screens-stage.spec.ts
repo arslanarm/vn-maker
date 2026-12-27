@@ -582,7 +582,7 @@ test("Scenes: step preview chrome never overlaps moment cards or where-next butt
   }
 });
 
-/** Where the In-game state row sits relative to the strip, the cards and the resolution buttons. */
+/** Where the In-game state row sits relative to the strip and the cards. */
 const stateRowLayout = (page: Page) =>
   page.evaluate(() => {
     const box = (el: Element) => el.getBoundingClientRect();
@@ -598,7 +598,8 @@ const stateRowLayout = (page: Page) =>
       lines: new Set(buttons.map((rect) => Math.round(rect.top))).size,
       rowBottom: box(rowEl).bottom,
       statusTop: box(document.querySelector(".statusbar, .status-bar, footer")!).top,
-      cardsGap: box(document.querySelector(".v2-strip-cards .v2-strip-card")!).top - box(rowEl).bottom,
+      cardsGap: box(rowEl).top - box(document.querySelector(".v2-strip-cards .v2-strip-card")!).bottom,
+      header: box(document.querySelector(".v2-strip-cards .v2-strip-card")!).top - strip.top,
       outside: items.filter(({ rect }) => rect.left < strip.left || rect.right > strip.right || rect.top < strip.top || rect.bottom > strip.bottom).map(({ name }) => name),
       overlaps: items.flatMap((a) => others.filter((b) => hit(a.rect, b.rect)).map((b) => `${a.name} × ${b.name}`)),
       scrolls: rowEl.scrollWidth - rowEl.clientWidth,
@@ -643,6 +644,7 @@ test("Screens: every In-game state button is visible above the status bar and cl
       expect(layout.lines, at).toBe(1);
       expect(layout.rowBottom, at).toBeLessThanOrEqual(layout.statusTop);
       expect(layout.cardsGap, at).toBeGreaterThanOrEqual(4);
+      expect(layout.header, `${at}: no empty strip above the cards`).toBeLessThanOrEqual(10);
       expect(layout.outside, at).toEqual([]);
       expect(layout.overlaps, at).toEqual([]);
       expect(layout.scrolls, at).toBeLessThanOrEqual(0);
@@ -652,14 +654,13 @@ test("Screens: every In-game state button is visible above the status bar and cl
   }
 });
 
-test("Screens: In-game state buttons wrap inside the strip header with All settings open at 1280 ru", async ({ page }) => {
+test("Screens: In-game state buttons stay inside the strip with All settings open at 1280 ru", async ({ page }) => {
   await openScreens(page, 1280, 720, "ru");
   await page.getByTestId("strip-card-game").click();
   await page.getByRole("button", { name: "Все настройки…" }).click();
   await expect(page.locator(".v2-all-settings")).toBeVisible();
   const layout = await stateRowLayout(page);
   expect(layout.buttons).toBe(7);
-  expect(layout.lines).toBe(2);
   expect(layout.rowBottom).toBeLessThanOrEqual(layout.statusTop);
   expect(layout.cardsGap).toBeGreaterThanOrEqual(4);
   expect(layout.outside).toEqual([]);

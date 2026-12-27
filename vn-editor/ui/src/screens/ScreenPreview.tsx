@@ -6,6 +6,7 @@ import { t } from "../i18n";
 import { useEditor } from "../store";
 import { assetCreditsJson } from "../project/assetCreditsScreen";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
+import { useGameFrame } from "../visual/gameFrame";
 import { VisualEditOverlay } from "../visual/VisualEditOverlay";
 import { connectStills, disconnectStills } from "../visual/stills";
 import { creditsEntryCount, creditsPartOfOwner, helpPreviewSection, helpSectionIndex, itemIndex, splashEntryIndex } from "../scene/helpRow";
@@ -68,7 +69,6 @@ export function ScreenPreview({
   const visualOptionsTab = useEditor((state) => state.visualOptionsTab);
   const visualSelectedId = useEditor((state) => state.visualSelectedId);
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const [size, setSize] = useState<"1280x720" | "1920x1080">("1280x720");
   const [url, setUrl] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [ready, setReady] = useState(false);
@@ -77,6 +77,7 @@ export function ScreenPreview({
   const startScene = (snapshot?.project as unknown as { meta?: { start_scene?: string } })?.meta?.start_scene ?? "";
   const projectJson = JSON.stringify(snapshot?.project ?? null);
   const theme = tryOn ?? realTheme;
+  const [stageRef, gameFrameStyle] = useGameFrame(theme);
   // What the player shows: the tried style, else the project's theme.
   const themeJson = JSON.stringify(theme);
   const realThemeJson = JSON.stringify(realTheme);
@@ -292,8 +293,6 @@ export function ScreenPreview({
     doc.head.appendChild(style);
   }, [mock, ready, screen, theme, url]);
 
-  const width = size === "1280x720" ? 1280 : 1920;
-  const height = size === "1280x720" ? 720 : 1080;
   return (
     <section className="panel theme-preview" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       {!hidePickers && (!hideScreenPicker || screen === "game") && (
@@ -314,10 +313,6 @@ export function ScreenPreview({
           )}
         </div>
       )}
-      <div className="row" style={{ gap: 6 }}>
-        <button className={size === "1280x720" ? "small active" : "small"} onClick={() => setSize("1280x720")}>1280×720</button>
-        <button className={size === "1920x1080" ? "small active" : "small"} onClick={() => setSize("1920x1080")}>1920×1080</button>
-      </div>
       {mock && (
         <div role="note" className="notice" style={{ fontSize: 12 }}>
           {t("preview.mockBadge")}
@@ -326,7 +321,7 @@ export function ScreenPreview({
       {error !== null && (bannerSlot
         ? createPortal(<PreviewErrorNotice error={error} className="error" testId="screen-preview-error" />, bannerSlot)
         : <PreviewErrorNotice error={error} className="error" testId="screen-preview-error" />)}
-      <div style={{ width: "100%", aspectRatio: "16 / 9", overflow: "hidden", position: "relative", background: "#000", borderRadius: 6 }}>
+      <div ref={stageRef} style={{ width: "100%", aspectRatio: "16 / 9", overflow: "hidden", position: "relative", background: "#000", borderRadius: 6 }}>
         {url && (
           <iframe
             ref={frameRef}
@@ -342,9 +337,8 @@ export function ScreenPreview({
             data-preview-screen={screen}
             data-preview-state={screen === "game" ? gameState : ""}
             data-preview-ready={ready ? "1" : "0"}
-            data-preview-size={size}
             data-preview-swaps={swaps}
-            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0, ...gameFrameStyle }}
           />
         )}
         <VisualEditOverlay
@@ -358,7 +352,6 @@ export function ScreenPreview({
           suppressPopover
         />
       </div>
-      <div className="muted" style={{ fontSize: 11 }}>{width}×{height}</div>
     </section>
   );
 }
