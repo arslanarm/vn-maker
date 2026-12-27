@@ -10,6 +10,7 @@ import type { VisualStateAt } from "../scene/visual-state";
 import { useEditor } from "../store";
 import { getSceneExitSelected, setSceneExitSelected, setSceneStepIndex, useSceneExitSelected } from "../v2/stage";
 import { swallowNextClick } from "./clickGuard";
+import { putHere } from "./selectedStep";
 import { DragHandles } from "./DragHandles";
 import { useSelectedPlace } from "./useSelectedPlace";
 import { visualElementLabel } from "./elementLabel";
@@ -277,7 +278,7 @@ export function StoryStage({
       (target?.kind === "insert" && !stateAt.visual.inserts?.[target.insert]) ||
       (target?.kind === "text" && !stateAt.line) ||
       (target?.kind === "answer" && !choiceShown);
-    if (gone) select(null);
+    if (gone && !(snapshot && selectedId && putHere(selectedId, { project: snapshot.project, sceneId, stepIndex, exit: getSceneExitSelected() }))) select(null);
     // Only a new moment or state can take the selection away.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stateAt]);

@@ -53,6 +53,22 @@ export interface StagePlace {
 
 const stepsTo = (at: StagePlace): Step[] => at.project.scenes[at.sceneId]?.steps.slice(0, at.stepIndex + 1) ?? [];
 
+const characterShown = (at: StagePlace, character: string) =>
+  charactersAt(at.project, at.sceneId, at.stepIndex).includes(character);
+const insertShown = (at: StagePlace, insert: string) =>
+  stepsTo(at).filter((step) => (step.type === "insert_show" || step.type === "insert_hide") && step.insert === insert).pop()?.type === "insert_show";
+
+/** Whether the project itself puts the selected thing here. The stage's state is
+ * built a moment after the project changes: one from before the thing was added
+ * must not take the selection away. */
+export function putHere(selectedId: string, at: StagePlace): boolean {
+  const target = storyTarget({ id: selectedId, source: "scene" });
+  if (target?.kind === "sprite") return characterShown(at, target.character);
+  if (target?.kind === "insert") return insertShown(at, target.insert);
+  if (target?.kind === "text") return !at.exit && at.project.scenes[at.sceneId]?.steps[at.stepIndex]?.type === "line";
+  return false;
+}
+
 /** Whether a change took the selected thing of the story out of the project
  * (#7sqvr5up). The selection then goes with the change itself, not once the
  * player has drawn it: until then its panel would stand for nothing.
@@ -62,15 +78,10 @@ const stepsTo = (at: StagePlace): Step[] => at.project.scenes[at.sceneId]?.steps
 export function takenOffStage(selectedId: string | null, before: StagePlace, after: StagePlace): boolean {
   const target = selectedId ? storyTarget({ id: selectedId, source: "scene" }) : null;
   switch (target?.kind) {
-    case "sprite": {
-      const shown = (at: StagePlace) => charactersAt(at.project, at.sceneId, at.stepIndex).includes(target.character);
-      return shown(before) && !shown(after);
-    }
-    case "insert": {
-      const shown = (at: StagePlace) =>
-        stepsTo(at).filter((step) => (step.type === "insert_show" || step.type === "insert_hide") && step.insert === target.insert).pop()?.type === "insert_show";
-      return shown(before) && !shown(after);
-    }
+    case "sprite":
+      return characterShown(before, target.character) && !characterShown(after, target.character);
+    case "insert":
+      return insertShown(before, target.insert) && !insertShown(after, target.insert);
     case "text": {
       // The words belong to one line; another one is not what was selected.
       const line = stepsTo(before).filter((step) => step.type === "line").pop();

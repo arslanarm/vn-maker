@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Step } from "../gen/Step";
 import type { Project } from "../gen/Project";
-import { askedStep, keepSelectedStep, takenOffStage } from "./selectedStep";
+import { askedStep, keepSelectedStep, putHere, takenOffStage } from "./selectedStep";
 
 const show = (id: string): Step => ({ type: "show", id, character: id, expression: "calm", position: "center" });
 const line = (id: string): Step => ({ type: "line", id, text: "Hi" });
@@ -102,5 +102,15 @@ describe("the selected thing after a change (#7sqvr5up)", () => {
 
   it("leaves the background, the theme's things and no selection alone", () => {
     for (const id of [null, "game.background", "game.dialogue.box"]) expect(takenOffStage(id, at([bg]), at([]))).toBe(false);
+  });
+
+  it("is in the project already when the stage's state is still the one from before it was added", () => {
+    expect(putHere("game.sprite.mira", at([bg, show("mira")]))).toBe(true);
+    expect(putHere("game.scene_insert.map", at([insert("i")]))).toBe(true);
+    expect(putHere("game.dialogue.text", at([bg, line("a")]))).toBe(true);
+    // Another moment: the state is right, the selection goes.
+    expect(putHere("game.sprite.mira", at([bg, show("mira")], 0))).toBe(false);
+    expect(putHere("game.dialogue.text", at([line("a"), bg]))).toBe(false);
+    expect(putHere("game.dialogue.text", at([line("a")], 0, true, ["x"]))).toBe(false);
   });
 });
