@@ -120,7 +120,7 @@ export function AddExpression({ character }: { character: string }) {
       kind="image"
       assets={assets}
       value={null}
-      onChange={(path) => { if (path) setPicked({ asset: path, name: expressionFromFile(path, cleanAssetName(path)) }); }}
+      onChange={(path) => { if (path) setPicked({ asset: path, name: expressionFromFile(path, useEditor.getState().snapshot?.assets ?? assets, cleanAssetName(path)) }); }}
       trigger={(open) => (
         <button type="button" className="small stage-add-expression" onClick={open} data-testid="stage-add-expression">
           {t("stage.addExpression")}

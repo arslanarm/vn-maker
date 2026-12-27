@@ -34,7 +34,7 @@ const TEXT = {
     empty: "Nothing here yet.",
     newCharacter: "+ Character",
     useSelected: "Use selected",
-    madeNote: "New character Kai is in moment 1.",
+    madeNote: "New character Kai wave is in moment 1.",
     soundsBadge: "Sounds: door_close, chime",
     filePicture: "Show the picture as the background or a character, by its look · Shift — the other one",
     importTwo: "Import to the shelf: 2 files",
@@ -53,7 +53,7 @@ const TEXT = {
     empty: "Здесь пока пусто.",
     newCharacter: "+ Персонаж",
     useSelected: "Выбрать",
-    madeNote: "Новый персонаж Kai — в моменте 1.",
+    madeNote: "Новый персонаж Kai wave — в моменте 1.",
     soundsBadge: "Звуки: door_close, chime",
     filePicture: "Показать картинку фоном или персонажем — по её виду · Shift — наоборот",
     importTwo: "Импортировать на полку: 2 файла",
@@ -159,23 +159,23 @@ for (const locale of ["en", "ru"] as const) {
     await page.mouse.up();
 
     const after = await project(page);
-    expect(after.characters.kai).toEqual({ id: "kai", display_name: "Kai", expressions: { wave: "assets/images/kai_wave.png" } });
+    expect(after.characters.kai_wave).toEqual({ id: "kai_wave", display_name: "Kai wave", expressions: { neutral: "assets/images/kai_wave.png" } });
     const show = (await steps(page)).find((step) => step.type === "show")!;
-    expect(show.character).toBe("kai");
+    expect(show.character).toBe("kai_wave");
     // Where it was let go, not the usual place in the middle.
     expect(show.position).not.toBe("center");
     // Dropped at x = 0.3, it stands at 0.3 (QA minor, #ns9fqdp9).
     expect(Math.abs((show.position as { x: number }).x - 0.3)).toBeLessThan(0.03);
     expect((await steps(page)).map((step) => step.type)).toEqual(["background", "show", "line", "line"]);
     // The panel is open on the new character, with the cursor in its name.
-    await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-character", "kai");
+    await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-character", "kai_wave");
     await expect(page.getByTestId("stage-character-name")).toBeFocused();
-    await page.keyboard.type("Kaito");
-    expect((await project(page)).characters.kai.display_name).toBe("Kaito");
+    await page.keyboard.type("Kai");
+    expect((await project(page)).characters.kai_wave.display_name).toBe("Kai");
 
     await page.getByTestId("stage-character-name").blur();
     // Undo the name first, then one more Undo takes the whole drop back.
-    await (await store(page)).evaluate((it) => { while (it.getState().snapshot.project.characters.kai?.display_name !== "Kai") it.getState().undo(); });
+    await (await store(page)).evaluate((it) => { while (it.getState().snapshot.project.characters.kai_wave?.display_name !== "Kai wave") it.getState().undo(); });
     await (await store(page)).evaluate((it) => it.getState().undo());
     expect(await project(page)).toEqual(before);
 
@@ -188,7 +188,7 @@ for (const locale of ["en", "ru"] as const) {
     await page.keyboard.up("Shift");
     const changed = await steps(page);
     expect(changed.filter((step) => step.type === "background").map((step) => step.asset)).toEqual(["assets/images/kai_wave.png"]);
-    expect((await project(page)).characters.kai).toBeUndefined();
+    expect((await project(page)).characters.kai_wave).toBeUndefined();
   });
 
   test(`the empty Characters shelf makes a character from a picture (F7, ${locale})`, async ({ page }) => {
@@ -205,12 +205,12 @@ for (const locale of ["en", "ru"] as const) {
     await dialog.getByRole("button", { name: text.useSelected, exact: true }).click();
     await expect(dialog).toHaveCount(0);
 
-    await expect.poll(async () => (await project(page)).characters.kai?.display_name).toBe("Kai");
-    await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-character", "kai");
+    await expect.poll(async () => (await project(page)).characters.kai_wave?.display_name).toBe("Kai wave");
+    await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-character", "kai_wave");
     await expect(page.getByTestId("stage-character-name")).toBeFocused();
     await expect.poll(async () =>
       (await steps(page)).filter((step) => step.type === "show").map((step) => step.character),
-    ).toEqual(["kai"]);
+    ).toEqual(["kai_wave"]);
     // The note says what happened; one Undo takes back the character and its step.
     const note = page.getByTestId("stage-note");
     await expect(note).toContainText(text.madeNote);
@@ -228,8 +228,8 @@ for (const locale of ["en", "ru"] as const) {
     await expect(shelf.getByText(text.empty)).toBeVisible();
     const before = await project(page);
     await dropFiles(page, shelf.getByTestId("shelf-scroll"), [{ name: "kai_wave.png", type: "image/png", bytes: CHARACTER_BYTES }]);
-    await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-character", "kai");
-    expect((await project(page)).characters.kai?.expressions).toEqual({ wave: "assets/images/kai_wave.png" });
+    await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-character", "kai_wave");
+    expect((await project(page)).characters.kai_wave?.expressions).toEqual({ neutral: "assets/images/kai_wave.png" });
     // Same as "+ Character": a note, and one Undo takes back the character and its step.
     const note = page.getByTestId("stage-note");
     await expect(note).toContainText(text.madeNote);

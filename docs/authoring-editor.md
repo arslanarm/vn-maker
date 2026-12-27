@@ -134,14 +134,17 @@ they show as ordinary unused pictures.
 A picture goes on the stage as what it looks like. A picture with see-through
 edges, or one much narrower than the stage, comes in as a character where you
 let it go. If no character wears that picture yet, a new one is made and named
-after the file: `mira_neutral` becomes "Mira" with the expression `neutral`. The
-name and the expression are split at the last `_`, `-` or space; a file without an
-expression in its name, such as `mira` or `mira_2`, gives its whole name and the
-expression `neutral`. The panel opens on the character, so you can type a better
-name. An opaque picture shaped like the stage becomes the
-background from this moment on. Hold **Shift** while dragging to use the picture
-the other way (or while clicking it). The label on the stage always says what
-will happen.
+after the file. The panel opens on the character, so you can type a better name.
+
+Name pictures `name_expression` (`mira_neutral`, `mira_smile`): the first one you
+use makes Mira with the expression `neutral`, and the editor offers the others as
+her expressions. `-` or a space works like `_`. A two-word name stays whole if it has no other pictures: `old_man` alone becomes
+"Old man" with the expression `neutral`. If the project already has a Mira, a new
+character from `mira_sad` is called "Mira sad", so you can tell the two apart.
+
+An opaque picture shaped like the stage becomes the background from this moment
+on. Hold **Shift** while dragging to use the picture the other way (or while
+clicking it). The label on the stage always says what will happen.
 
 To make a character without leaving the stage, open **Characters** (Персонажи)
 and press **+ Character** (+ Персонаж) above the list. Pick a picture
@@ -295,7 +298,7 @@ To see how a character comes in:
 
 The marks on the selected card are buttons too. Click **Entrance** (Появление),
 **Exit** (Исчезновение), **Move** (Перемещение), **Expression change** (Смена
-выражения), **Background change** (Смена фона), **Insert appears** / **Insert
+эмоции), **Background change** (Смена фона), **Insert appears** / **Insert
 goes** (Вставка появляется / исчезает) or **Camera** (Камера) to open that effect
 on the stage. The mark turns blue and the panel shows its settings:
 

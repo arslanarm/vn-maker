@@ -8,7 +8,7 @@ import {
   expressionFromFile,
   chosenUse,
   guessPictureUse,
-  nameFromFile,
+  pictureName,
   siblingPictures,
   splitPictureName,
   shapeOfPixels,
@@ -83,6 +83,10 @@ function shapeOfFile(path: string): PictureShape {
 
 const ROOT = join(__dirname, "../../../../examples");
 const STAGE = 16 / 9;
+const pictures = (...files: string[]) => files.map((file) => ({ path: `a/${file}`, kind: "image" as const, bytes: 1 }));
+const nobody = { characters: {} };
+/** The character made from `file` with only these pictures in the Library. */
+const madeFrom = (file: string, ...others: string[]) => characterForPicture(nobody, `a/${file}`, pictures(file, ...others)).created!;
 
 describe("guessing what a picture is for", () => {
   for (const example of ["demo", "last-sunbeam"]) {
@@ -125,23 +129,45 @@ describe("a character from a picture", () => {
     },
   };
 
-  it("takes the name from the whole file name", () => {
-    expect(nameFromFile("assets/images/anna_neutral.png")).toBe("Anna");
-    expect(nameFromFile("pics/Mars-Proud.webp")).toBe("Mars");
-    expect(nameFromFile("x/_.png")).toBe("Character");
+  it("makes a free id the project accepts", () => {
+    expect(characterIdFor(project, "mira")).toBe("mira");
+    expect(characterIdFor(project, "anna")).toBe("anna_2");
+    expect(characterIdFor(project, "2 Cats")).toBe("c_2_cats");
+    expect(characterIdFor(project, "Котик")).toBe("character");
   });
 
-  it("makes a free id the project accepts", () => {
-    expect(characterIdFor(project, "a/mira_neutral.png")).toBe("mira");
-    expect(characterIdFor(project, "a/anna_smile.png")).toBe("anna_2");
-    expect(characterIdFor(project, "a/2 Cats.png")).toBe("c_2_cats");
-    expect(characterIdFor(project, "a/Котик.png")).toBe("character");
-    expect(characterIdFor(project, "a/Котик.png")).toMatch(/^[a-z0-9_]+$/);
+  it("splits the name only for a set of pictures or a plain mood", () => {
+    const name = (file: string, ...others: string[]) => {
+      const { display_name, expressions } = madeFrom(file, ...others);
+      return [display_name, ...Object.keys(expressions)];
+    };
+    expect(name("old_man.png")).toEqual(["Old man", "neutral"]);
+    expect(name("school_girl.png")).toEqual(["School girl", "neutral"]);
+    expect(name("old_man.png", "old_smile.png")).toEqual(["Old", "man"]);
+    expect(name("mira_neutral.png")).toEqual(["Mira", "neutral"]);
+    expect(name("mira_Default.png")).toEqual(["Mira", "default"]);
+    expect(name("mira_neutral.png", "mira-sad.png")).toEqual(["Mira", "neutral"]);
+    expect(name("mira_happy.png", "Mira-Sad.png")).toEqual(["Mira", "happy"]);
+    // A picture without a mood, or of someone else, makes no set.
+    expect(name("mira_happy.png", "mira.png", "mira_2.png", "miranda_sad.png")).toEqual(["Mira happy", "neutral"]);
+    expect(name("Мира_улыбка.png", "Мира_грусть.png")).toEqual(["Мира", "ulybka"]);
+    expect(name("_.png")).toEqual(["Character", "neutral"]);
+  });
+
+  it("gives the whole file name when the short name is taken", () => {
+    const library = pictures("mira_neutral.png", "mira_smile.png", "mira_sad.png");
+    // Two files dropped together: the first is Mira.
+    const first = characterForPicture(nobody, "a/mira_neutral.png", library).created!;
+    const second = characterForPicture({ characters: { [first.id]: first } }, "a/mira_smile.png", library).created!;
+    expect([first.display_name, second.display_name]).toEqual(["Mira", "Mira smile"]);
+    expect(second).toEqual({ id: "mira_smile", display_name: "Mira smile", expressions: { smile: "a/mira_smile.png" } });
+    const known = { characters: { m: { id: "m", display_name: "mira", expressions: {} } } };
+    expect(characterForPicture(known, "a/mira_sad.png", library).created?.display_name).toBe("Mira sad");
   });
 
   it("reuses the character who already wears the picture", () => {
-    expect(characterForPicture(project, "assets/images/anna_neutral.png")).toEqual({ character: "anna", expression: "neutral", created: null });
-    expect(characterForPicture(project, "assets/images/mira_neutral.png")).toEqual({
+    expect(characterForPicture(project, "assets/images/anna_neutral.png", [])).toEqual({ character: "anna", expression: "neutral", created: null });
+    expect(characterForPicture(project, "assets/images/mira_neutral.png", [])).toEqual({
       character: "mira",
       expression: "neutral",
       created: { id: "mira", display_name: "Mira", expressions: { neutral: "assets/images/mira_neutral.png" } },
@@ -151,34 +177,35 @@ describe("a character from a picture", () => {
 
 describe("name and mood in a picture's file name", () => {
   it("splits at the last separator, and only when both sides are words", () => {
-    const cases: Array<[string, string, string | null, string]> = [
-      // file, who, mood, the character's name
-      ["mira_neutral.png", "mira", "neutral", "Mira"],
-      ["anna_school_smile.png", "anna_school", "smile", "Anna school"],
-      ["mira-smile.png", "mira", "smile", "Mira"],
-      ["Mira smile.png", "Mira", "smile", "Mira"],
-      ["Мира_улыбка.png", "Мира", "улыбка", "Мира"],
-      ["анна_в_школе_грусть.webp", "анна_в_школе", "грусть", "Анна в школе"],
-      ["mira.png", "mira", null, "Mira"],
-      ["mira_.png", "mira_", null, "Mira"],
-      ["mira_2.png", "mira_2", null, "Mira 2"],
-      ["mira (1).png", "mira (1)", null, "Mira (1)"],
-      ["_smile.png", "_smile", null, "Smile"],
-      ["2_smile.png", "2_smile", null, "2 smile"],
-      ["mira__smile.png", "mira", "smile", "Mira"],
+    const cases: Array<[string, string, string | null]> = [
+      ["mira_neutral.png", "mira", "neutral"],
+      ["anna_school_smile.png", "anna_school", "smile"],
+      ["mira-smile.png", "mira", "smile"],
+      ["Mira smile.png", "Mira", "smile"],
+      ["Мира_улыбка.png", "Мира", "улыбка"],
+      ["анна_в_школе_грусть.webp", "анна_в_школе", "грусть"],
+      ["mira.png", "mira", null],
+      ["mira_.png", "mira_", null],
+      ["mira_2.png", "mira_2", null],
+      ["mira (1).png", "mira (1)", null],
+      ["_smile.png", "_smile", null],
+      ["2_smile.png", "2_smile", null],
+      ["mira__smile.png", "mira", "smile"],
     ];
-    for (const [file, who, mood, name] of cases) {
+    for (const [file, who, mood] of cases) {
       expect(splitPictureName(`assets/images/${file}`), file).toEqual({ who, mood });
-      expect(nameFromFile(`assets/images/${file}`), file).toBe(name);
     }
   });
 
   it("names the expression after the mood", () => {
-    expect(expressionFromFile("a/mira_Smile.png")).toBe("smile");
-    expect(expressionFromFile("a/Мира_улыбка.png")).toBe("ulybka");
-    expect(expressionFromFile("a/mira.png")).toBe("neutral");
-    expect(expressionFromFile("a/mira_2.png")).toBe("neutral");
-    expect(expressionFromFile("a/surprised.png", "surprised")).toBe("surprised");
+    const library = pictures("mira_Smile.png", "mira_sad.png", "Мира_улыбка.png", "Мира_грусть.png", "mira.png", "mira_2.png", "surprised.png", "old_man.png");
+    expect(pictureName("a/mira_Smile.png", library)).toEqual({ who: "mira", mood: "Smile" });
+    expect(expressionFromFile("a/mira_Smile.png", library)).toBe("smile");
+    expect(expressionFromFile("a/Мира_улыбка.png", library)).toBe("ulybka");
+    expect(expressionFromFile("a/mira.png", library)).toBe("neutral");
+    expect(expressionFromFile("a/mira_2.png", library)).toBe("neutral");
+    expect(expressionFromFile("a/surprised.png", library, "surprised")).toBe("surprised");
+    expect(expressionFromFile("a/old_man.png", library, "old_man")).toBe("old_man");
   });
 
   it("offers the other moods of the same name, but none that a character wears", () => {

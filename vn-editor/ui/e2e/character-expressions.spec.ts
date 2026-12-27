@@ -36,14 +36,18 @@ async function pick(page: Page, lang: Lang, file: string) {
   await expect(dialog).toHaveCount(0);
 }
 
-/** "+ Character" from `mira_neutral.png` in the demo's first moment. The demo
- * has its own Mira who wears these pictures: she is taken out first. */
-async function makeMira(page: Page, lang: Lang, more: string[] = []) {
+async function openDemo(page: Page, lang: Lang) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.addInitScript((locale) => localStorage.setItem("vn-editor-locale", locale), lang);
   await page.goto("/");
   await page.getByRole("button", { name: T[lang].open }).click();
   await page.waitForFunction(() => Boolean((window as unknown as Win).__VN_EDITOR_STORE__?.getState().sceneId));
+}
+
+/** "+ Character" from `mira_neutral.png` in the demo's first moment. The demo
+ * has its own Mira who wears these pictures: she is taken out first. */
+async function makeMira(page: Page, lang: Lang, more: string[] = []) {
+  await openDemo(page, lang);
   await page.evaluate(() => {
     (window as unknown as Win).__VN_EDITOR_STORE__.getState().mutateProject((project: any) => {
       const { mira: _gone, ...characters } = project.characters;
@@ -155,5 +159,18 @@ for (const lang of ["en", "ru"] as const) {
     await expect(offer(page)).toContainText(text.more("Mirabel"));
     // 8 seconds after it came, since the author did something else (noteLife).
     await expect(note).toHaveCount(0, { timeout: 12_000 });
+  });
+
+  test(`${lang}: two pictures of one name dropped together make two characters with names of their own`, async ({ page }) => {
+    await openDemo(page, lang);
+    const shelf = page.getByTestId("stage-shelf");
+    await shelf.getByRole("radio", { name: text.characters }).click();
+    await shelf.getByTestId("shelf-scroll").evaluate((node, bytes) => {
+      const files = new DataTransfer();
+      for (const name of ["kira_neutral.png", "kira_smile.png"]) files.items.add(new File([new Uint8Array(bytes)], name, { type: "image/png" }));
+      for (const type of ["dragenter", "dragover", "drop"]) node.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: files }));
+    }, PICTURE);
+    await expect(shelf.getByRole("button", { name: /Kira, neutral$/ })).toBeVisible();
+    await expect(shelf.getByRole("button", { name: /Kira smile, smile$/ })).toBeVisible();
   });
 }

@@ -225,6 +225,7 @@ function commit(make: (sceneId: string, stepIndex: number) => SceneEdit | null):
 }
 
 const project = () => useEditor.getState().snapshot?.project;
+const library = () => useEditor.getState().snapshot?.assets ?? [];
 
 /** The character as it stands in the project right now. The stage's own answer
  * can be a frame or two older than the last edit. */
@@ -267,12 +268,12 @@ export async function moveInsert(insert: string, position: { x: number; y: numbe
 export function addFromShelf(item: ShelfItem, place: Placement): { character: string | null } | null {
   const data = project();
   if (!data) return null;
-  const made = item.kind === "picture" && item.use === "character" ? characterForPicture(data, item.asset) : null;
+  const made = item.kind === "picture" && item.use === "character" ? characterForPicture(data, item.asset, library()) : null;
   const character = item.kind === "character" ? item.character : made?.character ?? null;
-  const done = commit((sceneId, stepIndex) => dropOnMoment(data, sceneId, stepIndex, item, place));
+  const done = commit((sceneId, stepIndex) => dropOnMoment(data, sceneId, stepIndex, item, place, library()));
   if (!done) return null;
   if (made?.created && item.kind === "picture") {
-    const pictures = siblingPictures(project()!, useEditor.getState().snapshot?.assets ?? [], item.asset);
+    const pictures = siblingPictures(project()!, library(), item.asset);
     const { sceneId } = useEditor.getState();
     useStage.setState({
       madeCharacter: made.character,
@@ -350,7 +351,7 @@ async function importFiles(files: Array<File | string>, kinds: Array<"image" | "
 /** A new character wearing the picture comes in at the usual place and is
  * selected, so its name can be typed in the panel. */
 export function characterFromPicture(asset: string): boolean {
-  const known = project() && characterForPicture(project()!, asset).created === null;
+  const known = project() && characterForPicture(project()!, asset, library()).created === null;
   const added = addFromShelf({ kind: "picture", asset, use: "character" }, USUAL_PLACE);
   if (!added?.character) return false;
   // One Undo takes back the character and its step together.
@@ -373,7 +374,7 @@ export async function importCharacters(files: Array<File | string>): Promise<voi
   if (!data || pictures.length === 0) return;
   let next = data;
   for (const asset of pictures) {
-    const { created } = characterForPicture(next, asset);
+    const { created } = characterForPicture(next, asset, library());
     if (created) next = { ...next, characters: { ...next.characters, [created.id]: created } };
   }
   if (next === data) return;

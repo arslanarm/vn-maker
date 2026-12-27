@@ -855,7 +855,7 @@ change("background", tx("Change of background", "Смена фона"), tx("the 
 change("show", tx("Character enters", "Появление персонажа"), tx("characters and pictures appear", "появляются персонажи и картинки"), { effects: ELEMENT_EFFECTS });
 change("hide", tx("Character leaves", "Уход персонажа"), tx("characters and pictures leave", "исчезают персонажи и картинки"), { effects: ELEMENT_EFFECTS });
 change("move", tx("Character moves", "Движение персонажа"), tx("a character goes to a new place", "персонаж переходит на новое место"), { effects: only(EFFECTS, "none", "slide"), direction: false });
-change("expression", tx("Change of expression", "Смена выражения"), tx("a character's expression changes", "меняется выражение лица"), { effects: only(EFFECTS, "none", "dissolve"), direction: false });
+change("expression", tx("Change of expression", "Смена эмоции"), tx("a character's expression changes", "меняется эмоция персонажа"), { effects: only(EFFECTS, "none", "dissolve"), direction: false });
 
 // ---------------------------------------------------------------------------
 // Extras, help, splash

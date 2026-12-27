@@ -34,7 +34,8 @@ export function chosenUse(guess: PictureUse, shift: boolean): PictureUse {
 
 /** `mira_smile.png` → who (`mira`) and the mood (`smile`), split at the last
  * `_`, `-` or space. A name with nothing before or after it, or without a
- * letter after it (`mira_2`), has no mood: all of it is the name. */
+ * letter after it (`mira_2`), has no mood: all of it is the name. Whether the
+ * two parts mean that is for `pictureName` to say. */
 export function splitPictureName(asset: string): { who: string; mood: string | null } {
   const base = cleanAssetName(asset);
   const parts = /^(.*[^_\-\s])[_\-\s]+([^_\-\s]+)$/su.exec(base);
@@ -42,18 +43,34 @@ export function splitPictureName(asset: string): { who: string; mood: string | n
   return { who: parts[1].replace(/^[_\-\s]+/, ""), mood: parts[2] };
 }
 
-/** `assets/images/mira_neutral.png` → "Mira"; without a mood, the whole file
- * name in words. Pictures are never merged into one character by a shared
- * name (decision 7): a second Mira is a character of its own. */
-export function nameFromFile(asset: string): string {
-  const words = splitPictureName(asset).who.replace(/[_\-.]+/g, " ").replace(/\s+/g, " ").trim();
+/** Moods that make a set of one picture: `mira_neutral` is Mira even alone. */
+const PLAIN_MOODS = new Set(["neutral", "default", "normal", "base", "idle"]);
+
+const sameName = (who: string) => who.normalize("NFC").toLocaleLowerCase().replace(/[_\-\s]+/g, " ").trim();
+
+/** Who a picture shows and the mood, as the Library tells: a name is split
+ * only when another picture has the same name with a mood of its own
+ * (`mira_happy` + `mira_sad`), or when the mood is a plain one. Otherwise it is
+ * all name: `old_man.png` is an old man, not Old. */
+export function pictureName(asset: string, library: AssetEntry[]): { who: string; mood: string | null } {
+  const parts = splitPictureName(asset);
+  if (!parts.mood || PLAIN_MOODS.has(parts.mood.toLowerCase())) return parts;
+  const set = filterAssets(library, "image", "", "").some(({ path }) => {
+    const other = splitPictureName(path);
+    return path !== asset && other.mood !== null && sameName(other.who) === sameName(parts.who);
+  });
+  return set ? parts : { who: cleanAssetName(asset), mood: null };
+}
+
+function inWords(name: string): string {
+  const words = name.replace(/[_\-.]+/g, " ").replace(/\s+/g, " ").trim();
   if (!words) return "Character";
   return words.charAt(0).toLocaleUpperCase() + words.slice(1);
 }
 
-/** A free character id from the file name: lowercase letters, digits and _. */
-export function characterIdFor(project: Pick<Project, "characters">, asset: string): string {
-  let base = splitPictureName(asset).who
+/** A free character id from a name: lowercase letters, digits and _. */
+export function characterIdFor(project: Pick<Project, "characters">, name: string): string {
+  let base = name
     .toLowerCase()
     .normalize("NFKD")
     .replace(/[^a-z0-9]+/g, "_")
@@ -70,8 +87,8 @@ export const FIRST_EXPRESSION = "neutral";
 
 /** The expression a picture stands for, from its file name; `whole` is used
  * when the name has no mood in it. */
-export function expressionFromFile(asset: string, whole = FIRST_EXPRESSION): string {
-  return slugify(splitPictureName(asset).mood ?? whole, FIRST_EXPRESSION);
+export function expressionFromFile(asset: string, library: AssetEntry[], whole = FIRST_EXPRESSION): string {
+  return slugify(pictureName(asset, library).mood ?? whole, FIRST_EXPRESSION);
 }
 
 export interface OfferedPicture {
@@ -79,15 +96,13 @@ export interface OfferedPicture {
   expression: string;
 }
 
-const sameName = (who: string) => who.normalize("NFC").toLocaleLowerCase().replace(/[_\-\s]+/g, " ").trim();
-
 /** The other pictures of the one `asset` shows: the same name with another
  * mood. Pictures that some character already wears are left out. */
 export function siblingPictures(project: Pick<Project, "characters">, assets: AssetEntry[], asset: string): OfferedPicture[] {
-  const own = splitPictureName(asset);
+  const own = pictureName(asset, assets);
   if (!own.mood) return [];
   const worn = new Set(Object.values(project.characters).flatMap((character) => Object.values(character.expressions)));
-  const taken = [expressionFromFile(asset)];
+  const taken = [expressionFromFile(asset, assets)];
   return filterAssets(assets, "image", "", "").flatMap(({ path }) => {
     const other = splitPictureName(path);
     if (path === asset || worn.has(path) || !other.mood || sameName(other.who) !== sameName(own.who)) return [];
@@ -97,21 +112,28 @@ export function siblingPictures(project: Pick<Project, "characters">, assets: As
   });
 }
 
-/** The character who already wears this picture, or a new one named after it. */
+/** The character who already wears this picture, or a new one named after it.
+ * Pictures are never merged into one character by a shared name (decision 7):
+ * with a Mira in the project, `mira_sad` is a character of its own, and takes
+ * the whole file name so the two can be told apart. */
 export function characterForPicture(
   project: Pick<Project, "characters">,
   asset: string,
+  library: AssetEntry[],
 ): { character: string; expression: string; created: Project["characters"][string] | null } {
   for (const character of Object.values(project.characters)) {
     const found = Object.entries(character.expressions).find(([, path]) => path === asset);
     if (found) return { character: character.id, expression: found[0], created: null };
   }
-  const id = characterIdFor(project, asset);
-  const expression = expressionFromFile(asset);
+  const { who } = pictureName(asset, library);
+  const taken = Object.values(project.characters).some((character) => sameName(character.display_name) === sameName(inWords(who)));
+  const name = taken ? cleanAssetName(asset) : who;
+  const id = characterIdFor(project, name);
+  const expression = expressionFromFile(asset, library);
   return {
     character: id,
     expression,
-    created: { id, display_name: nameFromFile(asset), expressions: { [expression]: asset } },
+    created: { id, display_name: inWords(name), expressions: { [expression]: asset } },
   };
 }
 
