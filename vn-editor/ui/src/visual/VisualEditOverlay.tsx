@@ -164,6 +164,9 @@ export function VisualEditOverlay({
   const [selected, setSelected] = useState<ResolvedVisual | null>(null);
   const [reverse, setReverse] = useState<VisualElementInfo | null>(null);
   const [supported, setSupported] = useState<boolean | null>(null);
+  // A new page has come into the frame and its player has not answered yet:
+  // the frames of the page before are gone, the selection is kept but not drawn.
+  const [waiting, setWaiting] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
   // The quick menu just left the dialogue box: a note with the way back (QA M3).
   const [outOfBox, setOutOfBox] = useState(false);
@@ -237,6 +240,7 @@ export function VisualEditOverlay({
     setHovered(null);
     setReverse(null);
     setSupported(null);
+    setWaiting(false);
     let cancelled = false;
     let connected = false;
     let retry: number | undefined;
@@ -276,6 +280,7 @@ export function VisualEditOverlay({
           window.clearInterval(retry);
           retry = undefined;
         }
+        setWaiting(false);
         setSupported(true);
         if (result.layout) setLayout(result.layout);
         if (result.elements) {
@@ -294,13 +299,19 @@ export function VisualEditOverlay({
       } | null;
       if (!data) return;
       if (data.type === "vn-preview-capabilities") {
-        if (retry !== undefined) {
-          window.clearInterval(retry);
-          retry = undefined;
-        }
         const ok = Number(data.visual_query ?? 0) >= VISUAL_QUERY_CAPABILITY;
-        if (!ok) setSupported(false);
-        else requestElements();
+        if (!ok) {
+          if (retry !== undefined) {
+            window.clearInterval(retry);
+            retry = undefined;
+          }
+          setSupported(false);
+        } else {
+          // The page answers this before its player is ready, and a question
+          // asked too early is not answered: the handshake goes on until the
+          // first elements come.
+          requestElements();
+        }
         return;
       }
       if (data.type === "vn-preview-ready") {
@@ -323,6 +334,31 @@ export function VisualEditOverlay({
     };
 
     window.addEventListener("message", onMessage);
+    // A new page in the frame is a new player. Its revision counts from the
+    // start again, so it must not be held against the count of the player
+    // before it (which may have answered while the page was on its way): its
+    // answers would all be dropped and clicks would select nothing. What was
+    // asked of the old player is not answered any more, and its frames are
+    // not the page on screen: none is shown until the new player answers.
+    const onFrameLoad = () => {
+      if (cancelled) return;
+      revision = -1;
+      for (const entry of pending.values()) {
+        window.clearTimeout(entry.timer);
+        entry.resolve(null);
+      }
+      pending.clear();
+      connected = false;
+      setRects([]);
+      setHovered(null);
+      setReverse(null);
+      setWaiting(true);
+      // The new player may be ready only later than a first question times out.
+      if (retry === undefined) retry = window.setInterval(requestCapabilities, 250);
+      requestCapabilities();
+      requestElements();
+    };
+    frame?.addEventListener("load", onFrameLoad);
     const requestCapabilities = () => {
       if (cancelled || connected) return;
       iframeRef.current?.contentWindow?.postMessage({ type: "preview_capabilities_request" }, "*");
@@ -337,6 +373,7 @@ export function VisualEditOverlay({
       cancelled = true;
       if (retry !== undefined) window.clearInterval(retry);
       window.removeEventListener("message", onMessage);
+      frame?.removeEventListener("load", onFrameLoad);
       for (const entry of pending.values()) {
         window.clearTimeout(entry.timer);
         entry.resolve(null);
@@ -604,6 +641,7 @@ export function VisualEditOverlay({
       role="application"
       aria-label={t("visual.overlayLabel")}
       data-testid="visual-overlay"
+      data-visual-player={waiting ? "waiting" : "ready"}
       data-visual-supported={supported === null ? "pending" : supported ? "1" : "0"}
       data-visual-layout={layout ? layout.scaling : ""}
       onPointerMove={onPointerMove}
@@ -617,7 +655,7 @@ export function VisualEditOverlay({
           {t("visual.templateTooOld")}
         </div>
       )}
-      {reverse && reverseHit && (
+      {!waiting && reverse && reverseHit && (
         <FaceOutline
           hit={reverseHit}
           label={visualElementLabel(reverse)}
@@ -625,7 +663,7 @@ export function VisualEditOverlay({
           testId="visual-outline-reverse"
         />
       )}
-      {selected && selectedOutlineHit && (
+      {!waiting && selected && selectedOutlineHit && (
         <FaceOutline
           hit={selectedOutlineHit}
           label={selectedOutlineLabel}
@@ -633,16 +671,16 @@ export function VisualEditOverlay({
           testId="visual-outline-selected"
         />
       )}
-      {selectedCreditsRow != null && selectedCreditsRect && (
+      {!waiting && selectedCreditsRow != null && selectedCreditsRect && (
         <ItemFrame rect={selectedCreditsRect} testId="visual-outline-row" index={selectedCreditsRow} />
       )}
-      {selectedHelpRow != null && selectedHelpRect && (
+      {!waiting && selectedHelpRow != null && selectedHelpRect && (
         <ItemFrame rect={selectedHelpRect} testId="visual-outline-row" index={selectedHelpRow} />
       )}
-      {selectedHelpTab != null && selectedHelpTabRect && (
+      {!waiting && selectedHelpTab != null && selectedHelpTabRect && (
         <ItemFrame rect={selectedHelpTabRect} testId="visual-outline-tab" index={selectedHelpTab} />
       )}
-      {selectedOptionsTab != null && selectedOptionsRect && (
+      {!waiting && selectedOptionsTab != null && selectedOptionsRect && (
         <div
           className="visual-item-frame"
           style={{
@@ -656,10 +694,10 @@ export function VisualEditOverlay({
           data-visual-options-tab={selectedOptionsTab}
         />
       )}
-      {parent && (
+      {!waiting && parent && (
         <ParentFrame hit={parent.hit} child={selected!.hit} label={visualElementLabel(parent.element)} onSelect={() => selectResolved(parent)} />
       )}
-      {selected && (
+      {!waiting && selected && (
         <DragHandles
           active={active}
           clickThrough={selected.element.id === "options.tabs"}
