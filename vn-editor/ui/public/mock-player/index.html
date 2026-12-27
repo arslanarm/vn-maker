@@ -1667,8 +1667,83 @@
           }
           return parts;
         }
+        // vn-player's `title_stack::clear_of_heading`, in px of a 720-high
+        // stage: buttons that cover the heading or leave the screen move into
+        // the room under it; first the gaps shrink, then the buttons.
+        function clearOfHeading(stack, blocks, divider) {
+          const height = (s) => s.count * s.h + (s.count - 1) * s.gap;
+          const inColumn = blocks.filter((block) => block.x < stack.x + stack.w && stack.x < block.x + block.w);
+          if (inColumn.length && divider) inColumn.push(divider);
+          const bottom = stack.y + height(stack);
+          const covers = inColumn.some((block) => stack.y + 0.01 < block.y + block.h && block.y + 0.01 < bottom);
+          if (!covers && stack.y >= -0.01 && bottom <= 720.01) return stack;
+          const bands = [];
+          let top = 12;
+          for (const block of inColumn.sort((a, b) => a.y - b.y)) {
+            bands.push([top, block.y - 8 - top]);
+            top = Math.max(top, block.y + block.h + 8);
+          }
+          bands.push([top, 708 - top]);
+          const whole = bands.slice().reverse().find((band) => band[1] + 0.01 >= height(stack));
+          const band = whole || bands.reduce((best, next) => (next[1] >= best[1] ? next : best));
+          const room = Math.max(1, band[1]);
+          const fitted = Object.assign({}, stack);
+          if (height(stack) > room + 0.01) {
+            const gaps = stack.count - 1;
+            const minGap = Math.min(stack.gap, 6);
+            const minH = Math.min(stack.h, 36);
+            const gap = gaps ? (room - stack.count * stack.h) / gaps : -1;
+            if (gap >= minGap) fitted.gap = gap;
+            else {
+              const least = stack.count * minH + gaps * minGap;
+              const scale = Math.min(1, room / least);
+              fitted.gap = minGap * scale;
+              fitted.h = scale < 1 ? minH * scale : (room - gaps * minGap) / stack.count;
+            }
+          }
+          fitted.y = Math.min(Math.max(stack.y, band[0]), Math.max(band[0], band[0] + room - height(fitted)));
+          return fitted;
+        }
+        function placeTitleButtons(texts) {
+          const stageNode = document.getElementById("still-stage");
+          const nodes = stageNode ? Array.from(stageNode.querySelectorAll("[data-mock-title-button]")) : [];
+          if (!nodes.length) return;
+          // Always from the theme's own place, kept from the first time.
+          const themed = nodes.map((node) => {
+            if (!node.dataset.themed) node.dataset.themed = [node.style.top, node.style.height, node.style.fontSize].join("|");
+            const [top, height, font] = node.dataset.themed.split("|");
+            Object.assign(node.style, { top, height, fontSize: font });
+            const box = node.getBoundingClientRect();
+            const stage = stageNode.getBoundingClientRect();
+            return { x: (box.left - stage.left) / stage.width, y: ((box.top - stage.top) / stage.height) * 720, w: box.width / stage.width, h: (box.height / stage.height) * 720 };
+          });
+          const first = themed[0];
+          const last = themed[themed.length - 1];
+          const vertical = nodes.length < 2 || themed[1].y > first.y + 1;
+          const count = vertical ? nodes.length : 1;
+          const stack = { x: first.x, y: first.y, w: last.x + last.w - first.x, count, h: first.h, gap: count > 1 ? themed[1].y - first.y - first.h : 0 };
+          const drawn = (id) => {
+            const node = stageNode.querySelector(`[data-mock-text="${id}"]`);
+            return node && (node.tagName === "IMG" || node.textContent.trim());
+          };
+          const blocks = [["title.logo", texts.logo], ["title.title", texts.title], ["title.subtitle", texts.subtitle]]
+            .filter(([id, box]) => box && drawn(id))
+            .map(([, box]) => ({ x: box.x, y: box.y * 720, w: box.w, h: box.h * 720 }));
+          const line = titleDivider(lastGoodTheme);
+          const fitted = clearOfHeading(stack, blocks, line && { y: line.y * 720, h: line.h * 720 });
+          if (fitted === stack) return;
+          nodes.forEach((node, i) => {
+            node.style.top = `${((fitted.y + (vertical ? i : 0) * (fitted.h + fitted.gap)) / 720) * 100}%`;
+            node.style.height = `${(fitted.h / 720) * 100}%`;
+            if (fitted.h + 0.01 < stack.h) {
+              const size = parseFloat(getComputedStyle(node).fontSize);
+              const least = (14 / 720) * stageNode.getBoundingClientRect().height;
+              node.style.fontSize = `${Math.max((size * fitted.h) / stack.h, Math.min(least, size))}px`;
+            }
+          });
+        }
         window.__mockPlaceTitleTexts = function () {
-          if (screen === "title") placeTitleTexts();
+          if (screen === "title") placeTitleButtons(placeTitleTexts());
           else placeGameParts();
         };
         window.addEventListener("resize", window.__mockPlaceTitleTexts);
@@ -1823,6 +1898,7 @@
           if (screen === "title") {
             const title = lastGoodTheme && lastGoodTheme.title ? lastGoodTheme.title : null;
             const texts = placeTitleTexts();
+            placeTitleButtons(texts);
             // The logo (once its picture is in) takes the title's place, as
             // in the player's `title_screen`.
             const items = [el("title.background", r(0, 0, 1, 1))]
