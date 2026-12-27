@@ -17,6 +17,15 @@ describe("i18n", () => {
     expect(detectLocale("de-DE")).toBe("en");
   });
 
+  it("writes yes and no in lowercase everywhere: they are values inside a phrase", () => {
+    const keys = (Object.keys(en) as (keyof typeof en)[]).filter((key) => /\.(yes|no)$/.test(key));
+    expect(keys).toEqual(expect.arrayContaining(["project.yes", "project.no", "condition.yes", "condition.no", "hotspots.clickNote.yes", "hotspots.clickNote.no"]));
+    for (const key of keys) {
+      const yes = key.endsWith(".yes");
+      expect([key, en[key], ru[key]]).toEqual([key, yes ? "yes" : "no", yes ? "да" : "нет"]);
+    }
+  });
+
   it("uses Russian plural forms", () => {
     setCurrentLocale("ru");
     expect(tp("problems.count", 1)).toBe("1 проблема");

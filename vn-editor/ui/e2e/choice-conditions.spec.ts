@@ -55,7 +55,7 @@ test("answer condition: Remember a value shows or hides answer 2 in the preview,
   // Collapsing shows the "if: ..." line using the variable's display name.
   await panel(page).getByTestId("stage-answer-condition-1").click();
   const summary = panel(page).getByTestId("stage-answer-condition-summary-1");
-  await expect(summary).toHaveText("if: ready — yes");
+  await expect(summary).toHaveText("if: ready = yes");
   await expect(panel(page).getByTestId("stage-answer-condition-editor-1")).toHaveCount(0);
   await summary.click();
   await expect(panel(page).getByTestId("stage-answer-condition-editor-1")).toBeVisible();
@@ -124,6 +124,8 @@ test("answer condition stays usable at 1280×720 with the tutorial open", async 
   // No variables yet: the draft picker shows "New" straight away.
   await expect(editor.locator(".variable-select select")).toBeVisible();
   await editor.locator(".variable-select").getByRole("button", { name: "New" }).click();
+  // Even in the narrower panel the name keeps a readable full row.
+  expect((await editor.getByLabel("New variable name").boundingBox())!.width).toBeGreaterThanOrEqual(200);
   await editor.getByLabel("New variable name").fill("ready");
   await editor.getByRole("button", { name: "Add" }).click();
   await expect(editor.getByRole("radio")).toHaveText(["yes", "no"]);

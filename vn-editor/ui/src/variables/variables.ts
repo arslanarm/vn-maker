@@ -4,6 +4,7 @@ import type { Project } from "../gen/Project";
 import type { Step } from "../gen/Step";
 import type { Variable } from "../gen/Variable";
 import type { VariableKind } from "../gen/VariableKind";
+import { slugify, uniqueSlug } from "../project/slug";
 
 export function isValidVariableId(id: string): boolean {
   return /^[a-z0-9_]+$/.test(id);
@@ -26,6 +27,13 @@ export function variableLabel(project: VariableLookup, id: string): string {
   const variable = project.meta.variables.find((item) => item.id === id);
   const name = variable?.name?.trim();
   return name ? name : id;
+}
+
+/** A new variable's id, made from the name the artist typed in any language:
+ * transliterated, never starting with a digit, unique in the project. */
+export function variableIdFromName(name: string, variables: Variable[]): string {
+  const slug = slugify(name, "variable");
+  return uniqueSlug(/^[0-9]/.test(slug) ? `variable_${slug}` : slug, variables.map((variable) => variable.id));
 }
 
 export function variableDefault(kind: VariableKind): boolean | number | string {

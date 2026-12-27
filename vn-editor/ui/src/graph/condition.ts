@@ -1,7 +1,7 @@
 import type { CompareOp } from "../gen/CompareOp";
 import type { Comparison } from "../gen/Comparison";
 import type { Condition } from "../gen/Condition";
-import { getLocale, t } from "../i18n";
+import { t } from "../i18n";
 import { variableLabel, type VariableLookup } from "../variables/variables";
 
 /// Symbols shown to the artist; kept close to maths notation so `trust ≥ 2`
@@ -16,9 +16,7 @@ export const OP_SYMBOLS: Record<CompareOp, string> = {
 };
 
 export function formatValue(value: boolean | number | string): string {
-  if (typeof value === "boolean" && getLocale() === "ru") {
-    return t(value ? "project.yes" : "project.no");
-  }
+  if (typeof value === "boolean") return t(value ? "condition.yes" : "condition.no");
   return typeof value === "string" ? JSON.stringify(value) : String(value);
 }
 
@@ -27,9 +25,11 @@ export function formatComparison(
   project?: VariableLookup,
 ): string {
   const label = variableLabel(project ?? { meta: { variables: [] } }, comparison.variable);
-  return `${label} ${OP_SYMBOLS[comparison.op]} ${formatValue(
-    comparison.value,
-  )}`;
+  // Yes/no reads as the answer itself: "≠ yes" is "= no".
+  if (typeof comparison.value === "boolean" && comparison.op === "ne") {
+    return `${label} = ${formatValue(!comparison.value)}`;
+  }
+  return `${label} ${OP_SYMBOLS[comparison.op]} ${formatValue(comparison.value)}`;
 }
 
 /// Readable one-line form of a condition. `all: []` means "always true" and
