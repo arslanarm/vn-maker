@@ -333,6 +333,8 @@
         return false;
       }
 
+      // A state with a choice needs `choiceStep` (null: the scene's end): without it
+      // the answers have no field and the stage can't edit them.
       function renderState(state) {
         if (!state) return;
         stopAnimations();
