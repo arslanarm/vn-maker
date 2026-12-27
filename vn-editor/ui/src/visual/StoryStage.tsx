@@ -867,14 +867,16 @@ export function StoryStage({
   const ghostScene = snapshot?.project.scenes[sceneId];
   const ghostAt = ghostScene && !choiceShown ? ghostLineAt(ghostScene.steps, ghostScene.exit, stepIndex) : null;
   const ghostTheme = snapshot?.theme;
-  // The box's place as the player tells it, else as the theme puts it. The
-  // real player names the box only while a line is shown (visual_query.rs,
-  // `is_line`), so in a moment with no line `ghostLineRect` (a copy of the
-  // player's DialogueGeometry/AdvGeometry, checked against native pixels in
-  // #bv6e5jhp) is what places the ghost; the web mock always names it.
-  const toldBox = hits.find((hit) => hit.id === "game.dialogue.box" || hit.id === "game.dialogue.adv.gradient")?.rect ?? null;
+  // The player names the box only while a line is shown (visual_query.rs,
+  // `is_line`), so the ghost is placed by `ghostLineRect`, a copy of the
+  // player's DialogueGeometry/AdvGeometry (checked against native pixels in
+  // #bv6e5jhp).
+  // A moment that does not wait shows what comes next (a jump not taken, then
+  // a line): when the player says a line or answers are on the stage, the
+  // ghost would cover them.
+  const somethingShown = hits.some((hit) => hit.id === "game.dialogue.box" || hit.id === "game.dialogue.adv.gradient" || hit.id === "game.dialogue.caption" || hit.id === "game.choices");
   const themeBox = useMemo(() => (ghostAt === null ? null : ghostLineRect(themeForEditing(ghostTheme ?? null), layout)), [ghostAt, ghostTheme, layout]);
-  const ghostRect = ghostAt === null ? null : toldBox ?? themeBox;
+  const ghostRect = ghostAt === null || somethingShown ? null : themeBox;
   const ghostShown = ghostRect !== null && mode === "live" && !typing && !draft && !dropLabel && !dropBox && !scrubbingChip;
   function addGhostLine() {
     if (ghostAt === null) return;

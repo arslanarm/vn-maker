@@ -248,15 +248,25 @@ for (const lang of ["en", "ru"] as const) {
       await page.getByTestId("moment-1").click();
       const ghost = page.getByTestId("stage-ghost-line");
       await expect(ghost).toHaveText(d["stage.ghostLine"]);
-      const before = await rectOf(page, '[data-testid="stage-ghost-line"]');
+      // Where the theme puts the dialogue box (ghostLineRect, the player's
+      // geometry; unit-tested, and checked against the native player's pixels:
+      // the web mock draws its own simplified box). The box: low and wide; adv:
+      // a full-width band down to the frame's bottom.
+      const frame = await ghost.evaluate((node) => { const r = (node as HTMLElement).offsetParent!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
+      const at = await rectOf(page, '[data-testid="stage-ghost-line"]');
+      expect(at.y).toBeGreaterThan(frame.y + frame.height / 2);
+      expect(at.y + at.height).toBeLessThanOrEqual(frame.y + frame.height + 1);
+      expect(at.width).toBeGreaterThan(frame.width * 0.8);
+      if (mode === "adv") {
+        expect(Math.abs(at.y + at.height - (frame.y + frame.height))).toBeLessThanOrEqual(1);
+        expect(Math.abs(at.width - frame.width)).toBeLessThanOrEqual(1);
+      }
 
       await ghost.click();
       await expect.poll(async () => (await sceneSteps(page, "hallway")).map((step) => step.type)).toEqual(["line", "background", "line"]);
       await expect(ghost).toHaveCount(0);
-      // The ghost stood exactly where the line's box now is.
-      const box = mode === "adv" ? '[data-stage-item="game.dialogue.adv.gradient"], [data-stage-item="game.dialogue.box"]' : '[data-stage-item="game.dialogue.box"]';
-      await expect(page.locator(box).first()).toBeAttached();
-      expectSameRect(before, (await page.locator(box).first().boundingBox())!);
+      // The line's box is on the stage now.
+      await expect(page.locator('[data-stage-item="game.dialogue.box"]')).toBeAttached();
       // The new line has the cursor: typing goes into it.
       await expect(page.locator(".stage-text-field")).toBeFocused();
       await page.keyboard.type("Ghost words");
@@ -284,6 +294,13 @@ for (const lang of ["en", "ru"] as const) {
     await page.keyboard.press("Escape");
     await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().undo());
     await expect.poll(async () => (await sceneSteps(page, "hallway")).map((step) => step.id)).toEqual(["l1", "late_bg"]);
+
+    // A jump not taken shows the next line on the stage: no ghost over it.
+    await setScene(page, "hallway", [line("l0", "Before"), { id: "j", type: "jump", to: "talk", when: { all: [{ variable: "met_anna", op: "eq", value: true }] } }, line("l2", "Shown next")], { type: "end" });
+    await page.getByTestId("moment-1").click();
+    await expect(page.getByTestId("moment-1")).toHaveClass(/active/);
+    await expect(page.locator('[data-stage-item="game.dialogue.box"]')).toBeAttached({ timeout: 15_000 });
+    await expect(ghost).toHaveCount(0);
 
     // A moment that asks a choice, or the scene's end choice, gets no ghost over its answers.
     await setScene(page, "hallway", [line("l1", "First"), climbOrStay], { type: "end" });
