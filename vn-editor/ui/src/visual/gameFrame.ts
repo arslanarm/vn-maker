@@ -46,9 +46,9 @@ export function useGameFrame(theme: { screen?: unknown } | null | undefined): [(
       setSize((now) => (now.width === width && now.height === height ? now : { width, height }));
     };
     measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(node);
+    return () => observer?.disconnect();
   }, [node]);
   const frame = gameFrame(size, scalingOf(theme));
   return [setNode, frame ? {
