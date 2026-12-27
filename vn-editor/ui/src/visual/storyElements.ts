@@ -1,5 +1,6 @@
 /** What can be selected on the stage of a scene, and where an edit of it is
  * written. Pure: no DOM, no store. */
+import type { AssetEntry } from "../api/types";
 import type { Project } from "../gen/Project";
 import type { Step } from "../gen/Step";
 import { freshStepId, positionPoint } from "../scene/model";
@@ -274,13 +275,15 @@ export function dropOnMoment(
   stepIndex: number,
   item: ShelfItem,
   place: Placement,
+  /** The Library: a new character's name depends on the other pictures. */
+  library: AssetEntry[] = [],
 ): SceneEdit | null {
   switch (item.kind) {
     case "picture": {
       if (item.use !== "character") {
         return dropOnMoment(project, sceneId, stepIndex, { kind: "background", asset: item.asset }, place);
       }
-      const wearer = characterForPicture(project, item.asset);
+      const wearer = characterForPicture(project, item.asset, library);
       const withCharacter = wearer.created
         ? { ...project, characters: { ...project.characters, [wearer.character]: wearer.created } }
         : project;
