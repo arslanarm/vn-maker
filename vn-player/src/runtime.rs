@@ -42,6 +42,7 @@ use crate::layout::{
 };
 use crate::screenshot::{self, ScreenshotFlow};
 use crate::storage::{self, Store, SLOT_COUNT};
+use crate::title_stack::{clear_of_heading, squeezed_text_size, Stack, StackLimits, TitleHeading};
 use vn_core::model::Easing;
 use vn_core::story::CameraState;
 
@@ -688,6 +689,19 @@ async fn run_loaded(
             }
         }
 
+        // The title's buttons keep clear of its heading: input needs it too.
+        let title_heading = if matches!(ui.menu, Some(Menu::Title { .. })) {
+            drawn_title_heading(
+                &story.project().meta.title,
+                &fonts,
+                &theme,
+                &layout,
+                bundle,
+                &mut ui.textures,
+            )
+        } else {
+            TitleHeading::default()
+        };
         let hidden_consume = hide_step.consume || ui.ui_hidden;
         crate::control_sounds::begin_frame();
         let intent = if fullscreen_intent.toggle && crate::options::fullscreen_enabled() {
@@ -719,6 +733,7 @@ async fn run_loaded(
                 dt as f64 * 1000.0,
                 &persistent.settings,
                 &persistent.achievements,
+                &title_heading,
             )
         } else if hotspots_active {
             let drawer_result = drawer_input(
@@ -784,6 +799,7 @@ async fn run_loaded(
             &quick_enabled,
             quick_shown,
             controls.hover,
+            &title_heading,
         );
         let (sound, next_hover) = next_hover_state(
             &intent,
@@ -1061,13 +1077,7 @@ async fn run_loaded(
             let measure_name = |text: &str| measure_name_text(name_font, name_size, text);
             // The fonts and sizes `draw_title` writes its texts with.
             let measure_title_text = |kind: crate::visual_query::TitleText, text: &str| {
-                let style = match kind {
-                    crate::visual_query::TitleText::Title => &theme.title.title_text,
-                    crate::visual_query::TitleText::Subtitle => &theme.title.subtitle_text,
-                    crate::visual_query::TitleText::Version => &theme.title.version_label.style,
-                };
-                let font = style_font(&fonts, style.font, vn_core::theme::FontRole::Ui);
-                measure_name_text(font, visual_layout.font_size(style.size), text)
+                measure_title_text(kind, text, &fonts, &theme, &visual_layout)
             };
             let patched = !live_acks.is_empty();
             for (seq, started) in live_acks.drain(..) {
@@ -2310,6 +2320,7 @@ fn menu_input(
     dt_ms: f64,
     settings: &Settings,
     unlocked: &std::collections::BTreeSet<String>,
+    title_heading: &TitleHeading,
 ) -> Intent {
     let chrome = chrome_drawn(menu);
     let close_clicked = chrome && chrome_close_clicked(theme, layout);
@@ -2345,7 +2356,7 @@ fn menu_input(
             if is_key_pressed(KeyCode::Up) {
                 *selected = (*selected + actions.len() - 1) % actions.len();
             }
-            let rects = title_rects(theme, layout, actions.len());
+            let rects = title_rects(theme, layout, actions.len(), title_heading);
             if let Some(index) = hovered(&rects) {
                 *selected = index;
             }
@@ -2707,7 +2718,96 @@ pub(crate) fn title_actions(
     actions
 }
 
-pub(crate) fn title_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
+/// Smallest gap, button and label of a title stack squeezed under the heading,
+/// and its margins, in reference pixels (agreed with @designer, #d6kzudmv).
+const TITLE_MIN_GAP: f64 = 6.0;
+const TITLE_MIN_ITEM_H: f64 = 36.0;
+const TITLE_LEAST_ITEM_H: f64 = 24.0;
+const TITLE_MIN_TEXT: f64 = 14.0;
+const TITLE_HEADING_MARGIN: f64 = 8.0;
+const TITLE_SCREEN_MARGIN: f64 = 12.0;
+
+/// The heading on the title screen now, measured with the fonts and the logo
+/// `draw_title` draws it with.
+fn drawn_title_heading(
+    project_title: &str,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) -> TitleHeading {
+    let logo_dims = theme
+        .title
+        .logo
+        .as_deref()
+        .and_then(|logo| textures.get(bundle, logo))
+        .map(|texture| (texture.width(), texture.height()));
+    let measure = |kind: crate::visual_query::TitleText, text: &str| {
+        measure_title_text(kind, text, fonts, theme, layout)
+    };
+    crate::visual_query::title_heading(theme, project_title, layout, logo_dims, Some(&measure))
+}
+
+/// A title text's metrics in the font and size `draw_title` writes it with.
+fn measure_title_text(
+    kind: crate::visual_query::TitleText,
+    text: &str,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> NameMetrics {
+    let style = match kind {
+        crate::visual_query::TitleText::Title => &theme.title.title_text,
+        crate::visual_query::TitleText::Subtitle => &theme.title.subtitle_text,
+        crate::visual_query::TitleText::Version => &theme.title.version_label.style,
+    };
+    let font = style_font(fonts, style.font, vn_core::theme::FontRole::Ui);
+    measure_name_text(font, layout.font_size(style.size), text)
+}
+
+/// The title buttons: where the theme puts them, or clear of the heading and on
+/// the screen when that place is not (`title_stack`). Drawing, hit-test, focus
+/// and the editor's frames all use these.
+pub(crate) fn title_rects(
+    theme: &Theme,
+    layout: &UiLayout,
+    count: usize,
+    heading: &TitleHeading,
+) -> Vec<Rect> {
+    let mut rects = themed_title_rects(theme, layout, count);
+    let (Some(first), Some(last)) = (rects.first().copied(), rects.last().copied()) else {
+        return rects;
+    };
+    let vertical = matches!(theme.title.button_layout, LayoutDirection::Vertical);
+    let stack = Stack {
+        x: first.x,
+        y: first.y,
+        w: last.x + last.w - first.x,
+        count: if vertical { count } else { 1 },
+        item_h: first.h,
+        gap: layout.h(theme.title.button_gap),
+    };
+    let limits = StackLimits {
+        heading_margin: layout.h(TITLE_HEADING_MARGIN),
+        screen_margin: layout.h(TITLE_SCREEN_MARGIN),
+        min_gap: layout.h(TITLE_MIN_GAP),
+        min_item_h: layout.h(TITLE_MIN_ITEM_H),
+        least_item_h: layout.h(TITLE_LEAST_ITEM_H),
+    };
+    let fitted = clear_of_heading(stack, heading, layout.area, limits);
+    if fitted != stack {
+        for (index, rect) in rects.iter_mut().enumerate() {
+            let below = if vertical { index as f32 } else { 0.0 };
+            rect.y = fitted.y + below * (fitted.item_h + fitted.gap);
+            rect.h = fitted.item_h;
+        }
+    }
+    rects
+}
+
+/// The title buttons where the theme puts them.
+fn themed_title_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
     let area = layout.area;
     let h = layout.h(MENU_ITEM_H as f64);
     let gap = layout.h(theme.title.button_gap);
@@ -12177,10 +12277,10 @@ fn draw_title(
                             ..Default::default()
                         },
                     );
-                    logo_bottom = Some(refl.y + refl.h);
-                } else {
-                    logo_bottom = Some(logo_area.y + h);
                 }
+                logo_bottom = Some(crate::visual_query::title_logo_bottom(
+                    theme, layout, logo_area,
+                ));
             }
         }
     }
@@ -12236,13 +12336,15 @@ fn draw_title(
         );
     }
 
-    let rects = title_rects(theme, layout, actions.len());
+    let heading = drawn_title_heading(project_title, fonts, theme, layout, bundle, textures);
+    let rects = title_rects(theme, layout, actions.len(), &heading);
     for (index, (_, label)) in actions.iter().enumerate() {
         if let Some(rect) = rects.get(index) {
+            let (button, label) = squeezed_title_button(*rect, label, theme, fonts, layout);
             draw_button(
                 *rect,
-                label,
-                &theme.title.button,
+                &label,
+                &button,
                 if button_is_pressed(index) {
                     ButtonState::Pressed
                 } else if index == selected {
@@ -12286,6 +12388,32 @@ fn draw_title(
             draw_decoration(decoration, layout, bundle, textures);
         }
     }
+}
+
+/// A title button's style and label. On a button squeezed to fit under the
+/// heading the label is smaller, and ends in "…" when even that is too wide.
+fn squeezed_title_button<'a>(
+    rect: Rect,
+    label: &'a str,
+    theme: &'a Theme,
+    fonts: &FontRoles,
+    layout: &UiLayout,
+) -> (
+    std::borrow::Cow<'a, vn_core::theme::ButtonStyle>,
+    std::borrow::Cow<'a, str>,
+) {
+    use std::borrow::Cow;
+    let style = &theme.title.button;
+    let full_h = layout.h(MENU_ITEM_H as f64);
+    let size = squeezed_text_size(style.text.size, rect.h, full_h, TITLE_MIN_TEXT);
+    if size == style.text.size {
+        return (Cow::Borrowed(style), Cow::Borrowed(label));
+    }
+    let mut style = style.clone();
+    style.text.size = size;
+    let font = style_font(fonts, style.text.font, vn_core::theme::FontRole::Ui);
+    let label = clip_to_width(label, font, layout.font_size(size), rect.w);
+    (Cow::Owned(style), Cow::Owned(label))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -14777,6 +14905,7 @@ fn click_sound<'a>(intent: &Intent, ui: &Ui, theme: &'a Theme) -> Option<&'a str
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn hover_target(
     ui: &Ui,
     theme: &Theme,
@@ -14785,6 +14914,7 @@ fn hover_target(
     quick_enabled: &[bool],
     quick_shown: bool,
     control_hover: Option<(u8, usize)>,
+    title_heading: &TitleHeading,
 ) -> Option<(u8, usize)> {
     if let Some(menu) = &ui.menu {
         // Tabs and small controls count only when the theme lets them sound,
@@ -14803,7 +14933,7 @@ fn hover_target(
                 ..
             } => {
                 let count = title_actions(theme, *has_continue, *has_load, screens).len();
-                let rects = title_rects(theme, layout, count);
+                let rects = title_rects(theme, layout, count, title_heading);
                 hovered(&rects).map(|index| (SOUND_TITLE, index))
             }
             Menu::Pause { .. } => {
@@ -16964,7 +17094,7 @@ mod tests {
         let theme = Theme::default();
         for (sw, sh) in [(1280.0, 720.0), (1024.0, 768.0), (1920.0, 1080.0)] {
             let layout = UiLayout::new(&theme, sw, sh);
-            let rects = title_rects(&theme, &layout, 5);
+            let rects = title_rects(&theme, &layout, 5, &TitleHeading::default());
             let expected_w = (sw * 0.7).min(820.0);
             let total = 5.0 * 52.0 + 4.0 * 12.0;
             let expected_y = sh * 0.5 - total / 2.0;
@@ -16983,7 +17113,7 @@ mod tests {
         theme.title.button_width = 300.0;
         theme.title.button_gap = 20.0;
         let layout = UiLayout::new(&theme, 1024.0, 768.0);
-        let rects = title_rects(&theme, &layout, 3);
+        let rects = title_rects(&theme, &layout, 3, &TitleHeading::default());
         // 1280x720 base at 0.8 scale, letterboxed at y=96; 300*0.8=240 wide.
         let center_x = 1024.0 * 0.3 + layout.area.x;
         let center_y = layout.area.y + 576.0 * 0.4;
@@ -16996,6 +17126,121 @@ mod tests {
         }
     }
 
+    fn demo_theme() -> Theme {
+        serde_json::from_str(include_str!("../../examples/demo/theme.json")).unwrap()
+    }
+
+    /// The heading with estimated text widths (no fonts in tests).
+    fn heading_of(theme: &Theme, layout: &UiLayout) -> TitleHeading {
+        crate::visual_query::title_heading(theme, "Крыша", layout, None, None)
+    }
+
+    fn assert_clear(rects: &[Rect], heading: &TitleHeading, layout: &UiLayout) {
+        let bottom = layout.area.y + layout.area.h;
+        for rect in rects {
+            assert!(rect.y >= layout.area.y && rect.y + rect.h <= bottom + 0.01);
+            for part in heading.blocks.iter().chain(&heading.divider) {
+                assert!(
+                    rect.y >= part.y + part.h || rect.y + rect.h <= part.y,
+                    "{rect:?} covers {part:?}"
+                );
+            }
+        }
+        for pair in rects.windows(2) {
+            assert!(pair[0].y + pair[0].h < pair[1].y);
+        }
+    }
+
+    #[test]
+    fn demo_title_keeps_six_and_seven_buttons_and_moves_eight_off_the_heading() {
+        let theme = demo_theme();
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let heading = heading_of(&theme, &layout);
+        for count in [6, 7] {
+            assert_eq!(
+                title_rects(&theme, &layout, count, &heading),
+                themed_title_rects(&theme, &layout, count)
+            );
+        }
+        let themed = themed_title_rects(&theme, &layout, 8);
+        let line = heading.divider.unwrap();
+        assert!(themed[0].y < line.y, "the bug: the first button covers it");
+        let rects = title_rects(&theme, &layout, 8, &heading);
+        assert_clear(&rects, &heading, &layout);
+        assert!((rects[0].y - (line.y + line.h + 8.0)).abs() < 0.01);
+        assert!((rects[7].y + rects[7].h - 708.0).abs() < 0.01);
+        assert!(rects
+            .iter()
+            .all(|rect| rect.h == 52.0 && rect.w == themed[0].w));
+    }
+
+    #[test]
+    fn title_buttons_are_clear_of_the_heading_on_every_screen_shape() {
+        for scaling in [
+            vn_core::theme::Scaling::Native,
+            vn_core::theme::Scaling::Stretch,
+            vn_core::theme::Scaling::Fit,
+        ] {
+            for (w, h) in [
+                (1024.0, 768.0),
+                (2560.0, 1080.0),
+                (720.0, 1280.0),
+                (1280.0, 720.0),
+            ] {
+                let mut theme = demo_theme();
+                theme.screen.scaling = scaling;
+                let layout = UiLayout::new(&theme, w, h);
+                let heading = heading_of(&theme, &layout);
+                for count in 1..=8 {
+                    let rects = title_rects(&theme, &layout, count, &heading);
+                    assert_eq!(rects.len(), count);
+                    assert_clear(&rects, &heading, &layout);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_row_of_title_buttons_only_moves_down() {
+        let mut theme = demo_theme();
+        theme.title.button_layout = vn_core::theme::LayoutDirection::Horizontal;
+        theme.title.button_position.y = 0.27;
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let heading = heading_of(&theme, &layout);
+        let themed = themed_title_rects(&theme, &layout, 4);
+        let rects = title_rects(&theme, &layout, 4, &heading);
+        let line = heading.divider.unwrap();
+        for (rect, old) in rects.iter().zip(&themed) {
+            assert!((rect.y - (line.y + line.h + 8.0)).abs() < 0.01 && rect.y > old.y);
+            assert_eq!((rect.x, rect.w, rect.h), (old.x, old.w, old.h));
+        }
+        theme.title.button_position.y = 0.6;
+        assert_eq!(
+            title_rects(&theme, &layout, 4, &heading),
+            themed_title_rects(&theme, &layout, 4)
+        );
+    }
+
+    #[test]
+    fn title_heading_counts_only_what_is_drawn() {
+        let mut theme = demo_theme();
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        assert_eq!(heading_of(&theme, &layout).blocks.len(), 2);
+        theme.strings.title.subtitle = " ".into();
+        theme.title.divider.enabled = Some(false);
+        let heading = heading_of(&theme, &layout);
+        assert_eq!((heading.blocks.len(), heading.divider), (1, None));
+        // A logo stands in for the title, down to the end of its reflection.
+        theme.title.logo = Some("assets/logo.png".into());
+        let logo = |theme: &Theme| {
+            crate::visual_query::title_heading(theme, "Крыша", &layout, Some((400.0, 200.0)), None)
+                .blocks[0]
+        };
+        let plain = logo(&theme);
+        theme.title.logo_reflection.enabled = true;
+        assert!(logo(&theme).h > plain.h);
+    }
+
     #[test]
     fn horizontal_title_rects_are_centered_and_gapped() {
         let mut theme = Theme::default();
@@ -17003,7 +17248,7 @@ mod tests {
         theme.title.button_width = 300.0;
         theme.title.button_gap = 10.0;
         let layout = UiLayout::new(&theme, 1280.0, 720.0);
-        let rects = title_rects(&theme, &layout, 3);
+        let rects = title_rects(&theme, &layout, 3, &TitleHeading::default());
         let total = 3.0 * 300.0 + 2.0 * 10.0;
         assert!((rects[0].x - (1280.0 - total) / 2.0).abs() < 1e-4);
         assert!((rects[0].y - (360.0 - 26.0)).abs() < 1e-4);
