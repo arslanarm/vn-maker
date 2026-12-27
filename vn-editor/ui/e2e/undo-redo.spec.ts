@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { saveAndWait } from "./preview";
 import { searchAllSettings } from "./design";
 import { dragSceneToFreeSpot } from "./map";
 import { addStep, lineField, selectStepByText } from "./v2";
@@ -259,8 +260,7 @@ test("Save then undo re-dirties, new edit clears redo, opening resets history", 
   await text.fill(saved);
   await expect.poll(() => lineText(page)).toBe(saved);
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+  await saveAndWait(page, () => page.getByRole("button", { name: "Save", exact: true }).click());
   expect((await state(page)).dirty).toBe(false);
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
 

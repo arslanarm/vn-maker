@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { saveAndWait } from "./preview";
 
 type RecoveryStore = {
   getState: () => {
@@ -80,8 +81,7 @@ test("reload shows the recovery prompt; Restore loads unsaved edits dirty and Sa
   // The recovery copy stays until Save/Discard.
   expect(await recoveryRaw(page)).not.toBeNull();
 
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+  await saveAndWait(page, () => page.getByRole("button", { name: "Save", exact: true }).click());
   await expect.poll(() => recoveryRaw(page)).toBeNull();
 
   await reopenDemo(page);
@@ -179,8 +179,7 @@ test("disk conflict Restore keeps disk untouched until the next explicit Save", 
   expect(beforeSave.disk).toContain("Disk newer title");
   expect(await recoveryRaw(page)).not.toBeNull();
 
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+  await saveAndWait(page, () => page.getByRole("button", { name: "Save", exact: true }).click());
   await expect.poll(() => recoveryRaw(page)).toBeNull();
   await expect.poll(() =>
     page.evaluate(() => localStorage.getItem("vn-editor-mock-disk:demo")),

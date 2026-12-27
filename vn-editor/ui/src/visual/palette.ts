@@ -339,7 +339,7 @@ export interface PaletteStore {
     partial: Partial<
       Pick<
         EditorState,
-        "tab" | "requestedScreensField" | "requestedThemeField" | "notice" | "noticeKey" | "noticeAutoDismiss" | "historyRevision"
+        "tab" | "requestedScreensField" | "requestedThemeField" | "notice" | "noticeKey" | "noticeTone" | "historyRevision"
       >
     >,
   ): void;
@@ -380,7 +380,7 @@ export function applyPaletteInsertion(
       : kind === "title_button" || kind === "quick_button"
         ? "visual.buttonAlreadyShown"
         : null,
-    noticeAutoDismiss: false,
+    noticeTone: "info",
     ...(insertion.target === "theme" && insertion.changed
       ? { historyRevision: after.historyRevision + 1 }
       : {}),

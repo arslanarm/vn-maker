@@ -71,6 +71,7 @@ import { getSceneExitSelected, getSceneStepIndex } from "../v2/stage";
 
 export type Tab = "scenes" | "map" | "project" | "library" | "theme" | "problems" | "export";
 export type SceneView = "editor" | "graph";
+export type NoticeTone = "info" | "error";
 
 export const RECOVERY_FIRST_DELAY_MS = 2000;
 export const RECOVERY_INTERVAL_MS = 10000;
@@ -131,8 +132,12 @@ export interface EditorState {
   errorPreviewSource: PreviewErrorSource | null;
   notice: string | null;
   noticeKey: MessageKey | null;
-  /// Only informational notices (Saved / tutorial reset) close by themselves.
-  noticeAutoDismiss: boolean;
+  /// An "info" notice closes by itself and lets clicks through; an "error"
+  /// notice stays until it is closed (#xxy9c2rp).
+  noticeTone: NoticeTone;
+  /// Successful saves so far: the status bar's "Saved" highlight follows it
+  /// (a save shows no banner, #xxy9c2rp).
+  saveCount: number;
   tab: Tab;
   sceneView: SceneView;
   sceneId: string | null;
@@ -451,7 +456,7 @@ export function createEditorStore(api: EditorApi) {
           recoveryNeedsEditAfterFailure = true;
           if (!recoveryNoticeShown) {
             recoveryNoticeShown = true;
-            set({ notice: errorMessage(error), noticeKey: null, noticeAutoDismiss: false });
+            set({ notice: errorMessage(error), noticeKey: null, noticeTone: "error" });
           }
         }
       })();
@@ -618,7 +623,8 @@ export function createEditorStore(api: EditorApi) {
     errorPreviewSource: null,
     notice: null,
     noticeKey: null,
-    noticeAutoDismiss: false,
+    noticeTone: "info",
+    saveCount: 0,
     tab: "scenes",
     sceneView: "editor",
     sceneId: null,
@@ -696,7 +702,7 @@ export function createEditorStore(api: EditorApi) {
         const snapshot = await api.tutorialReset(tutorialLocale());
         const info = await api.tutorialInfo(tutorialLocale());
         await adoptTutorialSnapshot(snapshot, info.working_project ?? "tutorial", info, true);
-        set({ notice: t("tutorial.resetDone"), noticeKey: "tutorial.resetDone", noticeAutoDismiss: true, tutorialResetConfirm: false });
+        set({ notice: t("tutorial.resetDone"), noticeKey: "tutorial.resetDone", noticeTone: "info", tutorialResetConfirm: false });
         await get().loadRecent();
       } catch (error) {
         set({ saving: false, ...apiErrorFields(error), errorProblems: false, errorPreviewSource: null, tutorialResetConfirm: false });
@@ -864,9 +870,9 @@ export function createEditorStore(api: EditorApi) {
         set({
           saving: false,
           dirty: dirtyNow,
-          notice: t("notice.saved"),
-          noticeKey: "notice.saved",
-          noticeAutoDismiss: true,
+          // The status bar says "Saved" (with a short highlight); no banner
+          // over the preview (#xxy9c2rp).
+          saveCount: get().saveCount + 1,
         });
         if (dirtyNow) scheduleRecovery(RECOVERY_FIRST_DELAY_MS);
         return true;
@@ -1071,8 +1077,9 @@ export function createEditorStore(api: EditorApi) {
         dirty: dirtyFor(next),
         ...historyFlags(),
         notice: saveFailure ? null : notice,
-        // The Shell shows noticeKey before notice; a stale "Saved" key would hide this text.
+        // The Shell shows noticeKey before notice; a stale key would hide this text.
         noticeKey: null,
+        noticeTone: "info",
         ...(saveFailure
           ? apiErrorFields(saveFailure, { wrap: "assets.renameSaveFailed" })
           : { error: null, errorSource: null }),
@@ -1645,7 +1652,7 @@ export function createEditorStore(api: EditorApi) {
       }
     },
     clearNotices() {
-      set({ error: null, errorSource: null, errorProblems: false, errorPreviewSource: null, notice: null, noticeKey: null, noticeAutoDismiss: false });
+      set({ error: null, errorSource: null, errorProblems: false, errorPreviewSource: null, notice: null, noticeKey: null, noticeTone: "info" });
     },
     };
   });

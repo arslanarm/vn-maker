@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { selectStepByText } from "./v2";
+import { saveAndWait } from "./preview";
 
 type Store = { getState: () => any; setState: (value: any) => void };
 
@@ -77,25 +78,26 @@ test("F2: Ctrl+Z undoes a stage drag while focus stays on the stage overlay", as
   expect(undone.canRedo).toBe(true);
 });
 
-test("F3: Saved banner overlays without shifting the shell and closes by itself", async ({ page }) => {
+test("F3: a save shows no banner and does not shift the shell; the status bar says Saved (#xxy9c2rp)", async ({ page }) => {
   await openDemo(page);
   const railBefore = await page.locator(".rail button").first().boundingBox();
   await page.getByLabel("Scene title").fill("Rooftop overlay");
-  await page.keyboard.press("Control+s");
-  const notice = page.locator('.notice[role="status"]');
-  await expect(notice).toContainText("Saved");
+  await saveAndWait(page, () => page.keyboard.press("Control+s"));
+  await expect(page.locator(".v2-banners .notice")).toHaveCount(0);
   const railAfter = await page.locator(".rail button").first().boundingBox();
   expect(Math.abs((railAfter?.y ?? 0) - (railBefore?.y ?? 0))).toBeLessThan(0.5);
-  await expect(notice).toBeHidden({ timeout: 7000 });
 });
 
-test("F3: Saved auto-dismiss never clears a newer error or overlaps it", async ({ page }) => {
+test("F3: an information notice closing by itself never clears a newer error or overlaps it", async ({ page }) => {
   await openDemo(page);
-  await page.getByLabel("Scene title").fill("Rooftop saved then error");
-  await page.keyboard.press("Control+s");
-  await expect(page.locator('.notice[role="status"]')).toContainText("Saved");
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__;
+    store.setState({ notice: "Tutorial reset.", noticeKey: null, noticeTone: "info" });
+  });
+  const notice = page.getByTestId("info-notice");
+  await expect(notice).toContainText("Tutorial reset.");
 
-  // Trigger a real preview error while the Saved notice timer is still running.
+  // Trigger a real preview error while the notice's timer is still running.
   await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__;
     const current = store.getState();
@@ -110,20 +112,18 @@ test("F3: Saved auto-dismiss never clears a newer error or overlaps it", async (
   });
   await page.getByRole("button", { name: "Play from here" }).click();
   const error = page.locator('.error[role="status"]');
-  const notice = page.locator('.notice[role="status"]');
   await expect(error).toContainText(/preview couldn’t start/i);
-  // While the Saved timer is running both banners are visible, stacked, not overlapping.
-  await expect(notice).toContainText("Saved");
+  // While the notice's timer is running both banners are visible, stacked, not overlapping.
+  await expect(notice).toBeVisible();
   const errorBox = await error.boundingBox();
   const noticeBox = await notice.boundingBox();
   if (!errorBox || !noticeBox) throw new Error("missing banner box");
   expect(errorBox.y + errorBox.height <= noticeBox.y || noticeBox.y + noticeBox.height <= errorBox.y).toBe(true);
 
-  // The Saved timer must only clear the notice, never the error.
-  await page.waitForTimeout(4400);
+  // The notice closes by itself; the error stays.
+  await expect(notice).toHaveCount(0, { timeout: 8000 });
   await expect(error).toBeVisible();
   await expect(error).toContainText(/preview couldn’t start/i);
-  await expect(notice).toHaveCount(0);
 });
 
 test("F5: at 1280x720 no panel select value is clipped (ru and en)", async ({ page }) => {

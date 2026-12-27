@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { InfoNotice } from "../components/InfoNotice";
 import { BannerSlotContext } from "../components/BannerSlot";
 import { TruncatedTitle } from "../components/TruncatedTitle";
 import { t, tp } from "../i18n";
@@ -93,7 +94,8 @@ export function Shell() {
     errorProblems,
     errorPreviewSource,
     notice,
-    noticeAutoDismiss,
+    noticeTone,
+    saveCount,
     setTab,
     setSceneView,
     selectScene,
@@ -219,18 +221,15 @@ export function Shell() {
     }
   }, [sceneId, requestedStep, requestedField, setExitSelected]);
 
+  // A successful save shows no banner: the status bar's "Saved" lights up for
+  // about a second instead (#xxy9c2rp).
+  const [savedFlash, setSavedFlash] = useState(false);
   useEffect(() => {
-    if (!notice || !noticeAutoDismiss) return;
-    const value = notice;
-    const timer = window.setTimeout(() => {
-      // Only clear the informational notice itself; never touch error banners
-      // that may have appeared while it was showing.
-      if (useEditor.getState().notice === value) {
-        useEditor.setState({ notice: null, noticeKey: null, noticeAutoDismiss: false });
-      }
-    }, 4000);
+    if (saveCount === 0) return;
+    setSavedFlash(true);
+    const timer = window.setTimeout(() => setSavedFlash(false), 1000);
     return () => window.clearTimeout(timer);
-  }, [notice, noticeAutoDismiss]);
+  }, [saveCount]);
 
   useEffect(() => {
     if (tab !== "scenes") return;
@@ -550,8 +549,20 @@ export function Shell() {
             onDismiss={clearNotices}
           />
         )}
-        {notice && (
-          <div className="notice" role="status">
+        {notice && noticeTone === "info" && (
+          <InfoNotice
+            resetKey={notice}
+            onExpire={() => {
+              // Only the notice itself; never an error that appeared meanwhile.
+              if (useEditor.getState().notice === notice) useEditor.setState({ notice: null, noticeKey: null });
+            }}
+          >
+            {noticeKey ? t(noticeKey) : notice}{" "}
+            <button onClick={clearNotices}>{t("common.dismiss")}</button>
+          </InfoNotice>
+        )}
+        {notice && noticeTone === "error" && (
+          <div className="notice notice-error" role="status">
             {noticeKey ? t(noticeKey) : notice}{" "}
             <button onClick={clearNotices}>{t("common.dismiss")}</button>
           </div>
@@ -713,7 +724,13 @@ export function Shell() {
 
       <footer className="status">
         <span>{tp("problems.count", allIssues.length)}</span>
-        <span>{saving ? t("common.saving") : dirty ? t("common.unsaved") : t("common.saved")}</span>
+        <span
+          role="status"
+          data-testid="save-status"
+          className={`v2-save-status${savedFlash && !saving && !dirty ? " flash" : ""}`}
+        >
+          {saving ? t("common.saving") : dirty ? t("common.unsaved") : t("common.saved")}
+        </span>
       </footer>
 
       <div className={`v2-export-backdrop${tab === "export" ? "" : " hidden"}`} data-testid="export-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeOverlay(); }}>

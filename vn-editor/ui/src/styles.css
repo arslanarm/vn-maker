@@ -1368,9 +1368,11 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
   align-items: stretch;
   gap: 8px;
   overflow-y: auto;
-  pointer-events: auto;
+  /* The box itself lets clicks through to the preview; each banner takes its own (#xxy9c2rp). */
+  pointer-events: none;
 }
 .v2-banner-slot { display: grid; gap: 8px; width: 100%; }
+.v2-banner-slot > * { pointer-events: auto; }
 .v2-banner-slot:empty { display: none; }
 .v2-shell .v2-banners button, .v2-shell .v2-banners .notice button { height: 26px; min-height: 26px; padding: 0 10px; line-height: 1; white-space: nowrap; font-size: 13px; font-weight: 400; background: var(--v2-raise); color: var(--v2-ink); border: 1px solid var(--v2-line); border-radius: 5px; }
 .export-error-action { min-height: 26px; height: 26px; padding: 0 10px; line-height: 1; white-space: nowrap; font-size: 13px; font-weight: 400; }
@@ -1391,6 +1393,9 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
   flex-wrap: wrap;
   gap: 6px 10px;
 }
+/* An information notice closes by itself and lets clicks through; only its buttons take them. */
+.v2-shell .v2-banners .notice.notice-info { pointer-events: none; }
+.v2-shell .v2-banners .notice.notice-info button { pointer-events: auto; }
 .v2-shell .v2-banners .link { font-size: 13px; font-weight: 400; }
 .v2-shell .v2-banners .v2-details { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 @media (max-width: 1360px) {
@@ -2693,3 +2698,14 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 /* Characters' thumbnails: from the head down, on the Library's background. */
 .stage-panel :is(.stage-faces, .shelf-tiles:not(.of-pictures)) img { object-position: top; background: #11151e; }
 .v2-shell .v2-panel .project-screen .drag-handle { font-size: 11px; padding: 0; }
+
+/* #xxy9c2rp: a save shows no banner; "Saved" in the status bar lights up in
+   the accent colour and fades back. Colour only, so nothing moves. */
+.v2-shell .status .v2-save-status.flash { animation: v2-saved-flash 1s ease-out; }
+@keyframes v2-saved-flash {
+  0%, 70% { color: var(--v2-here); }
+  100% { color: var(--v2-mute); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v2-shell .status .v2-save-status.flash { animation-timing-function: step-end; }
+}

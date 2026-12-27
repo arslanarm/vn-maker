@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { saveAndWait } from "./preview";
 import { panel, selectStep } from "./v2";
 
 async function openDemo(page: Page, lang: "en" | "ru" = "en") {
@@ -212,8 +213,7 @@ test("v8 Show step: Y and Size edit without rewriting x/Position and survive sav
   await expect(position).toHaveValue("center");
   expect((await stepState()).position).toEqual({ x: 0.5, y: 1.25 });
 
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+  await saveAndWait(page, () => page.getByRole("button", { name: "Save", exact: true }).click());
   await page.locator(".scene-list").getByRole("button", { name: /Hallway/ }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await selectStep(page, 2);
@@ -295,8 +295,7 @@ test("v8 Show step: existing custom x=1.2 opens and the slider stays in the core
       return store.getState().snapshot.project.scenes.rooftop.steps[2].position;
     });
   expect((await stepPosition()).x).toBe(1.4);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+  await saveAndWait(page, () => page.getByRole("button", { name: "Save", exact: true }).click());
   await page.locator(".scene-list").getByRole("button", { name: /Hallway/ }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await selectStep(page, 2);

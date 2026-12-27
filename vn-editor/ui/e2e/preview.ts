@@ -34,3 +34,25 @@ export async function editInPreview(page: Page, edit: () => Promise<unknown>) {
     }),
   );
 }
+
+type SaveSlice = { saveCount: number; saving: boolean };
+const saveSlice = (page: Page) =>
+  page.evaluate(() => {
+    const state = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => SaveSlice } }).__VN_EDITOR_STORE__.getState();
+    return { saveCount: state.saveCount, saving: state.saving };
+  });
+
+/**
+ * Runs `save` (the Save button, Ctrl+S…) and waits until exactly that save is
+ * done. A save shows no banner (#xxy9c2rp); the status bar says "Saved", but it
+ * said so before the edit too, so the store's save count tells this save apart.
+ */
+export async function saveAndWait(page: Page, save: () => Promise<unknown>) {
+  const before = (await saveSlice(page)).saveCount;
+  await save();
+  await expect.poll(async () => {
+    const slice = await saveSlice(page);
+    return slice.saveCount > before && !slice.saving;
+  }).toBe(true);
+  await expect(page.getByTestId("save-status")).toHaveText(/^(Saved|Сохранено)$/);
+}

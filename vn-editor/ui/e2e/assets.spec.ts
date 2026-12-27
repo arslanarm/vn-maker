@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { saveAndWait } from "./preview";
 
 test("assets: import, use in a character, and refuse deleting a referenced file", async ({ page }) => {
   await page.goto("/");
@@ -28,8 +29,7 @@ test("assets: import, use in a character, and refuse deleting a referenced file"
   await page.getByRole("option", { name: "e2e.png" }).dblclick();
   await page.getByRole("button", { name: "Add expression" }).click();
   await expect(page.locator(".sprite-preview")).toBeVisible();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+  await saveAndWait(page, () => page.getByRole("button", { name: "Save", exact: true }).click());
 
   await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Pictures", exact: true }).click();

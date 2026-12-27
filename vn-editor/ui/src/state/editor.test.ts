@@ -118,7 +118,9 @@ describe("editor store", () => {
 
     await store.getState().save();
     expect(client.projectSave).toHaveBeenCalledOnce();
-    expect(store.getState().notice).toBe("Saved");
+    // No banner over the preview: the status bar says "Saved" (#xxy9c2rp).
+    expect(store.getState().notice).toBeNull();
+    expect(store.getState().saveCount).toBe(1);
     expect(store.getState().dirty).toBe(false);
   });
 
@@ -587,7 +589,7 @@ describe("save before export", () => {
     expect(client.projectSave).toHaveBeenCalledOnce();
   });
 
-  it("drops the stale Saved notice key when a rename reports its own notice", async () => {
+  it("drops a stale notice key when a rename reports its own notice", async () => {
     const client = api();
     const withAsset: ProjectSnapshot = {
       ...snapshot,
@@ -596,7 +598,8 @@ describe("save before export", () => {
     client.projectOpen = vi.fn(async () => withAsset);
     const store = createEditorStore(client);
     await store.getState().openPath("demo");
-    await store.getState().save();
+    // A notice shown from a key (a save itself shows none since #xxy9c2rp).
+    store.setState({ notice: "Saved", noticeKey: "notice.saved", noticeTone: "info" });
     expect(store.getState().noticeKey).toBe("notice.saved");
     await store.getState().applyAssetRename("assets/images/old.png", "assets/images/new.png");
     expect(store.getState().notice).toContain("new.png");
