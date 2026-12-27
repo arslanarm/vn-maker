@@ -35,15 +35,6 @@ const metAnna = { all: [{ variable: "met_anna", op: "eq", value: true }] };
 
 const store = (page: Page) => page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().visualSelectedId);
 
-/** A rectangle on the page, to compare within a pixel. */
-async function rectOf(page: Page, selector: string) {
-  const box = await page.locator(selector).boundingBox();
-  expect(box, selector).not.toBeNull();
-  return box!;
-}
-function expectSameRect(a: { x: number; y: number; width: number; height: number }, b: typeof a) {
-  for (const key of ["x", "y", "width", "height"] as const) expect(Math.abs(a[key] - b[key]), key).toBeLessThanOrEqual(1);
-}
 
 const quotes = { en: (text: string) => `“${text}”`, ru: (text: string) => `«${text}»` };
 
@@ -252,8 +243,23 @@ for (const lang of ["en", "ru"] as const) {
       // geometry; unit-tested, and checked against the native player's pixels:
       // the web mock draws its own simplified box). The box: low and wide; adv:
       // a full-width band down to the frame's bottom.
-      const frame = await ghost.evaluate((node) => { const r = (node as HTMLElement).offsetParent!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
-      const at = await rectOf(page, '[data-testid="stage-ghost-line"]');
+      // Measured in one go, and only once two reads agree: a theme change
+      // reloads the preview, and the ghost is drawn again meanwhile.
+      const measure = () => page.evaluate(() => {
+        const node = document.querySelector<HTMLElement>('[data-testid="stage-ghost-line"]');
+        const parent = node?.offsetParent;
+        if (!node || !parent) return null;
+        const box = (r: DOMRect) => ({ x: r.x, y: r.y, width: r.width, height: r.height });
+        return { frame: box(parent.getBoundingClientRect()), at: box(node.getBoundingClientRect()) };
+      });
+      let last = "";
+      await expect.poll(async () => {
+        const now = JSON.stringify(await measure());
+        const same = now !== "null" && now === last;
+        last = now;
+        return same;
+      }, { timeout: 15_000 }).toBe(true);
+      const { frame, at } = JSON.parse(last) as { frame: { x: number; y: number; width: number; height: number }; at: { x: number; y: number; width: number; height: number } };
       expect(at.y).toBeGreaterThan(frame.y + frame.height / 2);
       expect(at.y + at.height).toBeLessThanOrEqual(frame.y + frame.height + 1);
       expect(at.width).toBeGreaterThan(frame.width * 0.8);
