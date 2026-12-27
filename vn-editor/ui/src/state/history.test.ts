@@ -247,6 +247,57 @@ describe("History engine", () => {
     expect(history.canUndo()).toBe(false);
   });
 
+  it("joinNext makes the next typing in the same value one step, after a pause and a lost focus", () => {
+    const history = new History();
+    const start = slices(projectWith("Start"));
+    const held = setText(start, "Mi");
+    const typed = setText(held, "Mira");
+    history.push(start, held, 0);
+    history.joinNext();
+    history.endGroup();
+    history.push(held, typed, 60_000);
+    // Typing then goes on as usual: within the window one step, later another.
+    const more = setText(typed, "Mira!");
+    const later = setText(more, "Mira!!");
+    history.push(typed, more, 60_100);
+    history.push(more, later, 70_000);
+    expect(history.undo()).toBe(more);
+    expect(history.undo()).toBe(start);
+    expect(history.canUndo()).toBe(false);
+  });
+
+  it("joinNext never joins another value, nor typing after Undo or Save", () => {
+    const start = slices(projectWith("Start"));
+    const held = setText(start, "Mi");
+    const other = new History();
+    other.push(start, held, 0);
+    other.joinNext();
+    const coloured = setThemeColor(held, "#123456");
+    other.push(held, coloured, 100);
+    // The other edit used the join up: this one is a step of its own.
+    other.push(coloured, setText(coloured, "Mira"), 5000);
+    expect(other.undo()).toBe(coloured);
+    expect(other.undo()).toBe(held);
+    expect(other.undo()).toBe(start);
+
+    const saved = new History();
+    saved.push(start, held, 0);
+    saved.joinNext();
+    saved.endGroup();
+    saved.dropJoin();
+    saved.push(held, setText(held, "Mira"), 100);
+    expect(saved.undo()).toBe(held);
+
+    const undone = new History();
+    const two = setText(held, "Mira");
+    undone.push(start, held, 0);
+    undone.push(held, two, 5000);
+    undone.joinNext();
+    expect(undone.undo()).toBe(held);
+    undone.push(held, setText(held, "Mio"), 6000);
+    expect(undone.undo()).toBe(held);
+  });
+
   it("resets and caps history at 100 (oldest evicted)", () => {
     const history = new History();
     let state = slices(projectWith("Start"));

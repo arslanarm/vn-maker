@@ -623,7 +623,12 @@ function rowPart(row: InspectorRow, owner: string, ru: boolean): string {
     return ru ? "Вид" : "Look";
   }
   const part = row.settings[0]?.part;
-  return part ? (ru ? part.ru : part.en) : (ru ? "Ещё" : "More");
+  return part ? (ru ? part.ru : part.en) : moreLabel(ru);
+}
+
+/** The heading of settings that belong to no named part. */
+function moreLabel(ru: boolean): string {
+  return ru ? "Ещё" : "More";
 }
 
 function openScreensContentField(field: string) {
@@ -1102,6 +1107,11 @@ function groupInspectorRows(
       groups.push(last);
     }
     last.rows.push(row);
+  }
+  // "More" makes sense only after other groups. Alone it heads the element's
+  // whole look; a settings group has its own items above the rows.
+  if (groups.length === 1 && groups[0].label === moreLabel(ru) && !owner.startsWith("options.group.")) {
+    groups[0].label = owner === "title.music" ? (ru ? "Звук" : "Sound") : (ru ? "Вид" : "Look");
   }
   return groups;
 }

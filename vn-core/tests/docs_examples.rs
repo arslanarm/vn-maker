@@ -345,32 +345,33 @@ fn every_json_example_parses_and_complete_examples_pass_the_validators() {
         }
     }
     assert!(
-        parsed >= 10,
+        parsed >= 8,
         "expected the guides' JSON examples, got {parsed}"
     );
     assert!(
-        validated >= 8,
+        validated >= 7,
         "expected complete examples to be validated, got {validated}"
     );
     assert_eq!(schematic, 1, "only the elided views sketch is schematic");
 }
 
 #[test]
-fn character_guide_covers_v8_placement_and_move_transition() {
+fn character_guide_covers_placement_and_moves_without_code() {
     let guide = include_str!("../../docs/authoring-characters.md");
     for needle in [
-        "−0.5 … 1.5",
-        "0 … 3",
-        "10–400%",
+        "from −50 to 150",
+        "goes to 300",
+        "From 10 to 300%",
         "feet",
-        "move_transition",
-        "character_placement_version",
+        "**Move** (Перемещение)",
+        "`name_expression`",
         "Templates are outdated",
-        "arrives with the new editor",
     ] {
         assert!(
             guide.contains(needle),
             "character guide is missing {needle:?}"
         );
     }
+    // For artists: no data files in it.
+    assert!(!guide.contains("```"), "character guide shows code");
 }

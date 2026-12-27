@@ -641,7 +641,7 @@ export function StoryStage({
     else if (stepId) useStage.setState({ lineText: stepId, lineTextReason: null, lineTextCaret: null });
   }
 
-  function lineFallback(reason: LineFallback) {
+  function lineFallback(reason: LineFallback, afterHeld = false) {
     const stepId = typing?.stepId ?? shownLineStep();
     // Typed past what the stage can show: the panel goes on where the caret was.
     const letters = typing ? useStage.getState().textField?.api.caret() : undefined;
@@ -649,7 +649,7 @@ export function StoryStage({
     const source = (current && stepId && lineStep(current, sceneId, stepId)?.text) || "";
     setTyping(null);
     // The panel's own text box, in full view (QA F5).
-    useStage.setState({ note: { text: t(`stage.fallback.${reason}`) }, lineText: stepId, lineTextReason: reason, lineTextCaret: panelCaret(source, letters), textField: null });
+    useStage.setState({ note: { text: t(`stage.fallback.${reason}`) }, lineText: stepId, lineTextReason: reason, lineTextCaret: afterHeld ? source.length : panelCaret(source, letters), textField: null });
   }
 
   function stopTyping() {

@@ -43,7 +43,7 @@ h1, h2 { margin: 0 0 0.75rem; font-weight: 600; }
 .error { background: #4a1f28; border: 1px solid #a5495b; }
 .notice { background: #1f3a2c; border: 1px solid #4c8c68; }
 .error > button, .notice > button { flex: 0 0 auto; white-space: nowrap; margin-left: auto; }
-.project-added-note { margin: 4px 0; color: var(--v2-mute); font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.project-added-note { margin: 4px 0; scroll-margin: 4px; color: var(--v2-mute); font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
 .project-added-note > button { flex: 0 0 auto; white-space: nowrap; }
 .welcome { max-width: 760px; margin: 0 auto; padding: 4rem 1.5rem; display: grid; gap: 1.25rem; }
 .welcome header { text-align: center; }
@@ -319,7 +319,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .asset-picker-field.compact > span { display: none; }
 .asset-picker-value { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
 .asset-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #dce7fb; flex: 1; }
-.asset-thumb { width: 48px; height: 36px; object-fit: cover; border-radius: 5px; background: #0f1420; border: 1px solid #33415c; flex: 0 0 auto; }
+.asset-thumb { width: 48px; height: 36px; object-fit: contain; border-radius: 5px; background: #0f1420; border: 1px solid #33415c; flex: 0 0 auto; }
 .asset-thumb.kind { display: grid; place-items: center; color: #8ea1c4; font-size: 1.1rem; }
 .asset-modal { position: fixed; inset: 0; background: rgb(4 6 12 / 0.82); display: grid; place-items: center; z-index: 60; padding: 1rem; }
 .asset-modal-panel { width: min(900px, 96vw); max-height: 88vh; display: grid; gap: 0.7rem; box-sizing: border-box; }
@@ -2174,7 +2174,7 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-shell .v2-panel .content :is(.stage-faces button, .shelf-tile):hover { background: var(--v2-raise); }
 .v2-shell .v2-panel .content .stage-faces button[aria-pressed="true"] { border-color: var(--v2-here); background: var(--v2-here-bg); }
 .stage-panel :is(.stage-faces, .shelf-tiles) img { width: 100%; height: 72px; object-fit: contain; background: #111; border-radius: 4px; display: block; pointer-events: none; }
-.stage-panel .shelf-tiles.of-pictures img { height: 66px; object-fit: cover; }
+.stage-panel .shelf-tiles.of-pictures img { height: 66px; }
 .stage-panel :is(.stage-faces, .shelf-tiles) span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stage-panel .shelf-tiles .shelf-note { height: 34px; display: grid; place-items: center; background: #111; border-radius: 4px; font-size: 16px; }
 .stage-now { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; color: var(--v2-mute); }
@@ -2644,3 +2644,15 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .stage-empty-hint { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); margin: 0; padding: 8px 14px; border: 1px dashed var(--v2-line); border-radius: 6px; color: var(--v2-mute); background: rgba(20, 20, 22, 0.6); font-size: 13px; pointer-events: none; white-space: nowrap; }
 /* Holds what is typed while the next line's field opens (#hjnmsegm): focused, never seen. */
 .stage-type-ahead { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; resize: none; border: 0; padding: 0; }
+
+/* One row for Design / Content / Styles, the same on each (#8sbzhrvb). */
+.v2-shell .v2-panel .theme-content-column > .v2-design-top { padding: 8px 8px 6px; }
+.v2-shell .v2-panel .style-panel > .v2-design-top { padding: 0; }
+.v2-shell .v2-panel .v2-design-top .view-toggle { flex-wrap: nowrap; gap: 1px; }
+.v2-shell .v2-panel .v2-design-top .view-toggle button { flex: 1 1 0; height: 26px; min-height: 26px; padding: 3px 5px; font-size: 11px; line-height: 1.2; white-space: nowrap; }
+/* Project and scene settings: the text sizes of the other inspectors. */
+.v2-shell .v2-panel .project-grid > * > .form :is(label, input, select, .muted), .v2-shell .v2-panel .project-screen :is(p.muted, .row > .muted), .v2-shell .v2-panel .project-screen .small { font-size: 12px; }
+.v2-shell .v2-panel .scene-transitions > summary { font-size: 13px; white-space: nowrap; cursor: pointer; }
+.library-detail-panel .add-expression .asset-picker-field > span, .library-detail-panel .add-expression .asset-name { font-size: var(--v2-label); }
+.v2-shell .v2-panel .scenes { align-content: start; }
+.v2-shell .v2-panel .project-screen .drag-handle { font-size: 11px; padding: 0; }

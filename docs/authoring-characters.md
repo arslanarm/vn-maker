@@ -1,163 +1,125 @@
-# Author guide: placing and sizing characters
+# Author guide: characters on the stage
 
-A **Show character** step puts a character on the stage. When the same
-character is already on screen, another Show step can move or resize it. All of
-this is set in the step form; the examples show what the editor stores in the
-scene file. You never write code.
+How to bring a character into a scene, give them expressions, choose where they
+stand and how big they are, and make them move. Everything is done on the stage
+and in the panel beside it.
 
-## The Show character step
+## Prepare the pictures
 
-In the scene editor choose **Add step → Show character**, or select an existing
-Show step. (On the strip's **+** menu the same step is called **Character enters**,
-Персонаж входит.) The step form has:
+Use one picture per expression, with a see-through background (PNG or WebP).
+Name the files `name_expression`:
 
-| Form control | What it sets |
+- `mira_neutral.png`
+- `mira_smile.png`
+- `mira_sad.png`
+
+The editor reads the name and the expression from the file. The first picture you
+use makes **Mira** with the expression `neutral`, and the editor offers the others
+as her expressions. `-` or a space works like `_`. A name in two words stays whole
+if it has no other pictures: `old_man` alone becomes "Old man" with the
+expression `neutral`. If the project already has a Mira, a new character from
+`mira_sad` is called "Mira sad", so you can tell the two apart.
+
+Draw all expressions of one character on a canvas of the same size. Then the
+character does not jump when the expression changes.
+
+## Bring a character in
+
+Click the card of the moment where the character should appear. Then use the way
+you like:
+
+- **Drag from the shelf.** Drag a picture from **Pictures** (Картинки), or someone
+  from **Characters** (Персонажи), onto the stage. The character stands where
+  you let go.
+- **Make a new character from a picture.** Open **Characters** (Персонажи) and
+  press **+ Character** (+ Персонаж). Pick a picture or import one.
+- **Use the + menu on the strip.** Under **On the picture** (На картинке), choose
+  **Character enters** (Персонаж входит).
+
+The character stays on the stage in the moments that follow, until you add
+**Character leaves** (Персонаж уходит) or the scene ends.
+
+The panel now shows the character. Type their **Display name** (Отображаемое имя)
+at the top: players see it above the lines.
+
+## Expressions
+
+The faces under **Expression** (Эмоция) in the panel are the character's pictures.
+Click one, and the character looks like that from this moment on.
+
+To add more:
+
+- **Several at once.** If the project has more pictures with the same name, the
+  panel offers them: **More pictures for Mira** (Ещё картинки для Mira). Untick the
+  ones you don't want and press **Add 2 expressions** (Добавить 2 эмоции), or
+  **Not now** (Не сейчас).
+- **One at a time.** Press **+ Expression** (+ Эмоция) under the faces. Pick or
+  import a picture, change the name if you like, and press **Add** (Добавить).
+
+You can also do this in the Library: click the character there and press **Add
+expression** (Добавить эмоцию).
+
+## Place and size
+
+Select the character on the stage, then drag them to move them, or drag a corner
+to make them bigger or smaller. The feet stay where they are, and the picture
+never stretches.
+
+The same settings are in the panel under **Place and size** (Место и размер):
+
+| Setting | What it does |
 | --- | --- |
-| **Character**, **Expression** | Who appears and which expression is shown. |
-| **Position** | `Left`, `Center`, `Right` — preset horizontal positions — or `Custom…` (the **Other** position) to set any horizontal position. |
-| **Custom position** (only with `Custom…`) | X, a fraction of the stage width: the slider and number accept **−0.5 … 1.5**. `0` is the left edge, `1` the right edge; values outside `0..1` put part of the character off screen. |
-| **Vertical position** | Y, a fraction of the stage height: **0 … 3**. `0` is the top, `1` the bottom; values above `1` put the feet below the frame (close-ups). |
-| **Size** | A percentage, **10–400%**; `100%` is the usual size. In the scene file this is stored as `scale` `0.1…4.0` (150% = `1.5`). |
+| **Left** (Слева), **Centre** (Центр), **Right** (Справа) | The usual places. The character stands at the bottom of the stage. |
+| **Free** (Своё) | Any other place. The panel shows it by itself when you drag the character away from the usual places. |
+| **Place** (Место) | Exact numbers, measured at the feet, in percent of the stage. Across: 0 is the left edge, 100 the right edge; it goes from −50 to 150. Down: 0 is the top, 100 the bottom; it goes to 300. |
+| **Size** (Размер) | From 10 to 300%. 100% is the usual height: four fifths of the stage. |
+| **Usual place** (Обычное место) | Puts the character back in the middle at the usual size. |
 
-All positions are measured at the **feet** — the bottom centre of the
-character picture. `x` is where that point sits across the stage and `y` is
-where it sits down the stage. The character picture keeps its aspect ratio and
-grows upward from the feet when you increase **Size**: `100%` makes it 80% of
-the stage height, `50%` makes it 40%, `250%` makes it 200%.
+While you drag, the character sticks to the usual places. Hold **Alt** to switch
+that off, or press **Esc** to put them back. The arrow keys move them by 1 pixel,
+with **Shift** by 10.
 
-The three preset positions are the same fractions every time:
+### Three looks to try
 
-| Position | x | Default y |
-| --- | --- | --- |
-| `left` | `0.18` | `0.92` |
-| `center` | `0.5` | `0.92` |
-| `right` | `0.82` | `0.92` |
+**Peeking in from the side.** Drag the character over the left or right edge until
+only a part is seen. In numbers: across −15, down 92.
 
-`y = 0.92` is the normal "standing on the bottom of the stage" line. Changing
-Y to any other value, or changing Size from 100%, stores a custom point and/or
-`scale` in the Show step:
+**Close-up.** Set **Size** to 250% and drag the character down until the face is
+where you want it. The feet go below the stage, and that is fine. In numbers:
+across 50, down about 120.
 
-```jsonc
-{
-  "type": "show", "id": "anna_center",
-  "character": "anna", "expression": "neutral",
-  "position": "center",              // left | center | right
-  "scale": 1.0                       // omitted when 1.0 (100%)
-}
-```
+**Someone far away.** Set **Size** to 50% and drag the character up a little. In
+numbers: down about 85.
 
-```jsonc
-{
-  "type": "show", "id": "anna_custom",
-  "character": "anna", "expression": "neutral",
-  "position": { "x": 0.35, "y": 0.92 }, // x may also be outside 0..1
-  "scale": 1.25                         // Size 125%
-}
-```
+## Move a character during the scene
 
-If Position stays a preset and Y is unchanged, the presets keep their simple
-string form. Choosing **Custom…** with Y still `0.92` writes `{ "x": … }`
-without a `y` field. Returning Y to `0.92` on a preset column brings the preset
-back (for example `center`), so the form keeps showing `Center`.
+1. Click the card of a later moment, where the character is already on the stage.
+2. Drag the character to the new place, or change their size.
 
-## Examples
+The character stands there from this moment on; earlier moments stay as they were.
+The card gets a **Move** (Перемещение) mark. Click it to choose how the character
+gets there:
 
-**Half off the left edge** — X is negative; the feet are outside the frame, so
-part of the character is cut off by the left edge. (Use any x below `0` or above
-`1`; the allowed range is −0.5…1.5.)
+- **Effect** (Эффект): whether they slide to the new place or are there at once;
+- **Time** (Время) and **Pace** (Темп);
+- **A click can skip it** (Можно пропустить щелчком).
 
-```jsonc
-{
-  "type": "show", "id": "anna_peek",
-  "character": "anna", "expression": "smile",
-  "position": { "x": -0.15, "y": 0.92 }, // feet left of the stage edge
-  "scale": 1.0
-}
-```
+Place and size change together, in one movement. Press ▶ under the stage to see it.
+**Use for every move** (Для всех перемещений) makes this the usual move of the
+whole game.
 
-**Close-up with the feet below the frame** — Y above `1` puts the feet below
-the stage and a larger Size makes the character big; the head may also leave
-the top of the frame. Use the scene preview to frame the face.
+The marks **Entrance** (Появление), **Exit** (Исчезновение) and **Expression
+change** (Смена эмоции) work the same way. See
+[the editor guide](authoring-editor.md#effects-on-the-stage) for the effects and
+[the transitions guide](authoring-transitions.md) for the details.
 
-```jsonc
-{
-  "type": "show", "id": "anna_closeup",
-  "character": "anna", "expression": "neutral",
-  "position": { "x": 0.5, "y": 1.2 }, // feet below the bottom edge
-  "scale": 2.5                        // Size 250%
-}
-```
+A character who is not on the stage yet does not slide in from their last place:
+they come in with their **Entrance** (Появление).
 
-**A smaller character in the background** — `50%` size and a higher Y (smaller
-fraction from the top) make the character look farther away.
+## If the export says the templates are outdated
 
-```jsonc
-{
-  "type": "show", "id": "anna_far",
-  "character": "anna", "expression": "neutral",
-  "position": { "x": 0.25, "y": 0.85 }, // feet at 85% of the stage height
-  "scale": 0.5                           // Size 50%
-}
-```
-
-## Moving between two Shows
-
-A Show step for a character who is **already visible** can move and resize that
-character. Add `move_transition` to animate from the old x/y/size to the new
-ones; `slide` is the transition for moves (`none` is an instant jump). The same
-transition animates **x, y and size together**.
-
-```jsonc
-[
-  {
-    "type": "show", "id": "anna_enter",
-    "character": "anna", "expression": "neutral",
-    "position": "left", "scale": 0.8       // appears at the left, 80% size
-  },
-  {
-    "type": "show", "id": "anna_move",
-    "character": "anna", "expression": "neutral",
-    "position": { "x": 0.7, "y": 0.85 },   // new horizontal and vertical place
-    "scale": 1.5,                           // and a new size (150%)
-    "move_transition": { "kind": "slide", "duration_ms": 600, "easing": "ease_in_out" }
-  }
-]
-```
-
-- The first Show makes the character visible; its appearance uses `transition`
-  (instant by default), not `move_transition`.
-- The second Show sees the same character already visible and only
-  position/size change, so `move_transition` runs. Direction comes from the old
-  and new positions; `direction` is ignored for moves. If the second Show also
-  changes the expression, `expression_transition` runs together with the move.
-- A Show for a character who is not visible yet starts at the new place and
-  size; it does not slide from a hidden position.
-- **Screens → Design → All settings…** (search for *transition*) sets the
-  default `move` transition for the whole game; leave `move_transition` out of
-  a step to inherit it. See
-  [Author guide: transitions](authoring-transitions.md) for the shared
-  transition fields (`duration_ms`, `easing`, `wait`, `skippable`, etc.).
-
-## Player templates and export
-
-Free height (`position.y` other than `0.92`) and non-default Size (`scale`
-other than `1.0`) are format v8 features. A project that uses them needs player
-templates with `character_placement_version: 1` in `template.json`; projects
-that only use the presets, `{ "x": … }` and `scale: 1.0` do not.
-
-With an older player template, export refuses with the plain message:
-
-```text
-Templates are outdated, rebuild them with scripts/build-player.sh (Linux: it supports character placement v0 but the project uses character placement v1; player 0.1.0).
-```
-
-(the target name and version numbers depend on the template). Rebuild the player
-templates from the current source (or install a current editor whose bundled
-templates include `character_placement_version: 1`), then export again. Editor
-previews use the current player and show the placement immediately.
-
-## Editor note
-
-Today the exact values (X when Custom, Y and Size) are edited in the Show step
-form and previewed in **Step preview** / **Play from here**. Dragging and
-resizing characters directly on the stage arrives with the new editor.
+Games are built from player templates that come with the editor. An old set of
+templates can't place characters freely or change their size, so the export stops
+and says "Templates are outdated". Install the current editor, or ask whoever
+builds your templates to rebuild them with `scripts/build-player.sh`, and export
+again.

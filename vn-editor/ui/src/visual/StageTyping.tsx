@@ -64,20 +64,25 @@ export function StageTyping({
   /** The dialogue box on the stage, to keep the bar off the line. */
   box: VisualRect | null;
   onClose: () => void;
-  onFallback: (reason: LineFallback) => void;
+  /** `afterHeld`: held letters went into the line, typing goes on after them. */
+  onFallback: (reason: LineFallback, afterHeld: boolean) => void;
   /** Enter made the next line (at step `index`): type there. */
   onNext: (stepId: string, index: number) => void;
 }) {
   // Typed in the panel instead: the keys held for this line go into it.
   const fallBack = (reason: LineFallback) => {
     const held = typeAhead.take();
+    const typed = openedWith.current !== null && openedWith.current !== source;
     if (held.length > 0) {
-      useEditor.getState().mutateProject((current) => {
+      const store = useEditor.getState();
+      store.mutateProject((current) => {
         const text = lineStep(current, sceneId, stepId)?.text;
         return text === undefined ? current : setLineText(current, sceneId, stepId, withHeld(text, held));
       });
     }
-    onFallback(reason);
+    // Words that began here and go on in the panel are one step in Undo.
+    if (held.length > 0 || typed) useEditor.getState().joinNextEdit();
+    onFallback(reason, held.length > 0);
   };
   const client = useStage((state) => state.client);
   const captionText = useStage((state) => state.captionText);
@@ -88,6 +93,8 @@ export function StageTyping({
   const [closing, setClosing] = useState(false);
   const textField = useStage((state) => state.textField);
   const opened = useRef(false);
+  /** The line as the field took it: null until it opens. */
+  const openedWith = useRef<string | null>(null);
   const bar = useRef<HTMLDivElement>(null);
   const [below, setBelow] = useState(false);
 
@@ -110,6 +117,7 @@ export function StageTyping({
       else if (onSeveralPages(answer)) fallBack("pages");
       else {
         opened.current = true;
+        openedWith.current = source;
         setMetrics(answer);
       }
     });
