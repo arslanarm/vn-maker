@@ -85,6 +85,8 @@ for (const lang of ["en", "ru"] as const) {
     const name = inspector(page).getByLabel(text.name);
     await expect(name).toBeFocused();
     await expect(name).toHaveValue("surprised");
+    // The name has a row of its own, wide enough to read.
+    expect((await name.boundingBox())!.width).toBeGreaterThanOrEqual(140);
     await name.fill("shock");
     await inspector(page).getByTestId("stage-new-expression").getByRole("button", { name: text.confirm, exact: true }).click();
     await expect(faces(page)).toHaveText(["neutral", "smile", "shock"]);

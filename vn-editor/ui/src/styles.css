@@ -2157,8 +2157,9 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .shelf-scroll.files-over { outline: 2px dashed var(--v2-here); outline-offset: -2px; border-radius: 6px; }
 .shelf-new-character { align-self: stretch; }
 .stage-add-expression { justify-self: start; align-self: flex-start; }
-.stage-new-expression { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; gap: 6px; align-items: center; }
-.stage-panel .stage-new-expression .asset-thumb { width: 36px; height: 36px; object-fit: contain; background: #111; border-radius: 4px; }
+.stage-new-expression { display: grid; grid-template-columns: 56px auto 1fr; gap: 6px; align-items: center; justify-items: start; }
+.stage-new-expression input { grid-column: 2 / -1; width: 100%; box-sizing: border-box; }
+.stage-panel .stage-new-expression .asset-thumb { grid-row: 1 / span 2; width: 56px; height: 60px; object-fit: contain; background: #111; border-radius: 4px; }
 .stage-more-pictures { display: grid; gap: 8px; padding: 8px; border: 1px solid var(--v2-line); border-radius: 6px; font-size: 12px; }
 .stage-more-list { display: grid; grid-template-columns: repeat(auto-fill, 74px); gap: 8px 4px; max-height: 210px; overflow: auto; }
 .stage-more-list label { display: grid; gap: 3px; min-width: 0; font-size: 11px; cursor: pointer; }
