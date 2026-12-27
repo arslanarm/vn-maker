@@ -9,8 +9,8 @@ type Win = { __VN_EDITOR_STORE__: { getState: () => any } };
 
 const LONG = "Привет! Давно не виделись, как ты поживаешь?";
 const words = {
-  en: { open: "Open demo project", answer: (n: number) => `Answer ${n}`, removed: (text: string) => `Answer “${text}” removed.`, undo: "Undo" },
-  ru: { open: "Открыть демо-проект", answer: (n: number) => `Ответ ${n}`, removed: (text: string) => `Ответ «${text}» убран.`, undo: "Отменить" },
+  en: { open: "Open demo project", answer: (n: number) => `Answer ${n}`, removed: (text: string) => `Answer “${text}” removed.`, removedNumber: (n: number) => `Answer ${n} removed.`, undo: "Undo" },
+  ru: { open: "Открыть демо-проект", answer: (n: number) => `Ответ ${n}`, removed: (text: string) => `Ответ «${text}» убран.`, removedNumber: (n: number) => `Ответ ${n} убран.`, undo: "Отменить" },
 } as const;
 
 /** Rooftop with a choice (its own step, or the scene's end) of three answers;
@@ -100,6 +100,18 @@ for (const lang of ["en", "ru"] as const) {
       await expect.poll(() => labels(page, home)).toEqual(["Hidden", "Second", "Third"]);
     });
   }
+
+  test(`${lang}: an answer left without words goes, and the note gives its number in the choice`, async ({ page }) => {
+    await hiddenFirst(page, lang, "step");
+    await clickButton(page, 0);
+    await expect(field(page)).toBeFocused({ timeout: 15_000 });
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await expect.poll(() => labels(page, "step")).toEqual(["Hidden", "", "Third"]);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => labels(page, "step")).toEqual(["Hidden", "Third"]);
+    await expect(page.getByTestId("stage-note")).toContainText(words[lang].removedNumber(2));
+  });
 
   test(`${lang}: the note cuts a long answer at a word, the tooltip has all of it`, async ({ page }) => {
     await hiddenFirst(page, lang, "step", LONG);
