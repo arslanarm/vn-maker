@@ -26,26 +26,26 @@ async function lines(page: Page): Promise<string[]> {
   });
 }
 
-/** The demo's first scene with one line, shown live on the stage. */
-async function openLine(page: Page, lang: "en" | "ru") {
+/** The demo's first scene with one line (or a caption), typed on the stage. */
+async function openLine(page: Page, lang: "en" | "ru", caption = false) {
   await page.addInitScript((value) => localStorage.setItem("vn-editor-locale", value), lang);
   await page.goto("/");
   await page.getByRole("button", { name: TEXT[lang].open }).click();
   await page.waitForFunction(() => Boolean((window as unknown as { __VN_EDITOR_STORE__?: Store }).__VN_EDITOR_STORE__?.getState().sceneId));
-  await page.evaluate(() => {
+  await page.evaluate((asCaption) => {
     const { sceneId, mutateProject } = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState();
     mutateProject((project: never) => {
       const all = project as unknown as { scenes: Record<string, { steps: Step[] }> };
       const backgrounds = all.scenes[sceneId].steps.filter((step) => step.type === "background").slice(0, 1);
       return {
         ...all,
-        scenes: { ...all.scenes, [sceneId]: { ...all.scenes[sceneId], steps: [...backgrounds, { type: "line", id: "one", speaker: "anna", text: "One" }] } },
+        scenes: { ...all.scenes, [sceneId]: { ...all.scenes[sceneId], steps: [...backgrounds, { type: "line", id: "one", text: "One", ...(asCaption ? { presentation: "caption" } : { speaker: "anna" }) }] } },
       };
     });
-  });
+  }, caption);
   await page.getByTestId("moment-0").click();
   await expect(page.getByTestId("story-stage")).toHaveAttribute("data-stage-mode", "live", { timeout: 30_000 });
-  const item = page.locator('[data-stage-item="game.dialogue.text"]');
+  const item = page.locator('[data-stage-item="game.dialogue.text"], [data-stage-item="game.dialogue.caption"]').first();
   await expect(item).toBeAttached();
   await item.focus();
   await page.keyboard.press("Enter");
@@ -94,5 +94,36 @@ for (const lang of ["en", "ru"] as const) {
     await page.keyboard.press("Backspace");
     await page.keyboard.type("c", { delay: 0 });
     await expect.poll(() => lines(page), { timeout: 15_000 }).toEqual(["One", "Ac"]);
+  });
+}
+
+/** Texts of the scene's lines after one Undo, and after one Redo. */
+async function undoRedo(page: Page): Promise<[string[], string[]]> {
+  const step = (name: "undo" | "redo") => page.evaluate((which) => {
+    (window as unknown as { __VN_EDITOR_STORE__: { getState(): Record<string, () => void> } }).__VN_EDITOR_STORE__.getState()[which]();
+  }, name);
+  await step("undo");
+  const undone = await lines(page);
+  await step("redo");
+  return [undone, await lines(page)];
+}
+
+// #8sbzhrvb: letters held for a line that then opens in the panel, and what is
+// typed there, are one step in Undo.
+for (const lang of ["en", "ru"] as const) {
+  test(`${lang}: held letters and the rest typed in the panel undo in one step`, async ({ page }) => {
+    await openLine(page, lang, true);
+    // The next line can't be typed on the stage: the player stops measuring.
+    await page.evaluate(() => localStorage.setItem("vn-mock-old-captions", "1"));
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(TEXT[lang].first.slice(0, 4), { delay: 0 });
+    const box = page.getByTestId("stage-line-text");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue(TEXT[lang].first.slice(0, 4));
+    // Longer than the pause that parts two steps of typing in one field.
+    await page.waitForTimeout(700);
+    await page.keyboard.type(TEXT[lang].first.slice(4), { delay: 0 });
+    await expect.poll(() => lines(page)).toEqual(["One", TEXT[lang].first]);
+    expect(await undoRedo(page)).toEqual([["One", ""], ["One", TEXT[lang].first]]);
   });
 }

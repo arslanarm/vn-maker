@@ -753,8 +753,12 @@
           node.style.left = "0";
           node.style.right = "0";
           node.style.pointerEvents = "none";
-          stage.appendChild(node);
         }
+        // Under the buttons, as `draw_title` draws it: a button that reaches
+        // the line covers it.
+        const buttons = stage.querySelector("[data-mock-title-buttons]");
+        if (buttons) buttons.parentNode.insertBefore(node, buttons);
+        else if (!node.isConnected) stage.appendChild(node);
         const line = titleDivider(theme);
         node.style.display = line ? "block" : "none";
         node.dataset.shown = line ? "1" : "0";
@@ -1217,13 +1221,14 @@
             : `<div style="position:absolute;left:0;right:0;top:${u(720 * 0.2 - size)};text-align:center;line-height:1"><span data-mock-text="title.title" data-mock-el="title.title" role="heading" aria-level="1" style="display:inline-block;font-weight:700;font-size:${u(size)};color:${color(titleText.color, "#e7eefc")}">${esc((c.project.meta && c.project.meta.title) || "")}</span></div>`;
           const subTop = logo ? null : 720 * 0.25 - subSize;
           const sub = `<div data-mock-subtitle-row style="position:absolute;left:0;right:0;top:${u(subTop == null ? 720 * 0.34 + 720 * (reflection ? 0.055 : 0.06) - subSize : subTop)};text-align:center;line-height:1"><span data-mock-text="title.subtitle" data-mock-el="title.subtitle" style="display:inline-block;font-size:${u(subSize)};color:${color(subText.color, "#9fb4d8")}">${esc((c.strings.title && c.strings.title.subtitle) || "")}</span></div>`;
-          // `title_actions` (native: Quit is shown) and `title_rects`.
+          // `title_actions` (in the browser: no Quit) and `title_rects`.
           const screens = c.screens;
           const extras = (screens.jukebox && (screens.jukebox.tracks || []).length) || (screens.achievements || []).length || (screens.credits || []).length;
           const available = {
             extras: Boolean(extras),
             help: Array.isArray(screens.help) && screens.help.length > 0,
             credits: Array.isArray(screens.credits) && screens.credits.length > 0,
+            quit: false,
           };
           const buttons = (Array.isArray(title.buttons) ? title.buttons : ["new_game", "continue", "load", "settings", "quit"].map((action) => ({ action, show: true })))
             .filter((button) => button && button.show !== false && available[button.action] !== false);

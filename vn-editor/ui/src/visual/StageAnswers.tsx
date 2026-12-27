@@ -189,9 +189,9 @@ export function StageAnswers({
         const spills = unfit?.includes(index) ?? false;
         const condition = hidden ? formatCondition(answerCondition(project, home, index), project) : "";
         const why = (shown: string | null) => (shown ? t("stage.hiddenIf", { condition: shown }) : t("stage.hidden"));
-        const leadText = unset ? label : `→ ${label}`;
+        const leadText = (arrow: boolean) => (arrow && !unset ? `→ ${label}` : label);
         const room = (right ? 1 - rect.x - rect.w : rect.x) * frame.width - 2 * TAG_GAP;
-        const tag = hidden ? hiddenTag(condition, room, (shown) => hiddenTagWidth(why(shown), leadText, spills)) : null;
+        const tag = hidden ? hiddenTag(condition, room, (shown, arrow) => hiddenTagWidth(why(shown), leadText(arrow), spills)) : null;
         return (
           <div key={index}>
             {typing === index && (
@@ -241,7 +241,7 @@ export function StageAnswers({
             >
               <button
                 type="button"
-                title={hidden ? `${why(condition)} ${leadText}` : undefined}
+                title={hidden ? `${why(condition)} ${leadText(true)}` : undefined}
                 className={`stage-destination-button${tag?.fits ? " fitted" : ""}${answer.to === "continue" ? " here" : ""}${unset ? " unset" : ""}`}
                 aria-haspopup="menu"
                 aria-expanded={menu === index}
@@ -253,9 +253,9 @@ export function StageAnswers({
                     ⚠
                   </i>
                 )}
-                {tag && <em data-testid={`stage-answer-hidden-if-${index}`}>{why(tag.fits ? tag.condition : null)}</em>}
+                {tag && <em data-testid={`stage-answer-hidden-if-${index}`}>{why(tag.condition)}</em>}
                 {!hidden && answer.conditional && <em title={t("stage.conditionalHint")}>{t("stage.conditional")}</em>}
-                <span>{leadText}</span>
+                <span>{leadText(tag?.arrow ?? true)}</span>
               </button>
               {menu === index && (
                 <ul className="stage-menu" role="menu" aria-label={t("stage.leadsTo")} data-testid="stage-destination-menu">

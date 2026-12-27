@@ -142,6 +142,7 @@ export class History {
   private future: HistoryEntry[] = [];
   private group: { key: string; lastAt: number } | null = null;
   private held = false;
+  private joining: string | null = null;
   private heldBase = 0;
   private readonly limit: number;
   private readonly windowMs: number;
@@ -174,7 +175,21 @@ export class History {
     this.heldBase = this.past.length;
   }
 
+  /** The next edit joins the last one if it changes the same single value,
+   * however late it comes and even after `endGroup()`: typing that moves to
+   * another field goes on as one step. Any other edit, undo, redo or Save
+   * drops it. */
+  joinNext(): void {
+    this.joining = this.past[this.past.length - 1]?.coalesceKey ?? null;
+  }
+
+  /** Save: what is typed next is a step of its own. */
+  dropJoin(): void {
+    this.joining = null;
+  }
+
   reset(): void {
+    this.joining = null;
     this.past = [];
     this.future = [];
     this.held = false;
@@ -200,6 +215,8 @@ export class History {
     const diff = diffSlices(before, after);
     if (diff.paths.length === 0 && !diff.structural) return;
     this.future = [];
+    const joining = this.joining;
+    this.joining = null;
     if (this.held && this.past.length > this.heldBase) {
       const entry = this.past[this.past.length - 1];
       entry.after = after;
@@ -215,6 +232,8 @@ export class History {
       diff.paths.length === 1 && (!diff.structural || diff.addedKey === true)
         ? diff.paths[0]
         : null;
+    // As if the last edit had just been made.
+    if (joining !== null && joining === key && this.past.length > 0) this.group = { key, lastAt: now };
     if (
       key !== null &&
       this.group !== null &&
@@ -249,6 +268,7 @@ export class History {
 
   /** Undo one entry and return the slices to restore (null when empty). */
   undo(): SnapshotSlices | null {
+    this.joining = null;
     this.endGroup();
     const entry = this.past.pop();
     if (!entry) return null;
@@ -258,6 +278,7 @@ export class History {
 
   /** Redo one entry and return the slices to restore (null when empty). */
   redo(): SnapshotSlices | null {
+    this.joining = null;
     this.endGroup();
     const entry = this.future.pop();
     if (!entry) return null;
