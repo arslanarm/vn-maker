@@ -71,7 +71,7 @@ test("answer condition: Remember a value shows or dims answer 2 in the preview, 
   const second = player.locator("#still-choices > div").nth(1);
   await expect(second).toHaveText("Leave now");
   await expect(second).toHaveCSS("opacity", "0.45", { timeout: 5000 });
-  await expect(page.getByTestId("stage-answer-hidden-if-1")).toHaveText("hidden · if ready = yes");
+  await expect(page.getByTestId("stage-destination-1").getByRole("button")).toHaveAttribute("title", /^hidden · if ready = yes → /);
 
   // Removing the condition shows it again with ready = No.
   const reopened = await answerConditionEditor(page, 1);

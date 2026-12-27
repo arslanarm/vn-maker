@@ -9,8 +9,8 @@ type Win = { __VN_EDITOR_STORE__: { getState: () => any } };
 type Setup = { home: Home; needsKey: boolean[]; found?: boolean; name?: string; endsWithChoice?: boolean };
 
 const words = {
-  en: { open: "Open demo project", answer: (n: number) => `Answer ${n}`, hiddenIf: (what: string) => `hidden · if ${what}`, yes: "yes", ifTag: "if" },
-  ru: { open: "Открыть демо-проект", answer: (n: number) => `Ответ ${n}`, hiddenIf: (what: string) => `скрыт · если ${what}`, yes: "да", ifTag: "если" },
+  en: { open: "Open demo project", answer: (n: number) => `Answer ${n}`, hiddenIf: (what: string) => `hidden · if ${what}`, hidden: "hidden", yes: "yes", ifTag: "if" },
+  ru: { open: "Открыть демо-проект", answer: (n: number) => `Ответ ${n}`, hiddenIf: (what: string) => `скрыт · если ${what}`, hidden: "скрыт", yes: "да", ifTag: "если" },
 } as const;
 const LABELS = ["First", "Second", "Third"];
 
@@ -84,7 +84,7 @@ for (const lang of ["en", "ru"] as const) {
       await expect(buttons(page).nth(1)).toHaveCSS("opacity", "1");
       await expect(mark(page, 0)).toHaveCSS("border-top-style", "dashed");
       await expect(mark(page, 1)).toHaveCount(0);
-      await expect(tag(page, 0)).toContainText(w.hiddenIf(`Key = ${w.yes}`));
+      await expect(tag(page, 0).getByRole("button")).toHaveAttribute("title", new RegExp(`^${w.hiddenIf(`Key = ${w.yes}`)} → `));
       await expect(tag(page, 1)).not.toContainText(w.ifTag);
 
       // Answer 2 is itself: its frame, its words.
@@ -135,19 +135,33 @@ for (const lang of ["en", "ru"] as const) {
     await expect(tag(page, 0).locator("em")).toHaveText(w.ifTag);
   });
 
-  test(`${lang}: the tag cuts a long condition, its tooltip has all of it, and it stays on the stage`, async ({ page }) => {
+  test(`${lang}: the tag never covers the button or leaves the stage; its tooltip has the whole condition`, async ({ page }) => {
     const name = "Нашла ключ от старой мастерской";
     await choice(page, lang, { home: "step", needsKey: [true, false, false], name });
-    const why = page.getByTestId("stage-answer-hidden-if-0");
-    await expect(why).toHaveText(w.hiddenIf("Нашла ключ от старой ма…"));
-    await expect(why).toHaveAttribute("title", w.hiddenIf(`${name} = ${w.yes}`));
-    const [chip, stage] = [(await tag(page, 0).getByRole("button").boundingBox())!, (await page.getByTestId("preview-frame").boundingBox())!];
-    expect(chip.x + chip.width).toBeLessThanOrEqual(stage.x + stage.width);
+    const chip = tag(page, 0).getByRole("button");
+    await expect(chip).toHaveAttribute("title", new RegExp(`^${w.hiddenIf(`${name} = ${w.yes}`)} → `));
+    const inside = async () => {
+      const [at, button, stage] = [(await chip.boundingBox())!, (await buttons(page).nth(0).boundingBox())!, (await page.getByTestId("preview-frame").boundingBox())!];
+      // On whichever side it stands, it is clear of the button.
+      expect(at.x >= button.x + button.width || at.x + at.width <= button.x, JSON.stringify({ at, button })).toBe(true);
+      expect(at.x).toBeGreaterThanOrEqual(stage.x);
+      expect(at.x + at.width).toBeLessThanOrEqual(stage.x + stage.width);
+      // A tag that fits is not cut by its own edge; one with no room at all is
+      // cut with "…", as any other answer's.
+      expect(await chip.evaluate((node) => !node.classList.contains("fitted") || Array.from(node.children).every((part) => part.scrollWidth <= part.clientWidth + 1 || getComputedStyle(part).display === "inline"))).toBe(true);
+    };
+    await expect(page.getByTestId("stage-answer-hidden-if-0")).toHaveText(w.hidden);
+    await inside();
+    // More room beside the button: the condition is there, cut with "…".
+    await page.setViewportSize({ width: 2200, height: 1300 });
+    await expect(page.getByTestId("stage-answer-hidden-if-0")).toHaveText(w.hiddenIf("Нашла ключ от старой ма…"), { timeout: 15_000 });
+    await expect(chip).toHaveClass(/fitted/);
+    await inside();
   });
 
   test(`${lang}: an ending right after a choice step is typed as the ending`, async ({ page }) => {
     await choice(page, lang, { home: "exit", needsKey: [true, false, false], endsWithChoice: true });
-    await expect(tag(page, 0)).toContainText(w.hiddenIf(`Key = ${w.yes}`));
+    await expect(tag(page, 0).getByRole("button")).toHaveAttribute("title", new RegExp(`^${w.hiddenIf(`Key = ${w.yes}`)} → `));
     await click(page, 0);
     await expect(field(page)).toBeFocused({ timeout: 15_000 });
     await page.keyboard.press("End");

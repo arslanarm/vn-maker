@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Project } from "../gen/Project";
-import { formatCondition, truncateLabel } from "../graph/condition";
+import { formatCondition } from "../graph/condition";
 import { t } from "../i18n";
 import { groupSceneMoments, showsExitChoice } from "../scene/moments";
 import { sceneStoryOrder } from "../scene/storyOrder";
@@ -20,6 +20,7 @@ import {
   type Destination,
 } from "./stageChoices";
 import { answerFits, choiceKey } from "./answerFit";
+import { editorTextWidth, hiddenTag } from "./hiddenTag";
 import { StageFonts } from "./stageFonts";
 import { measureAnswer, type StageClient } from "./stageProtocol";
 import { parseLine, retype, writeLine } from "./stageRich";
@@ -88,8 +89,14 @@ function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: { width:
   }, [key]);
 }
 
-/** The longest condition a hidden answer's tag shows in full. */
-const TAG_CONDITION_MAX = 24;
+/** Between a button and its tag, and between the tag and the stage's edge. */
+const TAG_GAP = 8;
+
+/** Width of a hidden answer's tag (`.stage-destination-button`): its padding,
+ * border and gaps, "hidden · if …" at 10.5 px, the destination at 12 px. */
+function hiddenTagWidth(why: string, lead: string, spills: boolean): number {
+  return Math.ceil(16 + 2 + 8 + 4 + (spills ? 16 : 0) + editorTextWidth(why, 10.5) + editorTextWidth(lead, 12)) + 2;
+}
 
 const percent = (rect: VisualRect): CSSProperties => ({
   left: `${rect.x * 100}%`,
@@ -181,7 +188,10 @@ export function StageAnswers({
         const where = answer.to === "continue" || unset ? label : t("stage.leadsToScene", { name: label });
         const spills = unfit?.includes(index) ?? false;
         const condition = hidden ? formatCondition(answerCondition(project, home, index), project) : "";
-        const hiddenIf = condition ? t("stage.hiddenIf", { condition }) : t("stage.hidden");
+        const why = (shown: string | null) => (shown ? t("stage.hiddenIf", { condition: shown }) : t("stage.hidden"));
+        const leadText = unset ? label : `→ ${label}`;
+        const room = (right ? 1 - rect.x - rect.w : rect.x) * frame.width - 2 * TAG_GAP;
+        const tag = hidden ? hiddenTag(condition, room, (shown) => hiddenTagWidth(why(shown), leadText, spills)) : null;
         return (
           <div key={index}>
             {typing === index && (
@@ -225,23 +235,17 @@ export function StageAnswers({
             )}
             {hidden && <div className="stage-answer-hidden" style={percent(rect)} data-testid={`stage-answer-hidden-${index}`} />}
             <div
-              className={`stage-destination${right ? "" : " left"}${hidden ? " hidden-answer" : ""}`}
-              style={{
-                top: `${(rect.y + rect.h / 2) * 100}%`,
-                // The longer tag of a hidden answer stays inside the stage: it
-                // comes over the button's end when there is no room beside it.
-                ...(hidden
-                  ? { "--tag-from": `calc(${(right ? rect.x + rect.w : 1 - rect.x) * 100}% + 8px)` }
-                  : right ? { left: `calc(${(rect.x + rect.w) * 100}% + 8px)` } : { right: `calc(${(1 - rect.x) * 100}% + 8px)` }),
-              } as CSSProperties}
+              className={`stage-destination${right ? "" : " left"}`}
+              style={{ top: `${(rect.y + rect.h / 2) * 100}%`, ...(right ? { left: `calc(${(rect.x + rect.w) * 100}% + ${TAG_GAP}px)` } : { right: `calc(${(1 - rect.x) * 100}% + ${TAG_GAP}px)` }) }}
               data-testid={`stage-destination-${index}`}
             >
               <button
                 type="button"
-                className={`stage-destination-button${answer.to === "continue" ? " here" : ""}${unset ? " unset" : ""}`}
+                title={hidden ? `${why(condition)} ${leadText}` : undefined}
+                className={`stage-destination-button${tag?.fits ? " fitted" : ""}${answer.to === "continue" ? " here" : ""}${unset ? " unset" : ""}`}
                 aria-haspopup="menu"
                 aria-expanded={menu === index}
-                aria-label={`${t("stage.answer", { n: index + 1 })}: ${where}${hidden ? `. ${hiddenIf}` : ""}${spills ? `. ${t("stage.answerSpills")}` : ""}`}
+                aria-label={`${t("stage.answer", { n: index + 1 })}: ${where}${hidden ? `. ${why(condition)}` : ""}${spills ? `. ${t("stage.answerSpills")}` : ""}`}
                 onClick={() => setMenu(menu === index ? null : index)}
               >
                 {spills && (
@@ -249,13 +253,9 @@ export function StageAnswers({
                     ⚠
                   </i>
                 )}
-                {hidden && (
-                  <em title={hiddenIf} data-testid={`stage-answer-hidden-if-${index}`}>
-                    {condition ? t("stage.hiddenIf", { condition: truncateLabel(condition, TAG_CONDITION_MAX) }) : hiddenIf}
-                  </em>
-                )}
+                {tag && <em data-testid={`stage-answer-hidden-if-${index}`}>{why(tag.fits ? tag.condition : null)}</em>}
                 {!hidden && answer.conditional && <em title={t("stage.conditionalHint")}>{t("stage.conditional")}</em>}
-                <span>{unset ? label : `→ ${label}`}</span>
+                <span>{leadText}</span>
               </button>
               {menu === index && (
                 <ul className="stage-menu" role="menu" aria-label={t("stage.leadsTo")} data-testid="stage-destination-menu">
