@@ -1513,8 +1513,9 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-shell .v2-next .v2-next-end.gone, .v2-shell .v2-strip-card.gone em { color: var(--v2-warn); border-color: var(--v2-warn); }
 /* A low strip has room for one or two rows: earlier exits flow on the same
    rows as the ending, and the footer takes the width it needs (the strip
-   scrolls) instead of wrapping into rows the strip would cut off. */
-@media (max-width: 1360px), (max-height: 780px) {
+   scrolls) instead of wrapping into rows the strip would cut off. A narrow
+   but tall window has the rows, and wraps. */
+@media (max-height: 780px) {
   .v2-shell .v2-next.with-earlier { flex: none; width: max-content; max-width: 520px; }
   .v2-shell .v2-next.with-earlier .v2-next-earlier { display: contents; }
 }

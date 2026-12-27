@@ -125,14 +125,17 @@ for (const lang of ["en", "ru"] as const) {
     await expect(earlier.getByTestId("moment-earlier-hallway")).toBeVisible();
     await expect(earlier.getByTestId("moment-gone-way")).toHaveText(d["strip.sceneDeleted"]);
     await expect(page.getByTestId("moment-earlier-more")).toHaveText(d["strip.andMore"].replace("{count}", "1"));
-    // In a low 1280×720 window the strip does not cut them off: every way out
-    // stays inside the strip's height (it scrolls sideways instead).
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await expect.poll(() => page.evaluate(() => {
-      const strip = document.querySelector('[data-testid="strip-moments"]')!.getBoundingClientRect();
-      const ways = [...document.querySelectorAll('[data-testid="moment-next"] [data-testid^="moment-"]')].map((node) => node.getBoundingClientRect()).filter((rect) => rect.width > 0);
-      return ways.length > 0 && ways.every((way) => way.top >= strip.top - 1 && way.bottom <= strip.bottom + 1);
-    })).toBe(true);
+    // The strip does not cut them off: in a low 1280×720 window every way out
+    // stays inside the strip's height (it scrolls sideways instead); a narrow
+    // but tall 1280×800 window wraps them, inside the strip's width too.
+    for (const [height, sideways] of [[720, true], [800, false]] as const) {
+      await page.setViewportSize({ width: 1280, height });
+      await expect.poll(() => page.evaluate((sideways) => {
+        const strip = document.querySelector('[data-testid="strip-moments"]')!.getBoundingClientRect();
+        const ways = [...document.querySelectorAll('[data-testid="moment-next"] [data-testid^="moment-"]')].map((node) => node.getBoundingClientRect()).filter((rect) => rect.width > 0);
+        return ways.length > 0 && ways.every((way) => way.top >= strip.top - 1 && way.bottom <= strip.bottom + 1 && (sideways || way.right <= strip.right + 1));
+      }, sideways), `1280×${height}`).toBe(true);
+    }
     await page.setViewportSize({ width: 1440, height: 900 });
 
     // Clicking the words still opens how the scene ends.
