@@ -2125,13 +2125,14 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-shell .modal input, .v2-shell .modal select, .v2-shell .modal textarea, .modal input, .modal select, .modal textarea { background: #151516; color: var(--v2-ink); border-color: var(--v2-line); }
 .v2-shell .modal button, .modal button { background: var(--v2-raise); color: var(--v2-ink); border-color: var(--v2-line); }
 
-/* Screens: the In-game states sit in the strip header, beside the resolution buttons. Below the
-   cards there is no room for them at 1280x720, and the status bar covered the row. The first line
-   fills the header, so the cards stay put when the row appears; further lines (All settings open)
-   push the cards down. */
-.v2-shell .v2-strip:has(> .v2-strip-cards) { padding-top: 36px !important; gap: 6px; }
+/* Screens: the cards start at the strip's top and stay put; the In-game states
+   sit in a row under them. The state picker of other tabs lies over the strip's
+   top, so there the cards leave it a header. */
+.v2-shell .v2-strip:has(> .v2-strip-cards) { padding: 6px 8px 4px !important; gap: 4px; }
+.v2-shell .v2-center:has(.theme-preview > .row) .v2-strip:has(> .v2-strip-cards) { padding-top: 36px !important; }
 .v2-shell .v2-stage .theme-preview > .row { top: calc(100% + 12px); }
-.v2-shell .v2-strip .v2-strip-with { order: -1; flex: none; margin: -30px 0 0 174px; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.v2-shell .v2-strip:has(> .v2-strip-with) .v2-strip-cards { flex: none; }
+.v2-shell .v2-strip .v2-strip-with { flex: none; margin: 0; flex-wrap: wrap; gap: 5px; }
 .v2-shell .v2-strip .v2-strip-with .v2-strip-card { flex: none; min-height: 24px; height: 24px; padding: 0 7px; box-sizing: border-box; }
 .v2-shell .v2-strip .v2-strip-with .v2-strip-card b { display: block; white-space: nowrap; }
 /* ---- Editor v2 R5: the stage of a scene ------------------------------- */

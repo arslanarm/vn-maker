@@ -86,6 +86,26 @@ describe("stage text field", () => {
     });
   });
 
+  it("shows the player's letters at the stage's size, with the player's row breaks", () => {
+    for (const [scale, zoom] of [[0.75, 1], [0.75, 32], [1.25, 1]]) {
+      const frame = { width: 1280 * scale, height: 720 * scale, scale };
+      const style = stageTextStyle({ ...metrics, font: { ...metrics.font, letter_spacing: 3 } }, frame, 22, zoom);
+      // Laid out exactly as the player does, then scaled as one block.
+      expect(style.width / zoom).toBe(metrics.wrap_width);
+      expect(style.fontSize / zoom).toBe(metrics.font.size);
+      expect(style.lineHeight).toBe(`${30 * zoom}px`);
+      expect(style.letterSpacing).toBe(`${3 * zoom}px`);
+      expect(style.transform).toBe(`scale(${1 / (zoom / scale)})`);
+      const origin = letterOrigin(style, zoom, scale);
+      expect(origin.left).toBeCloseTo(0.05 * 1280 * scale, 6);
+      expect(origin.top + 22 * scale).toBeCloseTo((0.7 * 720 + 22) * scale, 6);
+      // An answer stays centred on its button.
+      const answer = { ...metrics, align: "center" as const, wrap_width: 440, rect: { x: 0.3, y: 0.4, w: 0.4, h: 0.1 } };
+      const centred = stageTextStyle(answer, frame, 22, zoom);
+      expect(letterOrigin(centred, zoom, scale).left + 220 * scale).toBeCloseTo(0.5 * 1280 * scale, 6);
+    }
+  });
+
   it("places a caption block by its alignment and keeps its letter spacing", () => {
     const caption: StageTextMetrics = {
       ...metrics,

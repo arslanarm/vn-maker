@@ -46,7 +46,11 @@ export function DragHandles({
     measure();
     window.addEventListener("resize", measure);
     const observer = typeof ResizeObserver !== "undefined" && iframeRef.current ? new ResizeObserver(measure) : null;
-    if (observer && iframeRef.current) observer.observe(iframeRef.current);
+    // The stage around it too: a frame scaled down as a picture keeps its size.
+    if (observer && iframeRef.current) {
+      observer.observe(iframeRef.current);
+      if (iframeRef.current.parentElement) observer.observe(iframeRef.current.parentElement);
+    }
     return () => {
       window.removeEventListener("resize", measure);
       observer?.disconnect();

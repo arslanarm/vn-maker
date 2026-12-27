@@ -5,6 +5,7 @@ import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { characterName, cleanAssetName, ghostLineAt } from "../scene/moments";
 import { themeForEditing } from "../theme/defaults";
+import { stageFrame } from "./gameFrame";
 import { ghostLineRect } from "./ghostLine";
 import type { VisualStateAt } from "../scene/visual-state";
 import { useEditor } from "../store";
@@ -1096,7 +1097,7 @@ export function StoryStage({
           sceneId={sceneId}
           stepId={typing.stepId}
           start={typing.start}
-          frame={{ width: size().w, height: size().h }}
+          frame={stageFrame({ width: size().w, height: size().h }, snapshot?.theme)}
           box={hits.find((hit) => hit.id === "game.dialogue.box" || hit.id === "game.dialogue.adv.gradient")?.rect ?? null}
           onClose={stopTyping}
           onFallback={lineFallback}
@@ -1138,7 +1139,7 @@ export function StoryStage({
           buttons={answerButtons}
           typing={answerIndex}
           fresh={answerTyping?.fresh ?? false}
-          frame={{ width: size().w, height: size().h }}
+          frame={stageFrame({ width: size().w, height: size().h }, snapshot?.theme)}
           onType={(index) => {
             setAnswerTyping(index);
             // The answers moved under the pointer: its old outline would name

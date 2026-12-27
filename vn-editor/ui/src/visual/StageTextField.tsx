@@ -1,3 +1,4 @@
+import type { StageFrame } from "./gameFrame";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { t } from "../i18n";
@@ -79,7 +80,7 @@ export function StageTextField({
   metrics: StageTextMetrics;
   /** The line as written, with its tags; `parseLine` must read it. */
   source: string;
-  frame: { width: number; height: number };
+  frame: StageFrame;
   /** Where the caret starts: a point in the window, or a letter; `whole`
    * selects every letter before it (a new choice's default word). */
   start: { x: number; y: number } | { offset: number; whole?: boolean };
@@ -209,7 +210,7 @@ export function StageTextField({
     if (!node || !layout || layout.baseline !== undefined) return;
     draw(null);
     // The padding (in the block's enlarged pixels) is not part of the letters.
-    setLayout({ ...layout, baseline: measureFirstBaseline(node, (parseFloat(node.style.paddingTop) || 0) / layout.zoom) });
+    setLayout({ ...layout, baseline: measureFirstBaseline(node, (parseFloat(node.style.paddingTop) || 0) / layout.zoom, frame.scale) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout]);
 

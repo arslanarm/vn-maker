@@ -17,6 +17,7 @@ import { pointerMayDrag, stillRequestKey, stillSettled } from "../scene/stillSet
 import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import { connectStills, disconnectStills, stills } from "../visual/stills";
+import { useGameFrame } from "../visual/gameFrame";
 import { StoryStage } from "../visual/StoryStage";
 import { leaveStage } from "../visual/stageLeave";
 import { useSceneExitSelected } from "../v2/stage";
@@ -602,6 +603,7 @@ export function StepPreview({
 
   const canAnimate = step?.type === "camera" || step?.type === "camera_shake";
   const canPlayTransition = stepIndex > 0;
+  const [stageRef, gameFrameStyle] = useGameFrame(snapshot?.theme);
   const ratio = useMemo(() => aspectRatio(aspect, projectWidth, projectHeight), [aspect, projectWidth, projectHeight]);
   // Where the carried-over stage comes from, while the stage still shows some
   // of it (#9xu2ziyg), then the other assumptions: one line.
@@ -690,7 +692,7 @@ export function StepPreview({
           {error !== null && (bannerSlot
             ? createPortal(<PreviewErrorNotice error={error} testId="preview-error" />, bannerSlot)
             : <PreviewErrorNotice error={error} testId="preview-error" />)}
-          <div className={`step-preview-stage${aiming ? " camera-aim" : ""}`} style={{ aspectRatio: ratio }}>
+          <div ref={stageRef} className={`step-preview-stage${aiming ? " camera-aim" : ""}`} style={{ aspectRatio: ratio }}>
             {(["a", "b"] as const).map((slot) =>
               slotUrls[slot] ? (
                 <iframe
@@ -702,6 +704,7 @@ export function StepPreview({
                   data-still-settled={visibleSlot === slot && stillSettled(wantedStill, sentStill) ? "1" : "0"}
                   title={t("preview.frameTitle")}
                   src={slotUrls[slot]}
+                  style={gameFrameStyle}
                   onLoad={() => void onSlotLoad(slot)}
                 />
               ) : null,

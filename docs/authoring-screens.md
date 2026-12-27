@@ -237,7 +237,8 @@ Open **Screens** (Экраны) on the left. For the rest of the window, see
   Загрузка, Дополнительно, Помощь, Заставка, В игре, Меню паузы, Журнал). Each
   card has a small picture of the screen, drawn by the game itself. Rest the
   pointer on a card for a larger picture; click it to put the screen on the stage.
-  **1280×720** and **1920×1080** show it in two window sizes.
+  The stage shows it as in the game's own window when the game opens (1280×720),
+  made smaller or larger as one picture to fit the editor.
 - **In-game** (В игре) has one more row, **Show it with** (Показать с): Normal,
   Choice, End, No quick save, Empty backlog, Nothing to skip and Toast (Обычное,
   Выбор, Конец, Нет быстрого сохранения, Пустой журнал, Нечего пропускать,

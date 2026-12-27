@@ -26,6 +26,7 @@ import { measureAnswer, type StageClient } from "./stageProtocol";
 import { parseLine, retype, writeLine } from "./stageRich";
 import { answerRemovedNote, useStage } from "./stageSession";
 import type { StageTextMetrics } from "./stageText";
+import type { StageFrame } from "./gameFrame";
 import { StageTextField, type FieldSelection, type TextFieldApi } from "./StageTextField";
 import { StageFormatBar } from "./StageFormat";
 import { physicalLetter } from "./formatKeys";
@@ -47,7 +48,7 @@ export type AnswerButton = { index: number; place: number; rect: VisualRect; hid
  * the tags which ones spill over their button (`useStage().unfit`). Words
  * being typed stay hidden: the question leaves `hide` out. An old template
  * answers nothing, so nothing is flagged. */
-function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: { width: number; height: number }) {
+function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFrame) {
   const measures = useStage((state) => state.choiceText);
   const live = useStage((state) => state.mode === "live");
   const client = useStage((state) => (measures ? state.client : null));
@@ -55,7 +56,7 @@ function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: { width:
   const key = choiceKey(home);
   const texts = project ? answers(project, home).map((answer) => answer.text) : [];
   const shape = buttons.map(({ index, place, rect }) => `${index}:${place}:${rect.w.toFixed(4)}:${rect.h.toFixed(4)}`).join(",");
-  const watch = `${key}|${JSON.stringify(texts)}|${shape}|${frame.width}x${frame.height}`;
+  const watch = `${key}|${JSON.stringify(texts)}|${shape}|${frame.width}x${frame.height}@${frame.scale}`;
   useEffect(() => {
     if (!client) {
       // A player that can't measure answers: nothing to flag, and nothing to wait for.
@@ -69,7 +70,7 @@ function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: { width:
           const text = texts[index];
           if (text === undefined) return null;
           const metrics = await measureAnswer(client, place, text, undefined);
-          return answerFits(metrics, rect.w * frame.width) ? null : index;
+          return answerFits(metrics, (rect.w * frame.width) / frame.scale) ? null : index;
         }),
       ).then((found) => {
         if (cancelled) return;
@@ -140,7 +141,7 @@ export function StageAnswers({
   typing: number | null;
   /** The answer being typed is a new choice's: its default word is selected. */
   fresh?: boolean;
-  frame: { width: number; height: number };
+  frame: StageFrame;
   onType: (index: number | null) => void;
   onFallback: () => void;
 }) {
@@ -297,7 +298,7 @@ type AnswerProps = {
  * in the button's font, size and colour, where the player draws them (like a
  * line, see `StageTextField`). A player that can't measure answers (an old
  * template), or a font that can't load, gets the editor's own box instead. */
-function AnswerOnButton({ place, frame, ...props }: AnswerProps & { place: number; frame: { width: number; height: number } }) {
+function AnswerOnButton({ place, frame, ...props }: AnswerProps & { place: number; frame: StageFrame }) {
   // A player that can't measure answers (an old template) says so up front:
   // straight to the editor's own box, no wait for a reply that never comes.
   const measures = useStage((state) => state.choiceText);
