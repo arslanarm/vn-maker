@@ -47,6 +47,7 @@ import { swallowNextClick } from "./clickGuard";
 import { openInScene, openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, importToShelf, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage, type ShelfTab } from "./stageSession";
 import { guessPictureUse } from "./pictureUse";
 import { shapeOfPicture } from "./pictureShape";
+import { AddExpression, MorePictures, useOfferLife } from "./ExpressionTools";
 import { homeOnStage } from "./StageAnswers";
 import { choiceKey } from "./answerFit";
 import { addAnswer, answerCondition, answers, answerToNewScene, moveAnswer, removeAnswer, setAnswerCondition, setAnswerText, setDestination } from "./stageChoices";
@@ -83,6 +84,7 @@ export function StagePanel({ sceneId, stepIndex, forms }: { sceneId: string; ste
   const [exitSelected] = useSceneExitSelected();
   const shownScene = useEditor((state) => state.snapshot?.project.scenes[sceneId]);
   const exitShown = shownScene ? showsExitChoice(groupSceneMoments(shownScene.steps, shownScene.exit), stepIndex, exitSelected) : false;
+  useOfferLife(target?.kind === "sprite" ? target.character : null, sceneId, stepIndex);
   if (target?.kind === "sprite") return <CharacterPanel character={target.character} sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "insert") return <InsertPanel insert={target.insert} sceneId={sceneId} stepIndex={stepIndex} />;
   if (target?.kind === "text") return <LinePanel sceneId={sceneId} stepIndex={stepIndex} />;
@@ -466,6 +468,8 @@ function CharacterPanel({ character, sceneId, stepIndex }: { character: string; 
           </button>
         ))}
       </div>
+      <AddExpression key={character} character={character} />
+      <MorePictures key={`more-${character}`} character={character} name={name} />
       <h3>
         {t("stage.placeAndSize")}
         <button

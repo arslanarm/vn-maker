@@ -187,16 +187,16 @@ describe("dropping from the shelf", () => {
 
     const here = { x: 0.3, y: 0.95, scale: 1 };
     const asCharacter = dropOnMoment(base, "s", 0, { kind: "picture", asset: "a/anna_neutral.png", use: "character" }, here)!;
-    expect(asCharacter.project.characters.anna_neutral).toEqual({
-      id: "anna_neutral", display_name: "Anna neutral", expressions: { neutral: "a/anna_neutral.png" },
+    expect(asCharacter.project.characters.anna).toEqual({
+      id: "anna", display_name: "Anna", expressions: { neutral: "a/anna_neutral.png" },
     });
     expect(asCharacter.project.scenes.s!.steps[0]).toMatchObject({
-      type: "show", character: "anna_neutral", expression: "neutral", position: { x: 0.3, y: 0.95 },
+      type: "show", character: "anna", expression: "neutral", position: { x: 0.3, y: 0.95 },
     });
 
     // The same picture again: the same character, no second one.
     const again = dropOnMoment(asCharacter.project, "s", asCharacter.stepIndex, { kind: "picture", asset: "a/anna_neutral.png", use: "character" }, usual)!;
-    expect(Object.keys(again.project.characters)).toEqual(["anna_neutral"]);
+    expect(Object.keys(again.project.characters)).toEqual(["anna"]);
   });
 
   it("finds where a moment's setup ends", () => {

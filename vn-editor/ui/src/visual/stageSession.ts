@@ -22,7 +22,8 @@ import {
   type ShelfItem,
 } from "./storyElements";
 import { boxAt, newCharacterBox, USUAL_PLACE, type Placement, type SpriteBox } from "./storyPlacement";
-import { characterForPicture, chosenUse, guessPictureUse, type PictureUse } from "./pictureUse";
+import { characterForPicture, chosenUse, guessPictureUse, siblingPictures, type OfferedPicture, type PictureUse } from "./pictureUse";
+import { uniqueSlug } from "../project/slug";
 import { shapeOfPicture } from "./pictureShape";
 import { fileKind, planFileDrop } from "./fileDrop";
 
@@ -65,8 +66,12 @@ interface StageSession {
   stageAspect: number;
   /** A character just made from a picture: the panel puts the cursor in its name. */
   madeCharacter: string | null;
-  /** A note under the stage that offers Undo. */
-  note: { text: string; action?: { label: string; run: () => void } } | null;
+  /** The other pictures of a character just made from one of them, offered in
+   * its panel until it is closed or another character or moment is selected. */
+  offer: { character: string; sceneId: string; moment: number; pictures: OfferedPicture[] } | null;
+  /** A note under the stage that offers Undo. A text that names something the
+   * author may rename is a function, read each time the note is drawn. */
+  note: { text: string | (() => string); action?: { label: string; run: () => void } } | null;
   /** Answers of the choice on the stage whose words spill over their button,
    * as the player measured them (`choiceKey`). Null: nothing measured. */
   unfit: { choice: string; answers: number[] } | null;
@@ -116,6 +121,7 @@ export const useStage = create<StageSession>(() => ({
   textField: null,
   stageAspect: 16 / 9,
   madeCharacter: null,
+  offer: null,
   note: null,
   unfit: null,
   lineText: null,
@@ -204,7 +210,7 @@ export function takePendingOpen(sceneId: string | null) {
 }
 
 /** Says what was just removed, with Undo. */
-export function undoNote(text: string) {
+export function undoNote(text: string | (() => string)) {
   useStage.setState({ note: { text, action: { label: t("shell.undo"), run: () => useEditor.getState().undo() } } });
 }
 
@@ -265,7 +271,14 @@ export function addFromShelf(item: ShelfItem, place: Placement): { character: st
   const character = item.kind === "character" ? item.character : made?.character ?? null;
   const done = commit((sceneId, stepIndex) => dropOnMoment(data, sceneId, stepIndex, item, place));
   if (!done) return null;
-  if (made?.created) useStage.setState({ madeCharacter: made.character });
+  if (made?.created && item.kind === "picture") {
+    const pictures = siblingPictures(project()!, useEditor.getState().snapshot?.assets ?? [], item.asset);
+    const { sceneId } = useEditor.getState();
+    useStage.setState({
+      madeCharacter: made.character,
+      offer: sceneId && pictures.length > 0 ? { character: made.character, sceneId, moment: currentMoment(), pictures } : null,
+    });
+  }
   if (character) useEditor.getState().setVisualSelectedId(`game.sprite.${character}`);
   if (item.kind === "sound") soundNote(item.asset);
   return { character };
@@ -277,7 +290,7 @@ function soundNote(asset: string) {
 }
 
 /** The moment the stage shows, counted from 0. */
-function currentMoment(): number {
+export function currentMoment(): number {
   const { sceneId } = useEditor.getState();
   const steps = (sceneId && project()?.scenes[sceneId]?.steps) || [];
   return momentForStep(groupMoments(steps), getSceneStepIndex());
@@ -288,6 +301,21 @@ export function renameCharacter(character: string, name: string) {
     const before = data.characters[character];
     if (!before || before.display_name === name) return data;
     return { ...data, characters: { ...data.characters, [character]: { ...before, display_name: name } } };
+  });
+}
+
+/** Adds pictures to a character as expressions, in one undo step. A name that
+ * is taken gets a number. */
+export function addExpressions(character: string, pictures: OfferedPicture[]) {
+  if (pictures.length === 0) return;
+  useEditor.getState().mutateProject((data) => {
+    const before = data.characters[character];
+    if (!before) return data;
+    const expressions = { ...before.expressions };
+    for (const { asset, expression } of pictures) {
+      expressions[uniqueSlug(expression, Object.keys(expressions), "expression")] = asset;
+    }
+    return { ...data, characters: { ...data.characters, [character]: { ...before, expressions } } };
   });
 }
 
@@ -327,8 +355,9 @@ export function characterFromPicture(asset: string): boolean {
   if (!added?.character) return false;
   // One Undo takes back the character and its step together.
   if (!known) {
-    const name = characterName(project() ?? {}, added.character);
-    undoNote(t("stage.note.newCharacter", { name, moment: currentMoment() + 1 }));
+    const { character } = added;
+    const moment = currentMoment() + 1;
+    undoNote(() => t("stage.note.newCharacter", { name: characterName(project() ?? {}, character), moment }));
   }
   return true;
 }
@@ -382,5 +411,5 @@ export async function importOntoStage(files: Array<File | string>, place: Placem
   const added = addFromShelf({ kind: "picture", asset, use }, place);
   if (!added) return;
   if (use === "background") undoNote(t("stage.note.background"));
-  else undoNote(t("stage.note.character", { name: characterName(project() ?? {}, added.character) }));
+  else undoNote(() => t("stage.note.character", { name: characterName(project() ?? {}, added.character) }));
 }

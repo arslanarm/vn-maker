@@ -5,9 +5,12 @@ import { describe, expect, it } from "vitest";
 import {
   characterForPicture,
   characterIdFor,
+  expressionFromFile,
   chosenUse,
   guessPictureUse,
   nameFromFile,
+  siblingPictures,
+  splitPictureName,
   shapeOfPixels,
   type PictureShape,
 } from "./pictureUse";
@@ -123,14 +126,14 @@ describe("a character from a picture", () => {
   };
 
   it("takes the name from the whole file name", () => {
-    expect(nameFromFile("assets/images/anna_neutral.png")).toBe("Anna neutral");
-    expect(nameFromFile("pics/Mars-Proud.webp")).toBe("Mars Proud");
+    expect(nameFromFile("assets/images/anna_neutral.png")).toBe("Anna");
+    expect(nameFromFile("pics/Mars-Proud.webp")).toBe("Mars");
     expect(nameFromFile("x/_.png")).toBe("Character");
   });
 
   it("makes a free id the project accepts", () => {
-    expect(characterIdFor(project, "a/mira_neutral.png")).toBe("mira_neutral");
-    expect(characterIdFor(project, "a/anna_smile.png")).toBe("anna_smile_2");
+    expect(characterIdFor(project, "a/mira_neutral.png")).toBe("mira");
+    expect(characterIdFor(project, "a/anna_smile.png")).toBe("anna_2");
     expect(characterIdFor(project, "a/2 Cats.png")).toBe("c_2_cats");
     expect(characterIdFor(project, "a/Котик.png")).toBe("character");
     expect(characterIdFor(project, "a/Котик.png")).toMatch(/^[a-z0-9_]+$/);
@@ -139,9 +142,53 @@ describe("a character from a picture", () => {
   it("reuses the character who already wears the picture", () => {
     expect(characterForPicture(project, "assets/images/anna_neutral.png")).toEqual({ character: "anna", expression: "neutral", created: null });
     expect(characterForPicture(project, "assets/images/mira_neutral.png")).toEqual({
-      character: "mira_neutral",
+      character: "mira",
       expression: "neutral",
-      created: { id: "mira_neutral", display_name: "Mira neutral", expressions: { neutral: "assets/images/mira_neutral.png" } },
+      created: { id: "mira", display_name: "Mira", expressions: { neutral: "assets/images/mira_neutral.png" } },
     });
+  });
+});
+
+describe("name and mood in a picture's file name", () => {
+  it("splits at the last separator, and only when both sides are words", () => {
+    const cases: Array<[string, string, string | null, string]> = [
+      // file, who, mood, the character's name
+      ["mira_neutral.png", "mira", "neutral", "Mira"],
+      ["anna_school_smile.png", "anna_school", "smile", "Anna school"],
+      ["mira-smile.png", "mira", "smile", "Mira"],
+      ["Mira smile.png", "Mira", "smile", "Mira"],
+      ["Мира_улыбка.png", "Мира", "улыбка", "Мира"],
+      ["анна_в_школе_грусть.webp", "анна_в_школе", "грусть", "Анна в школе"],
+      ["mira.png", "mira", null, "Mira"],
+      ["mira_.png", "mira_", null, "Mira"],
+      ["mira_2.png", "mira_2", null, "Mira 2"],
+      ["mira (1).png", "mira (1)", null, "Mira (1)"],
+      ["_smile.png", "_smile", null, "Smile"],
+      ["2_smile.png", "2_smile", null, "2 smile"],
+      ["mira__smile.png", "mira", "smile", "Mira"],
+    ];
+    for (const [file, who, mood, name] of cases) {
+      expect(splitPictureName(`assets/images/${file}`), file).toEqual({ who, mood });
+      expect(nameFromFile(`assets/images/${file}`), file).toBe(name);
+    }
+  });
+
+  it("names the expression after the mood", () => {
+    expect(expressionFromFile("a/mira_Smile.png")).toBe("smile");
+    expect(expressionFromFile("a/Мира_улыбка.png")).toBe("ulybka");
+    expect(expressionFromFile("a/mira.png")).toBe("neutral");
+    expect(expressionFromFile("a/mira_2.png")).toBe("neutral");
+    expect(expressionFromFile("a/surprised.png", "surprised")).toBe("surprised");
+  });
+
+  it("offers the other moods of the same name, but none that a character wears", () => {
+    const assets = ["mira_neutral.png", "mira_smile.png", "Mira-Sad.png", "mira_2.png", "mira.png", "mira_school_smile.png", "miranda_smile.png", "mira_smile.webp", "mira_worn.png"]
+      .map((file) => ({ path: `assets/images/${file}`, kind: "image" as const, bytes: 1 }));
+    const project = { characters: { other: { id: "other", display_name: "Other", expressions: { neutral: "assets/images/mira_worn.png" } } } };
+    const offered = siblingPictures(project, [...assets, { path: "assets/audio/mira_laugh.ogg", kind: "audio" as const, bytes: 1 }], "assets/images/mira_neutral.png");
+    expect(offered.map(({ asset, expression }) => [asset.split("/").pop(), expression]).sort()).toEqual([
+      ["Mira-Sad.png", "sad"], ["mira_smile.png", "smile"], ["mira_smile.webp", "smile_2"],
+    ]);
+    expect(siblingPictures(project, assets, "assets/images/mira.png")).toEqual([]);
   });
 });

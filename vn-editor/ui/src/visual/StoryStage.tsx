@@ -1095,7 +1095,7 @@ export function StoryStage({
       {sessionNote && !note && (
         <StageNote
           key={noteKey(sessionNote)}
-          text={sessionNote.text}
+          text={typeof sessionNote.text === "function" ? sessionNote.text() : sessionNote.text}
           action={sessionNote.action}
           onGone={closeSessionNote}
         />

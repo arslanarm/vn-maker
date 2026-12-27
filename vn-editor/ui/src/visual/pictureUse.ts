@@ -2,6 +2,9 @@
  * names the result before the button is released, and the drop does exactly
  * that (board 06). The default comes from the picture itself; Shift switches. */
 import type { Project } from "../gen/Project";
+import type { AssetEntry } from "../api/types";
+import { filterAssets } from "../assets/filter";
+import { slugify, uniqueSlug } from "../project/slug";
 import { cleanAssetName } from "../scene/moments";
 
 export type PictureUse = "background" | "character";
@@ -29,17 +32,28 @@ export function chosenUse(guess: PictureUse, shift: boolean): PictureUse {
   return guess === "background" ? "character" : "background";
 }
 
-/** `assets/images/anna_neutral.png` → "Anna neutral". The whole file name:
- * pictures are never merged into one character by a shared prefix (decision 7). */
+/** `mira_smile.png` → who (`mira`) and the mood (`smile`), split at the last
+ * `_`, `-` or space. A name with nothing before or after it, or without a
+ * letter after it (`mira_2`), has no mood: all of it is the name. */
+export function splitPictureName(asset: string): { who: string; mood: string | null } {
+  const base = cleanAssetName(asset);
+  const parts = /^(.*[^_\-\s])[_\-\s]+([^_\-\s]+)$/su.exec(base);
+  if (!parts || !/\p{L}/u.test(parts[1]) || !/\p{L}/u.test(parts[2])) return { who: base, mood: null };
+  return { who: parts[1].replace(/^[_\-\s]+/, ""), mood: parts[2] };
+}
+
+/** `assets/images/mira_neutral.png` → "Mira"; without a mood, the whole file
+ * name in words. Pictures are never merged into one character by a shared
+ * name (decision 7): a second Mira is a character of its own. */
 export function nameFromFile(asset: string): string {
-  const words = cleanAssetName(asset).replace(/[_\-.]+/g, " ").replace(/\s+/g, " ").trim();
+  const words = splitPictureName(asset).who.replace(/[_\-.]+/g, " ").replace(/\s+/g, " ").trim();
   if (!words) return "Character";
   return words.charAt(0).toLocaleUpperCase() + words.slice(1);
 }
 
 /** A free character id from the file name: lowercase letters, digits and _. */
 export function characterIdFor(project: Pick<Project, "characters">, asset: string): string {
-  let base = cleanAssetName(asset)
+  let base = splitPictureName(asset).who
     .toLowerCase()
     .normalize("NFKD")
     .replace(/[^a-z0-9]+/g, "_")
@@ -51,8 +65,37 @@ export function characterIdFor(project: Pick<Project, "characters">, asset: stri
   return id;
 }
 
-/** The expression a new character gets for its one picture. */
+/** The expression of a new character's first picture when its file names none. */
 export const FIRST_EXPRESSION = "neutral";
+
+/** The expression a picture stands for, from its file name; `whole` is used
+ * when the name has no mood in it. */
+export function expressionFromFile(asset: string, whole = FIRST_EXPRESSION): string {
+  return slugify(splitPictureName(asset).mood ?? whole, FIRST_EXPRESSION);
+}
+
+export interface OfferedPicture {
+  asset: string;
+  expression: string;
+}
+
+const sameName = (who: string) => who.normalize("NFC").toLocaleLowerCase().replace(/[_\-\s]+/g, " ").trim();
+
+/** The other pictures of the one `asset` shows: the same name with another
+ * mood. Pictures that some character already wears are left out. */
+export function siblingPictures(project: Pick<Project, "characters">, assets: AssetEntry[], asset: string): OfferedPicture[] {
+  const own = splitPictureName(asset);
+  if (!own.mood) return [];
+  const worn = new Set(Object.values(project.characters).flatMap((character) => Object.values(character.expressions)));
+  const taken = [expressionFromFile(asset)];
+  return filterAssets(assets, "image", "", "").flatMap(({ path }) => {
+    const other = splitPictureName(path);
+    if (path === asset || worn.has(path) || !other.mood || sameName(other.who) !== sameName(own.who)) return [];
+    const expression = uniqueSlug(other.mood, taken, "expression");
+    taken.push(expression);
+    return [{ asset: path, expression }];
+  });
+}
 
 /** The character who already wears this picture, or a new one named after it. */
 export function characterForPicture(
@@ -64,10 +107,11 @@ export function characterForPicture(
     if (found) return { character: character.id, expression: found[0], created: null };
   }
   const id = characterIdFor(project, asset);
+  const expression = expressionFromFile(asset);
   return {
     character: id,
-    expression: FIRST_EXPRESSION,
-    created: { id, display_name: nameFromFile(asset), expressions: { [FIRST_EXPRESSION]: asset } },
+    expression,
+    created: { id, display_name: nameFromFile(asset), expressions: { [expression]: asset } },
   };
 }
 
