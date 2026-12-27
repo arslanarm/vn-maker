@@ -108,30 +108,47 @@ pub fn into_view(index: usize, scroll: usize, visible: usize) -> usize {
     scroll.clamp((index + 1).saturating_sub(visible), index)
 }
 
+/// Sizes of the bar beside a list (agreed with @designer).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BarSize {
+    pub gap: f32,
+    pub width: f32,
+    pub min_thumb: f32,
+}
+
 /// The bar beside a list that shows only some of its slots: track and thumb.
-/// `None` when all are on the screen. It only shows the place.
+/// `None` when all are on the screen. It only shows the place. Without room to
+/// the right of the list it goes inside the list's edge.
 pub fn scroll_bar(
     list: Area,
-    at: Position,
+    screen: Area,
+    scroll: usize,
     visible: usize,
     count: usize,
-    gap: f32,
-    width: f32,
+    size: BarSize,
 ) -> Option<(Area, Area)> {
     if visible == 0 || visible >= count {
         return None;
     }
+    let right = list.x + list.w;
+    let beside = right + size.gap;
     let track = Area {
-        x: list.x + list.w + gap,
+        x: if beside + size.width <= screen.x + screen.w {
+            beside
+        } else {
+            right.min(screen.x + screen.w) - size.width
+        },
         y: list.y,
-        w: width,
+        w: size.width,
         h: list.h,
     };
-    let slot = track.h / count as f32;
-    let first = at.scroll.min(count - visible);
+    let hidden = count - visible;
+    let h = (track.h * visible as f32 / count as f32)
+        .max(size.min_thumb)
+        .min(track.h);
     let thumb = Area {
-        y: track.y + first as f32 * slot,
-        h: visible as f32 * slot,
+        y: track.y + (track.h - h) * scroll.min(hidden) as f32 / hidden as f32,
+        h,
         ..track
     };
     Some((track, thumb))
@@ -319,11 +336,38 @@ mod tests {
             w: 820.0,
             h: 540.0,
         };
-        assert_eq!(scroll_bar(area, at(0, 0), 9, 9, 8.0, 4.0), None);
-        let (track, top) = scroll_bar(area, at(0, 0), 6, 9, 8.0, 4.0).unwrap();
-        assert_eq!((track.x, track.y, track.h), (1058.0, 100.0, 540.0));
+        let size = BarSize {
+            gap: 8.0,
+            width: 4.0,
+            min_thumb: 24.0,
+        };
+        let bar = |list: Area, scroll, visible, count| {
+            scroll_bar(list, SCREEN, scroll, visible, count, size)
+        };
+        assert_eq!(bar(area, 0, 9, 9), None);
+        let (track, top) = bar(area, 0, 6, 9).unwrap();
+        assert_eq!(
+            (track.x, track.y, track.w, track.h),
+            (1058.0, 100.0, 4.0, 540.0)
+        );
         assert_eq!((top.y, top.h), (100.0, 360.0));
-        let (_, end) = scroll_bar(area, at(8, 3), 6, 9, 8.0, 4.0).unwrap();
+        let (_, end) = bar(area, 3, 6, 9).unwrap();
         assert!((end.y + end.h - 640.0).abs() < 0.01);
+
+        // One slot of many: the thumb stays big enough and inside the track.
+        let one = Area { h: 52.0, ..area };
+        let (track, first) = bar(one, 0, 1, 9).unwrap();
+        let (_, last) = bar(one, 8, 1, 9).unwrap();
+        assert_eq!((first.y, first.h, last.h), (track.y, 24.0, 24.0));
+        assert!((last.y + last.h - track.y - track.h).abs() < 0.01);
+
+        // No room beside the list: inside its edge, never off the screen.
+        let wide = Area {
+            x: 10.0,
+            w: 1265.0,
+            ..area
+        };
+        let (track, _) = bar(wide, 0, 6, 9).unwrap();
+        assert_eq!(track.x + track.w, 1275.0);
     }
 }

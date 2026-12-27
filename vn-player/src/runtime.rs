@@ -13700,18 +13700,40 @@ fn draw_slot_scroll_bar(
         w: first.w,
         h: last.y + last.h - first.y,
     };
-    let at = crate::slot_list::Position {
-        selected: scroll,
-        scroll,
+    let size = crate::slot_list::BarSize {
+        gap: layout.w(8.0),
+        width: layout.w(4.0),
+        min_thumb: layout.h(24.0),
     };
-    let (gap, width) = (layout.w(8.0), layout.w(4.0));
-    let Some((track, thumb)) =
-        crate::slot_list::scroll_bar(list, at, rects.len(), count, gap, width)
-    else {
+    let bar = crate::slot_list::scroll_bar(list, layout.area, scroll, rects.len(), count, size);
+    let Some((track, thumb)) = bar else {
         return;
     };
-    for (part, opacity) in [(track, 0.25), (thumb, 0.8)] {
-        draw_rectangle(part.x, part.y, part.w, part.h, with_opacity(color, opacity));
+    for (part, opacity) in [(track, 0.25), (thumb, 0.7)] {
+        draw_capsule(part, with_opacity(color, opacity));
+    }
+}
+
+/// An upright bar with round ends. One fan of triangles, so that a see-through
+/// colour has no darker seams.
+fn draw_capsule(area: Area, color: Color) {
+    const STEPS: usize = 8;
+    let r = area.w * 0.5;
+    let middle = vec2(area.x + r, area.y + area.h * 0.5);
+    let point = |index: usize| {
+        // Two half circles of STEPS + 1 points: the top one, then the bottom one.
+        let index = index % (2 * STEPS + 2);
+        let bottom = index > STEPS;
+        let turn = std::f32::consts::PI * (index - usize::from(bottom)) as f32 / STEPS as f32;
+        let y = if bottom {
+            area.y + area.h - r
+        } else {
+            area.y + r
+        };
+        vec2(middle.x - r * turn.cos(), y - r * turn.sin())
+    };
+    for index in 0..2 * STEPS + 2 {
+        draw_triangle(middle, point(index), point(index + 1), color);
     }
 }
 
