@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "../gen/Project";
 import type { Step } from "../gen/Step";
-import { cycleHit, dropOnMoment, hitsAt, outlineRect, placeCharacter, placeInsert, placementAt, positionFor, reachOf, remapLineSelection, setupEnd } from "./storyElements";
+import { answerHits, cycleHit, dropOnMoment, hitsAt, outlineRect, placeCharacter, placeInsert, placementAt, positionFor, reachOf, remapLineSelection, setupEnd, storyTarget } from "./storyElements";
 import type { VisualElementHit } from "./types";
 
 const hits: VisualElementHit[] = [
@@ -211,5 +211,43 @@ describe("dropping from the shelf", () => {
     expect(placementAt(project(steps), "s", 1, "mars")).toEqual({ x: 0.18, y: 0.92, scale: 2 });
     expect(placementAt(project(steps), "s", 2, "mars")).toEqual({ x: 0.4, y: 1, scale: 1 });
     expect(placementAt(project(steps), "s", 2, "anna")).toBeNull();
+  });
+});
+
+describe("answer buttons when conditions hide answers (#pgk9hyws)", () => {
+  const rect = { x: 0.2, y: 0.3, w: 0.6, h: 0.1 };
+  /** The buttons a player draws for the answers with these numbers. */
+  const drawn = (shown: number[], field: (index: number) => string | undefined): VisualElementHit[] => [
+    { id: "game.choices", source: "theme", rect },
+    ...shown.map((index, place) => ({ id: `game.choice.${place}`, source: "theme" as const, child_of: "game.choices", rect, field: field(index) })),
+  ];
+  const homes = {
+    step: (index: number) => `options[${index}].label`,
+    "scene end": (index: number) => `exit.options[${index}].text`,
+  };
+  const answersOf = (hits: VisualElementHit[]) =>
+    answerHits(hits).flatMap((hit) => {
+      const target = storyTarget(hit);
+      return target?.kind === "answer" ? [[target.index, hit.answer_place]] : [];
+    });
+
+  for (const [home, field] of Object.entries(homes)) {
+    it(`${home}: each button is the answer its field names, and keeps its place`, () => {
+      expect(answersOf(drawn([0, 1, 2], field))).toEqual([[0, 0], [1, 1], [2, 2]]);
+      expect(answersOf(drawn([1, 2], field))).toEqual([[1, 0], [2, 1]]);
+      expect(answersOf(drawn([0, 2], field))).toEqual([[0, 0], [2, 1]]);
+      expect(answersOf(drawn([2], field))).toEqual([[2, 0]]);
+    });
+  }
+
+  it("a button without a readable field is not an answer, whatever its id says", () => {
+    expect(answersOf(drawn([0, 1], () => undefined))).toEqual([]);
+    expect(answersOf(drawn([0, 1], () => "options[].label"))).toEqual([]);
+    expect(answersOf(drawn([0, 1], (index) => (index === 0 ? undefined : homes.step(index))))).toEqual([[1, 1]]);
+  });
+
+  it("leaves everything else as the player reported it", () => {
+    expect(answerHits(hits)).toEqual(hits);
+    expect(answerHits(drawn([], homes.step)).map((hit) => hit.id)).toEqual(["game.choices"]);
   });
 });

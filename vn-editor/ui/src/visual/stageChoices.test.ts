@@ -3,6 +3,7 @@ import type { Project } from "../gen/Project";
 import {
   addAnswer,
   answerIndex,
+  answerInNote,
   answers,
   answerToNewScene,
   buttonsOf,
@@ -56,6 +57,10 @@ describe("which choice a button belongs to", () => {
     expect(choiceHome(project, "a", "missing", "options[0].label")).toBeNull();
     expect(answerIndex("exit.options[12].text")).toBe(12);
     expect(answerIndex(undefined)).toBeNull();
+    // Anything but an answer's words names no answer.
+    for (const field of ["", "options", "options[].label", "options[x].label", "options[1]", "options[1].text", "exit.options[1].label", "views[0].options[1].label"]) {
+      expect(answerIndex(field), field).toBeNull();
+    }
   });
 
   it("lists answers with where they lead", () => {
@@ -194,5 +199,28 @@ describe("which choice the stage's answers belong to (QA D8)", () => {
     expect(buttonsOf(c2, other)).toEqual({ mine: [], foreign: true });
     expect(buttonsOf(null, other)).toEqual({ mine: [], foreign: true });
     expect(buttonsOf(c2, [])).toEqual({ mine: [], foreign: false });
+  });
+});
+
+describe("the words of an answer in a note", () => {
+  it("quotes a short answer in full, without formatting tags", () => {
+    expect(answerInNote("Say hello")).toEqual({ text: "Say hello" });
+    expect(answerInNote(" {b}Say{/b}  {color=#ff0000}hello{/color} {{now} ")).toEqual({ text: "Say hello {now}" });
+    expect(answerInNote("a".repeat(32))).toEqual({ text: "a".repeat(32) });
+  });
+
+  it("cuts a long one at a word and keeps the whole text apart", () => {
+    const long = "Привет! Давно не виделись, как ты поживаешь?";
+    expect(answerInNote(long)).toEqual({ text: "Привет! Давно не виделись, как…", full: long });
+    // A word that ends right at the limit stays; no comma before "…".
+    expect(answerInNote(`${"a".repeat(15)} ${"b".repeat(16)} c`)?.text).toBe(`${"a".repeat(15)} ${"b".repeat(16)}…`);
+    expect(answerInNote(`${"a".repeat(20)}, ${"b".repeat(20)}`)?.text).toBe(`${"a".repeat(20)}…`);
+    // One long word, or a language without spaces; an emoji is never halved.
+    expect(answerInNote("好".repeat(40))?.text).toBe(`${"好".repeat(32)}…`);
+    expect(answerInNote("🙂".repeat(40))?.text).toBe(`${"🙂".repeat(32)}…`);
+  });
+
+  it("has nothing to quote without words", () => {
+    for (const text of ["", "   ", "{b}{/b}"]) expect(answerInNote(text)).toBeNull();
   });
 });

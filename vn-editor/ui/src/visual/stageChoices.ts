@@ -64,9 +64,10 @@ export function buttonsOf<T extends { home: ChoiceHome | null }>(home: ChoiceHom
   return { mine, foreign: mine.length < buttons.length };
 }
 
-/** Which answer a button is, from the same field. */
+/** Which answer of the choice a button is, from the same field. Null when the
+ * field is missing or is not an answer's words. */
 export function answerIndex(field: string | undefined): number | null {
-  const match = field ? /options\[(\d+)\]/.exec(field) : null;
+  const match = field ? /^(?:options\[(?=\d+\]\.label$)|exit\.options\[(?=\d+\]\.text$))(\d+)\]/.exec(field) : null;
   return match ? Number(match[1]) : null;
 }
 
@@ -186,9 +187,30 @@ export function setAnswerCondition(project: Project, home: ChoiceHome, index: nu
   );
 }
 
+/** An answer's words without their formatting tags, on one line. */
+export function plainAnswer(text: string): string {
+  return text.replace(/\{\{/g, "\u0000").replace(/\{[^}]*\}/g, "").replace(/\u0000/g, "{").replace(/\s+/g, " ").trim();
+}
+
+/** The longest answer a note quotes in full. */
+const NOTE_ANSWER_MAX = 32;
+
+/** An answer's words in a note: cut at a word, with "…". `full` is set only
+ * when they were cut. Null for an answer without words. */
+export function answerInNote(text: string): { text: string; full?: string } | null {
+  const full = plainAnswer(text);
+  if (!full) return null;
+  const letters = Array.from(full);
+  if (letters.length <= NOTE_ANSWER_MAX) return { text: full };
+  // One letter more shows whether the last word ends right at the limit.
+  const head = letters.slice(0, NOTE_ANSWER_MAX + 1).join("");
+  const words = /\s/.test(head) ? head.replace(/\s+\S*$/, "") : letters.slice(0, NOTE_ANSWER_MAX).join("");
+  return { text: `${words.replace(/[\s,;:–—-]+$/, "") || words}…`, full };
+}
+
 /** A title for the scene an answer opens: the answer's words, short. */
 export function newSceneTitle(answer: string, taken: string[], fallback: string): string {
-  const plain = answer.replace(/\{\{/g, "\u0000").replace(/\{[^}]*\}/g, "").replace(/\u0000/g, "{").replace(/\s+/g, " ").trim();
+  const plain = plainAnswer(answer);
   const words = plain.length > 40 ? `${plain.slice(0, 39).replace(/\s+\S*$/, "")}…` : plain;
   const base = words || fallback;
   const used = new Set(taken.map((title) => title.toLocaleLowerCase()));

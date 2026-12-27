@@ -1,4 +1,4 @@
-/** How long a note on the stage stays ("Answer removed. Undo", "Changed in
+/** How long a note on the stage stays ("Answer “Yes” removed. Undo", "Changed in
  * every scene. Undo", …). It must stay long enough to reach its button. */
 
 /** A note never goes before this. */
