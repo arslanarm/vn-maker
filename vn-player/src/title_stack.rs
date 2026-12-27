@@ -60,15 +60,9 @@ pub fn clear_of_heading(
     if stack.count == 0 {
         return stack;
     }
-    let in_column = |block: &&Area| block.x < stack.x + stack.w && stack.x < block.x + block.w;
-    let mut blocks: Vec<Area> = heading.blocks.iter().filter(in_column).copied().collect();
-    if !blocks.is_empty() {
-        blocks.extend(heading.divider);
-    }
+    let mut blocks = blocks_in_column(&stack, heading);
     let bottom = stack.y + stack.height();
-    let covers = blocks
-        .iter()
-        .any(|block| stack.y + EPSILON < block.y + block.h && block.y + EPSILON < bottom);
+    let covers = covers(&stack, heading);
     let on_screen = stack.y >= screen.y - EPSILON && bottom <= screen.y + screen.h + EPSILON;
     if !covers && on_screen {
         return stack;
@@ -90,6 +84,24 @@ pub fn clear_of_heading(
         y: stack.y.clamp(top, lowest),
         ..fitted
     }
+}
+
+/// Whether the stack lies over a part of the heading.
+pub fn covers(stack: &Stack, heading: &TitleHeading) -> bool {
+    let bottom = stack.y + stack.height();
+    blocks_in_column(stack, heading)
+        .iter()
+        .any(|block| stack.y + EPSILON < block.y + block.h && block.y + EPSILON < bottom)
+}
+
+/// The parts of the heading above or below the stack.
+fn blocks_in_column(stack: &Stack, heading: &TitleHeading) -> Vec<Area> {
+    let in_column = |block: &&Area| block.x < stack.x + stack.w && stack.x < block.x + block.w;
+    let mut blocks: Vec<Area> = heading.blocks.iter().filter(in_column).copied().collect();
+    if !blocks.is_empty() {
+        blocks.extend(heading.divider);
+    }
+    blocks
 }
 
 /// Top and height of the free band for a stack `wanted` px tall: the lowest

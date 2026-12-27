@@ -1,0 +1,329 @@
+//! The save and load screens' slots: how many fit under the heading, where they
+//! are and how they scroll (#rrfjbpt9). Pure rules: `runtime::slot_rects` turns
+//! the list into rectangles for drawing and input.
+use crate::layout::Area;
+use crate::title_stack::{clear_of_heading, covers, Stack, StackLimits, TitleHeading};
+
+/// Rounding must not count as leaving the room.
+const EPSILON: f32 = 0.01;
+
+/// What a menu's buttons must keep clear of: the heading, and for a list the
+/// lowest line it may reach (above the hint).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MenuRoom {
+    pub heading: TitleHeading,
+    pub bottom: f32,
+}
+
+/// The list as it is when it covers no part of the heading. Otherwise it moves
+/// down under it; when it is too tall for that, first the gaps shrink, then
+/// fewer slots are shown (the rest scroll). A slot keeps its height. When not
+/// even one fits, that one covers the heading: saving nowhere is worse.
+pub fn fit_list(list: Stack, room: &MenuRoom, screen: Area, limits: StackLimits) -> Stack {
+    if list.count == 0 || !covers(&list, &room.heading) {
+        return list;
+    }
+    let limits = StackLimits {
+        min_item_h: list.item_h,
+        least_item_h: list.item_h,
+        ..limits
+    };
+    let band = Area {
+        h: room.bottom + limits.screen_margin - screen.y,
+        ..screen
+    };
+    let centre = list.y + list.height() * 0.5;
+    for count in (1..=list.count).rev() {
+        let mut fewer = Stack { count, ..list };
+        fewer.y = centre - fewer.height() * 0.5;
+        let fitted = clear_of_heading(fewer, &room.heading, band, limits);
+        let whole = fitted.item_h + EPSILON >= list.item_h
+            && fitted.y + fitted.height() <= room.bottom + EPSILON;
+        if whole && !covers(&fitted, &room.heading) {
+            return fitted;
+        }
+    }
+    let lowest = room.bottom.min(screen.y + screen.h) - list.item_h;
+    Stack {
+        y: lowest.max(screen.y),
+        count: 1,
+        ..list
+    }
+}
+
+/// The selected slot and the first one shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Position {
+    pub selected: usize,
+    pub scroll: usize,
+}
+
+/// One frame of input over the slots.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SlotInput {
+    /// The slot a navigation key moves to.
+    pub focus: Option<usize>,
+    /// Slots to scroll by; negative is up.
+    pub wheel: i32,
+    /// The place under a pointer that leads (not one resting while keys are used).
+    pub hovered: Option<usize>,
+}
+
+/// Keys bring their slot into view. The wheel moves the slots, never the other
+/// way round: a selection that leaves the view goes to the nearest enabled slot
+/// in it, or stays behind when there is none. The pointer has the last word.
+pub fn step(at: Position, input: SlotInput, visible: usize, enabled: &[bool]) -> Position {
+    let count = enabled.len();
+    let visible = visible.clamp(1, count.max(1));
+    let max_scroll = count.saturating_sub(visible);
+    let mut selected = at.selected.min(count.saturating_sub(1));
+    let mut scroll = at.scroll.min(max_scroll);
+    if let Some(focus) = input.focus {
+        selected = focus;
+        scroll = into_view(focus, scroll, visible).min(max_scroll);
+    }
+    if input.wheel != 0 {
+        scroll = scroll
+            .saturating_add_signed(input.wheel as isize)
+            .min(max_scroll);
+        if !in_view(selected, scroll, visible) {
+            selected = (scroll..scroll + visible)
+                .filter(|index| enabled.get(*index).copied().unwrap_or(false))
+                .min_by_key(|index| index.abs_diff(selected))
+                .unwrap_or(selected);
+        }
+    }
+    if let Some(local) = input.hovered.filter(|local| *local < visible) {
+        selected = scroll + local;
+    }
+    Position { selected, scroll }
+}
+
+pub fn in_view(index: usize, scroll: usize, visible: usize) -> bool {
+    (scroll..scroll + visible).contains(&index)
+}
+
+/// The scroll nearest to `scroll` that shows the slot.
+pub fn into_view(index: usize, scroll: usize, visible: usize) -> usize {
+    scroll.clamp((index + 1).saturating_sub(visible), index)
+}
+
+/// The bar beside a list that shows only some of its slots: track and thumb.
+/// `None` when all are on the screen. It only shows the place.
+pub fn scroll_bar(
+    list: Area,
+    at: Position,
+    visible: usize,
+    count: usize,
+    gap: f32,
+    width: f32,
+) -> Option<(Area, Area)> {
+    if visible == 0 || visible >= count {
+        return None;
+    }
+    let track = Area {
+        x: list.x + list.w + gap,
+        y: list.y,
+        w: width,
+        h: list.h,
+    };
+    let slot = track.h / count as f32;
+    let first = at.scroll.min(count - visible);
+    let thumb = Area {
+        y: track.y + first as f32 * slot,
+        h: visible as f32 * slot,
+        ..track
+    };
+    Some((track, thumb))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCREEN: Area = Area {
+        x: 0.0,
+        y: 0.0,
+        w: 1280.0,
+        h: 720.0,
+    };
+    const LIMITS: StackLimits = StackLimits {
+        heading_margin: 8.0,
+        screen_margin: 12.0,
+        min_gap: 6.0,
+        min_item_h: 52.0,
+        least_item_h: 52.0,
+    };
+
+    /// A heading whose line ends at `line`, and a hint that leaves `bottom`.
+    fn room(line: f32, bottom: f32) -> MenuRoom {
+        let area = |y: f32, w: f32, h: f32| Area {
+            x: (1280.0 - w) / 2.0,
+            y,
+            w,
+            h,
+        };
+        MenuRoom {
+            heading: TitleHeading {
+                blocks: vec![area(0.0, 300.0, line - 10.0), area(line - 1.0, 1280.0, 1.0)],
+                divider: None,
+            },
+            bottom,
+        }
+    }
+
+    fn list(count: usize) -> Stack {
+        let mut made = Stack {
+            x: 230.0,
+            y: 0.0,
+            w: 820.0,
+            count,
+            item_h: 52.0,
+            gap: 12.0,
+        };
+        made.y = 360.0 - made.height() / 2.0;
+        made
+    }
+
+    #[test]
+    fn a_list_clear_of_the_heading_keeps_its_place_even_over_the_hint() {
+        assert_eq!(
+            fit_list(list(8), &room(87.0, 670.0), SCREEN, LIMITS),
+            list(8)
+        );
+        assert_eq!(
+            fit_list(list(8), &room(87.0, 400.0), SCREEN, LIMITS),
+            list(8)
+        );
+    }
+
+    #[test]
+    fn it_moves_then_closes_the_gaps_then_shows_fewer() {
+        let moved = fit_list(list(9), &room(87.0, 670.0), SCREEN, LIMITS);
+        assert_eq!((moved.y, moved.gap, moved.count), (95.0, 12.0, 9));
+
+        let closer = fit_list(list(9), &room(130.0, 670.0), SCREEN, LIMITS);
+        assert_eq!((closer.y, closer.count, closer.item_h), (138.0, 9, 52.0));
+        assert!((6.0..12.0).contains(&closer.gap), "{closer:?}");
+        assert!((closer.y + closer.height() - 670.0).abs() < 0.01);
+
+        let fewer = fit_list(list(9), &room(170.0, 670.0), SCREEN, LIMITS);
+        assert_eq!((fewer.y, fewer.count, fewer.item_h), (178.0, 8, 52.0));
+        assert!((6.0..12.0).contains(&fewer.gap), "{fewer:?}");
+    }
+
+    #[test]
+    fn one_slot_is_always_whole_and_on_the_screen() {
+        let one = fit_list(list(9), &room(640.0, 670.0), SCREEN, LIMITS);
+        assert_eq!((one.y, one.count, one.item_h), (618.0, 1, 52.0));
+        // Not even the hint leaves room.
+        let one = fit_list(list(9), &room(700.0, 20.0), SCREEN, LIMITS);
+        assert_eq!((one.y, one.count), (0.0, 1));
+    }
+
+    fn at(selected: usize, scroll: usize) -> Position {
+        Position { selected, scroll }
+    }
+
+    fn wheel(by: i32) -> SlotInput {
+        SlotInput {
+            wheel: by,
+            ..Default::default()
+        }
+    }
+
+    /// The input rule before #rrfjbpt9: the view followed the selection back.
+    fn old_wheel(at: Position, by: i32, visible: usize, count: usize) -> Position {
+        let max = count - visible;
+        let scroll = at.scroll.saturating_add_signed(by as isize).min(max);
+        Position {
+            scroll: into_view(at.selected, scroll, visible).min(max),
+            ..at
+        }
+    }
+
+    #[test]
+    fn the_wheel_reaches_the_last_slot_and_comes_back() {
+        assert_eq!(old_wheel(at(0, 0), 1, 6, 9), at(0, 0), "the old bug");
+        for (visible, by) in [(6, 1), (1, 1), (4, 2)] {
+            let all = [true; 9];
+            let mut now = at(0, 0);
+            for _ in 0..9 {
+                now = step(now, wheel(by), visible, &all);
+                assert!(in_view(now.selected, now.scroll, visible));
+            }
+            assert_eq!(now.scroll, 9 - visible);
+            for _ in 0..9 {
+                now = step(now, wheel(-by), visible, &all);
+                assert!(in_view(now.selected, now.scroll, visible));
+            }
+            assert_eq!(now.scroll, 0);
+        }
+    }
+
+    #[test]
+    fn a_selection_left_behind_goes_to_the_nearest_filled_slot() {
+        let some = [true, false, false, true, true, false, false, false, false];
+        assert_eq!(step(at(0, 0), wheel(1), 4, &some), at(3, 1));
+        // None in view: the list scrolls all the same and nothing pulls it back.
+        let first = [true, false, false, false, false, false];
+        let gone = step(at(0, 0), wheel(1), 3, &first);
+        assert_eq!(gone, at(0, 1));
+        assert_eq!(step(gone, SlotInput::default(), 3, &first), gone);
+        assert_eq!(step(gone, wheel(1), 3, &first), at(0, 2));
+        let empty = [false; 9];
+        let mut now = at(0, 0);
+        for _ in 0..9 {
+            now = step(now, wheel(1), 6, &empty);
+        }
+        assert_eq!(now.scroll, 3);
+    }
+
+    #[test]
+    fn a_resting_pointer_gets_the_slot_that_scrolls_under_it() {
+        let over = SlotInput {
+            wheel: 1,
+            hovered: Some(0),
+            ..Default::default()
+        };
+        let mut now = at(0, 0);
+        for turn in 1..=3 {
+            now = step(now, over, 6, &[true; 9]);
+            assert_eq!(now, at(turn, turn));
+            let still = SlotInput { wheel: 0, ..over };
+            assert_eq!(step(now, still, 6, &[true; 9]), now, "no flicker");
+        }
+    }
+
+    #[test]
+    fn keys_bring_their_slot_into_view() {
+        let to = |index| SlotInput {
+            focus: Some(index),
+            ..Default::default()
+        };
+        let mut now = at(0, 0);
+        for index in 1..9 {
+            now = step(now, to(index), 6, &[true; 9]);
+            assert_eq!(now.selected, index);
+            assert!(in_view(index, now.scroll, 6));
+        }
+        assert_eq!(now, at(8, 3));
+        assert_eq!(step(now, to(0), 6, &[true; 9]), at(0, 0));
+    }
+
+    #[test]
+    fn the_bar_shows_only_when_slots_are_hidden() {
+        let area = Area {
+            x: 230.0,
+            y: 100.0,
+            w: 820.0,
+            h: 540.0,
+        };
+        assert_eq!(scroll_bar(area, at(0, 0), 9, 9, 8.0, 4.0), None);
+        let (track, top) = scroll_bar(area, at(0, 0), 6, 9, 8.0, 4.0).unwrap();
+        assert_eq!((track.x, track.y, track.h), (1058.0, 100.0, 540.0));
+        assert_eq!((top.y, top.h), (100.0, 360.0));
+        let (_, end) = scroll_bar(area, at(8, 3), 6, 9, 8.0, 4.0).unwrap();
+        assert!((end.y + end.h - 640.0).abs() < 0.01);
+    }
+}

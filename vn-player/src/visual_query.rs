@@ -104,12 +104,15 @@ pub struct VisualElementRect {
     pub values: Option<serde_json::Value>,
 }
 
-/// The texts `draw_title` writes, each in its own font and size.
+/// The texts whose real size the geometry needs, each in its own font and size:
+/// those `draw_title` writes, and a menu's heading and hint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TitleText {
     Title,
     Subtitle,
     Version,
+    MenuHeading,
+    MenuHint,
 }
 
 /// What the running player adds to the pure geometry. Everything is optional so
@@ -328,6 +331,75 @@ pub fn title_heading(
     crate::title_stack::TitleHeading {
         blocks,
         divider: title_divider_area(theme, layout),
+    }
+}
+
+/// The line under a menu's heading, as wide as the screen.
+pub fn menu_line_area(layout: &UiLayout) -> Area {
+    let area = layout.area;
+    Area {
+        x: area.x,
+        y: area.y + area.h * 0.12,
+        w: area.w,
+        h: 1.0,
+    }
+}
+
+/// The room of the save and load screens' slot list: under the heading and its
+/// line, and above the hint (`slot_list`). `load` picks the screen's texts.
+#[allow(clippy::type_complexity)]
+pub fn slots_room(
+    theme: &Theme,
+    layout: &UiLayout,
+    load: bool,
+    measure: Option<&dyn Fn(TitleText, &str) -> NameMetrics>,
+) -> crate::slot_list::MenuRoom {
+    let strings = &theme.strings;
+    let (heading, hint) = if load {
+        (&strings.headings.load_game, &strings.hints.load)
+    } else {
+        (&strings.headings.save_game, &strings.hints.save)
+    };
+    let area = layout.area;
+    // The letters from their top to their bottom, for a text on `baseline`.
+    let ink = |kind: TitleText, text: &str, size: f64, baseline: f32| {
+        let size = layout.font_size(size) as f32;
+        let metrics = measure.map_or(
+            NameMetrics {
+                width: label_width(text, size),
+                ascent: size,
+                descent: size * 0.25,
+            },
+            |measure| measure(kind, text),
+        );
+        Area {
+            x: area.x + (area.w - metrics.width) * 0.5,
+            y: baseline - metrics.ascent,
+            w: metrics.width.max(1.0),
+            h: (metrics.ascent + metrics.descent).max(1.0),
+        }
+    };
+    let mut blocks = vec![menu_line_area(layout)];
+    if !heading.trim().is_empty() {
+        let size = theme.menus.heading.size;
+        let baseline = area.y + area.h * 0.1;
+        blocks.push(ink(TitleText::MenuHeading, heading, size, baseline));
+    }
+    let end = area.y + area.h;
+    let bottom = if hint.trim().is_empty() {
+        end - layout.h(crate::runtime::MENU_SCREEN_MARGIN)
+    } else {
+        let size = theme.menus.hint.size;
+        let baseline = end - layout.h(24.0);
+        ink(TitleText::MenuHint, hint, size, baseline).y
+            - layout.h(crate::runtime::MENU_TEXT_MARGIN)
+    };
+    crate::slot_list::MenuRoom {
+        heading: crate::title_stack::TitleHeading {
+            blocks,
+            divider: None,
+        },
+        bottom,
     }
 }
 
@@ -3474,6 +3546,8 @@ mod tests {
                 TitleText::Title => &theme.title.title_text,
                 TitleText::Subtitle => &theme.title.subtitle_text,
                 TitleText::Version => &theme.title.version_label.style,
+                TitleText::MenuHeading => &theme.menus.heading,
+                TitleText::MenuHint => &theme.menus.hint,
             };
             let size = layout.font_size(style.size) as f32;
             NameMetrics {
@@ -5835,6 +5909,35 @@ mod tests {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /// Without pages the editor frames no slots, so no frame can stand apart
+    /// from the slots the player draws (#rrfjbpt9).
+    #[test]
+    fn without_pages_there_are_no_slot_frames_to_drift() {
+        let project = demo_project();
+        for layout in [
+            vn_core::theme::SaveLayout::List,
+            vn_core::theme::SaveLayout::Grid,
+        ] {
+            let mut theme = Theme::default();
+            theme.save_slots.layout = layout;
+            for screen in ["save", "load"] {
+                let snap = visual_query(
+                    &theme,
+                    &project,
+                    None,
+                    screen,
+                    screen,
+                    (1280.0, 720.0),
+                    VisualOp::Rects,
+                    None,
+                    None,
+                    None,
+                );
+                assert!(!snap.elements.iter().any(|e| e.id.starts_with("save.")));
             }
         }
     }
