@@ -393,7 +393,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                 })}
               </div>
             )}
-            <div className="v2-next" data-testid="moment-next" data-ending={ending.kind}>
+            <div className={`v2-next${ending.earlier.length ? " with-earlier" : ""}`} data-testid="moment-next" data-ending={ending.kind}>
               {onSelectEnding ? (
                 <button type="button" className="v2-next-ending" data-testid="moment-ending" title={t("stage.ending")} onClick={onSelectEnding}>
                   {endingTitle}

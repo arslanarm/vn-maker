@@ -125,6 +125,15 @@ for (const lang of ["en", "ru"] as const) {
     await expect(earlier.getByTestId("moment-earlier-hallway")).toBeVisible();
     await expect(earlier.getByTestId("moment-gone-way")).toHaveText(d["strip.sceneDeleted"]);
     await expect(page.getByTestId("moment-earlier-more")).toHaveText(d["strip.andMore"].replace("{count}", "1"));
+    // In a low 1280×720 window the strip does not cut them off: every way out
+    // stays inside the strip's height (it scrolls sideways instead).
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect.poll(() => page.evaluate(() => {
+      const strip = document.querySelector('[data-testid="strip-moments"]')!.getBoundingClientRect();
+      const ways = [...document.querySelectorAll('[data-testid="moment-next"] [data-testid^="moment-"]')].map((node) => node.getBoundingClientRect()).filter((rect) => rect.width > 0);
+      return ways.length > 0 && ways.every((way) => way.top >= strip.top - 1 && way.bottom <= strip.bottom + 1);
+    })).toBe(true);
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     // Clicking the words still opens how the scene ends.
     await heading.click();
@@ -136,7 +145,7 @@ for (const lang of ["en", "ru"] as const) {
     const long = "This line is much too long to fit on a card of the strip";
     const all: Array<[Step, string, string]> = [
       [{ id: "s1", type: "background", asset: "assets/images/bg_hallway.png" }, d["strip.add.background"], "bg hallway"],
-      [{ id: "s1b", type: "background", asset: null }, d["strip.add.background"], d["card.notChosen"]],
+      [{ id: "s1b", type: "background", asset: "" }, d["strip.add.background"], d["card.notChosen"]],
       [{ id: "s2", type: "show", character: "anna", expression: "smile", position: "center" }, d["strip.add.show"], "· smile"],
       [{ id: "s3", type: "line", speaker: "anna", text: "Nice view" }, d["strip.add.line"], ": Nice view"],
       [{ id: "s3b", type: "line", text: "" }, d["strip.add.line"], d["card.emptyLine"]],
