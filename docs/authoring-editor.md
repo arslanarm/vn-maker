@@ -138,9 +138,10 @@ after the file. The panel opens on the character, so you can type a better name.
 
 Name pictures `name_expression` (`mira_neutral`, `mira_smile`): the first one you
 use makes Mira with the expression `neutral`, and the editor offers the others as
-her expressions. `-` or a space works like `_`. A two-word name stays whole if it has no other pictures: `old_man` alone becomes
-"Old man" with the expression `neutral`. If the project already has a Mira, a new
-character from `mira_sad` is called "Mira sad", so you can tell the two apart.
+her expressions. `-` or a space works like `_`. A two-word name stays whole if it
+has no other pictures: `old_man` alone becomes "Old man" with the expression
+`neutral`. If the project already has a Mira, a new character from `mira_sad` is
+called "Mira sad", so you can tell the two apart.
 
 An opaque picture shaped like the stage becomes the background from this moment
 on. Hold **Shift** while dragging to use the picture the other way (or while
