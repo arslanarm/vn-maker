@@ -2722,6 +2722,7 @@ pub(crate) fn title_actions(
 /// and its margins, in reference pixels (agreed with @designer, #d6kzudmv).
 const TITLE_MIN_GAP: f64 = 6.0;
 const TITLE_MIN_ITEM_H: f64 = 36.0;
+const TITLE_LEAST_ITEM_H: f64 = 24.0;
 const TITLE_MIN_TEXT: f64 = 14.0;
 const TITLE_HEADING_MARGIN: f64 = 8.0;
 const TITLE_SCREEN_MARGIN: f64 = 12.0;
@@ -2792,6 +2793,7 @@ pub(crate) fn title_rects(
         screen_margin: layout.h(TITLE_SCREEN_MARGIN),
         min_gap: layout.h(TITLE_MIN_GAP),
         min_item_h: layout.h(TITLE_MIN_ITEM_H),
+        least_item_h: layout.h(TITLE_LEAST_ITEM_H),
     };
     let fitted = clear_of_heading(stack, heading, layout.area, limits);
     if fitted != stack {

@@ -1669,7 +1669,8 @@
         }
         // vn-player's `title_stack::clear_of_heading`, in px of a 720-high
         // stage: buttons that cover the heading or leave the screen move into
-        // the room under it; first the gaps shrink, then the buttons.
+        // the room under it; first the gaps shrink, then the buttons. With no
+        // room for a label left (24 px) they cover the heading instead.
         function clearOfHeading(stack, blocks, divider) {
           const height = (s) => s.count * s.h + (s.count - 1) * s.gap;
           const inColumn = blocks.filter((block) => block.x < stack.x + stack.w && stack.x < block.x + block.w);
@@ -1699,6 +1700,10 @@
               const scale = Math.min(1, room / least);
               fitted.gap = minGap * scale;
               fitted.h = scale < 1 ? minH * scale : (room - gaps * minGap) / stack.count;
+              if (fitted.h + 0.01 < Math.min(stack.h, 24)) {
+                const small = Math.min(1, 696 / least);
+                return Object.assign(fitted, { gap: minGap * small, h: minH * small, y: Math.max(12, Math.min(band[0], 708 - least * small)) });
+              }
             }
           }
           fitted.y = Math.min(Math.max(stack.y, band[0]), Math.max(band[0], band[0] + room - height(fitted)));
