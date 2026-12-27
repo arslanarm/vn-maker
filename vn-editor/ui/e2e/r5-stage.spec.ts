@@ -93,7 +93,12 @@ test("drag a character without selecting first, then undo in one step", async ({
   await expect(page.getByLabel("Place X")).not.toHaveValue("50");
   // The game itself follows while the button is down.
   const sprite = page.frameLocator('[data-testid="preview-frame"]').locator('[data-sprite="anna"]');
-  await expect.poll(async () => (await sprite.boundingBox())!.x + (await sprite.boundingBox())!.width / 2).toBeLessThan(before.feetX - 60);
+  // On a slow computer another player may take the stage now: for a moment she
+  // is not there to be measured (what it shows then: slow-player.spec.ts).
+  await expect.poll(async () => {
+    const box = await sprite.boundingBox();
+    return box ? box.x + box.width / 2 : Number.POSITIVE_INFINITY;
+  }).toBeLessThan(before.feetX - 60);
   expect((await shown(page))[0].position).toBe("center");
   await page.mouse.up();
   const moved = (await shown(page))[0].position as { x: number; y: number };

@@ -83,6 +83,7 @@ for (const locale of ["en", "ru"] as const) {
       if (dragged) await expect(still).toHaveAttribute("src", /qb_off=/);
       else await expect(still).not.toHaveAttribute("src", /qb_off=/);
       await expect(still).toHaveAttribute("data-preview-ready", "1");
+      await expect(overlay).toHaveAttribute("data-visual-supported", "1");
       await expect(selected).toHaveAttribute("data-visual-element-id", "game.quick.inline");
     };
     const dragBar = async (dx: number, dy: number) => {
@@ -108,13 +109,15 @@ for (const locale of ["en", "ru"] as const) {
     await expect(standsAt.getByRole("radio", { checked: true })).toHaveText(locale === "ru" ? "Где перетащили" : "Where you dragged it");
     // One way back while the note is up.
     await expect(page.getByTestId("visual-reset-position")).toHaveCount(0);
-    // The drag hint of the wide bar reads as lines, not a word per line.
+    // The drag hint of the wide bar reads as lines, not a word per line. The
+    // preview reloads after the drag and draws the bar's frame again: only then
+    // is the pointer over it for good.
+    await settled(true);
     await page.getByTestId("visual-drag-move").hover();
     await expect(page.getByTestId("visual-drag-hint")).toBeVisible();
     expect((await page.getByTestId("visual-drag-hint").boundingBox())!.width).toBeGreaterThanOrEqual(220);
 
     // A second drag: "Put back in the box" still puts it back, not only the last drag.
-    await settled(true);
     await dragBar(-30, -20);
     await note.getByRole("button", { name: locale === "ru" ? "Вернуть в окно" : "Put back in the box" }).click();
     await expect.poll(quickBar).toEqual({ positioning: null, position: null });

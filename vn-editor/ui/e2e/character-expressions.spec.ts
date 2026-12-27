@@ -149,6 +149,49 @@ for (const lang of ["en", "ru"] as const) {
     await expect(offer(page)).toHaveCount(0);
   });
 
+  // Undo right after she came, before the slow player has drawn her: she is out of
+  // the project at once, the stage's own state follows about 0.15 s later. The
+  // panel must not change then, under the picker opened in between (#7sqvr5up).
+  test(`${lang}: the picture picker opened right after a quick Undo stays open`, async ({ page }) => {
+    await page.addInitScript(() => {
+      if (window !== window.top) return;
+      window.addEventListener("message", (event) => {
+        if ((window as any).__playerSilent) event.stopImmediatePropagation();
+      }, true);
+    });
+    const silent = (on: boolean) => page.evaluate((value) => { (window as any).__playerSilent = value; }, on);
+    const drawn = page.locator('[data-stage-item="game.sprite.mira"]');
+    const selected = () => page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().visualSelectedId);
+    await makeMira(page, lang);
+    await expect(drawn).toBeAttached();
+    await undo(page);
+    await expect(drawn).toHaveCount(0);
+
+    // She comes back; the player does not say so.
+    await silent(true);
+    await page.evaluate(() => {
+      const state = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
+      state.redo();
+      state.setVisualSelectedId("game.sprite.mira");
+    });
+    await expect(inspector(page)).toHaveAttribute("data-character", "mira");
+    // Both clicks in one go: the test's own second click may come too late.
+    await page.evaluate(async (create) => {
+      const find = () => [...document.querySelectorAll<HTMLElement>('[data-testid="stage-shelf"] button')].find((item) => item.textContent?.trim() === create);
+      document.querySelector<HTMLElement>('[data-testid="history-undo"]')!.click();
+      while (!find()) await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      find()!.click();
+    }, text.create);
+    expect(await mira(page)).toBeNull();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    // The stage has followed: its state is without her.
+    await expect(page.getByTestId("preview-frame")).toHaveAttribute("data-still-settled", "1");
+    await expect.poll(selected).toBeNull();
+    await silent(false);
+    await pick(page, lang, "mira_neutral");
+    await expect(inspector(page)).toHaveAttribute("data-character", "mira");
+  });
+
   test(`${lang}: the "New character" note follows a rename and goes in its usual time`, async ({ page }) => {
     await makeMira(page, lang);
     const note = page.getByTestId("stage-note");

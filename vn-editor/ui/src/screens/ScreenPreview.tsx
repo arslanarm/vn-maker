@@ -113,6 +113,9 @@ export function ScreenPreview({
   const [swaps, setSwaps] = useState(0);
   const urlRef = useRef("");
   urlRef.current = url;
+  // The address whose page is in the frame. Until a new one has loaded, the
+  // player before it is still there and answers.
+  const loadedUrl = useRef("");
   const readyRef = useRef(false);
   readyRef.current = ready;
   const [reloadTick, setReloadTick] = useState(0);
@@ -196,7 +199,9 @@ export function ScreenPreview({
         loadedBase.current = null;
         setReloadTick((tick) => tick + 1);
       }
-      connectStills(frameRef, source, url, event.data);
+      // Only the player of this address draws the cards: one on its way out would
+      // take their requests with it, and the new one would never be asked.
+      if (loadedUrl.current === url) connectStills(frameRef, source, url, event.data);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
@@ -327,6 +332,11 @@ export function ScreenPreview({
             ref={frameRef}
             title="player-preview"
             src={url}
+            onLoad={() => {
+              loadedUrl.current = url;
+              // It may have said what it can do before it finished loading.
+              frameRef.current?.contentWindow?.postMessage({ type: "preview_capabilities_request" }, "*");
+            }}
             data-preview-screen={screen}
             data-preview-state={screen === "game" ? gameState : ""}
             data-preview-ready={ready ? "1" : "0"}
