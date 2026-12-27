@@ -31,7 +31,7 @@ const SLOTS = [0, 1, 2, 3, 4, 5].flatMap((i) => [`save.slot.${i}<save.slots`, `s
 const EXTRAS = ["menus.background", "menus.chrome.backdrop", "menus.heading", "extras.tabs", "extras.divider"];
 const PLAYER: Record<string, string[]> = {
   title: ["title.background", "title.divider", "title.title", "title.subtitle", "title.buttons",
-    ...["new_game", "continue", "load", "extras", "help", "credits", "settings", "quit"].map((key) => `title.button.${key}<title.buttons`)],
+    ...["new_game", "continue", "load", "extras", "help", "credits", "settings"].map((key) => `title.button.${key}<title.buttons`)],
   splash: ["splash.background", "splash.text", "splash.text.studio<splash.text"],
   help: ["menus.background", "menus.chrome.backdrop", "menus.heading", "help.tabs", "help.rows", "help.back"],
   // Only the shown tab's items (#ibs4n4b7).

@@ -22,7 +22,7 @@ export function v2Text() {
   const ru = getLocale() === "ru";
   return {
     ru,
-    help: ru ? "Наведите курсор или сфокусируйтесь на настройке, чтобы увидеть подсказку." : "Hover or focus a control for help.",
+    help: ru ? "Наведите на настройку, чтобы увидеть подсказку." : "Hover or focus a control for help.",
     choose: ru ? "Выбрать изображение" : "Choose image",
     reset: ru ? "Сбросить" : "Reset",
     decrease: ru ? "уменьшить" : "decrease",
