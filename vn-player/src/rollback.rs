@@ -123,6 +123,7 @@ where
         Event::Choice { options } => {
             ui.story_screen = StoryScreen::Choice {
                 options,
+                hidden: Vec::new(),
                 selected: 0,
             };
         }
@@ -166,7 +167,7 @@ mod tests {
         }
         let mut ui = Ui {
             story_screen: StoryScreen::Blank,
-            still_choice_options: Vec::new(),
+            still_choice: Default::default(),
             still_play: false,
             menu: Some(Menu::Pause { selected: 2 }),
             textures: Textures::new(),
@@ -233,7 +234,7 @@ mod tests {
         let mut story = Story::new(&project).unwrap();
         let mut ui = Ui {
             story_screen: StoryScreen::Blank,
-            still_choice_options: Vec::new(),
+            still_choice: Default::default(),
             still_play: false,
             menu: None,
             textures: Textures::new(),

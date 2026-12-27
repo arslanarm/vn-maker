@@ -193,11 +193,13 @@ export function StepPreview({
     setSlotUrls((current) => ({ ...current, [slot]: url }));
   }
 
+  /** The editing frame shows every answer of a choice, also those a condition
+   * hides (`all_answers`); «Как видит игрок» shows what the game does. */
   function sendStateTo(slot: SlotId) {
     const target = stateAtRef.current;
     if (!target) return;
     frameFor(slot)?.contentWindow?.postMessage(
-      { type: "show_state", scene: scene.id, step: step?.id, ...(exitRef.current ? { exit: true } : {}), ...(leadInRef.current.length ? { lead_in: leadInRef.current } : {}), ...(playRef.current ? { play: true } : {}), still: true, state: target, mock: infoMock },
+      { type: "show_state", scene: scene.id, step: step?.id, ...(exitRef.current ? { exit: true } : {}), ...(leadInRef.current.length ? { lead_in: leadInRef.current } : {}), ...(playRef.current ? { play: true } : { all_answers: true }), still: true, state: target, mock: infoMock },
       "*",
     );
   }
@@ -330,7 +332,7 @@ export function StepPreview({
       void (async () => {
         try {
           const leadIn = leadInKey ? leadInKey.split("\u0000") : [];
-          const next = await visualStateAt(project, scene.id, shownIndex, leadIn);
+          const next = await visualStateAt(project, scene.id, shownIndex, leadIn, true);
           const prev = shownIndex > 0 ? await visualStateAt(project, scene.id, shownIndex - 1, leadIn) : null;
           if (cancelled || generation.current !== seq) return;
           // Enrich the mock/real player state with wasm-parsed rich runs and

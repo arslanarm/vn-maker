@@ -2253,9 +2253,15 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .stage-menu li.separated { border-top: 1px solid var(--v2-line); margin-top: 3px; padding-top: 3px; }
 .stage-destination { position: absolute; z-index: 5; transform: translateY(-50%); pointer-events: auto; }
 .stage-destination.left .stage-menu { left: auto; right: 0; }
+/* `hiddenTagWidth` (StageAnswers.tsx) counts this padding, gap and border, and the em's: change them together. */
 .stage-destination-button { display: inline-flex; align-items: center; gap: 4px; max-width: 180px; height: 22px; padding: 0 8px; border: 1px solid var(--v2-line); border-radius: 11px; background: #232326ee; color: var(--v2-ink); font: 12px var(--v2-font); cursor: pointer; box-shadow: 0 2px 6px #0008; }
 .stage-destination-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stage-destination-button em { font-style: normal; font-size: 10.5px; padding: 0 4px; border-radius: 3px; background: var(--v2-raise2); color: var(--v2-mute); }
+.stage-destination-button.fitted { max-width: none; }
+.stage-destination-button em { flex: none; font-style: normal; font-size: 10.5px; padding: 0 4px; border-radius: 3px; background: var(--v2-raise2); color: var(--v2-mute); }
+/* An answer its condition hides from the player at this moment (#chg7frkn):
+   the player draws its button dimmed, the editor marks it. A `fitted` tag was
+   measured (`hiddenTag`): it is as wide as its words. */
+.stage-answer-hidden { position: absolute; z-index: 3; box-sizing: border-box; border: 1px dashed #fffc; border-radius: 3px; pointer-events: none; }
 .stage-answer-field { position: absolute; z-index: 4; box-sizing: border-box; padding: 0 8px; text-align: center; border: 2px solid var(--v2-here); border-radius: 5px; background: rgb(20 26 40 / 0.97); color: #fff; outline: none; pointer-events: auto; font-family: var(--v2-font); }
 .stage-answers { display: grid; gap: 6px; margin: 0; padding: 0 0 0 18px; }
 .stage-answers li { position: relative; display: grid; gap: 3px; border-radius: 5px; }
