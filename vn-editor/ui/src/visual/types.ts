@@ -64,6 +64,9 @@ export interface VisualElementHit {
   step_id?: string;
   /** Field of the step, or of the scene when `step_id` is absent. */
   field?: string;
+  /** Set by the editor (`answerHits`): the button's place among the drawn
+   * ones, which is how the player counts them in `choice_text`. */
+  answer_place?: number;
   /** Current values of what a drag changes (x/y/scale, zoom, …). */
   values?: Record<string, unknown>;
 }

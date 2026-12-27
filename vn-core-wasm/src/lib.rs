@@ -237,6 +237,7 @@ pub fn visual_state_at(
         "visual": visual,
         "line": line,
         "choice": choice,
+        "choice_options": state.choice_options,
         "assumed": state.assumed,
         "finished": state.finished,
     })
@@ -1254,5 +1255,19 @@ mod tests {
         let bad_row: serde_json::Value =
             serde_json::from_str(&insert_help_row(screens, 999)).unwrap();
         assert!(bad_row["error"].as_str().is_some());
+    }
+
+    /// The mock player names answers by `choice_options`, as the real one does.
+    #[test]
+    fn a_still_says_which_answers_it_shows() {
+        let hidden = r#"{"all":[{"variable":"key","op":"eq","value":true}]}"#;
+        let project = format!(
+            r#"{{"meta":{{"format_version":10,"title":"T","start_scene":"s","variables":[{{"id":"key","name":"Key","kind":"bool","default":false}}]}},"characters":{{}},"scenes":{{"s":{{"id":"s","title":"S","graph_pos":{{"x":0.0,"y":0.0}},"steps":[{{"type":"choice","id":"c","options":[{{"label":"A","then":"continue","condition":{hidden}}},{{"label":"B","then":"continue"}}]}}],"exit":{{"type":"end"}}}}}}}}"#
+        );
+        let state: serde_json::Value =
+            serde_json::from_str(&visual_state_at(&project, "s", 0, Vec::new())).unwrap();
+        assert_eq!(state["choice"].as_array().unwrap().len(), 1, "{state}");
+        assert_eq!(state["choice"][0]["text"], "B");
+        assert_eq!(state["choice_options"], json!([1]));
     }
 }

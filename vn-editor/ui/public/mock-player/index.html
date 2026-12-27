@@ -333,6 +333,8 @@
         return false;
       }
 
+      // A state with a choice needs `choiceStep` (null: the scene's end): without it
+      // the answers have no field and the stage can't edit them.
       function renderState(state) {
         if (!state) return;
         stopAnimations();
@@ -869,7 +871,7 @@
         if (window.__mockPlaceTitleTexts) window.__mockPlaceTitleTexts();
         window.__mockTextHidden = false;
         drawAssetCredits(data, typeof data.theme_json === "string" ? data.theme_json : "null");
-        if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
+        if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene, choiceStep: data.exit ? null : data.step }));
         try {
           const stillParams = new URLSearchParams(location.search);
           if (stillParams.get("still") === "1" && stillParams.get("screen")) {
@@ -898,7 +900,7 @@
           // Tests: a template from before the scene's end choice on the stage
           // ignores `exit` and shows the moment of its step, without answers.
           if (data.state && data.exit && localStorage.getItem("vn-mock-no-exit") === "1") data = Object.assign({}, data, { state: Object.assign({}, data.state, { choice: [] }) });
-          if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
+          if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene, choiceStep: data.exit ? null : data.step }));
         } else if (data.type === "play_state") {
           playMotion(data);
         } else if (data.type === "play_transition") {
@@ -1876,8 +1878,17 @@
             // `vn-mock-max-answers=N`: a player that draws only N answer
             // buttons, so a new answer never reaches the stage (#29ztwput).
             const cap = Number(localStorage.getItem("vn-mock-max-answers")) || Infinity;
+            // As the player (`choice_field`): the id counts the drawn buttons,
+            // the field names the answer in the project.
+            const story = (index) => {
+              const option = (shownState.choice_options || [])[index];
+              if (option === undefined || shownState.choiceStep === undefined) return {};
+              return shownState.choiceStep === null
+                ? { field: "exit.options[" + option + "].text" }
+                : { step_id: shownState.choiceStep, field: "options[" + option + "].label" };
+            };
             rects.slice(0, cap).forEach((rect, index) => {
-              items.push(el("game.choice." + index, rect, { child_of: "game.choices", kind: "choice", source: "theme", move: "none", resize: "none", scene_id: shownState.scene }));
+              items.push(el("game.choice." + index, rect, { child_of: "game.choices", kind: "choice", source: "theme", move: "none", resize: "none", scene_id: shownState.scene, ...story(index) }));
             });
           } else if (state === "choice") {
             items.push(el("game.choices", r(0.2, 0.32, 0.6, 0.3)));
