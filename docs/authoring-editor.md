@@ -54,19 +54,42 @@ Anna speaks" is one moment.
 The strip shows one card per moment:
 
 - the number and a small picture of the moment, drawn by the game itself;
-- what is said, and who says it;
+- what is said, and who says it. A moment without a line says what it holds, for
+  example **Choice: 2 answers** (Выбор: 2 ответа), **Background: bg hallway**
+  (Фон: bg hallway) or **Hotspots: 3** (Активные зоны: 3). Files are named as the
+  Library names them; a step with no file yet says **not chosen** (не выбран),
+  a line with no words **Empty line** (Пустая реплика). Long lines are cut at
+  about 40 letters with "…";
 - small marks for what changes in that moment: a new background, a character who
   enters (**+** and the name), leaves (**−** and the name) or moves (arrows and
   the name), music, a sound, a choice and so on. In a low window the cards show
   only the picture;
 - a line under the cards shows how long each piece of music plays;
-- the last row, **Then the story goes to** (Дальше история идёт сюда), has a
-  button for each scene that can follow. A scene reached by answers names them,
-  like **“Climb down” → Hallway**; in a narrow window the button shows only the
-  scene, and the answers are in its tooltip. Click one to open that scene. If
-  nothing follows, it says **End of the story** (Конец истории).
+- the last row says how the scene really ends:
+  - **End of the story** (Конец истории): the story ends here;
+  - **Then the story goes to:** (Дальше история идёт сюда:) and the next scene:
+    the scene's own **Go to scene**, or a last **Jump to scene** step;
+  - **The answers decide:** (Решают ответы:): the scene ends with a choice, or
+    its last step is a choice whose answers go to other scenes. Each button names
+    its answers, like **“Climb” → Climb the lighthouse**; answers that go on here
+    lead where the scene itself ends, like **“Go home” → End of the story**;
+  - **Depends on conditions:** (Зависит от условий:): the scene ends with
+    **Branch on flags** or with a jump that has a condition. Each row says its
+    condition and scene, **if** *condition* **→ Talking with Anna** (если … → …),
+    and the last one **otherwise → Hallway** (иначе → …).
 
-Click a card to see that moment on the stage.
+  A scene that no longer exists is named **(scene deleted)** (сцена удалена) in
+  the warning colour. Answers or jumps earlier in the scene that lead to another
+  scene follow, quieter, under **Earlier exits:** (Раньше можно уйти:): at most
+  three, then **and N more** (и ещё N). In a narrow window a button shows only
+  the scene, and the answers are in its tooltip. Click a button to open that
+  scene.
+
+Click a card to see that moment on the stage. A moment without a line, choice or
+hotspots shows a dashed box exactly where the dialogue box will be, **Click to
+add a line** (Нажмите, чтобы добавить реплику): click it, or press Enter on it, to
+add a line there and type it. One Undo takes the line away again. The box is only
+in the editor, never in the game or its preview.
 
 A scene starts with what the scene before it left on the stage, as in the
 game: its background and characters stay until the scene changes them. The
@@ -454,6 +477,9 @@ has the same settings and **Use for every …** button as the effects above.
 ### Seeing every step
 
 **Show every step** (Показать все шаги) turns the strip into one card per step.
+Each card names the kind of step, as in the **New moment** menu (**Line**,
+**Choice**, **Character enters**…), and what it holds (**2 answers**, the start
+of the line, the picture's name).
 **Show moments** (Показать моменты) turns it back. This changes only the view;
 your scene stays the same.
 
@@ -462,8 +488,8 @@ step**. Drag a card to move its step, or press **Alt+↑** / **Alt+↓** on it. 
 right click opens **Duplicate step** (Дублировать шаг) and **Delete step**
 (Удалить шаг); **Delete** on a card deletes it too. The panel shows the settings
 of the selected step. To choose how the scene ends, click **Then the story goes
-to** (Дальше история идёт сюда) or **End of the story** (Конец истории) at the
-end of the strip: the panel shows **How it ends** (Как заканчивается сцена).
+to** (Дальше история идёт сюда), **End of the story** (Конец истории) or the
+other words at the end of the strip: the panel shows **How it ends** (Как заканчивается сцена).
 
 ### The step preview
 

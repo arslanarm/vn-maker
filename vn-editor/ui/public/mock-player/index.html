@@ -1960,11 +1960,13 @@
             drawn.style.left = `${box.x * 100}%`;
             drawn.style.top = `${box.y * 100}%`;
           }
+          // As the player: the box is named only while a line is shown.
+          const lineDrawn = Boolean(drawn && !drawn.hidden);
           const items = [
             ...storyList(),
             ...(captionLine
               ? (captionDrawn ? [el("game.dialogue.caption", screenRect(drawn))] : [])
-              : [
+              : !lineDrawn ? [] : [
                   el("game.dialogue.box", box),
                   el("game.dialogue.name", shift(0.07, 0.66, 0.25, 0.09)),
                   el("game.dialogue.text", shift(0.08, 0.75, 0.84, 0.12)),

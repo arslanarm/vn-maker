@@ -45,6 +45,9 @@ for (const locale of ["en", "ru"] as const) {
     await expect(note).toHaveCount(0);
 
     // Every scene: nudging the dialogue box, which is one for the whole game.
+    // A line's step, so the box is on the stage (as in the player, the mock
+    // names the box only while a line is shown).
+    await page.getByTestId("strip-step-3").click();
     const stage = page.getByTestId("story-stage");
     const dialogue = (await page.locator('[data-stage-item="game.dialogue.box"]').boundingBox())!;
     await page.mouse.click(dialogue.x + 6, dialogue.y + dialogue.height - 12);

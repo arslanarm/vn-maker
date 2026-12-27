@@ -1561,7 +1561,14 @@ export function createEditorStore(api: EditorApi) {
       });
     },
     setTab(tab) {
-      set({ tab });
+      // Screens opens on the screen it shows, with nothing of the scene's
+      // stage still selected (QA P2-4: a choice answer picked on the stage
+      // left "Choice / In-game" in the inspector over the Title preview).
+      // A caller that opens a given element sets it after this. Closing
+      // Problems or Export goes back to what was selected before.
+      const from = get().tab;
+      if (tab === "theme" && from !== "theme" && from !== "problems" && from !== "export") set({ tab, visualSelectedId: null, visualSelectedPlace: null });
+      else set({ tab });
     },
     setSceneView(view) {
       set({ sceneView: view });

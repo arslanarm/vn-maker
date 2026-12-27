@@ -399,7 +399,9 @@ function EverySceneSettings({ owner }: { owner: string }) {
         onScreens={setScreens}
         onOpenAllSettings={() => {
           setThemeScreen("game");
+          // Entering Screens drops the stage's selection; this element is the one to open.
           useEditor.getState().setTab("theme");
+          useEditor.getState().setVisualSelectedId(owner);
           // ThemeScreen listens once it is on screen.
           window.setTimeout(() => window.dispatchEvent(new CustomEvent("vn-open-all-settings", { detail: { owner, path: null } })), 0);
         }}
@@ -627,8 +629,9 @@ function openAnswerButtons() {
   setThemeScreen("game");
   // The preview shows the answers whose size is being changed.
   setThemeGameState("choice");
-  useEditor.getState().setVisualSelectedId("game.choices");
+  // After the tab: entering Screens drops the stage's selection.
   useEditor.getState().setTab("theme");
+  useEditor.getState().setVisualSelectedId("game.choices");
   // ThemeScreen listens once it is on screen.
   window.setTimeout(
     () => window.dispatchEvent(new CustomEvent("vn-open-all-settings", { detail: { owner: "game.choices", path: "choices.height", focus: true } })),

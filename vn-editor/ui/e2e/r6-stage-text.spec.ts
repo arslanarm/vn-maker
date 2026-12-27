@@ -539,6 +539,9 @@ test("the warning's link opens All settings on the answer buttons' size", async 
   await expect(page.locator('.v2-all-settings [data-setting-path="choices.height"].issue-focus')).toBeVisible();
   // The game preview shows a choice: the buttons being resized.
   await expect(page.getByTestId("show-with-choice")).toHaveClass(/\bactive\b/);
+  // The answer buttons are the selected element on Screens (entering Screens
+  // drops the stage's selection first, #bv6e5jhp).
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { visualSelectedId: string | null } } }).__VN_EDITOR_STORE__.getState().visualSelectedId)).toBe("game.choices");
 });
 
 test("a player that can't measure answers flags nothing", async ({ page }) => {
