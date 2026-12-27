@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Project } from "../gen/Project";
+import { formatCondition, truncateLabel } from "../graph/condition";
 import { t } from "../i18n";
 import { groupSceneMoments, showsExitChoice } from "../scene/moments";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import { useEditor } from "../store";
 import {
   addAnswer,
+  answerCondition,
   answers,
   answerToNewScene,
   choiceHome,
@@ -36,8 +38,9 @@ const FIT_DEBOUNCE_MS = 400;
 
 /** An answer's button: `index` is the answer's number in the choice, `place`
  * its place among the drawn buttons (the player counts those). They differ
- * when a condition hides an earlier answer. */
-export type AnswerButton = { index: number; place: number; rect: VisualRect };
+ * when a condition hides an earlier answer from a player that can't draw it.
+ * `hidden`: the player sees no such button here, its condition is not met. */
+export type AnswerButton = { index: number; place: number; rect: VisualRect; hidden?: boolean };
 
 /** Measures every answer of the choice on the stage and tells the panel and
  * the tags which ones spill over their button (`useStage().unfit`). Words
@@ -84,6 +87,9 @@ function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: { width:
     if (useStage.getState().unfit?.choice === key) useStage.setState({ unfit: null });
   }, [key]);
 }
+
+/** The longest condition a hidden answer's tag shows in full. */
+const TAG_CONDITION_MAX = 24;
 
 const percent = (rect: VisualRect): CSSProperties => ({
   left: `${rect.x * 100}%`,
@@ -166,7 +172,7 @@ export function StageAnswers({
 
   return (
     <>
-      {buttons.map(({ index, place, rect }, at) => {
+      {buttons.map(({ index, place, rect, hidden = false }, at) => {
         const answer = list[index];
         if (!answer) return null;
         const right = rect.x + rect.w < 0.8;
@@ -174,6 +180,8 @@ export function StageAnswers({
         const label = answer.to === "continue" ? t("stage.goesOn") : unset ? t("stage.whereTo") : titleOf(answer.to.scene);
         const where = answer.to === "continue" || unset ? label : t("stage.leadsToScene", { name: label });
         const spills = unfit?.includes(index) ?? false;
+        const condition = hidden ? formatCondition(answerCondition(project, home, index), project) : "";
+        const hiddenIf = condition ? t("stage.hiddenIf", { condition }) : t("stage.hidden");
         return (
           <div key={index}>
             {typing === index && (
@@ -215,9 +223,17 @@ export function StageAnswers({
                 onFallback={onFallback}
               />
             )}
+            {hidden && <div className="stage-answer-hidden" style={percent(rect)} data-testid={`stage-answer-hidden-${index}`} />}
             <div
-              className={`stage-destination${right ? "" : " left"}`}
-              style={{ top: `${(rect.y + rect.h / 2) * 100}%`, ...(right ? { left: `calc(${(rect.x + rect.w) * 100}% + 8px)` } : { right: `calc(${(1 - rect.x) * 100}% + 8px)` }) }}
+              className={`stage-destination${right ? "" : " left"}${hidden ? " hidden-answer" : ""}`}
+              style={{
+                top: `${(rect.y + rect.h / 2) * 100}%`,
+                // The longer tag of a hidden answer stays inside the stage: it
+                // comes over the button's end when there is no room beside it.
+                ...(hidden
+                  ? { "--tag-from": `calc(${(right ? rect.x + rect.w : 1 - rect.x) * 100}% + 8px)` }
+                  : right ? { left: `calc(${(rect.x + rect.w) * 100}% + 8px)` } : { right: `calc(${(1 - rect.x) * 100}% + 8px)` }),
+              } as CSSProperties}
               data-testid={`stage-destination-${index}`}
             >
               <button
@@ -225,7 +241,7 @@ export function StageAnswers({
                 className={`stage-destination-button${answer.to === "continue" ? " here" : ""}${unset ? " unset" : ""}`}
                 aria-haspopup="menu"
                 aria-expanded={menu === index}
-                aria-label={`${t("stage.answer", { n: index + 1 })}: ${where}${spills ? `. ${t("stage.answerSpills")}` : ""}`}
+                aria-label={`${t("stage.answer", { n: index + 1 })}: ${where}${hidden ? `. ${hiddenIf}` : ""}${spills ? `. ${t("stage.answerSpills")}` : ""}`}
                 onClick={() => setMenu(menu === index ? null : index)}
               >
                 {spills && (
@@ -233,7 +249,12 @@ export function StageAnswers({
                     ⚠
                   </i>
                 )}
-                {answer.conditional && <em title={t("stage.conditionalHint")}>{t("stage.conditional")}</em>}
+                {hidden && (
+                  <em title={hiddenIf} data-testid={`stage-answer-hidden-if-${index}`}>
+                    {condition ? t("stage.hiddenIf", { condition: truncateLabel(condition, TAG_CONDITION_MAX) }) : hiddenIf}
+                  </em>
+                )}
+                {!hidden && answer.conditional && <em title={t("stage.conditionalHint")}>{t("stage.conditional")}</em>}
                 <span>{unset ? label : `→ ${label}`}</span>
               </button>
               {menu === index && (

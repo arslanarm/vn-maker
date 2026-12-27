@@ -870,7 +870,7 @@ export function StoryStage({
         const project = useEditor.getState().snapshot?.project;
         if (target?.kind !== "answer" || !project) return [];
         const home = hit.field ? choiceHome(project, hit.scene_id ?? sceneId, hit.step_id, hit.field) : null;
-        return [{ index: target.index, place: hit.answer_place ?? target.index, rect: hit.rect, hit, home }];
+        return [{ index: target.index, place: hit.answer_place ?? target.index, rect: hit.rect, hidden: hit.condition_hides === true, hit, home }];
       }),
     [hits, sceneId],
   );

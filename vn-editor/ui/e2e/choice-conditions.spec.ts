@@ -10,7 +10,7 @@ import {
   selectStepByText,
 } from "./v2";
 
-test("answer condition: Remember a value shows or hides answer 2 in the preview, and can be removed", async ({ page }) => {
+test("answer condition: Remember a value shows or dims answer 2 in the preview, and can be removed", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   // A new Yes/No variable; it starts as No.
@@ -63,12 +63,15 @@ test("answer condition: Remember a value shows or hides answer 2 in the preview,
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   await expect(player.locator("#still-choices")).toContainText("Leave now", { timeout: 5000 });
 
-  // ready = No hides answer 2.
+  // ready = No hides answer 2 in the game: here it is dimmed and says why.
   await selectStep(page, indices.choice);
   await panel(page).locator('[data-issue-field="value"]').selectOption("false");
   await selectStepByText(page, /2 answers/);
   await expect(player.locator("#still-choices")).toContainText("Ask about school", { timeout: 5000 });
-  await expect(player.locator("#still-choices")).not.toContainText("Leave now", { timeout: 5000 });
+  const second = player.locator("#still-choices > div").nth(1);
+  await expect(second).toHaveText("Leave now");
+  await expect(second).toHaveCSS("opacity", "0.45", { timeout: 5000 });
+  await expect(page.getByTestId("stage-answer-hidden-if-1")).toHaveText("hidden · if ready = yes");
 
   // Removing the condition shows it again with ready = No.
   const reopened = await answerConditionEditor(page, 1);
@@ -76,7 +79,8 @@ test("answer condition: Remember a value shows or hides answer 2 in the preview,
   await expect(panel(page).getByTestId("stage-answer-condition-editor-1")).toHaveCount(0);
   await expect(page.getByTestId("stage-note")).toContainText("Condition removed.");
   await expect(page.getByTestId("stage-note").getByRole("button", { name: "Undo" })).toBeVisible();
-  await expect(player.locator("#still-choices")).toContainText("Leave now", { timeout: 5000 });
+  await expect(second).toHaveCSS("opacity", "1", { timeout: 5000 });
+  await expect(page.getByTestId("stage-answer-hidden-if-1")).toHaveCount(0);
 });
 
 test("Problems → Fix on a bad answer condition focuses that answer's variable in the v2 panel", async ({ page }) => {

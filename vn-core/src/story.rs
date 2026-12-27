@@ -662,6 +662,9 @@ pub struct Story<'a> {
     /// Preview replays only: no jump in this scene before this step fires, so
     /// the replay stays in the scene up to a selected step.
     held_jumps: Option<(String, usize)>,
+    /// Editor stills only: the choice at this step of this scene offers every
+    /// answer, whatever their conditions say (see [`editing_state_from`]).
+    all_answers_at: Option<(String, usize)>,
 }
 
 /// Default rollback depth (one snapshot per visible stop). This is a technical
@@ -706,6 +709,7 @@ impl<'a> Story<'a> {
             history_pos: None,
             history_limit: DEFAULT_HISTORY_LIMIT,
             held_jumps: None,
+            all_answers_at: None,
             state: StoryState {
                 scene: scene_id,
                 step: 0,
@@ -742,6 +746,7 @@ impl<'a> Story<'a> {
             history_pos: None,
             history_limit: DEFAULT_HISTORY_LIMIT,
             held_jumps: None,
+            all_answers_at: None,
         })
     }
 
@@ -1138,16 +1143,10 @@ impl<'a> Story<'a> {
                         };
                     }
                     Step::Choice { options, .. } => {
-                        let visible: Vec<usize> = options
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, option)| {
-                                option.condition.as_ref().is_none_or(|condition| {
-                                    evaluate_condition(&self.state.variables, condition)
-                                })
-                            })
-                            .map(|(index, _)| index)
-                            .collect();
+                        let visible = self.shown_answers(
+                            index,
+                            options.iter().map(|option| option.condition.as_ref()),
+                        );
                         self.state.visual.current_line = None;
                         if visible.is_empty() {
                             // All options are hidden: behave like an implicit
@@ -1376,17 +1375,10 @@ impl<'a> Story<'a> {
                     self.pending_scene_change = Some((from, target, resolved));
                 }
                 Exit::Choice { options } => {
-                    let visible: Vec<usize> = options
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, option)| {
-                            option
-                                .condition
-                                .as_ref()
-                                .is_none_or(|c| evaluate_condition(&self.state.variables, c))
-                        })
-                        .map(|(index, _)| index)
-                        .collect();
+                    let visible = self.shown_answers(
+                        self.state.step,
+                        options.iter().map(|option| option.condition.as_ref()),
+                    );
                     self.state.visual.current_line = None;
                     if visible.is_empty() {
                         self.state.finished = true;
@@ -2195,6 +2187,28 @@ impl<'a> Story<'a> {
         Ok(())
     }
 
+    /// Index of every answer the choice at `step` offers now (one past the
+    /// last step is the choice the scene ends with).
+    fn shown_answers<'c>(
+        &self,
+        step: usize,
+        conditions: impl Iterator<Item = Option<&'c Condition>>,
+    ) -> Vec<usize> {
+        let all = self
+            .all_answers_at
+            .as_ref()
+            .is_some_and(|(scene, at)| *scene == self.state.scene && *at == step);
+        conditions
+            .enumerate()
+            .filter(|(_, condition)| all || self.answer_offered(*condition))
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    fn answer_offered(&self, condition: Option<&Condition>) -> bool {
+        condition.is_none_or(|condition| evaluate_condition(&self.state.variables, condition))
+    }
+
     fn pending_event(&self, pending: &PendingChoice) -> Event {
         let Some(scene) = self.project.scene(&pending.scene) else {
             return Event::End;
@@ -2821,6 +2835,10 @@ pub struct StateAt {
     /// Index of every shown choice in the step's `options` (options hidden by
     /// a condition are skipped in `choice`).
     pub choice_options: Vec<usize>,
+    /// The answers among `choice_options` that their condition hides from the
+    /// player here. Only [`editing_state_from`] shows such answers; empty
+    /// otherwise.
+    pub hidden_options: Vec<usize>,
     /// Assumptions made while replaying conditional steps (first visible path).
     pub assumed: Vec<String>,
     pub finished: bool,
@@ -2851,6 +2869,28 @@ pub fn visual_state_from(
     step_index: usize,
     start: Option<&VisualState>,
 ) -> Result<StateAt, StoryError> {
+    state_from(project, scene_id, step_index, start, false)
+}
+
+/// [`visual_state_from`] for the editor's stage: a choice at `step_index`
+/// offers all its answers, each in its own place, and `hidden_options` lists
+/// those the player would not see there. The game never uses it.
+pub fn editing_state_from(
+    project: &Project,
+    scene_id: &str,
+    step_index: usize,
+    start: Option<&VisualState>,
+) -> Result<StateAt, StoryError> {
+    state_from(project, scene_id, step_index, start, true)
+}
+
+fn state_from(
+    project: &Project,
+    scene_id: &str,
+    step_index: usize,
+    start: Option<&VisualState>,
+    all_answers: bool,
+) -> Result<StateAt, StoryError> {
     if let Some(scene) = project.scene(scene_id) {
         if scene
             .steps
@@ -2860,11 +2900,13 @@ pub fn visual_state_from(
             return empty_hotspots_state(project, scene, step_index, start);
         }
     }
-    let (first, first_choice) = replay_to(project, scene_id, step_index, start, false)?;
+    let (first, first_choice) =
+        replay_to(project, scene_id, step_index, start, false, all_answers)?;
     if reaches_step(project, scene_id, step_index, &first, first_choice) {
         return Ok(first);
     }
-    let (mut stayed, stayed_choice) = replay_to(project, scene_id, step_index, start, true)?;
+    let (mut stayed, stayed_choice) =
+        replay_to(project, scene_id, step_index, start, true, all_answers)?;
     let jumps_before = project.scene(scene_id).is_some_and(|scene| {
         scene
             .steps
@@ -2918,6 +2960,7 @@ fn empty_hotspots_state(
             line: None,
             choice: None,
             choice_options: Vec::new(),
+            hidden_options: Vec::new(),
             assumed: Vec::new(),
             finished: false,
         }
@@ -2927,6 +2970,7 @@ fn empty_hotspots_state(
         at.line = None;
         at.choice = None;
         at.choice_options.clear();
+        at.hidden_options.clear();
         at.finished = false;
         at
     };
@@ -3058,14 +3102,48 @@ pub fn reaches_step(
     }
 }
 
+/// Which answers of the pending choice their condition hides right now.
+fn hidden_answers(story: &Story) -> Vec<usize> {
+    let Some(pending) = story.state.pending.as_ref() else {
+        return Vec::new();
+    };
+    let Some(scene) = story.project.scene(&pending.scene) else {
+        return Vec::new();
+    };
+    let conditions: Vec<Option<&Condition>> = match pending.step {
+        Some(step) => match scene.steps.get(step) {
+            Some(Step::Choice { options, .. }) => {
+                options.iter().map(|o| o.condition.as_ref()).collect()
+            }
+            _ => Vec::new(),
+        },
+        None => match &scene.exit {
+            Exit::Choice { options } => options.iter().map(|o| o.condition.as_ref()).collect(),
+            _ => Vec::new(),
+        },
+    };
+    pending
+        .options
+        .iter()
+        .copied()
+        .filter(|&index| {
+            conditions
+                .get(index)
+                .is_some_and(|condition| !story.answer_offered(*condition))
+        })
+        .collect()
+}
+
 /// `stay`: the second replay, which keeps to the scene up to the selected
 /// step (no earlier jump fires, choices and zones that leave are passed over).
+/// `all_answers`: see [`editing_state_from`].
 fn replay_to(
     project: &Project,
     scene_id: &str,
     step_index: usize,
     start: Option<&VisualState>,
     stay: bool,
+    all_answers: bool,
 ) -> Result<(StateAt, Option<usize>), StoryError> {
     let mut story = Story::start_at(project, scene_id)?;
     if let Some(start) = start {
@@ -3073,6 +3151,9 @@ fn replay_to(
     }
     if stay {
         story.held_jumps = Some((scene_id.to_string(), step_index));
+    }
+    if all_answers {
+        story.all_answers_at = Some((scene_id.to_string(), step_index));
     }
     let steps = project
         .scene(scene_id)
@@ -3119,6 +3200,11 @@ fn replay_to(
                         line: story.state.visual.current_line.clone(),
                         choice: Some(options),
                         choice_options: shown_options(&story),
+                        hidden_options: if all_answers {
+                            hidden_answers(&story)
+                        } else {
+                            Vec::new()
+                        },
                         assumed,
                         finished: false,
                     },
@@ -3171,6 +3257,7 @@ fn replay_to(
                         line: None,
                         choice: None,
                         choice_options: Vec::new(),
+                        hidden_options: Vec::new(),
                         assumed,
                         finished: false,
                     },
@@ -3197,6 +3284,7 @@ fn replay_to(
                         line: story.state.visual.current_line.clone(),
                         choice: None,
                         choice_options: Vec::new(),
+                        hidden_options: Vec::new(),
                         assumed,
                         finished: false,
                     },
@@ -3250,6 +3338,7 @@ fn replay_to(
                 .as_ref()
                 .map(|_| shown_options(&story))
                 .unwrap_or_default(),
+            hidden_options: Vec::new(),
             choice,
             assumed,
             finished: story.state.finished,

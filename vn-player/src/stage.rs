@@ -32,9 +32,41 @@ pub enum StageFrame {
         /// Lines on the current page (ADV block height).
         lines: usize,
     },
-    /// Original option index of every visible choice button.
-    Choice(Vec<usize>),
+    Choice(ShownChoice),
     End,
+}
+
+/// Which answers the choice buttons on screen stand for.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ShownChoice {
+    /// Original option index of every button, in the order they are drawn.
+    pub options: Vec<usize>,
+    /// The options among them that their condition hides from the player. Only
+    /// the editor's editing frame (`?all_answers=1`) draws those.
+    pub hidden: Vec<usize>,
+    /// The choice the scene ends with, not one of its steps.
+    pub exit: bool,
+}
+
+impl ShownChoice {
+    /// The choice a running story waits at.
+    pub fn from_pending(pending: &vn_core::story::PendingChoice) -> Self {
+        ShownChoice {
+            options: pending.options.clone(),
+            hidden: Vec::new(),
+            exit: pending.step.is_none(),
+        }
+    }
+
+    /// Places of the hidden answers among the drawn buttons.
+    pub fn hidden_places(&self) -> Vec<usize> {
+        self.options
+            .iter()
+            .enumerate()
+            .filter(|(_, option)| self.hidden.contains(option))
+            .map(|(place, _)| place)
+            .collect()
+    }
 }
 
 /// A snapshot of the story the player is drawing right now.
@@ -115,11 +147,17 @@ pub fn origin_step(project: &Project, view: &StageView, part: StagePart) -> Opti
 }
 
 /// Field of a choice button relative to its step (or to the scene's exit).
+/// The ending says so itself: the step on screen is then the scene's last one,
+/// which may be a choice of its own (#chg7frkn).
 pub fn choice_field(
     project: &Project,
     view: &StageView,
     option: usize,
 ) -> (Option<String>, String) {
+    let ending = matches!(&view.frame, StageFrame::Choice(choice) if choice.exit);
+    if ending {
+        return (None, format!("exit.options[{option}].text"));
+    }
     if let Some(step) = origin_step(project, view, StagePart::Choice) {
         return (Some(step), format!("options[{option}].label"));
     }
@@ -773,6 +811,65 @@ mod tests {
             choice_field(&project, &view(5), at.choice_options[0]),
             (Some("c1".into()), "options[1].label".into())
         );
+    }
+
+    /// #chg7frkn: the scene ends with a choice right after a choice step. The
+    /// step on screen is then that step, but the buttons are the ending's.
+    #[test]
+    fn an_ending_after_a_choice_step_names_its_own_answers() {
+        let mut project = project();
+        project.scenes.get_mut("s").unwrap().exit = serde_json::from_value(json!({
+            "type": "choice", "options": [
+                {"text": "One", "target": "s"}, {"text": "Two", "target": "s"}]
+        }))
+        .unwrap();
+        let steps = project.scene("s").unwrap().steps.len();
+        let at = |step: usize, exit: bool| {
+            let state = vn_core::story::visual_state_at(&project, "s", step).unwrap();
+            let mut at = view(steps - 1);
+            at.frame = StageFrame::Choice(ShownChoice {
+                options: state.choice_options,
+                hidden: Vec::new(),
+                exit,
+            });
+            at
+        };
+        let ending = at(steps, true);
+        assert_eq!(
+            choice_field(&project, &ending, 0),
+            (None, "exit.options[0].text".into())
+        );
+        assert_eq!(
+            choice_field(&project, &ending, 1),
+            (None, "exit.options[1].text".into())
+        );
+        assert_eq!(
+            choice_field(&project, &at(steps - 1, false), 1),
+            (Some("c1".into()), "options[1].label".into())
+        );
+    }
+
+    #[test]
+    fn a_running_choice_knows_whether_it_ends_the_scene() {
+        let pending = |step| vn_core::story::PendingChoice {
+            scene: "s".into(),
+            options: vec![0, 2],
+            step,
+        };
+        let ending = ShownChoice::from_pending(&pending(None));
+        assert!(ending.exit && ending.hidden.is_empty());
+        assert_eq!(ending.options, [0, 2]);
+        assert!(!ShownChoice::from_pending(&pending(Some(4))).exit);
+    }
+
+    #[test]
+    fn hidden_places_count_the_drawn_buttons() {
+        let choice = ShownChoice {
+            options: vec![1, 2, 4],
+            hidden: vec![2, 4],
+            exit: false,
+        };
+        assert_eq!(choice.hidden_places(), [1, 2]);
     }
 
     fn patch(value: serde_json::Value) -> Result<PatchOutcome, String> {
