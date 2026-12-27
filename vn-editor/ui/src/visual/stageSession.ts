@@ -21,6 +21,7 @@ import {
   type SceneEdit,
   type ShelfItem,
 } from "./storyElements";
+import { answerInNote } from "./stageChoices";
 import { boxAt, newCharacterBox, USUAL_PLACE, type Placement, type SpriteBox } from "./storyPlacement";
 import { characterForPicture, chosenUse, guessPictureUse, siblingPictures, type OfferedPicture, type PictureUse } from "./pictureUse";
 import { uniqueSlug } from "../project/slug";
@@ -71,7 +72,7 @@ interface StageSession {
   offer: { character: string; sceneId: string; moment: number; pictures: OfferedPicture[] } | null;
   /** A note under the stage that offers Undo. A text that names something the
    * author may rename is a function, read each time the note is drawn. */
-  note: { text: string | (() => string); action?: { label: string; run: () => void } } | null;
+  note: { text: string | (() => string); title?: string; action?: { label: string; run: () => void } } | null;
   /** Answers of the choice on the stage whose words spill over their button,
    * as the player measured them (`choiceKey`). Null: nothing measured. */
   unfit: { choice: string; answers: number[] } | null;
@@ -210,8 +211,16 @@ export function takePendingOpen(sceneId: string | null) {
 }
 
 /** Says what was just removed, with Undo. */
-export function undoNote(text: string | (() => string)) {
-  useStage.setState({ note: { text, action: { label: t("shell.undo"), run: () => useEditor.getState().undo() } } });
+export function undoNote(text: string | (() => string), title?: string) {
+  useStage.setState({ note: { text, title, action: { label: t("shell.undo"), run: () => useEditor.getState().undo() } } });
+}
+
+/** Says which answer was removed, by its words; one without words by its
+ * number in the choice (not its place on the stage). */
+export function answerRemovedNote(text: string, index: number) {
+  const words = answerInNote(text);
+  if (words) undoNote(t("stage.answerRemovedNamed", { text: words.text }), words.full);
+  else undoNote(t("stage.answerRemovedNumber", { number: index + 1 }));
 }
 
 function commit(make: (sceneId: string, stepIndex: number) => SceneEdit | null): boolean {

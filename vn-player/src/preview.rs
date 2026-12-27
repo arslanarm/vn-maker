@@ -404,6 +404,10 @@ pub struct PreviewStart {
     /// still takes the player's mouse and keys on its hotspots (see
     /// [`still_input`]). Never set together with `exit`.
     pub play: bool,
+    /// `?all_answers=1`: the editor's editing frame. A choice shows every answer
+    /// in its own place, the ones their condition hides dimmed. Only for a
+    /// still that is not played; without it a still is what the player sees.
+    pub all_answers: bool,
     /// `?lead_in=a,b` (`still_lead_in_version`): the scenes that lead into
     /// `scene`, oldest first. The still opens on the stage they leave, as in
     /// play; empty opens on a clean stage.
@@ -583,6 +587,7 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
     let mut still = false;
     let mut exit = false;
     let mut play = false;
+    let mut all_answers = false;
     let mut lead_in = Vec::new();
     for pair in query.split('&') {
         let Some((key, value)) = pair.split_once('=') else {
@@ -604,6 +609,7 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
             "still" => still = value == "1" || value == "true",
             "exit" => exit = value == "1" || value == "true",
             "play" => play = value == "1" || value == "true",
+            "all_answers" => all_answers = value == "1" || value == "true",
             _ => {}
         }
     }
@@ -617,6 +623,7 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
         exit,
         // The scene's closing choice has no hotspots step to play.
         play: play && still && !exit,
+        all_answers: all_answers && still && !play,
         lead_in,
     })
 }
@@ -1290,6 +1297,7 @@ mod tests {
                 still: false,
                 exit: false,
                 play: false,
+                all_answers: false,
                 lead_in: Vec::new()
             })
         );
@@ -1302,6 +1310,7 @@ mod tests {
                 still: false,
                 exit: false,
                 play: false,
+                all_answers: false,
                 lead_in: Vec::new()
             })
         );
@@ -1314,6 +1323,7 @@ mod tests {
                 still: false,
                 exit: false,
                 play: false,
+                all_answers: false,
                 lead_in: Vec::new()
             })
         );
@@ -1351,6 +1361,7 @@ mod tests {
                 still: false,
                 exit: false,
                 play: false,
+                all_answers: false,
                 lead_in: Vec::new()
             })
         );
@@ -1367,6 +1378,18 @@ mod tests {
         let still = parse_query("?scene=a&step=s2&still=1").unwrap();
         assert!(still.still);
         assert!(!still.audio);
+    }
+
+    #[test]
+    fn all_answers_is_only_for_an_editing_still() {
+        let on = |query: &str| parse_query(query).unwrap().all_answers;
+        assert!(on("?scene=a&still=1&all_answers=1"));
+        assert!(on("?scene=a&still=1&exit=1&all_answers=1"));
+        assert!(!on("?scene=a&still=1"));
+        assert!(!on("?scene=a&still=1&all_answers=0"));
+        // Playing never shows a hidden answer.
+        assert!(!on("?scene=a&all_answers=1"));
+        assert!(!on("?scene=a&still=1&play=1&all_answers=1"));
     }
 
     #[test]

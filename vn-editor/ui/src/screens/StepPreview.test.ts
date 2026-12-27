@@ -102,7 +102,7 @@ describe("StepPreview", () => {
     });
     await waitDebounce();
     expect(previewStill).toHaveBeenCalledTimes(1);
-    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: "show_state", scene: "s", step: "l2" }), "*");
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: "show_state", scene: "s", step: "l2", all_answers: true }), "*");
 
     // Two rapid content edits in one debounce window: exactly one rebuild call.
     await act(async () => {

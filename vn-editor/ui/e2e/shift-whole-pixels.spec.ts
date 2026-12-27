@@ -1,6 +1,7 @@
 // #43fneev6: «Сдвиг» / "Shift" is whole pixels. A drag writes integers; an old
 // fractional shift is only shown rounded and stays as saved until edited.
 import { expect, test, type Page } from "@playwright/test";
+import { editInPreview } from "./preview";
 
 type Lang = "en" | "ru";
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };
@@ -55,14 +56,18 @@ for (const lang of ["en", "ru"] as Lang[]) {
     await openTitle(page, lang);
     // A project saved by an older editor: the shift has a fraction. Saved, so
     // the editor starts clean as if it had just opened it.
-    await page.evaluate(async () => {
+    await editInPreview(page, () => page.evaluate(async () => {
       const store = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
       const theme = structuredClone(store.snapshot.theme);
       theme.title = { ...(theme.title ?? {}), title_positioning: { anchor: "top_center", offset: { x: 105.642, y: -26.998 } } };
       store.updateTheme(theme);
       await (window as unknown as Win).__VN_EDITOR_STORE__.getState().save();
-    });
+    }));
     await expect.poll(() => dirty(page)).toBe(false);
+    // The "Saved" banner lies over the title's new place: close it first.
+    const saved = page.locator('.notice[role="status"]');
+    await saved.getByRole("button").click();
+    await expect(saved).toHaveCount(0);
     await selectTitle(page);
     const x = page.getByLabel(`${T[lang].shift} X`, { exact: true });
     const y = page.getByLabel(`${T[lang].shift} Y`, { exact: true });
@@ -79,3 +84,27 @@ for (const lang of ["en", "ru"] as Lang[]) {
     expect(await dirty(page)).toBe(true);
   });
 }
+
+// The mock, not the editor (#zrjbtbe4): on a busy machine the page of the mock
+// player loads in pieces. The theme must not reach it before its last script,
+// which puts the title in its place and answers the editor's questions.
+test("the mock player asks for its theme only when its page is all there", async ({ page }) => {
+  await page.route("**/mock-player/late.js", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await route.fulfill({ contentType: "text/javascript", body: "" });
+  });
+  await page.route("**/mock-player/index.html*", async (route) => {
+    const response = await route.fetch();
+    const html = await response.text();
+    const last = html.lastIndexOf("<script>");
+    await route.fulfill({ response, body: `${html.slice(0, last)}<script src="late.js"></script>${html.slice(last)}` });
+  });
+  await openTitle(page, "en");
+  await editInPreview(page, () => page.evaluate(() => {
+    const store = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
+    const theme = structuredClone(store.snapshot.theme);
+    theme.title = { ...(theme.title ?? {}), title_positioning: { anchor: "top_center", offset: { x: 105, y: -26 } } };
+    store.updateTheme(theme);
+  }));
+  await selectTitle(page);
+});

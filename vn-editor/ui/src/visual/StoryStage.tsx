@@ -18,15 +18,15 @@ import { choiceKey } from "./answerFit";
 import { homeOnStage, StageAnswers } from "./StageAnswers";
 import { answers, buttonsOf, choiceHome, removeAnswer, setAnswerText } from "./stageChoices";
 import { lineStep, removeStep } from "./stageLines";
-import { currentCharacter, importOntoStage, moveCharacter, moveInsert, undoNote, useStage } from "./stageSession";
+import { answerRemovedNote, currentCharacter, importOntoStage, moveCharacter, moveInsert, undoNote, useStage } from "./stageSession";
 import { panelCaret } from "./stagePages";
 import { scrubModeFor } from "./effectTarget";
 import { hotspotsStepIsEmpty } from "../scene/hotspot-edit";
-import { StageTyping, type LineFallback } from "./StageTyping";
+import { keepHeld, StageTyping, type LineFallback } from "./StageTyping";
 import { typeAhead } from "./typeAhead";
-import { keepsTyping, STAGE_LEAVE_EVENT, type TypingAt } from "./stageLeave";
+import { keepsTyping, STAGE_LEAVE_EVENT, startsElsewhere, waitPlace, type TypingAt } from "./stageLeave";
 import { askAction } from "./stageAsk";
-import { cycleHit, hitsAt, outlineRect, reachOf, remapLineSelection, storyTarget, type Reach } from "./storyElements";
+import { answerHits, answerId, cycleHit, hitsAt, outlineRect, reachOf, remapLineSelection, storyTarget, type Reach } from "./storyElements";
 import { stageTab } from "./keyboardRegions";
 import { StageNote } from "./StageNote";
 import { planFileDrop, type DraggedFile } from "./fileDrop";
@@ -90,6 +90,7 @@ function insertPosition(hit: VisualElementHit): { x: number; y: number } {
 /** How long a new answer may take to appear on the stage before its typing
  * goes on in the panel. */
 const ANSWER_WAIT_MS = 1500;
+const LINE_FIELD_READY = '[data-testid="stage-text"][data-ready]';
 const ANSWER_FIELD = '[data-testid="stage-answer-text"], [data-testid="stage-answer-field"]';
 
 export function StoryStage({
@@ -216,7 +217,7 @@ export function StoryStage({
       const request = ++latest;
       void client.elements().then((answer) => {
         if (closed || request !== latest || answer?.screen !== "game" || !answer.elements) return;
-        setHits(answer.elements);
+        setHits(answerHits(answer.elements));
         if (answer.layout) setLayout(answer.layout);
         // A picture still loading has no visible part yet. Resizing from the
         // whole picture would move the feet, so ask again.
@@ -332,6 +333,26 @@ export function StoryStage({
     // `typingAt` reads this render's moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typeAsk, hits, mode, sceneId, stepIndex, snapshot]);
+
+  // Until the field is there, the artist may begin something else: then the
+  // stage gives up and never takes the focus back (#9rn8byth).
+  const waiting = typeNew !== null || typeAsk !== null || typing !== null || awaitingField;
+  useEffect(() => {
+    if (!waiting) return;
+    const giveUp = (event: Event) => {
+      if (!startsElsewhere(event as globalThis.KeyboardEvent, waitPlace(event.target))) return;
+      useStage.setState({ typeNew: null, typeAsk: null });
+      if (awaitingField) setAnswerTyping(null);
+      if (typing && !document.querySelector(LINE_FIELD_READY)) {
+        keepHeld(sceneId, typing.stepId);
+        setTyping(null);
+      }
+    };
+    const events = ["pointerdown", "focusin", "keydown"];
+    for (const name of events) window.addEventListener(name, giveUp, true);
+    return () => { for (const name of events) window.removeEventListener(name, giveUp, true); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting, typing, awaitingField, sceneId]);
 
   // Play: the story runs, nothing is being typed and the line isn't outlined.
   useEffect(() => {
@@ -548,7 +569,7 @@ export function StoryStage({
     await drawn;
     const answer = await useStage.getState().client?.elements();
     if (gesture.current) return;
-    if (answer?.elements) setHits(answer.elements);
+    if (answer?.elements) setHits(answerHits(answer.elements));
     showDraft(null);
   }
 
@@ -761,7 +782,7 @@ export function StoryStage({
         return;
       }
       store.mutateProject((current) => removeAnswer(current, home, kind.index));
-      undoNote(t("stage.answerRemoved"));
+      answerRemovedNote(answers(project, home)[kind.index]?.text ?? "", kind.index);
     }
     select(null);
   }
@@ -870,7 +891,7 @@ export function StoryStage({
         const project = useEditor.getState().snapshot?.project;
         if (target?.kind !== "answer" || !project) return [];
         const home = hit.field ? choiceHome(project, hit.scene_id ?? sceneId, hit.step_id, hit.field) : null;
-        return [{ index: target.index, rect: hit.rect, hit, home }];
+        return [{ index: target.index, place: hit.answer_place ?? target.index, rect: hit.rect, hidden: hit.condition_hides === true, hit, home }];
       }),
     [hits, sceneId],
   );
@@ -1083,7 +1104,7 @@ export function StoryStage({
             // the wrong one (QA F23).
             setHoveredId(null);
             if (index === null) overlay.current?.focus({ preventScroll: true });
-            else select(`game.choice.${index}`);
+            else select(answerId(index));
           }}
           onFallback={() => {
             setAnswerTyping(null);
@@ -1096,6 +1117,7 @@ export function StoryStage({
         <StageNote
           key={noteKey(sessionNote)}
           text={typeof sessionNote.text === "function" ? sessionNote.text() : sessionNote.text}
+          title={sessionNote.title}
           action={sessionNote.action}
           onGone={closeSessionNote}
         />

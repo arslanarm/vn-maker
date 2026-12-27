@@ -1,6 +1,7 @@
 /** "Show me" from the tutorial asks the stage to start typing something once
  * it shows it (QA M1): a line, with the cursor after its last letter, or an
  * answer of a choice. Pure: what the stage does with what it shows now. */
+import { answerId } from "./storyElements";
 import type { VisualElementHit } from "./types";
 
 export interface TypeAsk {
@@ -26,6 +27,6 @@ export function askAction(
     const text = now.hits.find((hit) => (hit.id === "game.dialogue.text" || hit.id === "game.dialogue.adv.text" || hit.id === "game.dialogue.caption") && (!hit.step_id || hit.step_id === ask.stepId));
     return text ? { select: text.id, line: ask.stepId } : null;
   }
-  const id = `game.choice.${ask.answer}`;
+  const id = answerId(ask.answer);
   return now.hits.some((hit) => hit.id === id) ? { select: id, answer: ask.answer, fresh: ask.fresh ?? false } : null;
 }

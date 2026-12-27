@@ -51,6 +51,12 @@ export interface VisualStateAt {
     target?: { kind: string; character?: string; insert?: string } | null;
   }>;
   choice: { text: string; target: string; runs?: import("../rich/rich-text").RichRun[] }[];
+  /** Number of every shown answer among all answers of the choice (those
+   * hidden by a condition are not in `choice`). */
+  choice_options?: number[];
+  /** With `allAnswers`: the numbers among `choice_options` that their condition
+   * hides from the player at this moment. */
+  hidden_options?: number[];
   assumed: string[];
   finished: boolean;
 }
@@ -58,11 +64,12 @@ export interface VisualStateAt {
 let ready: Promise<unknown> | null = null;
 
 /** `leadIn`: the scenes leading into `scene`, oldest first (`leadInChain`);
- * the scene opens on the stage they leave. Empty: a clean stage. */
-export async function visualStateAt(project: Project, scene: string, stepIndex: number, leadIn: string[] = []): Promise<VisualStateAt> {
+ * the scene opens on the stage they leave. Empty: a clean stage. `allAnswers`:
+ * the editing frame, where a choice shows every answer (`editing_state_from`). */
+export async function visualStateAt(project: Project, scene: string, stepIndex: number, leadIn: string[] = [], allAnswers = false): Promise<VisualStateAt> {
   if (!ready) ready = init();
   await ready;
-  const value = JSON.parse(visual_state_at(JSON.stringify(project), scene, stepIndex, leadIn)) as VisualStateAt | { error: string };
+  const value = JSON.parse(visual_state_at(JSON.stringify(project), scene, stepIndex, leadIn, allAnswers)) as VisualStateAt | { error: string };
   if (value && typeof value === "object" && "error" in value) throw new Error(value.error);
   return value as VisualStateAt;
 }

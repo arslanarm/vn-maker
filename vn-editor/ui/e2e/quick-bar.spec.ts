@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { editInPreview } from "./preview";
 
 type State = {
   snapshot: { theme: any } | null;
@@ -55,7 +56,7 @@ for (const lang of ["en", "ru"] as const) {
     expect(clean.canUndo).toBe(false);
 
     // Hide the 2nd button (Skip): the drawn buttons become 7 and Auto is 2 of 7.
-    await page.evaluate(() => {
+    await editInPreview(page, () => page.evaluate(() => {
       const store = (window as any).__VN_EDITOR_STORE__.getState();
       const theme = store.snapshot.theme;
       const buttons = theme.quick_bar.buttons
@@ -64,7 +65,7 @@ for (const lang of ["en", "ru"] as const) {
         ...theme,
         quick_bar: { ...theme.quick_bar, buttons: buttons.map((button: any, i: number) => (i === 1 ? { ...button, show: false } : button)) },
       });
-    });
+    }));
     await expect(buttons).toHaveCount(7);
     const beforeClick = await state(page);
     await clickAction("auto");
@@ -96,12 +97,11 @@ for (const lang of ["en", "ru"] as const) {
 
   test(`${lang}: a drawer quick-bar item is selected by click with its number and thin frame`, async ({ page }) => {
     await openGame(page, lang);
-    await page.evaluate(() => {
+    await editInPreview(page, () => page.evaluate(() => {
       const store = (window as any).__VN_EDITOR_STORE__.getState();
       store.updateTheme({ ...store.snapshot.theme, quick_bar: { ...store.snapshot.theme.quick_bar, mode: "drawer" } });
-    });
+    }));
     await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("src", /drawer=1/);
-    await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
     const frame = page.frameLocator('iframe[title="player-preview"]');
     const buttons = frame.locator("[data-mock-quick-button]");
     await expect(buttons).toHaveCount(8);
