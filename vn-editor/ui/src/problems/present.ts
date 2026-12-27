@@ -115,7 +115,7 @@ add("unrenderable_characters", "The font can’t show characters {chars} in this
 // The validator no longer emits the base missing_credits (#34vvptaa:
 // asset_missing_licence names the used files). The base text stays because
 // the code stays in ISSUE_CODE_MANIFEST for its reasons.
-addFamily("missing_credits", "Some files have no credits yet. Write who made them and under which licence in Project → Credits and licences.", "У некоторых файлов не указаны авторы и лицензии. Напишите, кто их сделал и по какой лицензии, в «Проект → Авторы и лицензии».", [
+addFamily("missing_credits", "Some credit entries need fixing. Check the author and licence of the files in the Library.", "Некоторые записи об авторах нужно поправить. Проверьте автора и лицензию у файлов в Библиотеке.", [
   ["author", "“{name}” is {licence} but has no author. Add the author.", "У «{name}» лицензия {licence}, но не указан автор. Укажите автора."],
   ["licence_text", "“{name}” has an Other licence with no terms. Describe them.", "У «{name}» лицензия «Другая», но не описаны условия. Опишите их."],
   ["unknown_asset", "There is a credit entry for “{name}”, but the project has no such file.", "Есть запись об авторе для «{name}», но такого файла в проекте нет."],
