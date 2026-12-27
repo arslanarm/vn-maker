@@ -567,11 +567,29 @@
           const label = document.createElement("span");
           label.className = "choice-label";
           renderRuns(label, option.runs, option.text);
+          // As the player on the editing frame: an answer its condition hides
+          // is drawn dimmed, in its own place.
+          if ((state.hidden_options || []).includes((state.choice_options || [])[index])) item.style.opacity = "0.45";
           // The editor types this answer over the button: the button stays.
           if (window.__mockHiddenChoice === index) label.style.visibility = "hidden";
           item.dataset.source = option.text;
           item.appendChild(label);
           choices.appendChild(item);
+        });
+      }
+
+      // `all_answers` (the editing frame): the state has every answer of the
+      // choice. Without it, or in a template from before it
+      // (`vn-mock-no-all-answers=1`), only those the player sees are drawn.
+      function shownAnswers(data) {
+        const state = data.state;
+        const hidden = state.hidden_options || [];
+        if (!hidden.length || (data.all_answers === true && localStorage.getItem("vn-mock-no-all-answers") !== "1")) return state;
+        const shown = (index) => !hidden.includes(state.choice_options[index]);
+        return Object.assign({}, state, {
+          choice: state.choice.filter((_, index) => shown(index)),
+          choice_options: state.choice_options.filter((_, index) => shown(index)),
+          hidden_options: [],
         });
       }
 
@@ -871,7 +889,7 @@
         if (window.__mockPlaceTitleTexts) window.__mockPlaceTitleTexts();
         window.__mockTextHidden = false;
         drawAssetCredits(data, typeof data.theme_json === "string" ? data.theme_json : "null");
-        if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene, choiceStep: data.exit ? null : data.step }));
+        if (data.state) renderState(Object.assign({}, shownAnswers(data), { scene: data.scene || data.state.scene, choiceStep: data.exit ? null : data.step }));
         try {
           const stillParams = new URLSearchParams(location.search);
           if (stillParams.get("still") === "1" && stillParams.get("screen")) {
@@ -900,7 +918,7 @@
           // Tests: a template from before the scene's end choice on the stage
           // ignores `exit` and shows the moment of its step, without answers.
           if (data.state && data.exit && localStorage.getItem("vn-mock-no-exit") === "1") data = Object.assign({}, data, { state: Object.assign({}, data.state, { choice: [] }) });
-          if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene, choiceStep: data.exit ? null : data.step }));
+          if (data.state) renderState(Object.assign({}, shownAnswers(data), { scene: data.scene || data.state.scene, choiceStep: data.exit ? null : data.step }));
         } else if (data.type === "play_state") {
           playMotion(data);
         } else if (data.type === "play_transition") {
@@ -1883,9 +1901,10 @@
             const story = (index) => {
               const option = (shownState.choice_options || [])[index];
               if (option === undefined || shownState.choiceStep === undefined) return {};
+              const hides = (shownState.hidden_options || []).includes(option) ? { condition_hides: true } : {};
               return shownState.choiceStep === null
-                ? { field: "exit.options[" + option + "].text" }
-                : { step_id: shownState.choiceStep, field: "options[" + option + "].label" };
+                ? { field: "exit.options[" + option + "].text", ...hides }
+                : { step_id: shownState.choiceStep, field: "options[" + option + "].label", ...hides };
             };
             rects.slice(0, cap).forEach((rect, index) => {
               items.push(el("game.choice." + index, rect, { child_of: "game.choices", kind: "choice", source: "theme", move: "none", resize: "none", scene_id: shownState.scene, ...story(index) }));

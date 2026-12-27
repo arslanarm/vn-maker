@@ -9,7 +9,7 @@ use crate::layout::{
     NameMetrics, UiLayout,
 };
 use crate::preview_states::{PreviewFrame, PreviewGameState};
-use crate::stage::{choice_field, origin_step, StageFrame, StagePart, StageView};
+use crate::stage::{choice_field, origin_step, ShownChoice, StageFrame, StagePart, StageView};
 use vn_core::screens::Screens;
 use vn_core::theme::Theme;
 use vn_core::Project;
@@ -97,6 +97,9 @@ pub struct VisualElementRect {
     pub step_id: Option<String>,
     /// Field of that step (or of the scene, e.g. `exit.options[0].text`).
     pub field: Option<String>,
+    /// An answer that its condition hides from the player at this moment; only
+    /// the editing frame draws it (dimmed).
+    pub condition_hides: bool,
     /// Current values of the fields an editor drag changes.
     pub values: Option<serde_json::Value>,
 }
@@ -528,6 +531,7 @@ fn push(
         move_kind,
         resize_kind,
         child_of: child_of.map(str::to_string),
+        condition_hides: false,
         scene_id: None,
         step_id: None,
         field: None,
@@ -998,6 +1002,7 @@ fn story_elements(
             move_kind,
             resize_kind,
             child_of: None,
+            condition_hides: false,
             scene_id: Some(view.scene.clone()),
             step_id: origin_step(project, view, part),
             field: field.map(str::to_string),
@@ -1114,8 +1119,11 @@ fn simulated_view(project: &Project, state: PreviewGameState) -> Option<StageVie
                 .state
                 .pending
                 .as_ref()
-                .map(|pending| pending.options.clone())
-                .unwrap_or_else(|| (0..options.len()).collect()),
+                .map(ShownChoice::from_pending)
+                .unwrap_or_else(|| ShownChoice {
+                    options: (0..options.len()).collect(),
+                    ..Default::default()
+                }),
         ),
         PreviewFrame::End { .. } => StageFrame::End,
     };
@@ -1144,7 +1152,7 @@ fn game_screen(
     let mut speaker_name: Option<String> = None;
     let mut line_len = 0usize;
     let mut caption_line: Option<(usize, Option<String>)> = None;
-    let mut choice_options: &[usize] = &[];
+    let mut choice: Option<&ShownChoice> = None;
     let mut is_line = false;
     if let Some(view) = view {
         story_elements(out, project, layout, state_name, view, env);
@@ -1167,12 +1175,12 @@ fn game_screen(
             } => {
                 caption_line = Some((*lines, caption_style.clone()));
             }
-            StageFrame::Choice(options) => choice_options = options,
+            StageFrame::Choice(shown) => choice = Some(shown),
             _ => {}
         }
     }
     let speaker = speaker_name.is_some();
-    let choice_count = choice_options.len();
+    let choice_count = choice.map_or(0, |choice| choice.options.len());
     let line_step = view.and_then(|view| origin_step(project, view, StagePart::Line));
     if choice_count > 0 {
         let rects = crate::runtime::choice_rects(theme, layout, choice_count);
@@ -1199,9 +1207,13 @@ fn game_screen(
                     state_name,
                     Some("game.choices"),
                 );
-                if let Some(view) = view {
-                    let (step, field) = choice_field(project, view, choice_options[i]);
+                if let (Some(view), Some(choice)) = (view, choice) {
+                    let option = choice.options[i];
+                    let (step, field) = choice_field(project, view, option);
                     mark_story_field(out, view, step, field);
+                    if let Some(element) = out.last_mut() {
+                        element.condition_hides = choice.hidden.contains(&option);
+                    }
                 }
             }
         }
@@ -2294,6 +2306,9 @@ fn response_element(element: &VisualElementRect, layout: &UiLayout) -> serde_jso
     }
     if let Some(child_of) = &element.child_of {
         value["child_of"] = serde_json::json!(child_of);
+    }
+    if element.condition_hides {
+        value["condition_hides"] = serde_json::json!(true);
     }
     if let Some(scene_id) = &element.scene_id {
         value["scene_id"] = serde_json::json!(scene_id);
@@ -4606,7 +4621,11 @@ mod tests {
     fn stage_view_at(project: &Project, step: usize) -> StageView {
         let at = vn_core::story::visual_state_at(project, "s", step).unwrap();
         let frame = match (&at.line, &at.choice) {
-            (_, Some(_)) => StageFrame::Choice(at.choice_options.clone()),
+            (_, Some(_)) => StageFrame::Choice(ShownChoice {
+                options: at.choice_options.clone(),
+                hidden: at.hidden_options.clone(),
+                exit: false,
+            }),
             (Some(line), _) => StageFrame::Line {
                 speaker_name: line.speaker_name.clone(),
                 caption: line.presentation == vn_core::model::LinePresentation::Caption,
@@ -5148,6 +5167,77 @@ mod tests {
         assert_eq!(text["quote_close"], "»");
         assert_eq!(text["lines"][0]["start"], 0);
         assert_eq!(text["lines"][0]["end"], 3);
+    }
+
+    /// #chg7frkn: an answer its condition hides is reported in its own place
+    /// on the editing frame, and the answer after it does not move.
+    #[test]
+    fn the_editing_frame_reports_hidden_answers_in_their_places() {
+        let mut project = stage_project();
+        let options = |hidden: bool| {
+            let mut first = serde_json::json!({"label": "A", "then": "continue"});
+            if hidden {
+                first["condition"] = serde_json::json!(
+                    {"all": [{"variable": "no", "op": "eq", "value": true}]});
+            }
+            serde_json::from_value(serde_json::json!({"type": "choice", "id": "pick",
+                "options": [first, {"label": "B", "then": "continue"}]}))
+            .unwrap()
+        };
+        let answers = |project: &Project, all: bool| -> Vec<serde_json::Value> {
+            let at = if all {
+                vn_core::story::editing_state_from(project, "s", 8, None).unwrap()
+            } else {
+                vn_core::story::visual_state_at(project, "s", 8).unwrap()
+            };
+            let view = StageView {
+                scene: "s".into(),
+                step: Some(8),
+                visual: at.visual,
+                frame: StageFrame::Choice(ShownChoice {
+                    options: at.choice_options,
+                    hidden: at.hidden_options,
+                    exit: false,
+                }),
+            };
+            let env = QueryEnv {
+                view: Some(&view),
+                ..Default::default()
+            };
+            let snap = visual_query_with_env(
+                &Theme::default(),
+                project,
+                None,
+                "game",
+                "normal",
+                (1280.0, 720.0),
+                VisualOp::Rects,
+                None,
+                None,
+                None,
+                env,
+            );
+            snap.elements
+                .iter()
+                .filter(|element| element.id.starts_with("game.choice."))
+                .map(|element| response_element(element, &snap.layout))
+                .collect()
+        };
+        let plain = answers(&project, false);
+        assert_eq!(plain.len(), 2);
+        assert_eq!(answers(&project, true), plain, "no condition, no change");
+
+        project.scenes.get_mut("s").unwrap().steps[8] = options(true);
+        let game = answers(&project, false);
+        assert_eq!(game.len(), 1);
+        assert_eq!(game[0]["field"], "options[1].label");
+        assert!(game[0].get("condition_hides").is_none());
+
+        let editing = answers(&project, true);
+        assert_eq!(editing[0]["field"], "options[0].label");
+        assert_eq!(editing[0]["condition_hides"], true);
+        assert_eq!(editing[0]["rect"], plain[0]["rect"]);
+        assert_eq!(editing[1], plain[1], "the answer below stays as it was");
     }
 
     #[test]

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Project } from "../gen/Project";
+import { formatCondition } from "../graph/condition";
 import { t } from "../i18n";
 import { groupSceneMoments, showsExitChoice } from "../scene/moments";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import { useEditor } from "../store";
 import {
   addAnswer,
+  answerCondition,
   answers,
   answerToNewScene,
   choiceHome,
@@ -18,6 +20,7 @@ import {
   type Destination,
 } from "./stageChoices";
 import { answerFits, choiceKey } from "./answerFit";
+import { editorTextWidth, hiddenTag } from "./hiddenTag";
 import { StageFonts } from "./stageFonts";
 import { measureAnswer, type StageClient } from "./stageProtocol";
 import { parseLine, retype, writeLine } from "./stageRich";
@@ -36,8 +39,9 @@ const FIT_DEBOUNCE_MS = 400;
 
 /** An answer's button: `index` is the answer's number in the choice, `place`
  * its place among the drawn buttons (the player counts those). They differ
- * when a condition hides an earlier answer. */
-export type AnswerButton = { index: number; place: number; rect: VisualRect };
+ * when a condition hides an earlier answer from a player that can't draw it.
+ * `hidden`: the player sees no such button here, its condition is not met. */
+export type AnswerButton = { index: number; place: number; rect: VisualRect; hidden?: boolean };
 
 /** Measures every answer of the choice on the stage and tells the panel and
  * the tags which ones spill over their button (`useStage().unfit`). Words
@@ -83,6 +87,15 @@ function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: { width:
   useEffect(() => () => {
     if (useStage.getState().unfit?.choice === key) useStage.setState({ unfit: null });
   }, [key]);
+}
+
+/** Between a button and its tag, and between the tag and the stage's edge. */
+const TAG_GAP = 8;
+
+/** Width of a hidden answer's tag (`.stage-destination-button`): its padding,
+ * border and gaps, "hidden · if …" at 10.5 px, the destination at 12 px. */
+function hiddenTagWidth(why: string, lead: string, spills: boolean): number {
+  return Math.ceil(16 + 2 + 8 + 4 + (spills ? 16 : 0) + editorTextWidth(why, 10.5) + editorTextWidth(lead, 12)) + 2;
 }
 
 const percent = (rect: VisualRect): CSSProperties => ({
@@ -166,7 +179,7 @@ export function StageAnswers({
 
   return (
     <>
-      {buttons.map(({ index, place, rect }, at) => {
+      {buttons.map(({ index, place, rect, hidden = false }, at) => {
         const answer = list[index];
         if (!answer) return null;
         const right = rect.x + rect.w < 0.8;
@@ -174,6 +187,11 @@ export function StageAnswers({
         const label = answer.to === "continue" ? t("stage.goesOn") : unset ? t("stage.whereTo") : titleOf(answer.to.scene);
         const where = answer.to === "continue" || unset ? label : t("stage.leadsToScene", { name: label });
         const spills = unfit?.includes(index) ?? false;
+        const condition = hidden ? formatCondition(answerCondition(project, home, index), project) : "";
+        const why = (shown: string | null) => (shown ? t("stage.hiddenIf", { condition: shown }) : t("stage.hidden"));
+        const leadText = unset ? label : `→ ${label}`;
+        const room = (right ? 1 - rect.x - rect.w : rect.x) * frame.width - 2 * TAG_GAP;
+        const tag = hidden ? hiddenTag(condition, room, (shown) => hiddenTagWidth(why(shown), leadText, spills)) : null;
         return (
           <div key={index}>
             {typing === index && (
@@ -215,17 +233,19 @@ export function StageAnswers({
                 onFallback={onFallback}
               />
             )}
+            {hidden && <div className="stage-answer-hidden" style={percent(rect)} data-testid={`stage-answer-hidden-${index}`} />}
             <div
               className={`stage-destination${right ? "" : " left"}`}
-              style={{ top: `${(rect.y + rect.h / 2) * 100}%`, ...(right ? { left: `calc(${(rect.x + rect.w) * 100}% + 8px)` } : { right: `calc(${(1 - rect.x) * 100}% + 8px)` }) }}
+              style={{ top: `${(rect.y + rect.h / 2) * 100}%`, ...(right ? { left: `calc(${(rect.x + rect.w) * 100}% + ${TAG_GAP}px)` } : { right: `calc(${(1 - rect.x) * 100}% + ${TAG_GAP}px)` }) }}
               data-testid={`stage-destination-${index}`}
             >
               <button
                 type="button"
-                className={`stage-destination-button${answer.to === "continue" ? " here" : ""}${unset ? " unset" : ""}`}
+                title={hidden ? `${why(condition)} ${leadText}` : undefined}
+                className={`stage-destination-button${tag?.fits ? " fitted" : ""}${answer.to === "continue" ? " here" : ""}${unset ? " unset" : ""}`}
                 aria-haspopup="menu"
                 aria-expanded={menu === index}
-                aria-label={`${t("stage.answer", { n: index + 1 })}: ${where}${spills ? `. ${t("stage.answerSpills")}` : ""}`}
+                aria-label={`${t("stage.answer", { n: index + 1 })}: ${where}${hidden ? `. ${why(condition)}` : ""}${spills ? `. ${t("stage.answerSpills")}` : ""}`}
                 onClick={() => setMenu(menu === index ? null : index)}
               >
                 {spills && (
@@ -233,8 +253,9 @@ export function StageAnswers({
                     ⚠
                   </i>
                 )}
-                {answer.conditional && <em title={t("stage.conditionalHint")}>{t("stage.conditional")}</em>}
-                <span>{unset ? label : `→ ${label}`}</span>
+                {tag && <em data-testid={`stage-answer-hidden-if-${index}`}>{why(tag.fits ? tag.condition : null)}</em>}
+                {!hidden && answer.conditional && <em title={t("stage.conditionalHint")}>{t("stage.conditional")}</em>}
+                <span>{leadText}</span>
               </button>
               {menu === index && (
                 <ul className="stage-menu" role="menu" aria-label={t("stage.leadsTo")} data-testid="stage-destination-menu">
