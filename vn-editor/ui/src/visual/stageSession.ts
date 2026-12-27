@@ -7,6 +7,7 @@ import { t, tp } from "../i18n";
 import { characterName, cleanAssetName, groupMoments, groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
 import { useEditor } from "../store";
 import { getSceneStepIndex, setScenePanel, setSceneExitSelected, setSceneStepIndex } from "../v2/stage";
+import { keepSelectedStep } from "./selectedStep";
 import type { StageClient } from "./stageProtocol";
 import type { EffectTarget } from "./effectTarget";
 import type { CameraValues } from "./cameraFrame";
@@ -138,6 +139,21 @@ export const useStage = create<StageSession>(() => ({
   cameraDraft: null,
   shelfTab: "pictures",
 }));
+
+// The selected step always exists: every change of the open scene's steps goes
+// through here (edits, Undo, Redo, another project). An edit that wants another
+// step selected sets it right after.
+useEditor.subscribe((state, before) => {
+  const steps = state.sceneId ? state.snapshot?.project.scenes[state.sceneId]?.steps : undefined;
+  if (!steps) return;
+  if (state.sceneId !== before.sceneId) {
+    // The scene's own first moment is selected once it is shown (SceneEditor).
+    if (getSceneStepIndex() >= steps.length) setSceneStepIndex(Math.max(0, steps.length - 1));
+    return;
+  }
+  const old = before.snapshot?.project.scenes[state.sceneId!]?.steps;
+  if (old && old !== steps) setSceneStepIndex(keepSelectedStep(old, getSceneStepIndex(), steps));
+});
 
 // The editor store asks whether "Play from here" may send a lead-in.
 useStage.subscribe((state) => setPlayerTakesLeadIn(state.stillLeadIn));

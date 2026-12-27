@@ -16,8 +16,9 @@ function focusStepCard(sceneId: string, index: number, from: Element | null) {
 }
 
 export function moveStepCard(sceneId: string, from: number, to: number) {
+  const selected = getSceneStepIndex();
   useEditor.getState().reorderStep(sceneId, from, to);
-  setSceneStepIndex(selectionAfterMove(getSceneStepIndex(), from, to));
+  setSceneStepIndex(selectionAfterMove(selected, from, to));
 }
 
 export function duplicateStepCard(sceneId: string, index: number, focusCard = false) {
