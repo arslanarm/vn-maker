@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { detectLocale, en, firstStartLocale, getLocale, ru, setCurrentLocale, t, tp } from "./i18n";
 import { issueText } from "./problems/translate";
@@ -24,6 +26,12 @@ describe("i18n", () => {
       const yes = key.endsWith(".yes");
       expect([key, en[key], ru[key]]).toEqual([key, yes ? "yes" : "no", yes ? "да" : "нет"]);
     }
+  });
+
+  it("calls a character's expression «эмоция» everywhere in Russian", () => {
+    const other = (text: string) => /выражени/i.test(text);
+    expect(Object.entries(ru).filter(([, text]) => other(text))).toEqual([]);
+    expect(other(readFileSync(join(__dirname, "theme/settingsCatalog.ts"), "utf8"))).toBe(false);
   });
 
   it("uses Russian plural forms", () => {

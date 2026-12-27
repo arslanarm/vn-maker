@@ -134,17 +134,34 @@ they show as ordinary unused pictures.
 A picture goes on the stage as what it looks like. A picture with see-through
 edges, or one much narrower than the stage, comes in as a character where you
 let it go. If no character wears that picture yet, a new one is made and named
-after the file (`anna_neutral` becomes "Anna neutral"). The panel opens on it, so
-you can type a better name. An opaque picture shaped like the stage becomes the
-background from this moment on. Hold **Shift** while dragging to use the picture
-the other way (or while clicking it). The label on the stage always says what
-will happen.
+after the file. The panel opens on the character, so you can type a better name.
+
+Name pictures `name_expression` (`mira_neutral`, `mira_smile`): the first one you
+use makes Mira with the expression `neutral`, and the editor offers the others as
+her expressions. `-` or a space works like `_`. A two-word name stays whole if it
+has no other pictures: `old_man` alone becomes "Old man" with the expression
+`neutral`. If the project already has a Mira, a new character from `mira_sad` is
+called "Mira sad", so you can tell the two apart.
+
+An opaque picture shaped like the stage becomes the background from this moment
+on. Hold **Shift** while dragging to use the picture the other way (or while
+clicking it). The label on the stage always says what will happen.
 
 To make a character without leaving the stage, open **Characters** (Персонажи)
 and press **+ Character** (+ Персонаж) above the list. Pick a picture
 or import one. The character comes into this moment and the panel opens on it.
 One **Undo** takes back both the character and its entrance. You can also drop a
 picture from a folder onto that tab.
+
+If the project has more pictures with the same name (`mira_smile`, `mira_sad`), the
+panel offers them right away: **More pictures for Mira** (Ещё картинки для Mira).
+Untick the ones you don't want and press **Add 2 expressions** (Добавить 2 эмоции),
+or **Not now** (Не сейчас). The offer goes when you select another character or
+another moment. Pictures that another character already uses are not offered.
+
+To add an expression later, select the character on the stage and press
+**+ Expression** (+ Эмоция) under its faces. Pick or import a picture, change the
+name if you like, and press **Add** (Добавить). You can also do this in the Library.
 
 You can also drop files from a folder onto the stage. They are copied into the
 project first. One picture or sound goes on this moment, like one from the
@@ -290,7 +307,7 @@ To see how a character comes in:
 
 The marks on the selected card are buttons too. Click **Entrance** (Появление),
 **Exit** (Исчезновение), **Move** (Перемещение), **Expression change** (Смена
-выражения), **Background change** (Смена фона), **Insert appears** / **Insert
+эмоции), **Background change** (Смена фона), **Insert appears** / **Insert
 goes** (Вставка появляется / исчезает) or **Camera** (Камера) to open that effect
 on the stage. The mark turns blue and the panel shows its settings:
 
