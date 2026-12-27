@@ -280,7 +280,13 @@ async function validate(
     if (text) animations[asset.path] = new TextDecoder().decode(new Uint8Array(text));
   }
   const issues = parseIssues(
-    wasmValidateProject(JSON.stringify(project), theme ? JSON.stringify(theme) : "", paths, JSON.stringify(animations)),
+    wasmValidateProject(
+      JSON.stringify(project),
+      theme ? JSON.stringify(theme) : "",
+      paths,
+      JSON.stringify(animations),
+      screens ? JSON.stringify(screens) : "",
+    ),
   );
   for (const asset of assets) {
     if (asset.kind === "animation") {

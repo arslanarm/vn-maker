@@ -67,6 +67,10 @@ pub enum FixTarget {
     },
     Asset {
         asset_path: String,
+        /// A Library filter to turn on as well: `no_licence` (the "No
+        /// licence" chip) for `asset_missing_licence`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        filter: Option<String>,
     },
     ProjectField {
         field: String,
@@ -125,6 +129,15 @@ impl FixTarget {
     pub fn asset(asset_path: impl Into<String>) -> Self {
         FixTarget::Asset {
             asset_path: asset_path.into(),
+            filter: None,
+        }
+    }
+
+    /// The Library on `asset_path` with a filter on (`no_licence`).
+    pub fn asset_filtered(asset_path: impl Into<String>, filter: impl Into<String>) -> Self {
+        FixTarget::Asset {
+            asset_path: asset_path.into(),
+            filter: Some(filter.into()),
         }
     }
 
@@ -257,6 +270,14 @@ pub fn default_target(
             // The file is gone: the editor offers "Remove entry" instead of a jump.
             Some("unknown_asset") => T::none("credit_entry"),
             _ => T::ProjectFolder,
+        },
+        K::AssetMissingLicence => T::asset_filtered(
+            params.get("asset").map(String::as_str).unwrap_or(field),
+            "no_licence",
+        ),
+        K::EmptyScene => match scene {
+            Some(scene) => T::story_scene(scene),
+            None => T::project_field(field),
         },
         K::MissingStartScene => T::project_field("start_scene"),
         K::InvalidGameId => T::project_field("game_id"),
@@ -553,6 +574,16 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
         IssueKind::ThemeMissingFontLicense,
         "theme_missing_font_license",
         FixTargetKind::ThemeField,
+    ),
+    IssueCodeSpec::kind(
+        IssueKind::EmptyScene,
+        "empty_scene",
+        FixTargetKind::StoryScene,
+    ),
+    IssueCodeSpec::kind(
+        IssueKind::AssetMissingLicence,
+        "asset_missing_licence",
+        FixTargetKind::Asset,
     ),
     IssueCodeSpec::reason(
         IssueKind::ScreensInvalid,
@@ -1905,7 +1936,7 @@ mod tests {
         assert_eq!(transition.severity, Severity::Error);
     }
 
-    const ALL_ISSUE_KINDS: [IssueKind; 41] = [
+    const ALL_ISSUE_KINDS: [IssueKind; 43] = [
         IssueKind::MissingStartScene,
         IssueKind::InvalidId,
         IssueKind::InvalidGameId,
@@ -1947,5 +1978,7 @@ mod tests {
         IssueKind::ThemeMissingAsset,
         IssueKind::ThemeInvalidAssetPath,
         IssueKind::ThemeMissingFontLicense,
+        IssueKind::EmptyScene,
+        IssueKind::AssetMissingLicence,
     ];
 }

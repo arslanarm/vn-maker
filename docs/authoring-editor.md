@@ -39,6 +39,13 @@ stage; close it with **✕** to return to where you were.
   too.
 - **Problems** (on the rail) lists what needs fixing. Click a line to go to the
   setting it talks about. The export will not run while there are errors.
+  Warnings don't stop the export. Two of them also show on **Export** above the
+  checks: a scene with no moments that ends the story (**This scene is empty.**,
+  «Сцена пустая.»), and files the game uses that have no licence (**Some files
+  in the game have no licence.**, «У некоторых файлов в игре не указана
+  лицензия.»). A scene
+  without moments that goes on (answers, a jump, a condition) is not empty, and
+  a project with no moments yet gets no such warning.
 
 ## Scenes: moments and the strip
 
@@ -611,6 +618,11 @@ from, **Source** (Откуда). For **Other**, describe the terms in **Licence 
 - **All the rest is my work…** (Это всё моя работа…) marks every file without a
   licence as your own work. Files that already have a licence don't change.
   **Undo** takes it back in one step.
+- Files the game uses with no licence show up as one warning in **Problems**
+  and on **Export**. Its button opens **No licence (N)** with the first such
+  file selected. A project that keeps its credits only in **Project → Credits
+  and licences** (`CREDITS.md` or `ASSETS.md`), with no licence filled in on any
+  file, gets no such warning.
 - A **CC BY** or **CC BY-SA** file needs an author. Without one it shows up in
   **Problems**, and the jump puts you in the **Author** field.
 - A font whose licence file is set in the theme already shows **OFL**. Change it
