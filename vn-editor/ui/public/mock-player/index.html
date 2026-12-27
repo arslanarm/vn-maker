@@ -77,6 +77,16 @@
       <div id="still-choices" class="still-choices"></div>
       <div class="still-line" id="still-line"></div>
     </div>
+    <script>
+      // The page says it is there only once all its scripts are: the editor
+      // answers at once with a theme and questions, and one that came between
+      // two scripts was lost (the title stayed in its old place, #zrjbtbe4).
+      window.__mockAnnounce = function (message) {
+        const say = () => window.parent.postMessage(message, "*");
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", say, { once: true });
+        else say();
+      };
+    </script>
     <script src="placed-rect.js"></script>
     <script>
       const params = new URLSearchParams(location.search);
@@ -666,7 +676,7 @@
       function postCapabilities() {
         try {
           if (window.parent && window.parent !== window) {
-            window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }), ...(localStorage.getItem("vn-mock-old-captions") === "1" ? {} : { caption_text: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" ? {} : { effect_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" || localStorage.getItem("vn-mock-no-scene-scrub") === "1" ? {} : { scene_transition_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-lead-in") === "1" ? {} : { still_lead_in: 1 }), still_play: 2 } : {}) }, "*");
+            window.__mockAnnounce({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }), ...(localStorage.getItem("vn-mock-old-captions") === "1" ? {} : { caption_text: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" ? {} : { effect_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" || localStorage.getItem("vn-mock-no-scene-scrub") === "1" ? {} : { scene_transition_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-lead-in") === "1" ? {} : { still_lead_in: 1 }), still_play: 2 } : {}) });
           }
         } catch (e) {}
       }
@@ -893,7 +903,7 @@
         try {
           const stillParams = new URLSearchParams(location.search);
           if (stillParams.get("still") === "1" && stillParams.get("screen")) {
-            window.parent.postMessage({ type: "vn-preview-ready", screen: stillParams.get("screen") }, "*");
+            window.__mockAnnounce({ type: "vn-preview-ready", screen: stillParams.get("screen") });
           }
         } catch (e) {}
         return true;
@@ -1546,7 +1556,7 @@
         };
         window.__mockRender();
         if (window.parent && window.parent !== window) {
-          window.parent.postMessage({ type: "vn-preview-ready", screen }, "*");
+          window.__mockAnnounce({ type: "vn-preview-ready", screen });
         }
       })();
     </script>
