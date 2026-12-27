@@ -9,7 +9,11 @@
 // given a higher count, as a real player has after a few states.
 import { expect, test, type Page } from "@playwright/test";
 
-const PAGE = /mock-player\/index\.html/;
+// The demo opens in Scenes, and its stage loads the same mock player a moment
+// later: on a busy computer that page comes before the one of Screens. Only the
+// pages of the Screens preview are counted and changed here.
+const PAGE = /mock-player\/index\.html\?.*\bscreen=title\b/;
+const STAGE_PAGE = /mock-player\/index\.html\?(?!.*\bscreen=)/;
 
 type Lang = "en" | "ru";
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };
@@ -29,15 +33,34 @@ async function clickTitle(page: Page) {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 }
 
+async function openScreens(page: Page, lang: Lang = "en", afterStage = false) {
+  await page.goto("/");
+  if (lang === "ru") await page.getByTestId("language-switch").selectOption("ru");
+  const stage = afterStage ? page.waitForRequest(STAGE_PAGE) : null;
+  await page.getByRole("button", { name: T[lang].open }).click();
+  await stage;
+  await page.getByRole("button", { name: T[lang].screens, exact: true }).click();
+  await expect(overlay(page)).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
+}
+
+const changeTheme = (page: Page) =>
+  page.evaluate(() => {
+    const store = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
+    const theme = structuredClone(store.snapshot.theme ?? {});
+    theme.title = { ...(theme.title ?? {}), background_color: "#203040" };
+    store.updateTheme(theme);
+  });
+
 for (const lang of ["en", "ru"] as Lang[]) {
   test(`${lang}: the first click after a theme edit selects the title, though the new player counts from the start`, async ({ page }) => {
     let pages = 0;
+    let edited = false;
     let arrive = () => {};
     const held = new Promise<void>((resolve) => { arrive = resolve; });
     await page.route(PAGE, async (route) => {
       pages += 1;
-      if (pages === 1) {
-        // The first player has shown a few states already.
+      if (!edited) {
+        // The player before the edit has shown a few states already.
         const response = await route.fetch();
         const body = (await response.text()).replace("let revision = 1;", "let revision = 3;");
         await route.fulfill({ response, body });
@@ -48,11 +71,8 @@ for (const lang of ["en", "ru"] as Lang[]) {
       await route.continue().catch(() => undefined);
     });
 
-    await page.goto("/");
-    if (lang === "ru") await page.getByTestId("language-switch").selectOption("ru");
-    await page.getByRole("button", { name: T[lang].open }).click();
-    await page.getByRole("button", { name: T[lang].screens, exact: true }).click();
-    await expect(overlay(page)).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
+    // In en, always after the stage of Scenes has asked for its own player.
+    await openScreens(page, lang, lang === "en");
     expect(pages).toBe(1);
     // The first player answers clicks.
     await clickTitle(page);
@@ -61,14 +81,10 @@ for (const lang of ["en", "ru"] as Lang[]) {
     await expect(selected(page)).toHaveCount(0);
 
     const before = await frame(page).getAttribute("src");
-    await page.evaluate(() => {
-      const store = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
-      const theme = structuredClone(store.snapshot.theme ?? {});
-      theme.title = { ...(theme.title ?? {}), background_color: "#203040" };
-      store.updateTheme(theme);
-    });
+    edited = true;
+    await changeTheme(page);
     await expect(frame(page)).not.toHaveAttribute("src", before!);
-    expect(pages).toBe(2);
+    await expect.poll(() => pages).toBe(2);
     // The overlay has started again, and the old player, still in the frame,
     // has answered it.
     await expect(overlay(page)).toHaveAttribute("data-visual-supported", "1");
@@ -93,14 +109,14 @@ for (const lang of ["en", "ru"] as Lang[]) {
 // out (1.5 s). Until it answers, no frame of the page before is shown, and the
 // selection is kept for when it does.
 test("a new player that answers late is still asked, and the old page's frames are gone meanwhile", async ({ page }) => {
-  let pages = 0;
+  let edited = false;
   let arrive = () => {};
   const held = new Promise<void>((resolve) => { arrive = resolve; });
   await page.route(PAGE, async (route) => {
-    pages += 1;
+    const fresh = edited;
     const response = await route.fetch();
     let body = await response.text();
-    if (pages === 1) {
+    if (!fresh) {
       body = body.replace("let revision = 1;", "let revision = 3;");
     } else {
       await held;
@@ -112,20 +128,13 @@ test("a new player that answers late is still asked, and the old page's frames a
     await route.fulfill({ response, body }).catch(() => undefined);
   });
 
-  await page.goto("/");
-  await page.getByRole("button", { name: T.en.open }).click();
-  await page.getByRole("button", { name: T.en.screens, exact: true }).click();
-  await expect(overlay(page)).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
+  await openScreens(page);
   await clickTitle(page);
   await expect(selected(page)).toHaveAttribute("data-visual-element-id", "title.title");
 
   const before = await frame(page).getAttribute("src");
-  await page.evaluate(() => {
-    const store = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
-    const theme = structuredClone(store.snapshot.theme ?? {});
-    theme.title = { ...(theme.title ?? {}), background_color: "#203040" };
-    store.updateTheme(theme);
-  });
+  edited = true;
+  await changeTheme(page);
   await expect(frame(page)).not.toHaveAttribute("src", before!);
   // The old player, still in the frame, has answered the restarted overlay.
   await expect(overlay(page)).toHaveAttribute("data-visual-supported", "1");
@@ -149,21 +158,12 @@ test("a new player that answers late is still asked, and the old page's frames a
   await expect(selected(page)).toHaveAttribute("data-visual-element-id", "title.title");
 });
 
-const changeTheme = (page: Page) =>
-  page.evaluate(() => {
-    const store = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
-    const theme = structuredClone(store.snapshot.theme ?? {});
-    theme.title = { ...(theme.title ?? {}), background_color: "#203040" };
-    store.updateTheme(theme);
-  });
-
 // While the overlay waits it asks again and again. A slow player then answers
 // all of it at once: the frames must come back once, and the selection stay.
 test("a slow player's answers coming all at once neither blink the frames nor drop the selection", async ({ page }) => {
-  let pages = 0;
+  let edited = false;
   await page.route(PAGE, async (route) => {
-    pages += 1;
-    if (pages === 1) return route.continue();
+    if (!edited) return route.continue();
     const response = await route.fetch();
     const gate = 'if (data.type !== "vn-preview-visual" || typeof data.seq !== "number") return;';
     const body = await response.text();
@@ -185,10 +185,7 @@ test("a slow player's answers coming all at once neither blink the frames nor dr
     await route.fulfill({ response, body: body.replace(gate, gate + hold) }).catch(() => undefined);
   });
 
-  await page.goto("/");
-  await page.getByRole("button", { name: T.en.open }).click();
-  await page.getByRole("button", { name: T.en.screens, exact: true }).click();
-  await expect(overlay(page)).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
+  await openScreens(page);
   await clickTitle(page);
   await expect(selected(page)).toHaveAttribute("data-visual-element-id", "title.title");
 
@@ -215,6 +212,7 @@ test("a slow player's answers coming all at once neither blink the frames nor dr
       if (event.data?.type === "vn-preview-visual-result" && event.data.op === "elements" && event.data.revision > 1) seen.answers += 1;
     });
   });
+  edited = true;
   await changeTheme(page);
   await expect.poll(() => page.evaluate(() => (window as any).__seen.answers)).toBeGreaterThanOrEqual(5);
   await expect(overlay(page)).toHaveAttribute("data-visual-player", "ready");
@@ -235,10 +233,9 @@ test("a slow player's answers coming all at once neither blink the frames nor dr
 
 // A player from before the visual query says so, and is not asked for ever.
 test("a new player without the visual query is not asked again after it says so", async ({ page }) => {
-  let pages = 0;
+  let edited = false;
   await page.route(PAGE, async (route) => {
-    pages += 1;
-    if (pages === 1) return route.continue();
+    if (!edited) return route.continue();
     const response = await route.fetch();
     const text = await response.text();
     const ability = 'visual_query: params.get("visual_edit") === "1" ? 1 : 0,';
@@ -251,10 +248,8 @@ test("a new player without the visual query is not asked again after it says so"
     await route.fulfill({ response, body }).catch(() => undefined);
   });
 
-  await page.goto("/");
-  await page.getByRole("button", { name: T.en.open }).click();
-  await page.getByRole("button", { name: T.en.screens, exact: true }).click();
-  await expect(overlay(page)).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
+  await openScreens(page);
+  edited = true;
   await changeTheme(page);
   await expect(page.getByTestId("visual-unsupported")).toBeVisible();
   await expect(frame(page)).toHaveAttribute("data-preview-ready", "1");
