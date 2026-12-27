@@ -4,8 +4,8 @@ import { addAnswerCondition, addStep, answerConditionEditor, answerConditionFiel
 const NAME = "Нашла ключ";
 const ID = "nashla_klyuch";
 const WORDS = {
-  en: { open: "Open demo project", project: "Project", scenes: "Scenes", save: "Save", saved: "Saved", create: "+ New", name: "New variable name", type: "New variable type", add: "Add", yes: "yes", no: "no", picked: `${NAME} (yes / no)`, display: `Variable display name ${ID}`, id: `Variable name ${ID}`, start: `Variable default ${ID}`, answers: /1 answer/ },
-  ru: { open: "Открыть демо-проект", project: "Проект", scenes: "Сцены", save: "Сохранить", saved: "Сохранено", create: "+ Новая", name: "Имя новой переменной", type: "Тип новой переменной", add: "Добавить", yes: "да", no: "нет", picked: `${NAME} (да / нет)`, display: `Отображаемое имя переменной ${ID}`, id: `Имя переменной ${ID}`, start: `Значение по умолчанию ${ID}`, answers: /1 ответ/ },
+  en: { open: "Open demo project", project: "Project", scenes: "Scenes", save: "Save", saved: "Saved", create: "+ New", name: "New variable name", type: "New variable type", add: "Add", yes: "yes", no: "no", if: "if:", map: "Map", picked: `${NAME} (yes / no)`, display: `Variable display name ${ID}`, id: `Variable name ${ID}`, start: `Variable default ${ID}`, answers: /1 answer/ },
+  ru: { open: "Открыть демо-проект", project: "Проект", scenes: "Сцены", save: "Сохранить", saved: "Сохранено", create: "+ Новая", name: "Имя новой переменной", type: "Тип новой переменной", add: "Добавить", yes: "да", no: "нет", if: "если:", map: "Карта", picked: `${NAME} (да / нет)`, display: `Отображаемое имя переменной ${ID}`, id: `Имя переменной ${ID}`, start: `Значение по умолчанию ${ID}`, answers: /1 ответ/ },
 } as const;
 
 type Store = { getState: () => any };
@@ -61,6 +61,17 @@ for (const lang of ["en", "ru"] as const) {
     await editor.getByRole("radio", { name: words.yes, exact: true }).click();
     const condition = { all: [{ variable: ID, op: "eq", value: true }] };
     await expect.poll(() => answerCondition(page)).toEqual(condition);
+
+    // Folded and on the map: always the name, never the ID.
+    await panel(page).locator('select[data-issue-field="options[0].then.goto"]').selectOption("talk");
+    await panel(page).getByTestId("stage-answer-condition-0").click();
+    const summary = panel(page).getByTestId("stage-answer-condition-summary-0");
+    await expect(summary).toHaveText(`${words.if} ${NAME} = ${words.yes}`);
+    await expect(panel(page)).not.toContainText(ID);
+    await page.locator(".rail").getByRole("button", { name: words.map, exact: true }).click();
+    const edge = page.locator(`.graph-edge-label[title*="${NAME}"]`);
+    await expect(edge).toHaveAttribute("title", new RegExp(`${NAME} = ${words.yes}$`));
+    await expect(page.locator(`.graph-edge-label[title*="${ID}"]`)).toHaveCount(0);
 
     const inProject = async () => {
       await page.locator(".rail").getByRole("button", { name: words.project, exact: true }).click();

@@ -25,9 +25,11 @@ export function formatComparison(
   project?: VariableLookup,
 ): string {
   const label = variableLabel(project ?? { meta: { variables: [] } }, comparison.variable);
-  return `${label} ${OP_SYMBOLS[comparison.op]} ${formatValue(
-    comparison.value,
-  )}`;
+  // Yes/no reads as the answer itself: "≠ yes" is "= no".
+  if (typeof comparison.value === "boolean" && comparison.op === "ne") {
+    return `${label} = ${formatValue(!comparison.value)}`;
+  }
+  return `${label} ${OP_SYMBOLS[comparison.op]} ${formatValue(comparison.value)}`;
 }
 
 /// Readable one-line form of a condition. `all: []` means "always true" and

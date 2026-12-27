@@ -11,6 +11,7 @@ import { visualStateAt, type VisualStateAt } from "../scene/visual-state";
 import { parseRichText, type RichRun } from "../rich/rich-text";
 import { DEFAULT_THEME } from "../theme/defaults";
 import { endsHotspotEdit, hotspotsStepShown, stillPlays, useHotspotEdit, type StageSelection } from "../scene/hotspot-edit";
+import { variableLabel } from "../variables/variables";
 import { hotspotClickNote, isHotspotVisit, visitedZone, type HotspotVisit, type ZonesStepLike } from "../scene/hotspotClickNote";
 import { pointerMayDrag, stillRequestKey, stillSettled } from "../scene/stillSettled";
 import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
@@ -609,7 +610,7 @@ export function StepPreview({
   const assumedLine = stateAt ? stageAssumedLine(leadIn, stateAt.assumed ?? [], scene, titles) : null;
   const clickedZone = play && zoneVisit ? visitedZone(scene.steps[zoneVisit.step] as unknown as ZonesStepLike | undefined, zoneVisit) : null;
   const zoneNote = clickedZone && zoneVisit
-    ? hotspotClickNote(clickedZone, scene.steps[zoneVisit.step] as unknown as ZonesStepLike, zoneVisit, (id) => titles[id] || id)
+    ? hotspotClickNote(clickedZone, scene.steps[zoneVisit.step] as unknown as ZonesStepLike, zoneVisit, (id) => titles[id] || id, (id) => (project ? variableLabel(project, id) : id))
     : null;
 
   return (

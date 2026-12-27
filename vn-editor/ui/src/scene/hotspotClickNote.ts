@@ -67,13 +67,14 @@ export function hotspotClickNote(
   step: ZonesStepLike,
   visit: Pick<HotspotVisit, "step_complete" | "required_left">,
   sceneTitle: (id: string) => string,
+  variableName: (id: string) => string = (id) => id,
 ): string {
   const effects = zone.effects ?? [];
   const parts: string[] = [];
   if (effects.length > 2) {
     parts.push(tp("hotspots.clickNote.changes", effects.length));
   } else if (effects.length) {
-    parts.push(effects.map((effect) => t("hotspots.clickNote.becomes", { variable: effect.variable, value: shownValue(effect.value) })).join(", "));
+    parts.push(effects.map((effect) => t("hotspots.clickNote.becomes", { variable: variableName(effect.variable), value: shownValue(effect.value) })).join(", "));
   }
 
   // «, зона исчезнет» only while the player stays on the zones: never after a

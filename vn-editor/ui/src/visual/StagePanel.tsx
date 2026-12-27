@@ -34,8 +34,7 @@ import { panelKind } from "../scene/stepActions";
 import { createExit, stepKindKey } from "../scene/model";
 import { ConditionsEditor } from "../components/ConditionsEditor";
 import { presentIssue } from "../problems/present";
-import { variableLabel } from "../variables/variables";
-import { OP_SYMBOLS, formatValue } from "../graph/condition";
+import { formatCondition } from "../graph/condition";
 import { deleteStepCard, duplicateStepCard } from "./stepCommands";
 import type { Step } from "../gen/Step";
 import type { Exit } from "../gen/Exit";
@@ -675,20 +674,6 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
   const field = (index: number, name: string) => `options[${index}].${name}`;
   const setOpen = (index: number, open: boolean) =>
     setOpenConditions((current) => ({ ...current, [index]: open }));
-  const summary = (condition: { all: { variable: string; op: keyof typeof OP_SYMBOLS; value: boolean | number | string }[] }) => {
-    if (condition.all.length === 0) return t("stage.conditionAlways");
-    return condition.all
-      .map((comparison) => {
-        const variable = project.meta.variables.find((item) => item.id === comparison.variable);
-        const label = variableLabel(project, comparison.variable);
-        if (variable?.kind === "bool") {
-          const yes = comparison.op === "ne" ? !Boolean(comparison.value) : Boolean(comparison.value);
-          return `${label} — ${t(yes ? "condition.yes" : "condition.no")}`;
-        }
-        return `${label} ${OP_SYMBOLS[comparison.op]} ${formatValue(comparison.value)}`;
-      })
-      .join(` ${t("graph.and")} `);
-  };
   const answerIssues = (index: number) =>
     issues.filter((issue) =>
       issue.scene === sceneId &&
@@ -821,7 +806,7 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
                   data-testid={`stage-answer-condition-summary-${index}`}
                   onClick={() => setOpen(index, true)}
                 >
-                  {t("stage.conditionIf")} {summary(condition)}
+                  {t("stage.conditionIf")} {formatCondition(condition, project) || t("stage.conditionAlways")}
                 </button>
               )}
               {open && (

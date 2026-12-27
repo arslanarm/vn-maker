@@ -28,6 +28,9 @@ describe("condition formatting", () => {
     expect(formatComparison({ variable: "has_key", op: "eq", value: true })).toBe(
       "has_key = yes",
     );
+    expect(formatComparison({ variable: "has_key", op: "ne", value: true })).toBe(
+      "has_key = no",
+    );
     expect(formatComparison({ variable: "name", op: "lt", value: "b" })).toBe(
       'name < "b"',
     );

@@ -52,6 +52,7 @@ describe("hotspotClickNote (#zaukrwkt)", () => {
     });
     const named: ZoneLike = { id: "a", effects: [{ variable: "mood", value: "calm" }], then: { goto: "talk" } };
     expect(both(named, manual, done).ru).toBe("В игре: «mood» станет «calm», затем переход к «Talking with Anna»");
+    expect(hotspotClickNote(named, manual, done, title, () => "Настроение")).toContain("«Настроение» станет «calm»");
     expect(both(named, manual, done).en).toBe("In the game: “mood” becomes “calm”, then goes to “Talking with Anna”");
     const effects = (count: number) => Array.from({ length: count }, (_, i) => ({ variable: `v${i}`, value: i }));
     expect(both({ id: "a", effects: effects(3), then: { goto: "talk" } }, manual, done)).toEqual({
