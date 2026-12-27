@@ -101,4 +101,42 @@ for (const density of [1, 2]) test.describe(`density ${density}`, () => {
     }
     expect(Math.abs(places[0].x - places[1].x), JSON.stringify(places)).toBeLessThan(0.003);
   });
+
+  test("native: a click selects what is under it and a drag snaps to the same line at every panel width", async ({ page }) => {
+    await openScreens(page, "native");
+    const title = page.frameLocator(FRAME).locator('[data-mock-text="title.title"]');
+    const place = () => page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().snapshot.theme?.title?.title_positioning ?? null);
+    const before = await place();
+    const places: unknown[] = [];
+    for (const size of WINDOWS) {
+      const at = `${size.width}x${size.height}`;
+      await page.setViewportSize(size);
+      await expect.poll(async () => { const now = await frameSizes(page); return [...now.inner, now.off < 0.6]; }, at).toEqual([1280, 720, true]);
+      const text = (await title.boundingBox())!, stage = (await page.locator(FRAME).boundingBox())!;
+      await page.mouse.click(text.x + text.width / 2, text.y + text.height / 2);
+      const outline = page.getByTestId("visual-outline-selected");
+      await expect(outline, at).toHaveAttribute("data-visual-element-id", "title.title");
+      // The frame lies on the letters.
+      await expect.poll(async () => {
+        const box = (await outline.boundingBox())!;
+        return Math.max(Math.abs(box.x - text.x), Math.abs(box.x + box.width - text.x - text.width));
+      }, at).toBeLessThan(3);
+      const handle = (await page.getByTestId("visual-drag-move").boundingBox())!;
+      const from = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
+      // The same way on the picture at every width, in the game's pixels.
+      const by = (x: number, y: number) => page.mouse.move(from.x + (x * stage.width) / 1280, from.y + (y * stage.height) / 720, { steps: 4 });
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await by(60, 40);
+      await by(101.4, 61.4);
+      await expect(page.getByTestId(/^visual-snap-guide-/).first(), at).toBeVisible();
+      await page.mouse.up();
+      await expect.poll(async () => JSON.stringify(await place()), at).not.toBe(JSON.stringify(before));
+      places.push(await place());
+      await page.getByTestId("history-undo").click();
+      await expect.poll(async () => JSON.stringify(await place()), at).toBe(JSON.stringify(before));
+    }
+    expect(places[1]).toEqual(places[0]);
+    expect(places[2]).toEqual(places[0]);
+  });
 });
