@@ -273,6 +273,64 @@ pub fn title_subtitle_area(
     }
 }
 
+/// Where the logo ends for the subtitle under it: with its reflection, if any.
+pub fn title_logo_bottom(theme: &Theme, layout: &UiLayout, logo: Area) -> f32 {
+    let reflection = &theme.title.logo_reflection;
+    if reflection.enabled {
+        let mirrored = crate::ui_blocks::reflection_rect(logo, reflection, layout);
+        mirrored.y + mirrored.h
+    } else {
+        logo.y + logo.h
+    }
+}
+
+/// What the title buttons must not cover (`title_stack`): the logo with its
+/// reflection or the title, the subtitle and the divider, as `draw_title`
+/// draws them. Empty texts and parts that are off don't count.
+#[allow(clippy::type_complexity)]
+pub fn title_heading(
+    theme: &Theme,
+    project_title: &str,
+    layout: &UiLayout,
+    logo_dims: Option<(f32, f32)>,
+    measure: Option<&dyn Fn(TitleText, &str) -> NameMetrics>,
+) -> crate::title_stack::TitleHeading {
+    let mut blocks = Vec::new();
+    let mut add_text = |kind: TitleText, text: &str, size: f32, place: &dyn Fn(f32) -> Area| {
+        if text.trim().is_empty() {
+            return;
+        }
+        let (width, metrics) = title_text_metrics(measure, kind, text, label_width(text, size));
+        let layout_box = place(width);
+        blocks.push(metrics.map_or(layout_box, |m| text_ink_area(layout_box, size, m)));
+    };
+    let logo = logo_dims.and_then(|dims| title_logo_area(theme, layout, dims));
+    let logo_bottom = logo.map(|area| title_logo_bottom(theme, layout, area));
+    if logo.is_none() {
+        let size = layout.font_size(theme.title.title_text.size) as f32;
+        add_text(TitleText::Title, project_title, size, &|width| {
+            title_text_area(theme, project_title, layout, width, size)
+        });
+    }
+    let size = layout.font_size(theme.title.subtitle_text.size) as f32;
+    add_text(
+        TitleText::Subtitle,
+        &theme.strings.title.subtitle,
+        size,
+        &|width| title_subtitle_area(theme, layout, logo_bottom, width, size),
+    );
+    if let (Some(area), Some(bottom)) = (logo, logo_bottom) {
+        blocks.push(Area {
+            h: bottom - area.y,
+            ..area
+        });
+    }
+    crate::title_stack::TitleHeading {
+        blocks,
+        divider: title_divider_area(theme, layout),
+    }
+}
+
 /// The title divider line: full stage width, `y_pct` down the stage,
 /// `thickness_px` reference pixels thick. `None` when it is not drawn (see
 /// `TitleDivider::visible`). Shared by `draw_title` and the query.
@@ -782,7 +840,7 @@ fn title_screen(
     let logo_bottom =
         if let Some(area) = logo_dims.and_then(|dims| title_logo_area(theme, layout, dims)) {
             push(out, "title.logo", area, theme, screens, screen, state, None);
-            Some(area.y + area.h)
+            Some(title_logo_bottom(theme, layout, area))
         } else {
             let size = layout.font_size(theme.title.title_text.size) as f32;
             let text = &project.meta.title;
@@ -822,7 +880,8 @@ fn title_screen(
         state,
     );
     let actions = crate::runtime::title_actions(theme, true, true, screens);
-    let rects = crate::runtime::title_rects(theme, layout, actions.len());
+    let heading = title_heading(theme, &project.meta.title, layout, logo_dims, measure);
+    let rects = crate::runtime::title_rects(theme, layout, actions.len(), &heading);
     let areas: Vec<Area> = rects.iter().map(|r| rect_from_mq(*r)).collect();
     if !areas.is_empty() {
         push(
