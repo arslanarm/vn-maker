@@ -41,6 +41,7 @@ use crate::layout::{
     DialogueGeometry, NameMetrics, UiLayout, BOX_MARGIN,
 };
 use crate::screenshot::{self, ScreenshotFlow};
+use crate::slot_list::{fit_list, MenuRoom, SlotInput};
 use crate::storage::{self, Store, SLOT_COUNT};
 use crate::title_stack::{clear_of_heading, squeezed_text_size, Stack, StackLimits, TitleHeading};
 use vn_core::model::Easing;
@@ -689,18 +690,23 @@ async fn run_loaded(
             }
         }
 
-        // The title's buttons keep clear of its heading: input needs it too.
-        let title_heading = if matches!(ui.menu, Some(Menu::Title { .. })) {
-            drawn_title_heading(
-                &story.project().meta.title,
-                &fonts,
-                &theme,
-                &layout,
-                bundle,
-                &mut ui.textures,
-            )
-        } else {
-            TitleHeading::default()
+        // The title's buttons and the save slots keep clear of the heading:
+        // input needs it too.
+        let menu_room = match &ui.menu {
+            Some(Menu::Title { .. }) => MenuRoom {
+                heading: drawn_title_heading(
+                    &story.project().meta.title,
+                    &fonts,
+                    &theme,
+                    &layout,
+                    bundle,
+                    &mut ui.textures,
+                ),
+                ..Default::default()
+            },
+            Some(Menu::Save { .. }) => drawn_slots_room(false, &fonts, &theme, &layout),
+            Some(Menu::Load { .. }) => drawn_slots_room(true, &fonts, &theme, &layout),
+            _ => MenuRoom::default(),
         };
         let hidden_consume = hide_step.consume || ui.ui_hidden;
         crate::control_sounds::begin_frame();
@@ -733,7 +739,7 @@ async fn run_loaded(
                 dt as f64 * 1000.0,
                 &persistent.settings,
                 &persistent.achievements,
-                &title_heading,
+                &menu_room,
             )
         } else if hotspots_active {
             let drawer_result = drawer_input(
@@ -799,7 +805,7 @@ async fn run_loaded(
             &quick_enabled,
             quick_shown,
             controls.hover,
-            &title_heading,
+            &menu_room,
         );
         let (sound, next_hover) = next_hover_state(
             &intent,
@@ -2320,7 +2326,7 @@ fn menu_input(
     dt_ms: f64,
     settings: &Settings,
     unlocked: &std::collections::BTreeSet<String>,
-    title_heading: &TitleHeading,
+    room: &MenuRoom,
 ) -> Intent {
     let chrome = chrome_drawn(menu);
     let close_clicked = chrome && chrome_close_clicked(theme, layout);
@@ -2356,7 +2362,7 @@ fn menu_input(
             if is_key_pressed(KeyCode::Up) {
                 *selected = (*selected + actions.len() - 1) % actions.len();
             }
-            let rects = title_rects(theme, layout, actions.len(), title_heading);
+            let rects = title_rects(theme, layout, actions.len(), &room.heading);
             if let Some(index) = hovered(&rects) {
                 *selected = index;
             }
@@ -2471,7 +2477,7 @@ fn menu_input(
                     layout,
                 );
             }
-            match slot_menu_input(selected, scroll, slots, false, theme, layout) {
+            match slot_menu_input(selected, scroll, slots, false, theme, layout, room) {
                 Intent::Choose(i) => Intent::PickSlot(i + 1),
                 _ => Intent::None,
             }
@@ -2503,7 +2509,7 @@ fn menu_input(
                     layout,
                 );
             }
-            match slot_menu_input(selected, scroll, slots, true, theme, layout) {
+            match slot_menu_input(selected, scroll, slots, true, theme, layout, room) {
                 Intent::Choose(i) if slots.get(i).is_some_and(Option::is_some) => {
                     Intent::PickSlot(i + 1)
                 }
@@ -2720,12 +2726,12 @@ pub(crate) fn title_actions(
 
 /// Smallest gap, button and label of a title stack squeezed under the heading,
 /// and its margins, in reference pixels (agreed with @designer, #d6kzudmv).
-const TITLE_MIN_GAP: f64 = 6.0;
+const MENU_MIN_GAP: f64 = 6.0;
 const TITLE_MIN_ITEM_H: f64 = 36.0;
 const TITLE_LEAST_ITEM_H: f64 = 24.0;
 const TITLE_MIN_TEXT: f64 = 14.0;
-const TITLE_HEADING_MARGIN: f64 = 8.0;
-const TITLE_SCREEN_MARGIN: f64 = 12.0;
+pub(crate) const MENU_TEXT_MARGIN: f64 = 8.0;
+pub(crate) const MENU_SCREEN_MARGIN: f64 = 12.0;
 
 /// The heading on the title screen now, measured with the fonts and the logo
 /// `draw_title` draws it with.
@@ -2761,9 +2767,19 @@ fn measure_title_text(
         crate::visual_query::TitleText::Title => &theme.title.title_text,
         crate::visual_query::TitleText::Subtitle => &theme.title.subtitle_text,
         crate::visual_query::TitleText::Version => &theme.title.version_label.style,
+        crate::visual_query::TitleText::MenuHeading => &theme.menus.heading,
+        crate::visual_query::TitleText::MenuHint => &theme.menus.hint,
     };
     let font = style_font(fonts, style.font, vn_core::theme::FontRole::Ui);
     measure_name_text(font, layout.font_size(style.size), text)
+}
+
+/// The room of the slot list, measured with the fonts its texts are drawn with.
+fn drawn_slots_room(load: bool, fonts: &FontRoles, theme: &Theme, layout: &UiLayout) -> MenuRoom {
+    let measure = |kind: crate::visual_query::TitleText, text: &str| {
+        measure_title_text(kind, text, fonts, theme, layout)
+    };
+    crate::visual_query::slots_room(theme, layout, load, Some(&measure))
 }
 
 /// The title buttons: where the theme puts them, or clear of the heading and on
@@ -2789,9 +2805,9 @@ pub(crate) fn title_rects(
         gap: layout.h(theme.title.button_gap),
     };
     let limits = StackLimits {
-        heading_margin: layout.h(TITLE_HEADING_MARGIN),
-        screen_margin: layout.h(TITLE_SCREEN_MARGIN),
-        min_gap: layout.h(TITLE_MIN_GAP),
+        heading_margin: layout.h(MENU_TEXT_MARGIN),
+        screen_margin: layout.h(MENU_SCREEN_MARGIN),
+        min_gap: layout.h(MENU_MIN_GAP),
         min_item_h: layout.h(TITLE_MIN_ITEM_H),
         least_item_h: layout.h(TITLE_LEAST_ITEM_H),
     };
@@ -3294,66 +3310,14 @@ fn list_input(
     Intent::None
 }
 
-/// List navigation with a scroll window (save/load): Up/Down, mouse wheel,
-/// hover and click. `selected`/`scroll` are absolute indices into `items`.
-fn scroll_list_input(
-    selected: &mut usize,
-    scroll: &mut usize,
-    items: &[(String, bool)],
-    layout: &UiLayout,
-) -> Intent {
-    if items.is_empty() {
-        *selected = 0;
-        *scroll = 0;
-        return Intent::None;
-    }
-    let visible = list_visible_count(layout).min(items.len());
-    let max_scroll = items.len().saturating_sub(visible);
-
-    let enabled_flags: Vec<bool> = items.iter().map(|(_, enabled)| *enabled).collect();
-    if is_key_pressed(KeyCode::Down) {
-        if let Some(next) = crate::ui_blocks::focus_next(&enabled_flags, *selected, true) {
-            *selected = next;
-        }
-    }
-    if is_key_pressed(KeyCode::Up) {
-        if let Some(next) = crate::ui_blocks::focus_next(&enabled_flags, *selected, false) {
-            *selected = next;
-        }
-    }
-    let (_, wheel) = mouse_wheel();
-    if wheel.abs() > 0.0 {
-        let delta = -wheel.signum() as i32;
-        *scroll = (*scroll as i32 + delta).clamp(0, max_scroll as i32) as usize;
-    }
-    // Keep the selected row inside the visible window.
-    if *selected < *scroll {
-        *scroll = *selected;
-    }
-    if *selected >= *scroll + visible {
-        *scroll = *selected + 1 - visible;
-    }
-    *scroll = (*scroll).min(max_scroll);
-
-    let rects = menu_rects(layout, visible);
-    if let Some(local) = hovered(&rects) {
-        *selected = *scroll + local;
-    }
-    if let Some(local) = clicked(&rects) {
-        let index = *scroll + local;
-        if items.get(index).is_some_and(|(_, enabled)| *enabled) {
-            return Intent::Choose(index);
-        }
-    }
-    let confirm = is_key_pressed(KeyCode::Space)
-        || is_key_pressed(KeyCode::Enter)
-        || is_key_pressed(KeyCode::KpEnter);
-    if confirm && items.get(*selected).is_some_and(|(_, enabled)| *enabled) {
-        return Intent::Choose(*selected);
-    }
-    Intent::None
+thread_local! {
+    /// The slots were last moved over with keys: a pointer that only rests on
+    /// them must not take the selection back.
+    static SLOT_KEYS_LEAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// Save and load without pages: keys, wheel, hover and click over the slots
+/// `slot_rects` puts on the screen. `selected`/`scroll` are absolute indices.
 fn slot_menu_input(
     selected: &mut usize,
     scroll: &mut usize,
@@ -3361,73 +3325,102 @@ fn slot_menu_input(
     load: bool,
     theme: &Theme,
     layout: &UiLayout,
-) -> Intent {
-    if theme.save_slots.layout == SaveLayout::Grid {
-        slot_grid_input(selected, scroll, slots, load, theme, layout)
-    } else {
-        let items = slot_items(slots, load, theme);
-        scroll_list_input(selected, scroll, &items, layout)
-    }
-}
-
-fn slot_grid_input(
-    selected: &mut usize,
-    scroll: &mut usize,
-    slots: &[Option<SaveSlot>],
-    load: bool,
-    theme: &Theme,
-    layout: &UiLayout,
+    room: &MenuRoom,
 ) -> Intent {
     let count = slots.len();
     if count == 0 {
+        *selected = 0;
+        *scroll = 0;
         return Intent::None;
     }
-    let columns = slot_columns(theme);
-    let visible = (slot_visible_rows(theme, layout) * columns).min(count);
-    let max_scroll = count.saturating_sub(visible);
+    let enabled: Vec<bool> = slots.iter().map(|slot| !load || slot.is_some()).collect();
+    let grid = theme.save_slots.layout == SaveLayout::Grid;
+    let columns = if grid { slot_grid_columns(theme) } else { 1 };
+    let rects = slot_rects(theme, layout, count, room);
 
-    if is_key_pressed(KeyCode::Down) {
-        *selected = (*selected + columns).min(count - 1);
-    }
-    if is_key_pressed(KeyCode::Up) {
-        *selected = selected.saturating_sub(columns);
-    }
-    if is_key_pressed(KeyCode::Right) {
-        *selected = (*selected + 1).min(count - 1);
-    }
-    if is_key_pressed(KeyCode::Left) {
-        *selected = selected.saturating_sub(1);
-    }
-    let (_, wheel) = mouse_wheel();
-    if wheel.abs() > 0.0 {
-        let delta = -wheel.signum() as i32 * columns as i32;
-        *scroll = (*scroll as i32 + delta).clamp(0, max_scroll as i32) as usize;
-    }
-    if *selected < *scroll {
-        *scroll = *selected;
-    }
-    if *selected >= *scroll + visible {
-        *scroll = *selected + 1 - visible;
-    }
-    *scroll = (*scroll).min(max_scroll);
+    let focus = slot_key_focus(*selected, &enabled, grid.then_some(columns));
+    // A click means the slot that is seen: no scrolling under a held button.
+    let held = is_mouse_button_down(MouseButton::Left)
+        || is_mouse_button_released(MouseButton::Left)
+        || is_mouse_button_pressed(MouseButton::Left);
+    let wheel = if held { 0.0 } else { mouse_wheel().1 };
+    let wheel = if wheel == 0.0 {
+        0
+    } else {
+        -(wheel.signum() as i32) * columns as i32
+    };
+    let moved = mouse_delta_position() != Vec2::ZERO;
+    let keys_lead = SLOT_KEYS_LEAD.with(|lead| {
+        lead.set((lead.get() || focus.is_some()) && !(held || wheel != 0 || moved));
+        lead.get()
+    });
+    let at = crate::slot_list::Position {
+        selected: *selected,
+        scroll: *scroll,
+    };
+    let input = SlotInput {
+        focus,
+        wheel,
+        hovered: hovered(&rects).filter(|_| !keys_lead),
+    };
+    let now = crate::slot_list::step(at, input, rects.len(), &enabled);
+    *selected = now.selected;
+    *scroll = now.scroll;
 
-    let rects = slot_grid_rects(theme, layout, visible);
-    if let Some(local) = hovered(&rects) {
-        *selected = *scroll + local;
-    }
     if let Some(local) = clicked(&rects) {
         let index = *scroll + local;
-        if !load || slots.get(index).is_some_and(Option::is_some) {
+        if enabled.get(index).copied().unwrap_or(false) {
             return Intent::Choose(index);
         }
     }
     let confirm = is_key_pressed(KeyCode::Space)
         || is_key_pressed(KeyCode::Enter)
         || is_key_pressed(KeyCode::KpEnter);
-    if confirm && (!load || slots.get(*selected).is_some_and(Option::is_some)) {
+    if confirm && enabled.get(*selected).copied().unwrap_or(false) {
+        if !crate::slot_list::in_view(*selected, *scroll, rects.len()) {
+            // Never a slot the player can't see: show it first.
+            *scroll = crate::slot_list::into_view(*selected, *scroll, rects.len());
+            return Intent::None;
+        }
         return Intent::Choose(*selected);
     }
     Intent::None
+}
+
+/// Where the arrow keys pressed now move the selection. `columns` in a grid.
+fn slot_key_focus(selected: usize, enabled: &[bool], columns: Option<usize>) -> Option<usize> {
+    let last = enabled.len().checked_sub(1)?;
+    let mut to = selected;
+    match columns {
+        Some(columns) => {
+            if is_key_pressed(KeyCode::Down) {
+                to = (to + columns).min(last);
+            }
+            if is_key_pressed(KeyCode::Up) {
+                to = to.saturating_sub(columns);
+            }
+            if is_key_pressed(KeyCode::Right) {
+                to = (to + 1).min(last);
+            }
+            if is_key_pressed(KeyCode::Left) {
+                to = to.saturating_sub(1);
+            }
+        }
+        None => {
+            if is_key_pressed(KeyCode::Down) {
+                to = crate::ui_blocks::focus_next(enabled, to, true)?;
+            }
+            if is_key_pressed(KeyCode::Up) {
+                to = crate::ui_blocks::focus_next(enabled, to, false)?;
+            }
+        }
+    }
+    let pressed = [KeyCode::Down, KeyCode::Up, KeyCode::Left, KeyCode::Right];
+    let used = if columns.is_some() { 4 } else { 2 };
+    pressed[..used]
+        .iter()
+        .any(|key| is_key_pressed(*key))
+        .then_some(to)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3628,6 +3621,59 @@ fn slot_visible_rows(theme: &Theme, layout: &UiLayout) -> usize {
     (((layout.area.h * 0.74) + gap) / (card + gap))
         .floor()
         .max(1.0) as usize
+}
+
+/// Columns of the slot grid as it is drawn (`ui_blocks::grid_rects`).
+fn slot_grid_columns(theme: &Theme) -> usize {
+    theme.save_slots.grid.columns.max(1) as usize
+}
+
+/// The slots on the screen without pages, list or grid; the rest of `count`
+/// scroll. Drawing, hit-test, focus and hover sounds all use these.
+fn slot_rects(theme: &Theme, layout: &UiLayout, count: usize, room: &MenuRoom) -> Vec<Rect> {
+    if theme.save_slots.layout == SaveLayout::Grid {
+        let grid = &theme.save_slots.grid;
+        let columns = if grid.columns > 0 {
+            grid.columns as usize
+        } else {
+            slot_columns(theme)
+        };
+        let rows = if grid.rows > 0 {
+            grid.rows as usize
+        } else {
+            slot_visible_rows(theme, layout)
+        };
+        return slot_grid_rects(theme, layout, (rows * columns).min(count));
+    }
+    let rects = menu_rects(layout, list_visible_count(layout).min(count));
+    let Some(first) = rects.first().copied() else {
+        return rects;
+    };
+    let list = Stack {
+        x: first.x,
+        y: first.y,
+        w: first.w,
+        count: rects.len(),
+        item_h: first.h,
+        gap: layout.h(MENU_GAP as f64),
+    };
+    let limits = StackLimits {
+        heading_margin: layout.h(MENU_TEXT_MARGIN),
+        screen_margin: layout.h(MENU_SCREEN_MARGIN),
+        min_gap: layout.h(MENU_MIN_GAP),
+        min_item_h: first.h,
+        least_item_h: first.h,
+    };
+    let fitted = fit_list(list, room, layout.area, limits);
+    if fitted == list {
+        return rects;
+    }
+    (0..fitted.count)
+        .map(|index| Rect {
+            y: fitted.y + index as f32 * (fitted.item_h + fitted.gap),
+            ..first
+        })
+        .collect()
 }
 
 pub(crate) fn slot_grid_rects(theme: &Theme, layout: &UiLayout, visible: usize) -> Vec<Rect> {
@@ -4085,12 +4131,10 @@ fn apply<'a>(
                     ui.has_any_save = true;
                     refresh_slot_menu(ui, store, theme);
                     let count = manual_slot_count(theme);
-                    if let Some(Menu::Save {
-                        selected, scroll, ..
-                    }) = &mut ui.menu
-                    {
+                    // The list stays where it is: another click in the same
+                    // place must not save to another slot.
+                    if let Some(Menu::Save { selected, .. }) = &mut ui.menu {
                         *selected = (index - 1).min(count.saturating_sub(1));
-                        *scroll = 0;
                     }
                 }
             } else if let Some(slot) = store.load_slot(index) {
@@ -13252,23 +13296,9 @@ fn draw_slot_grid_cards(
     bundle: &Bundle,
     textures: &mut Textures,
 ) {
-    let grid = &theme.save_slots.grid;
-    let columns = if grid.columns > 0 {
-        grid.columns
-    } else {
-        slot_columns(theme) as u32
-    } as usize;
-    let rows = if grid.rows > 0 {
-        grid.rows as usize
-    } else {
-        slot_visible_rows(theme, layout)
-    };
-    let visible = (rows * columns).min(slots.len().saturating_sub(scroll));
-    if visible == 0 {
-        return;
-    }
-    let rects = slot_grid_rects(theme, layout, visible);
-    for (local, &rect) in rects.iter().enumerate().take(visible) {
+    let rects = slot_rects(theme, layout, slots.len(), &MenuRoom::default());
+    let scroll = scroll.min(slots.len().saturating_sub(rects.len()));
+    for (local, &rect) in rects.iter().enumerate() {
         let index = scroll + local;
         let slot = slots.get(index).and_then(Option::as_ref);
         let enabled = !load || slot.is_some();
@@ -13457,11 +13487,12 @@ fn draw_slots_overlay(
         sh,
         theme.menus.background_opacity,
     );
+    let line = crate::visual_query::menu_line_area(layout);
     draw_rectangle(
-        layout.area.x,
-        layout.area.y + layout.area.h * 0.12,
-        layout.area.w,
-        1.0,
+        line.x,
+        line.y,
+        line.w,
+        line.h,
         Color::from_rgba(60, 90, 150, 255),
     );
     draw_menu_text(
@@ -13518,8 +13549,9 @@ fn draw_slots_overlay(
     }
 
     let items = slot_items(slots, load, theme);
-    let visible = list_visible_count(layout).min(items.len());
-    let rects = menu_rects(layout, visible);
+    let room = drawn_slots_room(load, fonts, theme, layout);
+    let rects = slot_rects(theme, layout, items.len(), &room);
+    let scroll = scroll.min(items.len().saturating_sub(rects.len()));
     let (header_role, preview_role) = slot_row_roles(theme);
     let ui_font = fonts.for_role(header_role);
     let line_font = fonts.for_role(preview_role);
@@ -13637,6 +13669,7 @@ fn draw_slots_overlay(
             },
         );
     }
+    draw_slot_scroll_bar(&rects, scroll, items.len(), color, layout);
 
     if let Some(hint) = hint {
         draw_menu_text(
@@ -13648,6 +13681,60 @@ fn draw_slots_overlay(
         );
     }
     draw_menu_chrome_front(theme, fonts, layout, bundle, textures);
+}
+
+/// Shows that the list has more slots and where they are. Not a control.
+fn draw_slot_scroll_bar(
+    rects: &[Rect],
+    scroll: usize,
+    count: usize,
+    color: Color,
+    layout: &UiLayout,
+) {
+    let (Some(first), Some(last)) = (rects.first(), rects.last()) else {
+        return;
+    };
+    let list = Area {
+        x: first.x,
+        y: first.y,
+        w: first.w,
+        h: last.y + last.h - first.y,
+    };
+    let size = crate::slot_list::BarSize {
+        gap: layout.w(8.0),
+        width: layout.w(4.0),
+        min_thumb: layout.h(24.0),
+    };
+    let bar = crate::slot_list::scroll_bar(list, layout.area, scroll, rects.len(), count, size);
+    let Some((track, thumb)) = bar else {
+        return;
+    };
+    for (part, opacity) in [(track, 0.25), (thumb, 0.7)] {
+        draw_capsule(part, with_opacity(color, opacity));
+    }
+}
+
+/// An upright bar with round ends. One fan of triangles, so that a see-through
+/// colour has no darker seams.
+fn draw_capsule(area: Area, color: Color) {
+    const STEPS: usize = 8;
+    let r = area.w * 0.5;
+    let middle = vec2(area.x + r, area.y + area.h * 0.5);
+    let point = |index: usize| {
+        // Two half circles of STEPS + 1 points: the top one, then the bottom one.
+        let index = index % (2 * STEPS + 2);
+        let bottom = index > STEPS;
+        let turn = std::f32::consts::PI * (index - usize::from(bottom)) as f32 / STEPS as f32;
+        let y = if bottom {
+            area.y + area.h - r
+        } else {
+            area.y + r
+        };
+        vec2(middle.x - r * turn.cos(), y - r * turn.sin())
+    };
+    for index in 0..2 * STEPS + 2 {
+        draw_triangle(middle, point(index), point(index + 1), color);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -14914,7 +15001,7 @@ fn hover_target(
     quick_enabled: &[bool],
     quick_shown: bool,
     control_hover: Option<(u8, usize)>,
-    title_heading: &TitleHeading,
+    room: &MenuRoom,
 ) -> Option<(u8, usize)> {
     if let Some(menu) = &ui.menu {
         // Tabs and small controls count only when the theme lets them sound,
@@ -14933,7 +15020,7 @@ fn hover_target(
                 ..
             } => {
                 let count = title_actions(theme, *has_continue, *has_load, screens).len();
-                let rects = title_rects(theme, layout, count, title_heading);
+                let rects = title_rects(theme, layout, count, &room.heading);
                 hovered(&rects).map(|index| (SOUND_TITLE, index))
             }
             Menu::Pause { .. } => {
@@ -14961,8 +15048,7 @@ fn hover_target(
                     .map(|index| (SOUND_MENUS, index));
                 }
                 let items = slot_items(slots, false, theme);
-                let visible = list_visible_count(layout).min(items.len());
-                let rects = menu_rects(layout, visible);
+                let rects = slot_rects(theme, layout, items.len(), room);
                 hovered(&rects)
                     .filter(|index| {
                         items
@@ -14992,8 +15078,7 @@ fn hover_target(
                     .map(|index| (SOUND_MENUS, index));
                 }
                 let items = slot_items(slots, true, theme);
-                let visible = list_visible_count(layout).min(items.len());
-                let rects = menu_rects(layout, visible);
+                let rects = slot_rects(theme, layout, items.len(), room);
                 hovered(&rects)
                     .filter(|index| {
                         items
@@ -17509,6 +17594,126 @@ mod tests {
         assert!(rects[0].y > heading_bottom);
         let last = rects.last().unwrap();
         assert!(last.y + last.h < hint_top);
+    }
+
+    fn save_places(theme: &Theme, w: f32, h: f32, load: bool) -> (Vec<Rect>, MenuRoom) {
+        let layout = UiLayout::new(theme, w, h);
+        let room = crate::visual_query::slots_room(theme, &layout, load, None);
+        (slot_rects(theme, &layout, SLOT_COUNT, &room), room)
+    }
+
+    fn slots_theme(heading: &str, size: f64) -> Theme {
+        let mut theme = Theme::default();
+        theme.strings.headings.save_game = heading.into();
+        theme.strings.headings.load_game = heading.into();
+        theme.menus.heading.size = size;
+        theme
+    }
+
+    #[test]
+    fn slots_that_covered_the_heading_start_8_px_below_its_line() {
+        for heading in ["Save game", "Сохранить игру"] {
+            for load in [false, true] {
+                let theme = slots_theme(heading, Theme::default().menus.heading.size);
+                let (rects, room) = save_places(&theme, 1280.0, 720.0, load);
+                assert_eq!(rects.len(), 9);
+                // The line is at 86.4 and 1 px thick.
+                assert!((rects[0].y - 95.4).abs() < 0.01, "{:?}", rects[0]);
+                assert!((rects[1].y - rects[0].y - 64.0).abs() < 0.01);
+                assert!(rects[8].y + rects[8].h <= room.bottom);
+                // A heading font whose letters reach below the line.
+                for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0)] {
+                    for size in [120.0, 400.0, 700.0] {
+                        let theme = slots_theme(heading, size);
+                        let (rects, room) = save_places(&theme, w, h, load);
+                        let under = h * 0.1 + size as f32 * 0.25;
+                        let clear = (under + 8.0).max(h * 0.12 + 9.0);
+                        assert!(rects[0].y > clear - 0.01, "{size} at {h}: {:?}", rects[0]);
+                        assert!(rects.iter().all(|rect| rect.h == 52.0));
+                        let last = rects.last().unwrap();
+                        assert!(last.y + last.h <= room.bottom + 0.01);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Moved, with closer gaps, with fewer slots: the places never overlap, stay
+    /// between the heading and the hint, and the last slot can be reached.
+    #[test]
+    fn every_form_of_the_list_is_whole_and_reaches_the_last_slot() {
+        use crate::slot_list::{in_view, step, Position};
+        for (heading, size, h, shown, closer) in [
+            ("Сохранить игру", 26.0, 720.0, 9, false),
+            ("Сохранить игру", 26.0, 676.0, 9, true),
+            ("Save game", 26.0, 660.0, 8, false),
+            ("Save game", 400.0, 720.0, 8, true),
+        ] {
+            let theme = slots_theme(heading, size);
+            let (rects, room) = save_places(&theme, 1280.0, h, false);
+            assert_eq!(rects.len(), shown, "{heading} {size} {h}: {rects:?}");
+            let gap = rects[1].y - rects[0].y - rects[0].h;
+            assert_eq!(gap < 11.99, closer, "{heading} {size} {h}: gap {gap}");
+            assert!(gap > 5.99 && rects[shown - 1].y + 52.0 <= room.bottom + 0.01);
+            // A point on a drawn slot is that slot and no other.
+            for (index, rect) in rects.iter().enumerate() {
+                let (x, y) = (rect.x + 1.0, rect.y + rect.h * 0.5);
+                let hits: Vec<usize> = (0..shown)
+                    .filter(|other| point_in_rect(x, y, rects[*other]))
+                    .collect();
+                assert_eq!(hits, [index]);
+            }
+            let mut now = Position {
+                selected: 0,
+                scroll: 0,
+            };
+            for focus in 1..SLOT_COUNT {
+                let input = SlotInput {
+                    focus: Some(focus),
+                    ..Default::default()
+                };
+                now = step(now, input, rects.len(), &[true; SLOT_COUNT]);
+                assert!(in_view(focus, now.scroll, rects.len()));
+            }
+        }
+    }
+
+    /// Old projects: every place that covered nothing stays, to the number.
+    #[test]
+    fn slots_clear_of_the_heading_keep_their_places() {
+        for heading in ["Save game", "Сохранить игру"] {
+            let theme = slots_theme(heading, Theme::default().menus.heading.size);
+            let (rects, _) = save_places(&theme, 1920.0, 1080.0, false);
+            let tops: Vec<f32> = rects.iter().map(|rect| rect.y).collect();
+            let old: Vec<f32> = (0..9).map(|index| 258.0 + index as f32 * 64.0).collect();
+            assert_eq!(tops, old);
+            assert!(rects
+                .iter()
+                .all(|r| (r.x, r.w, r.h) == (550.0, 820.0, 52.0)));
+            // A low window that already showed fewer.
+            let (rects, _) = save_places(&theme, 1280.0, 600.0, false);
+            assert_eq!((rects.len(), rects[0].y), (7, 82.0));
+        }
+    }
+
+    #[test]
+    fn the_slot_grid_keeps_its_place_whatever_the_heading() {
+        let mut theme = slots_theme("Save game", 400.0);
+        theme.save_slots.layout = SaveLayout::Grid;
+        let (rects, _) = save_places(&theme, 1280.0, 720.0, false);
+        let at = |rect: &Rect| (rect.x, rect.y, rect.w, rect.h);
+        assert_eq!(rects.len(), 6);
+        assert!((rects[0].y - 115.2).abs() < 0.01);
+        assert_eq!((rects[0].x, rects[0].w), (180.0, 454.0));
+        assert!((rects[2].y - 231.2).abs() < 0.01);
+        // Placed by the artist, over the heading.
+        theme.save_slots.grid_positioning = Some(vn_core::theme::Positioning {
+            anchor: vn_core::theme::DecorationAnchor::TopLeft,
+            offset: vn_core::theme::Point { x: 30.0, y: 20.0 },
+        });
+        let (rects, _) = save_places(&theme, 1280.0, 720.0, false);
+        assert_eq!(at(&rects[0]), (30.0, 20.0, 454.0, 104.0));
+        assert_eq!(at(&rects[5]), (496.0, 252.0, 454.0, 104.0));
     }
 
     #[test]
