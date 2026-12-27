@@ -44,7 +44,7 @@ import { ControlRow, FreePlacePad, HintLine, NumberField, ScopeNote, Segments, S
 import { LineForm, type LineStepData } from "./LineForm";
 import { RichTextField } from "./RichTextField";
 import { swallowNextClick } from "./clickGuard";
-import { openInScene, openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, importToShelf, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage, type ShelfTab } from "./stageSession";
+import { answerRemovedNote, openInScene, openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, importToShelf, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage, type ShelfTab } from "./stageSession";
 import { guessPictureUse } from "./pictureUse";
 import { shapeOfPicture } from "./pictureShape";
 import { AddExpression, MorePictures, useOfferLife } from "./ExpressionTools";
@@ -797,7 +797,7 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
                   disabled={list.length <= 1}
                   onClick={() => {
                     change((current) => removeAnswer(current, home, index));
-                    undoNote(t("stage.answerRemoved"));
+                    answerRemovedNote(list[index]?.text ?? "", index);
                   }}
                 >
                   ✕

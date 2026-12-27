@@ -35,6 +35,18 @@ export function withHeld(source: string, keys: readonly HeldKey[]): string {
   return writeLine(doc);
 }
 
+/** The stage won't type this line after all: the keys held for it go into it.
+ * False when there were none. */
+export function keepHeld(sceneId: string, stepId: string): boolean {
+  const held = typeAhead.take();
+  if (held.length === 0) return false;
+  useEditor.getState().mutateProject((current) => {
+    const text = lineStep(current, sceneId, stepId)?.text;
+    return text === undefined ? current : setLineText(current, sceneId, stepId, withHeld(text, held));
+  });
+  return true;
+}
+
 /** Why a line is typed in the panel instead. */
 export type LineFallback = "tags" | "pages" | "font" | "place";
 
@@ -71,18 +83,11 @@ export function StageTyping({
 }) {
   // Typed in the panel instead: the keys held for this line go into it.
   const fallBack = (reason: LineFallback) => {
-    const held = typeAhead.take();
     const typed = openedWith.current !== null && openedWith.current !== source;
-    if (held.length > 0) {
-      const store = useEditor.getState();
-      store.mutateProject((current) => {
-        const text = lineStep(current, sceneId, stepId)?.text;
-        return text === undefined ? current : setLineText(current, sceneId, stepId, withHeld(text, held));
-      });
-    }
+    const held = keepHeld(sceneId, stepId);
     // Words that began here and go on in the panel are one step in Undo.
-    if (held.length > 0 || typed) useEditor.getState().joinNextEdit();
-    onFallback(reason, held.length > 0);
+    if (held || typed) useEditor.getState().joinNextEdit();
+    onFallback(reason, held);
   };
   const client = useStage((state) => state.client);
   const captionText = useStage((state) => state.captionText);

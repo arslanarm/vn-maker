@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Project } from "../gen/Project";
+import { formatCondition } from "../graph/condition";
 import { t } from "../i18n";
 import { groupSceneMoments, showsExitChoice } from "../scene/moments";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import { useEditor } from "../store";
 import {
   addAnswer,
+  answerCondition,
   answers,
   answerToNewScene,
   choiceHome,
@@ -18,10 +20,11 @@ import {
   type Destination,
 } from "./stageChoices";
 import { answerFits, choiceKey } from "./answerFit";
+import { editorTextWidth, hiddenTag } from "./hiddenTag";
 import { StageFonts } from "./stageFonts";
 import { measureAnswer, type StageClient } from "./stageProtocol";
 import { parseLine, retype, writeLine } from "./stageRich";
-import { undoNote, useStage } from "./stageSession";
+import { answerRemovedNote, useStage } from "./stageSession";
 import type { StageTextMetrics } from "./stageText";
 import { StageTextField, type FieldSelection, type TextFieldApi } from "./StageTextField";
 import { StageFormatBar } from "./StageFormat";
@@ -34,18 +37,24 @@ const fonts = new StageFonts();
  * warning follows typing without flickering at every letter. */
 const FIT_DEBOUNCE_MS = 400;
 
+/** An answer's button: `index` is the answer's number in the choice, `place`
+ * its place among the drawn buttons (the player counts those). They differ
+ * when a condition hides an earlier answer from a player that can't draw it.
+ * `hidden`: the player sees no such button here, its condition is not met. */
+export type AnswerButton = { index: number; place: number; rect: VisualRect; hidden?: boolean };
+
 /** Measures every answer of the choice on the stage and tells the panel and
  * the tags which ones spill over their button (`useStage().unfit`). Words
  * being typed stay hidden: the question leaves `hide` out. An old template
  * answers nothing, so nothing is flagged. */
-function useAnswerFit(home: ChoiceHome, buttons: Array<{ index: number; rect: VisualRect }>, frame: { width: number; height: number }) {
+function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: { width: number; height: number }) {
   const measures = useStage((state) => state.choiceText);
   const live = useStage((state) => state.mode === "live");
   const client = useStage((state) => (measures ? state.client : null));
   const project = useEditor((state) => state.snapshot?.project);
   const key = choiceKey(home);
   const texts = project ? answers(project, home).map((answer) => answer.text) : [];
-  const shape = buttons.map(({ index, rect }) => `${index}:${rect.w.toFixed(4)}:${rect.h.toFixed(4)}`).join(",");
+  const shape = buttons.map(({ index, place, rect }) => `${index}:${place}:${rect.w.toFixed(4)}:${rect.h.toFixed(4)}`).join(",");
   const watch = `${key}|${JSON.stringify(texts)}|${shape}|${frame.width}x${frame.height}`;
   useEffect(() => {
     if (!client) {
@@ -56,10 +65,10 @@ function useAnswerFit(home: ChoiceHome, buttons: Array<{ index: number; rect: Vi
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void Promise.all(
-        buttons.map(async ({ index, rect }) => {
+        buttons.map(async ({ index, place, rect }) => {
           const text = texts[index];
           if (text === undefined) return null;
-          const metrics = await measureAnswer(client, index, text, undefined);
+          const metrics = await measureAnswer(client, place, text, undefined);
           return answerFits(metrics, rect.w * frame.width) ? null : index;
         }),
       ).then((found) => {
@@ -78,6 +87,15 @@ function useAnswerFit(home: ChoiceHome, buttons: Array<{ index: number; rect: Vi
   useEffect(() => () => {
     if (useStage.getState().unfit?.choice === key) useStage.setState({ unfit: null });
   }, [key]);
+}
+
+/** Between a button and its tag, and between the tag and the stage's edge. */
+const TAG_GAP = 8;
+
+/** Width of a hidden answer's tag (`.stage-destination-button`): its padding,
+ * border and gaps, "hidden · if …" at 10.5 px, the destination at 12 px. */
+function hiddenTagWidth(why: string, lead: string, spills: boolean): number {
+  return Math.ceil(16 + 2 + 8 + 4 + (spills ? 16 : 0) + editorTextWidth(why, 10.5) + editorTextWidth(lead, 12)) + 2;
 }
 
 const percent = (rect: VisualRect): CSSProperties => ({
@@ -118,7 +136,7 @@ export function StageAnswers({
   sceneId: string;
   home: ChoiceHome;
   /** The answer buttons on the stage, by answer. */
-  buttons: Array<{ index: number; rect: VisualRect }>;
+  buttons: AnswerButton[];
   typing: number | null;
   /** The answer being typed is a new choice's: its default word is selected. */
   fresh?: boolean;
@@ -153,13 +171,15 @@ export function StageAnswers({
   };
 
   const remove = (index: number) => {
+    const latest = useEditor.getState().snapshot?.project;
+    const text = (latest && answers(latest, home)[index]?.text) ?? "";
     useEditor.getState().mutateProject((current) => removeAnswer(current, home, index));
-    undoNote(t("stage.answerRemoved"));
+    answerRemovedNote(text, index);
   };
 
   return (
     <>
-      {buttons.map(({ index, rect }) => {
+      {buttons.map(({ index, place, rect, hidden = false }, at) => {
         const answer = list[index];
         if (!answer) return null;
         const right = rect.x + rect.w < 0.8;
@@ -167,12 +187,17 @@ export function StageAnswers({
         const label = answer.to === "continue" ? t("stage.goesOn") : unset ? t("stage.whereTo") : titleOf(answer.to.scene);
         const where = answer.to === "continue" || unset ? label : t("stage.leadsToScene", { name: label });
         const spills = unfit?.includes(index) ?? false;
+        const condition = hidden ? formatCondition(answerCondition(project, home, index), project) : "";
+        const why = (shown: string | null) => (shown ? t("stage.hiddenIf", { condition: shown }) : t("stage.hidden"));
+        const leadText = (arrow: boolean) => (arrow && !unset ? `→ ${label}` : label);
+        const room = (right ? 1 - rect.x - rect.w : rect.x) * frame.width - 2 * TAG_GAP;
+        const tag = hidden ? hiddenTag(condition, room, (shown, arrow) => hiddenTagWidth(why(shown), leadText(arrow), spills)) : null;
         return (
           <div key={index}>
             {typing === index && (
               <AnswerOnButton
                 key={`${home.kind}-${index}`}
-                index={index}
+                place={place}
                 text={answer.text}
                 whole={fresh}
                 rect={rect}
@@ -189,7 +214,8 @@ export function StageAnswers({
                     return;
                   }
                   remove(index);
-                  onType(index > 0 ? index - 1 : null);
+                  // On to the answer before it on the stage: a hidden one has no button.
+                  onType(buttons[at - 1]?.index ?? null);
                 }}
                 onMove={(by) => {
                   const to = index + by;
@@ -207,17 +233,19 @@ export function StageAnswers({
                 onFallback={onFallback}
               />
             )}
+            {hidden && <div className="stage-answer-hidden" style={percent(rect)} data-testid={`stage-answer-hidden-${index}`} />}
             <div
               className={`stage-destination${right ? "" : " left"}`}
-              style={{ top: `${(rect.y + rect.h / 2) * 100}%`, ...(right ? { left: `calc(${(rect.x + rect.w) * 100}% + 8px)` } : { right: `calc(${(1 - rect.x) * 100}% + 8px)` }) }}
+              style={{ top: `${(rect.y + rect.h / 2) * 100}%`, ...(right ? { left: `calc(${(rect.x + rect.w) * 100}% + ${TAG_GAP}px)` } : { right: `calc(${(1 - rect.x) * 100}% + ${TAG_GAP}px)` }) }}
               data-testid={`stage-destination-${index}`}
             >
               <button
                 type="button"
-                className={`stage-destination-button${answer.to === "continue" ? " here" : ""}${unset ? " unset" : ""}`}
+                title={hidden ? `${why(condition)} ${leadText(true)}` : undefined}
+                className={`stage-destination-button${tag?.fits ? " fitted" : ""}${answer.to === "continue" ? " here" : ""}${unset ? " unset" : ""}`}
                 aria-haspopup="menu"
                 aria-expanded={menu === index}
-                aria-label={`${t("stage.answer", { n: index + 1 })}: ${where}${spills ? `. ${t("stage.answerSpills")}` : ""}`}
+                aria-label={`${t("stage.answer", { n: index + 1 })}: ${where}${hidden ? `. ${why(condition)}` : ""}${spills ? `. ${t("stage.answerSpills")}` : ""}`}
                 onClick={() => setMenu(menu === index ? null : index)}
               >
                 {spills && (
@@ -225,8 +253,9 @@ export function StageAnswers({
                     ⚠
                   </i>
                 )}
-                {answer.conditional && <em title={t("stage.conditionalHint")}>{t("stage.conditional")}</em>}
-                <span>{unset ? label : `→ ${label}`}</span>
+                {tag && <em data-testid={`stage-answer-hidden-if-${index}`}>{why(tag.condition)}</em>}
+                {!hidden && answer.conditional && <em title={t("stage.conditionalHint")}>{t("stage.conditional")}</em>}
+                <span>{leadText(tag?.arrow ?? true)}</span>
               </button>
               {menu === index && (
                 <ul className="stage-menu" role="menu" aria-label={t("stage.leadsTo")} data-testid="stage-destination-menu">
@@ -268,7 +297,7 @@ type AnswerProps = {
  * in the button's font, size and colour, where the player draws them (like a
  * line, see `StageTextField`). A player that can't measure answers (an old
  * template), or a font that can't load, gets the editor's own box instead. */
-function AnswerOnButton({ index, frame, ...props }: AnswerProps & { index: number; frame: { width: number; height: number } }) {
+function AnswerOnButton({ place, frame, ...props }: AnswerProps & { place: number; frame: { width: number; height: number } }) {
   // A player that can't measure answers (an old template) says so up front:
   // straight to the editor's own box, no wait for a reply that never comes.
   const measures = useStage((state) => state.choiceText);
@@ -286,20 +315,20 @@ function AnswerOnButton({ index, frame, ...props }: AnswerProps & { index: numbe
       setMetrics("own");
       return;
     }
-    void measureAnswer(client, index, props.text, false).then((answer) => {
+    void measureAnswer(client, place, props.text, false).then((answer) => {
       if (!cancelled) setMetrics(answer ?? "own");
     });
     return () => { cancelled = true; };
     // Measured once per answer; later edits are the field's own.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, index]);
+  }, [client, place]);
 
   // A new preview of the edit draws the button again: keep its words hidden.
   useEffect(() => {
     if (!client || !metrics || metrics === "own") return;
-    const timer = window.setTimeout(() => void client.choiceText(index, true), 250);
+    const timer = window.setTimeout(() => void client.choiceText(place, true), 250);
     return () => window.clearTimeout(timer);
-  }, [client, index, metrics, props.text]);
+  }, [client, place, metrics, props.text]);
 
   if (metrics === null) return null;
   if (metrics === "own" || !client) return <AnswerField {...props} frameHeight={frame.height} />;
@@ -307,7 +336,7 @@ function AnswerOnButton({ index, frame, ...props }: AnswerProps & { index: numbe
   const close = () => {
     if (closing) return;
     setClosing(true);
-    void measureAnswer(client, index, latest.current.text, true).then(() => latest.current.onClose());
+    void measureAnswer(client, place, latest.current.text, true).then(() => latest.current.onClose());
   };
   return (
     <>
@@ -319,7 +348,7 @@ function AnswerOnButton({ index, frame, ...props }: AnswerProps & { index: numbe
         frame={frame}
         start={{ offset: parseLine(props.text)?.text.length ?? 0, whole: props.whole }}
         mode="answer"
-        onHide={(hidden) => void client.choiceText(index, hidden)}
+        onHide={(hidden) => void client.choiceText(place, hidden)}
         onChange={props.onText}
         onEnter={() => props.onEnter()}
         onRemove={props.onRemove}

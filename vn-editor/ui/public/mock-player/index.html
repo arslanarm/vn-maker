@@ -77,6 +77,16 @@
       <div id="still-choices" class="still-choices"></div>
       <div class="still-line" id="still-line"></div>
     </div>
+    <script>
+      // The page says it is there only once all its scripts are: the editor
+      // answers at once with a theme and questions, and one that came between
+      // two scripts was lost (the title stayed in its old place, #zrjbtbe4).
+      window.__mockAnnounce = function (message) {
+        const say = () => window.parent.postMessage(message, "*");
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", say, { once: true });
+        else say();
+      };
+    </script>
     <script src="placed-rect.js"></script>
     <script>
       const params = new URLSearchParams(location.search);
@@ -333,6 +343,8 @@
         return false;
       }
 
+      // A state with a choice needs `choiceStep` (null: the scene's end): without it
+      // the answers have no field and the stage can't edit them.
       function renderState(state) {
         if (!state) return;
         stopAnimations();
@@ -565,11 +577,29 @@
           const label = document.createElement("span");
           label.className = "choice-label";
           renderRuns(label, option.runs, option.text);
+          // As the player on the editing frame: an answer its condition hides
+          // is drawn dimmed, in its own place.
+          if ((state.hidden_options || []).includes((state.choice_options || [])[index])) item.style.opacity = "0.45";
           // The editor types this answer over the button: the button stays.
           if (window.__mockHiddenChoice === index) label.style.visibility = "hidden";
           item.dataset.source = option.text;
           item.appendChild(label);
           choices.appendChild(item);
+        });
+      }
+
+      // `all_answers` (the editing frame): the state has every answer of the
+      // choice. Without it, or in a template from before it
+      // (`vn-mock-no-all-answers=1`), only those the player sees are drawn.
+      function shownAnswers(data) {
+        const state = data.state;
+        const hidden = state.hidden_options || [];
+        if (!hidden.length || (data.all_answers === true && localStorage.getItem("vn-mock-no-all-answers") !== "1")) return state;
+        const shown = (index) => !hidden.includes(state.choice_options[index]);
+        return Object.assign({}, state, {
+          choice: state.choice.filter((_, index) => shown(index)),
+          choice_options: state.choice_options.filter((_, index) => shown(index)),
+          hidden_options: [],
         });
       }
 
@@ -646,7 +676,7 @@
       function postCapabilities() {
         try {
           if (window.parent && window.parent !== window) {
-            window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }), ...(localStorage.getItem("vn-mock-old-captions") === "1" ? {} : { caption_text: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" ? {} : { effect_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" || localStorage.getItem("vn-mock-no-scene-scrub") === "1" ? {} : { scene_transition_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-lead-in") === "1" ? {} : { still_lead_in: 1 }), still_play: 2 } : {}) }, "*");
+            window.__mockAnnounce({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }), ...(localStorage.getItem("vn-mock-old-captions") === "1" ? {} : { caption_text: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" ? {} : { effect_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" || localStorage.getItem("vn-mock-no-scene-scrub") === "1" ? {} : { scene_transition_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-lead-in") === "1" ? {} : { still_lead_in: 1 }), still_play: 2 } : {}) });
           }
         } catch (e) {}
       }
@@ -873,11 +903,11 @@
         if (window.__mockPlaceTitleTexts) window.__mockPlaceTitleTexts();
         window.__mockTextHidden = false;
         drawAssetCredits(data, typeof data.theme_json === "string" ? data.theme_json : "null");
-        if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
+        if (data.state) renderState(Object.assign({}, shownAnswers(data), { scene: data.scene || data.state.scene, choiceStep: data.exit ? null : data.step }));
         try {
           const stillParams = new URLSearchParams(location.search);
           if (stillParams.get("still") === "1" && stillParams.get("screen")) {
-            window.parent.postMessage({ type: "vn-preview-ready", screen: stillParams.get("screen") }, "*");
+            window.__mockAnnounce({ type: "vn-preview-ready", screen: stillParams.get("screen") });
           }
         } catch (e) {}
         return true;
@@ -902,7 +932,7 @@
           // Tests: a template from before the scene's end choice on the stage
           // ignores `exit` and shows the moment of its step, without answers.
           if (data.state && data.exit && localStorage.getItem("vn-mock-no-exit") === "1") data = Object.assign({}, data, { state: Object.assign({}, data.state, { choice: [] }) });
-          if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
+          if (data.state) renderState(Object.assign({}, shownAnswers(data), { scene: data.scene || data.state.scene, choiceStep: data.exit ? null : data.step }));
         } else if (data.type === "play_state") {
           playMotion(data);
         } else if (data.type === "play_transition") {
@@ -1531,7 +1561,7 @@
         };
         window.__mockRender();
         if (window.parent && window.parent !== window) {
-          window.parent.postMessage({ type: "vn-preview-ready", screen }, "*");
+          window.__mockAnnounce({ type: "vn-preview-ready", screen });
         }
       })();
     </script>
@@ -1881,8 +1911,18 @@
             // `vn-mock-max-answers=N`: a player that draws only N answer
             // buttons, so a new answer never reaches the stage (#29ztwput).
             const cap = Number(localStorage.getItem("vn-mock-max-answers")) || Infinity;
+            // As the player (`choice_field`): the id counts the drawn buttons,
+            // the field names the answer in the project.
+            const story = (index) => {
+              const option = (shownState.choice_options || [])[index];
+              if (option === undefined || shownState.choiceStep === undefined) return {};
+              const hides = (shownState.hidden_options || []).includes(option) ? { condition_hides: true } : {};
+              return shownState.choiceStep === null
+                ? { field: "exit.options[" + option + "].text", ...hides }
+                : { step_id: shownState.choiceStep, field: "options[" + option + "].label", ...hides };
+            };
             rects.slice(0, cap).forEach((rect, index) => {
-              items.push(el("game.choice." + index, rect, { child_of: "game.choices", kind: "choice", source: "theme", move: "none", resize: "none", scene_id: shownState.scene }));
+              items.push(el("game.choice." + index, rect, { child_of: "game.choices", kind: "choice", source: "theme", move: "none", resize: "none", scene_id: shownState.scene, ...story(index) }));
             });
           } else if (state === "choice") {
             items.push(el("game.choices", r(0.2, 0.32, 0.6, 0.3)));

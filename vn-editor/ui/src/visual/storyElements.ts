@@ -4,6 +4,7 @@ import type { AssetEntry } from "../api/types";
 import type { Project } from "../gen/Project";
 import type { Step } from "../gen/Step";
 import { freshStepId, positionPoint } from "../scene/model";
+import { answerIndex } from "./stageChoices";
 import { groupMoments, isWaitStep, momentForStep } from "../scene/moments";
 import { SPRITE_DEFAULT_SCALE, SPRITE_DEFAULT_Y } from "../scene/spriteLimits";
 import { characterForPicture, type PictureUse } from "./pictureUse";
@@ -22,7 +23,8 @@ export type StoryTarget =
   | { kind: "sprite"; character: string }
   | { kind: "insert"; insert: string }
   | { kind: "text" }
-  /** An answer button of a choice: its words are the story's. */
+  /** An answer button of a choice: its words are the story's. The index
+   * counts all answers of the choice (see `answerHits`). */
   | { kind: "answer"; index: number };
 
 const SPRITE = "game.sprite.";
@@ -37,10 +39,31 @@ export function remapLineSelection(selectedId: string | null, hits: Pick<VisualE
   return hits.find((hit) => TEXTS.has(hit.id) && storyTarget(hit)?.kind === "text")?.id ?? selectedId;
 }
 
+const ANSWER = /^game\.choice\.(\d+)$/;
+
+/** The player numbers `game.choice.N` by the buttons it draws, and skips the
+ * answers that a condition hides (#pgk9hyws). The story stage works with the
+ * answer's own number in the choice, which only the reported field knows:
+ * here the ids are turned into it. A button that does not name its answer is
+ * left out: it can't be edited, and its number is never guessed. */
+export function answerHits(hits: VisualElementHit[]): VisualElementHit[] {
+  return hits.flatMap((hit) => {
+    const place = ANSWER.exec(hit.id);
+    if (!place) return [hit];
+    const index = answerIndex(hit.field);
+    return index === null ? [] : [{ ...hit, id: answerId(index), answer_place: Number(place[1]) }];
+  });
+}
+
+/** The stage's id for answer `index` of the choice it shows. */
+export function answerId(index: number): string {
+  return `game.choice.${index}`;
+}
+
 /** Null for elements of the theme: those belong to every scene. */
 export function storyTarget(hit: Pick<VisualElementHit, "id" | "source">): StoryTarget | null {
   if (TEXTS.has(hit.id)) return { kind: "text" };
-  const answer = /^game\.choice\.(\d+)$/.exec(hit.id);
+  const answer = ANSWER.exec(hit.id);
   if (answer) return { kind: "answer", index: Number(answer[1]) };
   if (hit.source !== "scene") return null;
   if (hit.id === "game.background") return { kind: "background" };

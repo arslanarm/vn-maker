@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Locator } from "@playwright/test";
+import { editInPreview } from "./preview";
 
 async function openGame(page: Page) {
   await page.goto("/");
@@ -486,7 +487,9 @@ test("two decorations: clicking the second opens its inspector and two edits in 
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.evaluate(() => {
+  const overlay = page.getByTestId("visual-overlay");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  await editInPreview(page, () => page.evaluate(() => {
     const store = (window as any).__VN_EDITOR_STORE__;
     const state = store.getState();
     const theme = state.snapshot.theme;
@@ -494,10 +497,7 @@ test("two decorations: clicking the second opens its inspector and two edits in 
       image: null, color, anchor: "top_left", position: { x, y }, width, height: 120, opacity: 1, layer: "front",
     });
     state.updateTheme({ ...theme, title: { ...theme.title, decorations: [make(0.2, 0.2, "#ff0000", 100), make(0.6, 0.2, "#00ff00", 150)] } });
-  });
-  const overlay = page.getByTestId("visual-overlay");
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
-  await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
+  }));
   const box = await overlay.boundingBox();
   if (!box) throw new Error("no overlay");
   const x = box.x + box.width * (0.6 + 150 / 1280 / 2);

@@ -247,6 +247,14 @@ over the button instead.
 The tags beside the answers belong to the editor: players never see them. A
 small **if** (если) on a tag means the answer has a condition.
 
+While you edit, the stage shows every answer in its own place, also one that its
+condition hides from the player at this moment. Such an answer is dimmed, has a
+dashed border, and its tag says **hidden · if …** (скрыт · если …), or only
+**hidden** (скрыт) when there is little room; point at the tag to read the whole
+condition. Click it and type as in any other answer.
+In the game, in **Play** (Играть) and in **Play from here** (Играть отсюда) a
+hidden answer is not drawn, and the others close up.
+
 The stage always shows the choice you selected, even when the scene has an
 earlier choice whose first answer would lead elsewhere. The scene's ending has
 a card of its own when the scene ends with a choice: select it to edit the

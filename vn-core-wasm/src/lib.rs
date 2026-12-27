@@ -166,13 +166,16 @@ pub fn canonical_screens(screens_json: &str) -> String {
 
 /// Visual state at a step for the editor's still preview (see `spec/editor`).
 /// `lead_in`: the scenes leading into `scene`, oldest first; the scene opens
-/// on the stage they leave (empty: a clean stage).
+/// on the stage they leave (empty: a clean stage). `all_answers`: the state for
+/// the editing frame, where a choice offers every answer and `hidden_options`
+/// lists the ones the player would not see (`editing_state_from`).
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn visual_state_at(
     project_json: &str,
     scene: &str,
     step_index: u32,
     lead_in: Vec<String>,
+    all_answers: bool,
 ) -> String {
     let project: Project = match serde_json::from_str(project_json) {
         Ok(project) => project,
@@ -183,12 +186,13 @@ pub fn visual_state_at(
         Ok(start) => start,
         Err(error) => return error_json(error),
     };
-    let state = match vn_core::story::visual_state_from(
-        &project,
-        scene,
-        step_index as usize,
-        start.as_ref(),
-    ) {
+    let step = step_index as usize;
+    let found = if all_answers {
+        vn_core::story::editing_state_from(&project, scene, step, start.as_ref())
+    } else {
+        vn_core::story::visual_state_from(&project, scene, step, start.as_ref())
+    };
+    let state = match found {
         Ok(state) => state,
         Err(error) => return error_json(error),
     };
@@ -237,6 +241,8 @@ pub fn visual_state_at(
         "visual": visual,
         "line": line,
         "choice": choice,
+        "choice_options": state.choice_options,
+        "hidden_options": state.hidden_options,
         "assumed": state.assumed,
         "finished": state.finished,
     })
@@ -1254,5 +1260,25 @@ mod tests {
         let bad_row: serde_json::Value =
             serde_json::from_str(&insert_help_row(screens, 999)).unwrap();
         assert!(bad_row["error"].as_str().is_some());
+    }
+
+    /// The mock player names answers by `choice_options`, as the real one does.
+    #[test]
+    fn a_still_says_which_answers_it_shows() {
+        let hidden = r#"{"all":[{"variable":"key","op":"eq","value":true}]}"#;
+        let project = format!(
+            r#"{{"meta":{{"format_version":10,"title":"T","start_scene":"s","variables":[{{"id":"key","name":"Key","kind":"bool","default":false}}]}},"characters":{{}},"scenes":{{"s":{{"id":"s","title":"S","graph_pos":{{"x":0.0,"y":0.0}},"steps":[{{"type":"choice","id":"c","options":[{{"label":"A","then":"continue","condition":{hidden}}},{{"label":"B","then":"continue"}}]}}],"exit":{{"type":"end"}}}}}}}}"#
+        );
+        let state: serde_json::Value =
+            serde_json::from_str(&visual_state_at(&project, "s", 0, Vec::new(), false)).unwrap();
+        assert_eq!(state["choice"].as_array().unwrap().len(), 1, "{state}");
+        assert_eq!(state["choice"][0]["text"], "B");
+        assert_eq!(state["choice_options"], json!([1]));
+        assert_eq!(state["hidden_options"], json!([]));
+        let editing: serde_json::Value =
+            serde_json::from_str(&visual_state_at(&project, "s", 0, Vec::new(), true)).unwrap();
+        assert_eq!(editing["choice"][0]["text"], "A");
+        assert_eq!(editing["choice_options"], json!([0, 1]));
+        assert_eq!(editing["hidden_options"], json!([0]));
     }
 }

@@ -281,6 +281,9 @@
         if (canvas && document.hasFocus() && document.activeElement !== canvas) canvas.focus();
       } catch (e) {}
     }
+    // The editor's editing frame: a choice shows every answer in its place, the
+    // ones their condition hides dimmed. Never sent for play.
+    if (data.all_answers === true) params.set("all_answers", "1");
     var query = "?" + params.toString();
     // The scenes leading in, oldest first (still_lead_in_version 1): each id
     // encoded on its own, so the commas between them stay commas.
