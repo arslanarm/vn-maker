@@ -1,6 +1,7 @@
 // #pgk9hyws: when a condition hides an earlier answer, the buttons on the stage
 // are fewer than the answers. Typing, Enter and Delete on a button must change
-// the answer drawn on it, never the hidden one.
+// the answer drawn on it, never the hidden one. Since #chg7frkn the player draws
+// every answer on the editing frame; this is a template from before that.
 import { expect, test, type Page } from "@playwright/test";
 
 type Lang = "en" | "ru";
@@ -17,7 +18,10 @@ const words = {
  * the first one is hidden by a condition. */
 async function hiddenFirst(page: Page, lang: Lang, home: Home, second = "Second") {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.addInitScript((locale) => localStorage.setItem("vn-editor-locale", locale), lang);
+  await page.addInitScript((locale) => {
+    localStorage.setItem("vn-editor-locale", locale);
+    localStorage.setItem("vn-mock-no-all-answers", "1");
+  }, lang);
   await page.goto("/");
   await page.getByRole("button", { name: words[lang].open }).click();
   await page.waitForFunction(() => Boolean((window as unknown as Win).__VN_EDITOR_STORE__?.getState().sceneId));

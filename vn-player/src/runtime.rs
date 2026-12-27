@@ -314,16 +314,15 @@ async fn run_loaded(
         }
         camera_snap(story.visual().camera);
     } else if start_scene.is_some() && crate::preview::still() {
-        // The page's own `?lead_in=`, when it asked for this scene.
-        let lead_in = crate::preview::requested()
-            .filter(|asked| Some(&asked.scene) == start_scene.as_ref())
-            .map(|asked| asked.lead_in)
-            .unwrap_or_default();
+        // The page's own `?lead_in=` and `?all_answers=`, when it asked for
+        // this scene.
+        let asked =
+            crate::preview::requested().filter(|asked| Some(&asked.scene) == start_scene.as_ref());
         match still_story_at(
             project,
             start_scene.as_deref().unwrap_or_default(),
             start_step.as_deref(),
-            &lead_in,
+            asked.as_ref().map(StillView::asked).unwrap_or_default(),
             &fonts,
             &theme,
             &layout,
@@ -331,7 +330,7 @@ async fn run_loaded(
             Ok(moment) => {
                 story = moment.story;
                 ui.story_screen = moment.screen;
-                ui.still_choice_options = moment.choice_options;
+                ui.still_choice = moment.choice;
                 ui.still_play = crate::preview::requested().is_some_and(|asked| asked.play);
                 still_play_hotspots(&mut story, ui.still_play);
             }
@@ -1600,7 +1599,7 @@ fn load_font_roles(bundle: &Bundle, theme: Option<&Theme>) -> Result<FontRoles, 
 struct Ui {
     story_screen: StoryScreen,
     /// Shown options of a still choice (a still has no pending choice).
-    still_choice_options: Vec<usize>,
+    still_choice: crate::stage::ShownChoice,
     /// The still is shown «Как видит игрок» (`?play=1`): its hotspots take the
     /// player's input (`preview::still_input`, #hmr64dus).
     still_play: bool,
@@ -1651,7 +1650,7 @@ impl Ui {
     fn new(width: f32) -> Self {
         Ui {
             story_screen: StoryScreen::Blank,
-            still_choice_options: Vec::new(),
+            still_choice: Default::default(),
             still_play: false,
             menu: None,
             textures: Textures::new(),
@@ -1694,6 +1693,9 @@ enum StoryScreen {
     Line(Dialogue),
     Choice {
         options: Vec<ChoiceView>,
+        /// Places of the buttons drawn dimmed: answers their condition hides,
+        /// on the editor's editing frame only. Empty in the game.
+        hidden: Vec<usize>,
         selected: usize,
     },
     End {
@@ -2250,7 +2252,9 @@ fn story_input(
             }
             Intent::None
         }
-        StoryScreen::Choice { options, selected } => {
+        StoryScreen::Choice {
+            options, selected, ..
+        } => {
             if options.is_empty() {
                 return Intent::None;
             }
@@ -4948,6 +4952,7 @@ fn make_still_screen(
     if let Some(options) = choice {
         return StoryScreen::Choice {
             options,
+            hidden: Vec::new(),
             selected: 0,
         };
     }
@@ -4986,19 +4991,48 @@ fn make_still_screen(
     StoryScreen::Blank
 }
 
-/// A frozen story moment: the story, its screen and which options of the choice
-/// step are shown.
+/// A frozen story moment: the story, its screen and which answers of the choice
+/// its buttons are.
 struct StillMoment<'a> {
     story: Story<'a>,
     screen: StoryScreen,
-    choice_options: Vec<usize>,
+    choice: crate::stage::ShownChoice,
+}
+
+/// How a still opens and what it shows of a choice.
+#[derive(Clone, Copy, Default)]
+struct StillView<'a> {
+    /// The scenes leading into the still's scene, oldest first.
+    lead_in: &'a [String],
+    /// The editor's editing frame: answers that their condition hides are
+    /// drawn too (`preview::PreviewStart::all_answers`). Never set for play,
+    /// the moment cards or the game.
+    all_answers: bool,
+}
+
+impl<'a> StillView<'a> {
+    /// What the player sees, on the stage the scenes in `lead_in` leave.
+    #[cfg(any(test, target_arch = "wasm32"))]
+    fn player(lead_in: &'a [String]) -> Self {
+        StillView {
+            lead_in,
+            all_answers: false,
+        }
+    }
+
+    fn asked(request: &'a crate::preview::PreviewStart) -> Self {
+        StillView {
+            lead_in: &request.lead_in,
+            all_answers: request.all_answers,
+        }
+    }
 }
 
 fn still_story_at<'a>(
     project: &'a vn_core::Project,
     scene: &str,
     step_id: Option<&str>,
-    lead_in: &[String],
+    view: StillView,
     fonts: &FontRoles,
     theme: &Theme,
     layout: &UiLayout,
@@ -5014,14 +5048,14 @@ fn still_story_at<'a>(
             .ok_or_else(|| format!("unknown step `{id}` in scene `{scene}`"))?,
         None => 0,
     };
-    still_story_at_index(project, scene_ref, index, lead_in, fonts, theme, layout)
+    still_story_at_index(project, scene_ref, index, view, fonts, theme, layout)
 }
 
 /// The choice a scene ends with, one past its last step.
 fn still_exit_choice<'a>(
     project: &'a vn_core::Project,
     scene: &str,
-    lead_in: &[String],
+    view: StillView,
     fonts: &FontRoles,
     theme: &Theme,
     layout: &UiLayout,
@@ -5034,7 +5068,7 @@ fn still_exit_choice<'a>(
         project,
         scene,
         scene.steps.len(),
-        lead_in,
+        view,
         fonts,
         theme,
         layout,
@@ -5046,37 +5080,49 @@ fn still_story_at_index<'a>(
     project: &'a vn_core::Project,
     scene_ref: &vn_core::model::Scene,
     index: usize,
-    lead_in: &[String],
+    view: StillView,
     fonts: &FontRoles,
     theme: &Theme,
     layout: &UiLayout,
 ) -> Result<StillMoment<'a>, String> {
-    let (story, at) = settled_story_at(project, scene_ref, index, lead_in, &theme.transitions)?;
-    let screen = make_still_screen(at.line, at.choice, fonts, theme, layout);
+    let (story, at) = settled_story_at(project, scene_ref, index, view, &theme.transitions)?;
+    let mut screen = make_still_screen(at.line, at.choice, fonts, theme, layout);
+    let choice = crate::stage::ShownChoice {
+        options: at.choice_options,
+        hidden: at.hidden_options,
+        exit: index >= scene_ref.steps.len(),
+    };
+    if let StoryScreen::Choice { hidden, .. } = &mut screen {
+        *hidden = choice.hidden_places();
+    }
     Ok(StillMoment {
         story,
         screen,
-        choice_options: at.choice_options,
+        choice,
     })
 }
 
 /// The story standing settled at step `index` of a scene, and what the
 /// player sees there. `index` one past the last step is the scene's end.
-/// `lead_in`: the scenes leading into this one, oldest first; the scene opens
-/// on the stage they leave (empty: a clean stage).
+/// The scene opens on the stage that `view.lead_in` leaves (empty: a clean
+/// stage).
 fn settled_story_at<'a>(
     project: &'a vn_core::Project,
     scene_ref: &vn_core::model::Scene,
     index: usize,
-    lead_in: &[String],
+    view: StillView,
     transitions: &vn_core::theme::Transitions,
 ) -> Result<(Story<'a>, vn_core::story::StateAt), String> {
     let scene = scene_ref.id.as_str();
-    let chain: Vec<&str> = lead_in.iter().map(String::as_str).collect();
+    let chain: Vec<&str> = view.lead_in.iter().map(String::as_str).collect();
     let start =
         vn_core::story::carried_visual(project, &chain).map_err(|error| error.to_string())?;
-    let at = vn_core::story::visual_state_from(project, scene, index, start.as_ref())
-        .map_err(|error| error.to_string())?;
+    let at = if view.all_answers {
+        vn_core::story::editing_state_from(project, scene, index, start.as_ref())
+    } else {
+        vn_core::story::visual_state_from(project, scene, index, start.as_ref())
+    }
+    .map_err(|error| error.to_string())?;
     let base = Story::start_at(project, scene).map_err(|error| error.to_string())?;
     let mut state = base.state().clone();
     state.step = (index + 1).min(scene_ref.steps.len());
@@ -5282,17 +5328,17 @@ fn stage_view(story: &Story, ui: &Ui) -> crate::stage::StageView {
             lines: dialogue.pages.get(dialogue.page).map_or(0, Vec::len),
         },
         StoryScreen::Choice { options, .. } => {
-            let shown = story
+            let mut shown = story
                 .state()
                 .pending
                 .as_ref()
-                .map(|pending| &pending.options)
-                .unwrap_or(&ui.still_choice_options);
-            StageFrame::Choice(if shown.len() == options.len() {
-                shown.clone()
-            } else {
-                (0..options.len()).collect()
-            })
+                .map(crate::stage::ShownChoice::from_pending)
+                .unwrap_or_else(|| ui.still_choice.clone());
+            if shown.options.len() != options.len() {
+                shown.options = (0..options.len()).collect();
+                shown.hidden = Vec::new();
+            }
+            StageFrame::Choice(shown)
         }
         StoryScreen::End { .. } => StageFrame::End,
     };
@@ -5638,7 +5684,15 @@ fn still_scene<'a>(
     use crate::preview::PreviewScreen;
     use crate::stage::StillSubject;
     let moment_at = |scene: &str, step: Option<&str>, lead_in: &[String]| {
-        still_story_at(project, scene, step, lead_in, fonts, theme, layout)
+        still_story_at(
+            project,
+            scene,
+            step,
+            StillView::player(lead_in),
+            fonts,
+            theme,
+            layout,
+        )
     };
     let mut has_quick_save = true;
     let mut toast = false;
@@ -5650,7 +5704,14 @@ fn still_scene<'a>(
             lead_in,
         } => (moment_at(scene, step.as_deref(), lead_in)?, None),
         StillSubject::ExitChoice { scene, lead_in } => (
-            still_exit_choice(project, scene, lead_in, fonts, theme, layout)?,
+            still_exit_choice(
+                project,
+                scene,
+                StillView::player(lead_in),
+                fonts,
+                theme,
+                layout,
+            )?,
             None,
         ),
         StillSubject::Screen { screen, state } => {
@@ -5665,7 +5726,7 @@ fn still_scene<'a>(
                     StillMoment {
                         story,
                         screen,
-                        choice_options: Vec::new(),
+                        choice: Default::default(),
                     }
                 }
                 PreviewScreen::Pause | PreviewScreen::Backlog => {
@@ -5677,7 +5738,7 @@ fn still_scene<'a>(
                         .map_err(|error| error.to_string())?
                         .with_transition_defaults(&theme.transitions),
                     screen: StoryScreen::Blank,
-                    choice_options: Vec::new(),
+                    choice: Default::default(),
                 },
             };
             // Without splash screens the preview shows the title too.
@@ -6021,7 +6082,7 @@ fn apply_still_request<'a>(
         still_exit_choice(
             project,
             &request.scene,
-            &request.lead_in,
+            StillView::asked(&request),
             fonts,
             theme,
             layout,
@@ -6031,7 +6092,7 @@ fn apply_still_request<'a>(
             project,
             &request.scene,
             request.step.as_deref(),
-            &request.lead_in,
+            StillView::asked(&request),
             fonts,
             theme,
             layout,
@@ -6041,7 +6102,7 @@ fn apply_still_request<'a>(
         Ok(moment) => {
             *story = moment.story;
             ui.story_screen = moment.screen;
-            ui.still_choice_options = moment.choice_options;
+            ui.still_choice = moment.choice;
             // `play` is never set with `exit` (preview::parse_query).
             ui.still_play = request.play;
             still_play_hotspots(story, request.play);
@@ -6381,7 +6442,16 @@ fn scene_scrub_moment<'a>(
             to_index,
             transitions,
         )?,
-        None => settled_story_at(project, to_scene, to_index, &[], transitions)?.0,
+        None => {
+            settled_story_at(
+                project,
+                to_scene,
+                to_index,
+                StillView::default(),
+                transitions,
+            )?
+            .0
+        }
     };
 
     // Settle whatever was running, then stand in the incoming moment.
@@ -6444,7 +6514,8 @@ fn scene_change_into<'a>(
     to_index: usize,
     transitions: &vn_core::theme::Transitions,
 ) -> Result<Story<'a>, String> {
-    let (mut story, _) = settled_story_at(project, from, from_index, &[], transitions)?;
+    let (mut story, _) =
+        settled_story_at(project, from, from_index, StillView::default(), transitions)?;
     let mut crossed = false;
     for _ in 0..4096 {
         if crossed && story.state().step > to_index {
@@ -6488,7 +6559,7 @@ fn scene_change_into<'a>(
         }
     }
     if !crossed || story.current_scene() != to.id {
-        return Ok(settled_story_at(project, to, to_index, &[], transitions)?.0);
+        return Ok(settled_story_at(project, to, to_index, StillView::default(), transitions)?.0);
     }
     let mut state = story.state().clone();
     state.pending = None;
@@ -6552,7 +6623,7 @@ fn apply_scrub_request<'a>(
             *story = moment;
             // The effect alone: no line or menu over it.
             ui.story_screen = StoryScreen::Blank;
-            ui.still_choice_options = Vec::new();
+            ui.still_choice = Default::default();
             ui.menu = None;
             crate::visual_query::reset_text_hidden();
             crate::visual_query::bump_revision();
@@ -6845,6 +6916,7 @@ fn pump(
             Event::Choice { options } => {
                 *screen = StoryScreen::Choice {
                     options,
+                    hidden: Vec::new(),
                     selected: 0,
                 };
                 return;
@@ -9517,8 +9589,12 @@ fn draw_story_ui(
                     )
                 }
             }
-            StoryScreen::Choice { options, selected } => draw_choice(
-                options, *selected, fonts, theme, layout, bundle, textures, sw, sh,
+            StoryScreen::Choice {
+                options,
+                hidden,
+                selected,
+            } => draw_choice(
+                options, hidden, *selected, fonts, theme, layout, bundle, textures, sw, sh,
             ),
             StoryScreen::End { stuck } => draw_end(stuck.as_deref(), fonts, theme, layout, sw, sh),
             StoryScreen::Blank => {
@@ -10448,7 +10524,7 @@ fn try_draw_italic_run(
     let color = first
         .color
         .as_deref()
-        .map(theme_color)
+        .map(|color| with_opacity(theme_color(color), base_color.a as f64))
         .unwrap_or(base_color);
     let revealed_count = glyphs[start..end]
         .iter()
@@ -10474,7 +10550,7 @@ fn try_draw_italic_run(
         let gcolor = glyph
             .color
             .as_deref()
-            .map(theme_color)
+            .map(|color| with_opacity(theme_color(color), base_color.a as f64))
             .unwrap_or(base_color);
         let mut buf = [0u8; 4];
         let text = glyph.ch.encode_utf8(&mut buf);
@@ -10993,6 +11069,20 @@ fn choice_label(
     }
 }
 
+/// Opacity of an answer that its condition hides, on the editor's editing
+/// frame: faint, and still easy to read.
+const HIDDEN_ANSWER_OPACITY: f32 = 0.45;
+
+/// How strongly the answer button at `place` is drawn; `hidden` is empty in
+/// the game.
+fn choice_opacity(hidden: &[usize], place: usize) -> f32 {
+    if hidden.contains(&place) {
+        HIDDEN_ANSWER_OPACITY
+    } else {
+        1.0
+    }
+}
+
 /// First baseline of an answer's `rows` rows, the block centred top to bottom
 /// on its button. An empty answer counts as one row: the editor's caret and
 /// the first typed letter stand where its words will be.
@@ -11078,6 +11168,7 @@ fn choice_overlay(
 #[allow(clippy::too_many_arguments)]
 fn draw_choice(
     options: &[ChoiceView],
+    hidden: &[usize],
     selected: usize,
     fonts: &FontRoles,
     theme: &Theme,
@@ -11091,6 +11182,7 @@ fn draw_choice(
     let rects = choice_rects(theme, layout, options.len());
     for (index, option) in options.iter().enumerate() {
         let rect = rects[index];
+        let dim = choice_opacity(hidden, index);
         let state = if button_is_pressed(index) {
             ButtonState::Pressed
         } else if index == selected {
@@ -11103,7 +11195,7 @@ fn draw_choice(
             ButtonState::Hover => &theme.choices.button.hover,
             ButtonState::Pressed => &theme.choices.button.pressed,
         };
-        draw_state_style(rect, style, 1.0, layout, bundle, textures);
+        draw_state_style(rect, style, dim, layout, bundle, textures);
         // The editor types this answer over the button: its own letters.
         if crate::visual_query::hidden_choice() == Some(index) {
             continue;
@@ -11115,7 +11207,8 @@ fn draw_choice(
             first_baseline,
             laid,
         } = choice_label(&option.text, rect, fonts, theme, layout);
-        let color = theme_color(&theme.choices.button.text.color);
+        let faded = |color: Color| with_opacity(color, dim as f64);
+        let color = faded(theme_color(&theme.choices.button.text.color));
         let mut y = first_baseline;
         for line in &laid.lines {
             let mut x = rect.x + (rect.w - line.width) / 2.0;
@@ -11138,7 +11231,7 @@ fn draw_choice(
                     continue;
                 }
                 let gsize = size * glyph.size_percent as f32 / 100.0;
-                let gcolor = glyph.color.as_deref().map(theme_color).unwrap_or(color);
+                let gcolor = glyph.color.as_deref().map(theme_color).map_or(color, faded);
                 let (gfont, faux_bold, faux_italic) =
                     fonts.resolve_rich(default_role, glyph.bold, glyph.italic);
                 let mut buf = [0u8; 4];
@@ -14034,9 +14127,12 @@ fn debug_selected_label(
                 setting_label(theme, *selected)
             })
         }
-        (None, StoryScreen::Choice { options, selected }) => {
-            options.get(*selected).map(|option| option.text.clone())
-        }
+        (
+            None,
+            StoryScreen::Choice {
+                options, selected, ..
+            },
+        ) => options.get(*selected).map(|option| option.text.clone()),
         _ => None,
     }
 }
@@ -16399,7 +16495,7 @@ mod tests {
     fn test_ui() -> Ui {
         Ui {
             story_screen: StoryScreen::Blank,
-            still_choice_options: Vec::new(),
+            still_choice: Default::default(),
             still_play: false,
             menu: None,
             textures: Textures::new(),
@@ -17089,6 +17185,56 @@ mod tests {
         }
     }
 
+    /// #chg7frkn: the editing frame lays out every answer with the game's own
+    /// geometry; without the flag a still is what the player sees.
+    #[test]
+    fn a_hidden_answer_keeps_its_place_only_on_the_editing_frame() {
+        let choice = |id: &str| {
+            serde_json::json!({"type": "choice", "id": id, "options": [
+                {"label": "Hidden", "then": "continue", "condition":
+                    {"all": [{"variable": "key", "op": "eq", "value": true}]}},
+                {"label": "Shown", "then": "continue"}]})
+        };
+        let project: vn_core::Project = serde_json::from_value(serde_json::json!({
+            "meta": {"format_version": 10, "title": "T", "start_scene": "s",
+                "variables": [{"id": "key", "name": "Key", "kind": "bool", "default": false}]},
+            "characters": {},
+            "scenes": {"s": {"id": "s", "title": "S", "graph_pos": {"x": 0.0, "y": 0.0},
+                "steps": [choice("c")], "exit": {"type": "end"}}}
+        }))
+        .unwrap();
+        let scene = project.scene("s").unwrap();
+        let theme = Theme::default();
+        let at = |view| {
+            settled_story_at(&project, scene, 0, view, &theme.transitions)
+                .unwrap()
+                .1
+        };
+        let texts = |at: &vn_core::story::StateAt| -> Vec<String> {
+            let choice = at.choice.as_ref().unwrap();
+            choice.iter().map(|option| option.text.clone()).collect()
+        };
+
+        let game = at(StillView::player(&[]));
+        assert_eq!(texts(&game), ["Shown"]);
+        assert!(game.hidden_options.is_empty());
+
+        let editing = at(StillView {
+            all_answers: true,
+            ..Default::default()
+        });
+        assert_eq!(texts(&editing), ["Hidden", "Shown"]);
+        let shown = crate::stage::ShownChoice {
+            options: editing.choice_options.clone(),
+            hidden: editing.hidden_options.clone(),
+            exit: false,
+        };
+        assert_eq!(shown.hidden_places(), [0]);
+        assert_eq!(choice_opacity(&shown.hidden_places(), 0), 0.45);
+        assert_eq!(choice_opacity(&shown.hidden_places(), 1), 1.0);
+        assert_eq!(choice_opacity(&[], 0), 1.0, "the game dims nothing");
+    }
+
     #[test]
     fn horizontal_choice_rects_are_centered_and_fit_inside_the_canvas() {
         let mut theme = Theme::default();
@@ -17236,8 +17382,14 @@ mod tests {
         let theme = Theme::default();
         let lead_in = vec!["rooftop".to_string()];
         let talk = project.scene("talk").expect("talk");
-        let (still, _) = settled_story_at(project, talk, 0, &lead_in, &theme.transitions)
-            .expect("still of moment 1");
+        let (still, _) = settled_story_at(
+            project,
+            talk,
+            0,
+            StillView::player(&lead_in),
+            &theme.transitions,
+        )
+        .expect("still of moment 1");
         assert_eq!(
             still.visual().background.as_deref(),
             Some("assets/images/bg_rooftop.png")
@@ -19273,7 +19425,14 @@ mod tests {
         let theme = Theme::default();
         let n = project.scene("n").unwrap();
         let lead_in: Vec<String> = ["a", "b", "c"].map(String::from).to_vec();
-        let (story, at) = settled_story_at(&project, n, 0, &lead_in, &theme.transitions).unwrap();
+        let (story, at) = settled_story_at(
+            &project,
+            n,
+            0,
+            StillView::player(&lead_in),
+            &theme.transitions,
+        )
+        .unwrap();
         assert_eq!(
             story.visual().background.as_deref(),
             Some("assets/images/test.anim.json")
@@ -19281,13 +19440,20 @@ mod tests {
         assert!(story.visual().sprite("anna").is_some());
         assert_eq!(at.line.map(|line| line.text), Some("Night".into()));
         // Without it (an older editor, or the start scene) the stage is clean.
-        let (alone, _) = settled_story_at(&project, n, 0, &[], &theme.transitions).unwrap();
+        let (alone, _) =
+            settled_story_at(&project, n, 0, StillView::default(), &theme.transitions).unwrap();
         assert_eq!(alone.visual().background, None);
         assert!(alone.visual().sprite("anna").is_none());
         // A scene with a background of its own keeps it.
         let b = project.scene("b").unwrap();
-        let (own, _) =
-            settled_story_at(&project, b, 1, &["a".to_string()], &theme.transitions).unwrap();
+        let (own, _) = settled_story_at(
+            &project,
+            b,
+            1,
+            StillView::player(&["a".to_string()]),
+            &theme.transitions,
+        )
+        .unwrap();
         assert_eq!(own.visual().background.as_deref(), Some("bg_b.png"));
     }
 
