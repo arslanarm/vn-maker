@@ -678,8 +678,8 @@ export function StepForm({ project, scene, step, assets, theme, onChange, fieldP
               field="variable"
               variables={variables}
               value={step.variable}
-              onChange={(variable) =>
-                update({ variable, value: defaultFor(findVariable(variables, variable)) })
+              onChange={(variable, chosen) =>
+                update({ variable, value: defaultFor(chosen) })
               }
             />
           </label>
@@ -1387,15 +1387,15 @@ function EffectsEditor({
           <VariableSelect
             variables={variables}
             value={effect.variable}
-            onChange={(variable) =>
+            onChange={(variable, chosen) =>
               update(index, {
                 type: "set",
                 variable,
-                value: defaultFor(findVariable(variables, variable)),
+                value: defaultFor(chosen),
               })
             }
           />
-          <span>=</span>
+          {findVariable(variables, effect.variable) && <span>=</span>}
           <ValueField
             variables={variables}
             variable={effect.variable}

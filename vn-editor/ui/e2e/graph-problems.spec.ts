@@ -326,7 +326,7 @@ test("choice step supports continue and goto and draws a Goto edge", async ({ pa
   await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
   const leave = page.locator(".graph-edge-label").filter({ hasText: "Leave · Met Ann…" });
   await expect(leave).toHaveCount(1);
-  await expect(leave).toHaveAttribute("title", "Leave · Met Anna = false");
+  await expect(leave).toHaveAttribute("title", "Leave · Met Anna = yes");
 });
 
 test("jump and choice target errors focus their target selects", async ({ page }) => {

@@ -14,6 +14,7 @@ import { getLocale, t, type MessageKey } from "../i18n";
 import { useEditor } from "../store";
 import { AssetPicker } from "../components/AssetPicker";
 import { ConditionsEditor } from "../components/ConditionsEditor";
+import { formatCondition } from "../graph/condition";
 import { hotspotName, useHotspotEdit } from "../scene/hotspot-edit";
 import { createStep } from "../scene/model";
 import { themeForEditing } from "../theme/defaults";
@@ -439,7 +440,7 @@ function ZoneFields({
         </button>
         {condition && !conditionOpen && (
           <button type="button" className="hotspot-condition-summary" data-testid="hotspot-condition-summary" onClick={() => setConditionOpen(true)}>
-            {t("hotspots.conditionIf")} {condition.all.map((item) => item.variable).filter(Boolean).join(", ")}
+            {t("hotspots.conditionIf")} {formatCondition(condition, project) || t("stage.conditionAlways")}
           </button>
         )}
         {conditionOpen && (

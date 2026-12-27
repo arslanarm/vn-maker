@@ -4,8 +4,10 @@ import {
   variableLabel,
   countVariableReferences,
   isValidGameId,
+  isValidVariableId,
   normalizeDefault,
   renameVariableInProject,
+  variableIdFromName,
   withRenamedVariable,
 } from "./variables";
 
@@ -80,6 +82,33 @@ describe("variableLabel", () => {
     expect(variableLabel(project, "trust")).toBe("trust");
     expect(variableLabel(project, "plain")).toBe("plain");
     expect(variableLabel(project, "missing")).toBe("missing");
+  });
+});
+
+describe("variableIdFromName", () => {
+  const taken = (...ids: string[]) => ids.map((id) => ({ id, kind: "bool" as const, default: false }));
+
+  it("transliterates Cyrillic and turns spaces and punctuation into underscores", () => {
+    expect(variableIdFromName("Нашла ключ", [])).toBe("nashla_klyuch");
+    expect(variableIdFromName("  Met   Anna!  ", [])).toBe("met_anna");
+  });
+
+  it("numbers duplicates instead of reusing an id", () => {
+    expect(variableIdFromName("Нашла ключ", taken("nashla_klyuch"))).toBe("nashla_klyuch_2");
+    expect(variableIdFromName("Нашла ключ", taken("nashla_klyuch", "nashla_klyuch_2"))).toBe("nashla_klyuch_3");
+  });
+
+  it("never starts with a digit, also when the prefixed id is taken", () => {
+    expect(variableIdFromName("2 ключа", [])).toBe("variable_2_klyucha");
+    expect(variableIdFromName("2 ключа", taken("variable_2_klyucha"))).toBe("variable_2_klyucha_2");
+  });
+
+  it("gives a valid id for any name, also in letters it cannot transliterate", () => {
+    expect(variableIdFromName("鍵を見つけた", [])).toBe("variable");
+    expect(variableIdFromName("🔑", taken("variable"))).toBe("variable_2");
+    for (const name of ["Café", "Ключ №1", "_", "7", "Ünïcode ßtraße"]) {
+      expect(isValidVariableId(variableIdFromName(name, []))).toBe(true);
+    }
   });
 });
 
