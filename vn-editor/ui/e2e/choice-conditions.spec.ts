@@ -124,6 +124,8 @@ test("answer condition stays usable at 1280×720 with the tutorial open", async 
   // No variables yet: the draft picker shows "New" straight away.
   await expect(editor.locator(".variable-select select")).toBeVisible();
   await editor.locator(".variable-select").getByRole("button", { name: "New" }).click();
+  // Even in the narrower panel the name keeps a readable full row.
+  expect((await editor.getByLabel("New variable name").boundingBox())!.width).toBeGreaterThanOrEqual(200);
   await editor.getByLabel("New variable name").fill("ready");
   await editor.getByRole("button", { name: "Add" }).click();
   await expect(editor.getByRole("radio")).toHaveText(["yes", "no"]);

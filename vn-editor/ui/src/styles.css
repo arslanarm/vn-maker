@@ -386,9 +386,10 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 
 .variable-select { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; min-width: 0; }
 .variable-select > select { flex: 1; min-width: 6rem; }
-.variable-create { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; flex-basis: 100%; }
+/* A new variable: its name on a full row, type and Add under it. */
+.variable-create { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.3rem; align-items: center; flex: 1 1 100%; min-width: 0; }
 .variable-create input, .variable-create select { min-width: 0; background: #0f1420; color: inherit; border: 1px solid #33415c; border-radius: 6px; padding: 0.3rem; }
-.variable-create input { flex: 1; }
+.variable-create input { grid-column: 1 / -1; width: 100%; box-sizing: border-box; }
 .error-text { color: #f1a1ae; font-size: 0.8rem; }
 /* Step preview panel + camera focus picker */
 .step-preview-panel { display: grid; gap: 0.5rem; margin-bottom: 0.75rem; resize: both; overflow: auto; min-width: 280px; max-width: 100%; }
@@ -2273,7 +2274,7 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 /* Answer conditions in the ChoicePanel: a fold under the answer, with a 2 px
    neutral stripe; at the narrow panel width (260 px when the tutorial is open
    at 1280×720) the variable takes a full row and the comparison stays usable. */
-.stage-answer-condition { display: grid; gap: 6px; margin: 2px 0 0 10px; padding: 0 0 0 10px; border-left: 2px solid var(--v2-line); }
+.stage-answer-condition { display: grid; gap: 6px; margin: 2px 0 0; padding: 0 0 0 8px; border-left: 2px solid var(--v2-line); }
 .stage-answer-condition-title { font-size: 12px; font-weight: 600; color: var(--v2-ink); overflow-wrap: anywhere; }
 .v2-shell .v2-panel .content .stage-answer-condition .nested { display: grid; gap: 6px; margin: 0; padding: 0; border-left: 0; }
 .v2-shell .v2-panel .content .stage-answer-condition .condition-row { display: grid; grid-template-columns: minmax(48px, auto) minmax(0, 1fr) auto; align-items: end; gap: 4px; }

@@ -589,6 +589,11 @@ ID and the variables: the things your story remembers. **+ New variable**
 (+ Новая переменная) adds it at the end of the list and puts the cursor in its
 name; the note right under it offers **Undo** (Отменить).
 
+You can also add one where you need it: **+ New** (+ Новая) next to a variable
+in a condition or in **Remember something** (Запомнить значение). Type a name in
+any language, choose what it holds and press **Add** (Добавить). The editor
+makes the ID from the name; you can change both later in **Project**.
+
 A new project starts with the game's own words (menus, headings, hints, the
 first scene «Начало») in the editor's language, so a project made in Russian
 gives a game in Russian. They are ordinary settings of the game: change them

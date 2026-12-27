@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { CompareOp } from "../gen/CompareOp";
 import type { Comparison } from "../gen/Comparison";
 import type { Condition } from "../gen/Condition";
 import type { Variable } from "../gen/Variable";
 import type { VariableKind } from "../gen/VariableKind";
-import { variableLabel } from "../variables/variables";
+import { variableDefault, variableIdFromName, variableLabel } from "../variables/variables";
 import { Segments } from "../v2/controls";
 import { t } from "../i18n";
 import { useEditor } from "../store";
@@ -27,53 +27,78 @@ export function VariableSelect({
   variables: Variable[];
   value: string;
   field?: string;
-  onChange: (value: string) => void;
+  /** `variable` is passed along because a new one is not in `variables` yet. */
+  onChange: (value: string, variable: Variable | undefined) => void;
 }) {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<VariableKind>("bool");
-  const [error, setError] = useState<string | null>(null);
+  const selectRef = useRef<HTMLSelectElement>(null);
+  const displayName = name.trim();
 
-  function create() {
-    setError(null);
-    const variable: Variable = {
-      id: name,
-      kind,
-      default: kind === "bool" ? false : kind === "int" ? 0 : "",
-    };
-    if (!useEditor.getState().addVariable(variable)) {
-      setError(t("scene.uniqueName"));
-      return;
-    }
-    onChange(variable.id);
+  function close() {
     setName("");
     setCreating(false);
+    selectRef.current?.focus();
+  }
+
+  function create() {
+    const editor = useEditor.getState();
+    if (!displayName || !editor.snapshot) return;
+    const variable: Variable = {
+      id: variableIdFromName(displayName, editor.snapshot.project.meta.variables),
+      name: displayName,
+      kind,
+      default: variableDefault(kind),
+    };
+    // The variable and its use here are one step for Undo.
+    editor.endHistoryGroup();
+    editor.beginHistoryGroup();
+    const added = editor.addVariable(variable);
+    if (added) onChange(variable.id, variable);
+    editor.endHistoryGroup();
+    if (added) close();
   }
 
   return (
     <div className="variable-select">
       <select
+        ref={selectRef}
         data-issue-field={field}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => onChange(event.target.value, findVariable(variables, event.target.value))}
       >
         {value === "" && <option value="">{t("scene.pickVariable")}</option>}
         {value !== "" && !variables.some((variable) => variable.id === value) && <option value={value}>{value}</option>}
         {variables.map((variable) => (
           <option key={variable.id} value={variable.id}>
-            {variableLabel({ meta: { variables } }, variable.id)} ({variableKindLabel(variable.kind)})
+            {variableLabel({ meta: { variables } }, variable.id)} ({variableKindLabel(variable.kind).toLowerCase()})
           </option>
         ))}
       </select>
-      <button type="button" className="small" onClick={() => setCreating((open) => !open)}>
+      <button type="button" className="small" aria-expanded={creating} onClick={() => setCreating((open) => !open)}>
         {t("scene.new")}
       </button>
       {creating && (
-        <div className="variable-create">
+        <div
+          className="variable-create"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.stopPropagation();
+            close();
+          }}
+        >
           <input
+            autoFocus
+            maxLength={60}
             placeholder={t("scene.variablePlaceholder")}
             value={name}
             onChange={(event) => setName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              create();
+            }}
             aria-label={t("scene.newVariableName")}
           />
           <select value={kind} onChange={(event) => setKind(event.target.value as VariableKind)} aria-label={t("scene.newVariableType")}>
@@ -81,10 +106,9 @@ export function VariableSelect({
             <option value="int">{t("project.kind.int")}</option>
             <option value="text">{t("project.kind.text")}</option>
           </select>
-          <button type="button" className="small" onClick={create}>
+          <button type="button" className="small" disabled={!displayName} onClick={create}>
             {t("scene.addButton")}
           </button>
-          {error && <span className="error-text">{error}</span>}
         </div>
       )}
     </div>
@@ -129,7 +153,9 @@ export function ValueField({
   field?: string;
   onChange: (value: Value) => void;
 }) {
-  const kind = findVariable(variables, variable)?.kind ?? "text";
+  const kind = findVariable(variables, variable)?.kind;
+  // Nothing to compare or set until a variable is chosen.
+  if (!kind) return null;
   if (kind === "bool") {
     return (
       <label>
@@ -220,14 +246,14 @@ export function ConditionsEditor({
               variables={variables}
               value={comparison.variable}
               field={base ? `${base}.variable` : undefined}
-              onChange={(next) => {
-                const kind = findVariable(variables, next)?.kind;
+              onChange={(next, chosen) => {
+                const kind = chosen?.kind;
                 const ops = compareOpsForKind(kind).map((item) => item.op);
                 update(index, {
                   ...comparison,
                   variable: next,
                   op: ops.includes(comparison.op) && kind !== "bool" ? comparison.op : "eq",
-                  value: defaultFor(findVariable(variables, next)),
+                  value: defaultFor(chosen),
                 });
               }}
             />
@@ -246,7 +272,7 @@ export function ConditionsEditor({
                   }
                 />
               </div>
-            ) : (
+            ) : variable && (
               <>
                 <select
                   data-issue-field={base ? `${base}.op` : undefined}

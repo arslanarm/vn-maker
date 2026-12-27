@@ -26,7 +26,7 @@ describe("condition formatting", () => {
       "trust ≠ 2",
     );
     expect(formatComparison({ variable: "has_key", op: "eq", value: true })).toBe(
-      "has_key = true",
+      "has_key = yes",
     );
     expect(formatComparison({ variable: "name", op: "lt", value: "b" })).toBe(
       'name < "b"',
@@ -34,14 +34,15 @@ describe("condition formatting", () => {
   });
 
   it("joins every comparison and treats an empty list as always true", () => {
-    expect(formatCondition(trust)).toBe("trust ≥ 2 and has_key = true");
+    expect(formatCondition(trust)).toBe("trust ≥ 2 and has_key = yes");
     expect(formatCondition({ all: [] })).toBe("");
     expect(formatCondition(null)).toBe("");
     expect(formatCondition(undefined)).toBe("");
   });
 
   it("formats values without losing the type", () => {
-    expect(formatValue(true)).toBe("true");
+    expect(formatValue(true)).toBe("yes");
+    expect(formatValue(false)).toBe("no");
     expect(formatValue(0)).toBe("0");
     expect(formatValue("Привет")).toBe('"Привет"');
   });
@@ -49,10 +50,10 @@ describe("condition formatting", () => {
   it("uses Russian yes/no for boolean values", () => {
     setCurrentLocale("ru");
     try {
-      expect(formatValue(true)).toBe("Да");
-      expect(formatValue(false)).toBe("Нет");
+      expect(formatValue(true)).toBe("да");
+      expect(formatValue(false)).toBe("нет");
       expect(formatComparison({ variable: "has_key", op: "eq", value: true })).toBe(
-        "has_key = Да",
+        "has_key = да",
       );
     } finally {
       setCurrentLocale("en");
@@ -71,20 +72,20 @@ describe("condition formatting", () => {
     expect(formatComparison({ variable: "trust", op: "ge", value: 2 }, project)).toBe(
       "Trust ≥ 2",
     );
-    expect(formatCondition(trust, project)).toBe("Trust ≥ 2 and has_key = true");
+    expect(formatCondition(trust, project)).toBe("Trust ≥ 2 and has_key = yes");
     expect(choiceLabel("Say hello", trust, project)).toBe(
-      "Say hello · Trust ≥ 2 and has_key = true",
+      "Say hello · Trust ≥ 2 and has_key = yes",
     );
-    expect(caseLabel(0, trust, project)).toBe("case 1: Trust ≥ 2 and has_key = true");
+    expect(caseLabel(0, trust, project)).toBe("case 1: Trust ≥ 2 and has_key = yes");
   });
 
   it("labels choice and branch-case edges", () => {
     expect(choiceLabel("Say hello", trust)).toBe(
-      "Say hello · trust ≥ 2 and has_key = true",
+      "Say hello · trust ≥ 2 and has_key = yes",
     );
     expect(choiceLabel("Say hello", null)).toBe("Say hello");
     expect(choiceLabel("", null)).toBe("Choice");
-    expect(caseLabel(0, trust)).toBe("case 1: trust ≥ 2 and has_key = true");
+    expect(caseLabel(0, trust)).toBe("case 1: trust ≥ 2 and has_key = yes");
     expect(caseLabel(1, { all: [] })).toBe("case 2");
   });
 

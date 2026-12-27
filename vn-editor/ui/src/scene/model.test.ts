@@ -165,7 +165,7 @@ describe("scene model", () => {
     if (set.type === "set") {
       set.variable = "flag";
       set.value = true;
-      expect(stepSummary(set, named.meta.variables)).toBe("Познакомились с Анной = Yes");
+      expect(stepSummary(set, named.meta.variables)).toBe("Познакомились с Анной = yes");
       set.variable = "score";
       set.value = 3;
       expect(stepSummary(set, named.meta.variables)).toBe("score = 3");
