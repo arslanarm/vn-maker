@@ -2648,9 +2648,9 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 /* An empty stage: what to do first. Clicks go through to the stage. */
 .stage-empty-hint { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); margin: 0; padding: 8px 14px; border: 1px dashed var(--v2-line); border-radius: 6px; color: var(--v2-mute); background: rgba(20, 20, 22, 0.6); font-size: 13px; pointer-events: none; white-space: nowrap; }
 /* Where the line would be in a moment with none: a click adds it (QA P2-9). */
-.stage-ghost-line { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 1px dashed rgba(91, 182, 255, 0.5); border-radius: 4px; background: none; color: #e8ecf4; font: 500 14px var(--v2-font, "Golos Text", system-ui, sans-serif); cursor: text; pointer-events: auto; }
-/* The words sit on a small dark plate so they read over any picture; the box itself has no fill. */
+.stage-ghost-line { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 1px dashed rgba(91, 182, 255, 0.5); border-radius: 4px; background: rgba(20, 20, 22, 0.35); color: #e8ecf4; font: 500 14px var(--v2-font, "Golos Text", system-ui, sans-serif); cursor: text; pointer-events: auto; }
+/* A light fill keeps the box seen on a light picture (a sky); the words sit on a darker plate. */
 .stage-ghost-line span { padding: 4px 10px; border-radius: 4px; background: rgba(20, 20, 22, 0.72); }
-.stage-ghost-line:is(:hover, :focus-visible) { border-style: solid; border-color: rgba(91, 182, 255, 0.9); outline: none; }
+.stage-ghost-line:is(:hover, :focus-visible) { border-style: solid; border-color: rgba(91, 182, 255, 0.9); background: rgba(40, 44, 52, 0.5); outline: none; }
 /* Holds what is typed while the next line's field opens (#hjnmsegm): focused, never seen. */
 .stage-type-ahead { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; resize: none; border: 0; padding: 0; }

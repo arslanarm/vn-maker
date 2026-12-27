@@ -226,6 +226,14 @@ for (const lang of ["en", "ru"] as const) {
     await expect(page.getByTestId("visual-outline-row")).toHaveAttribute("data-visual-row", "1");
   });
 
+  test(`P2-4: "All settings" from the every-scene panel opens Screens with that element selected (${lang})`, async ({ page }) => {
+    await openDemo(page, lang);
+    await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { setVisualSelectedId: (id: string) => void } } }).__VN_EDITOR_STORE__.getState().setVisualSelectedId("game.dialogue.box"));
+    await page.locator(".stage-theme").getByTestId("open-all-settings").click();
+    await expect(page.getByTestId("v2-all-settings")).toBeVisible();
+    await expect.poll(() => store(page)).toBe("game.dialogue.box");
+  });
+
   for (const mode of ["box", "adv"] as const) {
     test(`P2-9: a moment with no line shows a ghost box where the ${mode} dialogue box is; a click adds a line and types in it (${lang})`, async ({ page }) => {
       await openDemo(page, lang);

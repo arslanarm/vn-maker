@@ -4,7 +4,10 @@ import { placeByPositioning, type Positioning, type Rect, type VisualLayout } fr
  * box of a moment with no line (QA P2-9). Mirrors the player's
  * `DialogueGeometry::new` (box mode: placed or legacy margins) and
  * `AdvGeometry` (the bottom gradient band). `theme` is the full theme (the
- * defaults merged in). Null before the player has told its layout. */
+ * defaults merged in). Needed because the player reports the box only while
+ * a line is shown; keep it in step with vn-player/src/layout.rs. A player
+ * query for "the box of an empty moment" (behind its own template gate) would
+ * let this go. */
 export function ghostLineRect(theme: Record<string, any> | null | undefined, told: VisualLayout | null | undefined): Rect | null {
   if (!theme) return null;
   // Without the player's layout (or the web mock's, whose area is given as
