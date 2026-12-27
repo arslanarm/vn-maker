@@ -588,6 +588,29 @@
         });
       }
 
+      // The real player builds the picture itself, from the step it is asked
+      // for; without `step` (and `exit`) that is the scene's first step, whatever
+      // the editor's own state says. What earlier scenes left stays (#uigudbxq).
+      function askedMoment(data) {
+        if (data.exit || (typeof data.step === "string" && data.step)) return data;
+        const project = lastGoodProject || (window.parent.__vnMockSnapshot || {}).project;
+        const steps = ((((project || {}).scenes || {})[data.scene] || {}).steps) || [];
+        if (!steps.length) return data;
+        const first = steps[0];
+        const visual = Object.assign({}, data.state.visual);
+        if (first.type === "background") visual.background = first.asset;
+        else if (steps.some((step) => step.type === "background")) visual.background = null;
+        const later = new Set(steps.slice(1).filter((step) => step.type === "show").map((step) => step.character));
+        if (first.type === "show") later.delete(first.character);
+        visual.sprites = Object.fromEntries(Object.entries(visual.sprites || {}).filter(([id]) => !later.has(id)));
+        const inserts = new Set(steps.slice(1).filter((step) => step.type === "insert_show").map((step) => step.insert));
+        visual.inserts = Object.fromEntries(Object.entries(visual.inserts || {}).filter(([id]) => !inserts.has(id)));
+        const state = Object.assign({}, data.state, { visual });
+        if (first.type !== "line") state.line = null;
+        if (first.type !== "choice") state.choice = [];
+        return Object.assign({}, data, { state });
+      }
+
       // `all_answers` (the editing frame): the state has every answer of the
       // choice. Without it, or in a template from before it
       // (`vn-mock-no-all-answers=1`), only those the player sees are drawn.
@@ -932,7 +955,12 @@
           // Tests: a template from before the scene's end choice on the stage
           // ignores `exit` and shows the moment of its step, without answers.
           if (data.state && data.exit && localStorage.getItem("vn-mock-no-exit") === "1") data = Object.assign({}, data, { state: Object.assign({}, data.state, { choice: [] }) });
-          if (data.state) renderState(Object.assign({}, shownAnswers(data), { scene: data.scene || data.state.scene, choiceStep: data.exit ? null : data.step }));
+          if (data.state) {
+            data = askedMoment(data);
+            // Tests: every moment the player was asked for.
+            try { (window.parent.__vnShownLog = window.parent.__vnShownLog || []).push({ scene: data.scene, step: data.step, exit: data.exit === true }); } catch (e) {}
+            renderState(Object.assign({}, shownAnswers(data), { scene: data.scene || data.state.scene, choiceStep: data.exit ? null : data.step }));
+          }
         } else if (data.type === "play_state") {
           playMotion(data);
         } else if (data.type === "play_transition") {

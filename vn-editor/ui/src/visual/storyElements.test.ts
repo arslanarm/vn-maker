@@ -199,6 +199,26 @@ describe("dropping from the shelf", () => {
     expect(Object.keys(again.project.characters)).toEqual(["anna"]);
   });
 
+  it("selects what was just added, so the stage shows it (#uigudbxq)", () => {
+    const character = (id: string) => ({ kind: "character", character: id, expression: "calm", asset: `${id}.png` }) as const;
+    const added = (steps: Step[], index: number, id: string) => {
+      const edit = dropOnMoment(project(steps), "s", index, character(id), usual)!;
+      return { edit, steps: edit.project.scenes.s!.steps };
+    };
+    // An empty scene, step by step.
+    const first = dropOnMoment(project([]), "s", 0, { kind: "background", asset: "day.png" }, usual)!;
+    expect(first.stepIndex).toBe(0);
+    const mira = added(first.project.scenes.s!.steps, first.stepIndex, "mira");
+    expect(mira.steps[mira.edit.stepIndex]).toMatchObject({ type: "show", character: "mira" });
+    const anna = added(mira.steps, mira.edit.stepIndex, "anna");
+    expect(anna.steps[anna.edit.stepIndex]).toMatchObject({ type: "show", character: "anna" });
+    // A moment with a line: on its line, and on an earlier step of it.
+    const onLine = added([background, line("s2")], 1, "mira");
+    expect(onLine.steps[onLine.edit.stepIndex]).toEqual(line("s2"));
+    const onEarlier = added([background, line("s2")], 0, "mira");
+    expect(onEarlier.steps[onEarlier.edit.stepIndex]).toMatchObject({ type: "show", character: "mira" });
+  });
+
   it("finds where a moment's setup ends", () => {
     const steps = [line("a"), show, line("c")];
     expect(setupEnd(steps, { start: 1, end: 2 })).toBe(2);
