@@ -70,6 +70,8 @@ addFamily("invalid_id", "An ID is invalid. Use lowercase letters, digits and und
 ]);
 add("invalid_game_id", "The save ID “{id}” is invalid or reserved. Choose another save ID in Project.", "ID сохранения «{id}» недопустим или зарезервирован. Выберите другой ID сохранения в разделе «Проект».");
 add("duplicate_id", "The ID “{id}” is used more than once. Give each item a unique ID.", "ID «{id}» используется несколько раз. Дайте каждому элементу уникальный ID.");
+add("empty_scene", "This scene is empty.", "Сцена пустая.");
+add("asset_missing_licence", "Some files in the game have no licence.", "У некоторых файлов в игре не указана лицензия.");
 add("unreachable_scene", "Scene “{scene}” can’t be reached from the start. Add a choice or jump that leads to it.", "Сцену «{scene}» нельзя достичь из стартовой. Добавьте выбор или переход, который ведёт к ней.");
 addFamily("dead_end", "This path ends without an ending. Add a jump, choice or ending step.", "Этот путь заканчивается без финала. Добавьте переход, выбор или шаг «Конец».", [
   ["no_options", "A choice has no answers. Add at least one answer.", "У выбора нет ответов. Добавьте хотя бы один ответ."],
@@ -110,6 +112,9 @@ addFamily("type_mismatch", "A value has the wrong type for its variable. Choose 
   ["shake_duration", "Camera shake duration is {actual} ms, so it won’t be visible. Increase the duration.", "Длительность тряски камеры {actual} мс, поэтому её не будет видно. Увеличьте длительность."],
 ]);
 add("unrenderable_characters", "The font can’t show characters {chars} in this text. Choose a font that covers them or remove those characters.", "Шрифт не может показать символы {chars} в этом тексте. Выберите шрифт с их поддержкой или уберите эти символы.");
+// The validator no longer emits the base missing_credits (#34vvptaa:
+// asset_missing_licence names the used files). The base text stays because
+// the code stays in ISSUE_CODE_MANIFEST for its reasons.
 addFamily("missing_credits", "Some files have no credits yet. Write who made them and under which licence in Project → Credits and licences.", "У некоторых файлов не указаны авторы и лицензии. Напишите, кто их сделал и по какой лицензии, в «Проект → Авторы и лицензии».", [
   ["author", "“{name}” is {licence} but has no author. Add the author.", "У «{name}» лицензия {licence}, но не указан автор. Укажите автора."],
   ["licence_text", "“{name}” has an Other licence with no terms. Describe them.", "У «{name}» лицензия «Другая», но не описаны условия. Опишите их."],

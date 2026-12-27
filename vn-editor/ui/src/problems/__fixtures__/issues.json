@@ -1,6 +1,24 @@
 [
   {
     "severity": "warning",
+    "kind": "asset_missing_licence",
+    "field": "assets",
+    "message": "1 file(s) the game uses have no author or licence: bg. The game will export, but credit the authors before you publish.",
+    "params": {
+      "asset": "assets/images/bg.png",
+      "assets": "assets/images/bg.png",
+      "count": "1",
+      "field": "assets",
+      "names": "bg"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/bg.png",
+      "filter": "no_licence"
+    }
+  },
+  {
+    "severity": "warning",
     "kind": "unrenderable_characters",
     "field": "characters/anna.display_name",
     "message": "The project uses characters the game font can't show: \"A\", \"n\", \"a\". Add a different font or change the text.",
@@ -45,18 +63,6 @@
     "target": {
       "kind": "project_field",
       "field": "characters/anna.expressions.smile"
-    }
-  },
-  {
-    "severity": "warning",
-    "kind": "missing_credits",
-    "field": "credits",
-    "message": "Add CREDITS.md with the source and licence of your images and sounds; CC-BY requires credit in the game.",
-    "params": {
-      "field": "credits"
-    },
-    "target": {
-      "kind": "project_folder"
     }
   },
   {
@@ -4506,6 +4512,22 @@
     "target": {
       "kind": "project_field",
       "field": "assets.assets\\images\\win.png"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "empty_scene",
+    "scene": "s",
+    "field": "",
+    "message": "Scene \"S\" has no moments: the story ends as soon as it gets here.",
+    "params": {
+      "field": "",
+      "scene": "s",
+      "scene_title": "S"
+    },
+    "target": {
+      "kind": "story_scene",
+      "sceneId": "s"
     }
   }
 ]

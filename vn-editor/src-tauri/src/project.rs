@@ -306,7 +306,7 @@ pub fn asset_paths(root: &Path) -> Result<AssetIndex, String> {
 
 /// The asset index for validation. `credits` is the live (maybe unsaved)
 /// credits text: its file counts while it has text, whatever is on disk, so
-/// `missing_credits` follows the editor field before a save.
+/// `asset_missing_licence` follows the editor field before a save.
 pub fn asset_paths_with_credits(
     root: &Path,
     credits: Option<&CreditsText>,
@@ -354,6 +354,9 @@ pub fn validate_project_with_credits(
     }
     // Theme fonts with a licence file and animation parts need no credit entry.
     vn_core::credits::add_credit_context(&mut assets, theme.as_ref(), &anim_texts);
+    if let Some(screens) = screens {
+        assets.mark_used(vn_core::screens::screens_asset_paths(screens));
+    }
     let anim_sources = vn_core::animation::AnimationSources {
         texts: anim_texts,
         dims: Default::default(),
@@ -742,15 +745,63 @@ mod tests {
         std::fs::remove_dir_all(&parent).ok();
     }
 
-    fn has_missing_credits(report: &ValidationReport) -> bool {
+    fn has_licence_warning(report: &ValidationReport) -> bool {
         report
             .issues
             .iter()
-            .any(|issue| issue.kind == vn_core::IssueKind::MissingCredits)
+            .any(|issue| issue.kind == vn_core::IssueKind::AssetMissingLicence)
     }
 
     #[test]
-    fn credits_text_is_read_written_and_counts_live_for_missing_credits() {
+    fn credits_text_in_project_keeps_used_files_without_a_licence_quiet() {
+        let count = |report: &ValidationReport, kind: vn_core::IssueKind| {
+            report
+                .issues
+                .iter()
+                .filter(|issue| issue.kind == kind)
+                .count()
+        };
+        let parent = temp_dir("credits-licence");
+        std::fs::create_dir_all(&parent).unwrap();
+        let (root, snapshot) = create_project(&parent, "Credits", 1280, 720, "en").unwrap();
+        // A fresh project: no warning about empty scenes or licences.
+        let fresh = validate_project(&root, &snapshot.project, &None, None).unwrap();
+        assert_eq!(count(&fresh, vn_core::IssueKind::EmptyScene), 0);
+        assert_eq!(count(&fresh, vn_core::IssueKind::AssetMissingLicence), 0);
+        std::fs::create_dir_all(root.join("assets/images")).unwrap();
+        std::fs::write(root.join("assets/images/bg.png"), b"png").unwrap();
+        let mut project = snapshot.project.clone();
+        let start = project.meta.start_scene.clone();
+        project.scenes.get_mut(&start).unwrap().steps.push(
+            serde_json::from_str(
+                r#"{"type":"background","id":"bg","asset":"assets/images/bg.png"}"#,
+            )
+            .unwrap(),
+        );
+        // No credits text: one warning that names the file, not two.
+        let none = validate_project(&root, &project, &None, None).unwrap();
+        assert_eq!(count(&none, vn_core::IssueKind::AssetMissingLicence), 1);
+        assert_eq!(count(&none, vn_core::IssueKind::MissingCredits), 0);
+        // Text typed in Project → Credits and licences: no warning.
+        let typed = CreditsText {
+            file: "CREDITS.md".into(),
+            text: "bg.png — me\n".into(),
+        };
+        let live =
+            validate_project_with_credits(&root, &project, &None, None, Some(&typed)).unwrap();
+        assert_eq!(count(&live, vn_core::IssueKind::AssetMissingLicence), 0);
+        // The text cleared again: the warning is back.
+        let cleared = CreditsText {
+            file: "CREDITS.md".into(),
+            text: "  ".into(),
+        };
+        let back =
+            validate_project_with_credits(&root, &project, &None, None, Some(&cleared)).unwrap();
+        assert_eq!(count(&back, vn_core::IssueKind::AssetMissingLicence), 1);
+    }
+
+    #[test]
+    fn credits_text_is_read_written_and_counts_live_for_the_licence_warning() {
         let parent = temp_dir("credits");
         std::fs::create_dir_all(&parent).unwrap();
         let (root, snapshot) = create_project(&parent, "Credits", 1280, 720, "en").unwrap();
@@ -765,8 +816,17 @@ mod tests {
                 text: String::new()
             }
         );
-        let project = &snapshot.project;
-        assert!(has_missing_credits(
+        // The story shows bg.png, so it needs a credit.
+        let mut project = snapshot.project.clone();
+        let start = project.meta.start_scene.clone();
+        project.scenes.get_mut(&start).unwrap().steps.push(
+            serde_json::from_str(
+                r#"{"type":"background","id":"bg","asset":"assets/images/bg.png"}"#,
+            )
+            .unwrap(),
+        );
+        let project = &project;
+        assert!(has_licence_warning(
             &validate_project(&root, project, &None, None).unwrap()
         ));
         // Live text clears the warning before any save.
@@ -776,7 +836,7 @@ mod tests {
         };
         let live =
             validate_project_with_credits(&root, project, &None, None, Some(&typed)).unwrap();
-        assert!(!has_missing_credits(&live));
+        assert!(!has_licence_warning(&live));
         // A blank text writes nothing.
         let mut result = SaveResult::default();
         write_credits(
@@ -802,7 +862,7 @@ mod tests {
             file: "CREDITS.md".into(),
             text: String::new(),
         };
-        assert!(has_missing_credits(
+        assert!(has_licence_warning(
             &validate_project_with_credits(&root, project, &None, None, Some(&cleared)).unwrap()
         ));
         // Saving the cleared field removes the file.

@@ -487,6 +487,9 @@ pub fn export(
     }
     // Theme fonts with a licence file and animation parts need no credit entry.
     vn_core::credits::add_credit_context(&mut assets, theme.as_ref(), &anim_texts);
+    if let Some(screens) = &screens {
+        assets.mark_used(vn_core::screens::screens_asset_paths(screens));
+    }
     let mut anim_dims = std::collections::BTreeMap::new();
     let mut anim_extra_issues = Vec::new();
     for (path, text) in &anim_texts {

@@ -146,6 +146,9 @@ export interface EditorState {
   /// Theme field path requested by a Problems click (Design form).
   requestedThemeField: string | null;
   requestedAsset?: string | null;
+  /// With `requestedAsset`: the Library list to show it in ("no_licence" = the
+  /// "No licence (N)" chip on, #34vvptaa); consumed with `requestedAsset`.
+  requestedLibraryFilter?: string | null;
   /// Pictures to show selected in the Library ("Show in Library" after a
   /// style, #w3djrmeg); the Library consumes it once.
   requestedAssets?: string[] | null;

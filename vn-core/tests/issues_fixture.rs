@@ -666,13 +666,19 @@ fn fixture_issues() -> Vec<Issue> {
         r#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}"#
             .to_string(),
     );
+    // A moment somewhere, so the empty `s` (exit `end`) gets `empty_scene`.
+    credits_files.insert(
+        "scenes/t.json".into(),
+        r#"{"id":"t","title":"T","graph_pos":{"x":1.0,"y":0.0},"steps":[{"type":"line","id":"l","text":"Hi"}],"exit":{"type":"end"}}"#
+            .to_string(),
+    );
     let credits_project = Project::from_files(credits_files).unwrap();
     let credits_assets =
         AssetIndex::from_paths(["assets/images/bg_roof.png", "assets/images/logo.png"]);
     issues.extend(
         validate(&credits_project, &credits_assets)
             .into_iter()
-            .filter(|i| i.field.starts_with("assets.")),
+            .filter(|i| i.field.starts_with("assets.") || i.kind == IssueKind::EmptyScene),
     );
     issues
 }

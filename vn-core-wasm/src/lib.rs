@@ -3,7 +3,7 @@
 //!
 //! JS contract (see `spec/editor` §3.4):
 //! - `validate_project(project_json, assets) -> string`
-//! - `validate_project_with_credit_context(project_json, theme_json, assets, animations_json) -> string`
+//! - `validate_project_with_credit_context(project_json, theme_json, assets, animations_json, screens_json) -> string`
 //! - `validate_theme(theme_json, assets) -> string`
 //!
 //! Success returns a JSON array of `Issue` (empty = clean); bad input returns
@@ -38,6 +38,7 @@ pub fn validate_project_with_credit_context(
     theme_json: &str,
     assets: Vec<String>,
     animations_json: &str,
+    screens_json: &str,
 ) -> String {
     let project: Project = match serde_json::from_str(project_json) {
         Ok(project) => project,
@@ -61,6 +62,14 @@ pub fn validate_project_with_credit_context(
         };
     let mut index = AssetIndex::from_paths(assets);
     vn_core::credits::add_credit_context(&mut index, theme.as_ref(), &animations);
+    // Files screens.json uses count as used; a broken one is reported by
+    // `validate_screens`.
+    let screens_text = screens_json.trim();
+    if !screens_text.is_empty() && screens_text != "null" {
+        if let Ok(screens) = Screens::from_json(screens_text) {
+            index.mark_used(vn_core::screens::screens_asset_paths(&screens));
+        }
+    }
     match serde_json::to_string(&validate(&project, &index)) {
         Ok(json) => json,
         Err(error) => error_json(error),
@@ -867,28 +876,28 @@ mod tests {
             let issues: Vec<vn_core::Issue> = serde_json::from_str(&json).unwrap();
             issues.iter().map(|issue| issue.code()).collect()
         };
-        // Without context, the font and the frame are uncredited.
-        assert_eq!(
-            codes(validate_project(project, assets.clone())),
-            ["missing_credits"]
-        );
+        // Nothing in the story uses the font or the frame: no warning.
+        assert!(codes(validate_project(project, assets.clone())).is_empty());
         let theme = r#"{"theme_version":4,"fonts":{"dialogue":{"path":"assets/fonts/Game.ttf","license":"assets/fonts/Game-LICENSE.txt"}}}"#;
         let animations = r#"{"assets/images/run.anim.json":"{\"source\":{\"frames\":[\"assets/images/run/0001.png\"]}}"}"#;
+        // The theme uses the font and its licence file credits it.
         assert!(codes(validate_project_with_credit_context(
             project,
             theme,
             assets.clone(),
-            animations
+            animations,
+            ""
         ))
         .is_empty());
-        // Only the theme: the frame still needs a credit.
+        // A theme font with no licence file: used and uncredited.
+        let bare = r#"{"theme_version":4,"fonts":{"dialogue":{"path":"assets/fonts/Game.ttf"}}}"#;
         assert_eq!(
             codes(validate_project_with_credit_context(
-                project, theme, assets, "{}"
+                project, bare, assets, animations, ""
             )),
-            ["missing_credits"]
+            ["asset_missing_licence"]
         );
-        assert!(validate_project_with_credit_context("{", "", vec![], "{}").contains("error"));
+        assert!(validate_project_with_credit_context("{", "", vec![], "{}", "").contains("error"));
     }
 
     fn project_json(asset: &str) -> String {

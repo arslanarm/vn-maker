@@ -332,6 +332,55 @@ fn asset(issues: &mut Vec<Issue>, assets: &AssetIndex, field: &str, path: &str, 
     }
 }
 
+/// A file `screens.json` points at: the field, the path and the folder it
+/// must sit in.
+struct AssetRef<'a> {
+    field: String,
+    path: &'a str,
+    prefix: &'static str,
+}
+
+/// The one walk over every file `screens.json` points at (achievement icons
+/// in the Extras gallery, jukebox tracks). `validate` checks each path,
+/// [`screens_asset_paths`] counts them as used.
+fn asset_refs(screens: &Screens) -> Vec<AssetRef<'_>> {
+    let icons = screens
+        .achievements
+        .iter()
+        .enumerate()
+        .filter_map(|(i, achievement)| {
+            achievement.icon.as_deref().map(|path| AssetRef {
+                field: format!("achievements[{i}].icon"),
+                path,
+                prefix: "assets/images/",
+            })
+        });
+    let tracks = screens
+        .jukebox
+        .tracks
+        .iter()
+        .enumerate()
+        .map(|(i, track)| AssetRef {
+            field: format!("jukebox.tracks[{i}].asset"),
+            path: &track.asset,
+            prefix: "assets/audio/",
+        });
+    icons.chain(tracks).collect()
+}
+
+/// Files `screens.json` uses, for `asset_missing_licence`
+/// ([`crate::AssetIndex::mark_used`]).
+pub fn screens_asset_paths(screens: &Screens) -> Vec<String> {
+    let mut out: Vec<String> = asset_refs(screens)
+        .into_iter()
+        .map(|reference| reference.path.to_string())
+        .filter(|path| !path.trim().is_empty())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// Every reason `screens::validate` can emit (kept in sync with i18n tests).
 pub const SCREENS_REASONS: &[&str] = &[
     "version",
@@ -373,6 +422,20 @@ pub fn newly_unlocked(
 
 pub fn validate(screens: &Screens, project: &Project, assets: &AssetIndex) -> Vec<Issue> {
     let mut issues = Vec::new();
+    let refs = asset_refs(screens);
+    // The files of one achievement or track, checked where they always were.
+    let check_files = |issues: &mut Vec<Issue>, base: &str| {
+        let owner = format!("{base}.");
+        for reference in refs.iter().filter(|r| r.field.starts_with(&owner)) {
+            asset(
+                issues,
+                assets,
+                &reference.field,
+                reference.path,
+                reference.prefix,
+            );
+        }
+    };
     if screens.screens_version != SCREENS_VERSION {
         issues.push(issue(
             Severity::Error,
@@ -413,15 +476,7 @@ pub fn validate(screens: &Screens, project: &Project, assets: &AssetIndex) -> Ve
             &achievement.description,
             500,
         );
-        if let Some(icon) = &achievement.icon {
-            asset(
-                &mut issues,
-                assets,
-                &format!("{base}.icon"),
-                icon,
-                "assets/images/",
-            );
-        }
+        check_files(&mut issues, &base);
         if achievement.condition.all.is_empty() {
             issues.push(issue(
                 Severity::Warning,
@@ -590,13 +645,7 @@ pub fn validate(screens: &Screens, project: &Project, assets: &AssetIndex) -> Ve
             &mut track_ids,
         );
         text_limit(&mut issues, &format!("{base}.title"), &track.title, 120);
-        asset(
-            &mut issues,
-            assets,
-            &format!("{base}.asset"),
-            &track.asset,
-            "assets/audio/",
-        );
+        check_files(&mut issues, &base);
         if let Some(achievement) = &track.requires_achievement {
             if !achievement_ids.contains(achievement) {
                 issues.push(issue(
@@ -703,6 +752,22 @@ mod tests {
             r#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}"#.into(),
         );
         Project::from_files(files).unwrap()
+    }
+
+    #[test]
+    fn screens_asset_paths_lists_icons_and_tracks() {
+        let screens = Screens::from_json(
+            r#"{"screens_version":1,
+          "jukebox": {"tracks":[{"id":"a","title":"A","asset":"assets/audio/theme.ogg"},{"id":"b","title":"B","asset":"assets/audio/theme.ogg"}]},
+          "achievements": [{"id":"r","title":"R","description":"D","icon":"assets/images/icon.png","condition":{"all":[]}},
+                           {"id":"s","title":"S","description":"D","condition":{"all":[]}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            screens_asset_paths(&screens),
+            ["assets/audio/theme.ogg", "assets/images/icon.png"]
+        );
+        assert!(screens_asset_paths(&Screens::default()).is_empty());
     }
 
     fn assets() -> AssetIndex {

@@ -4,4 +4,9 @@
  * Where the artist can fix an issue. The editor maps each variant to an
  * existing jump/focus mechanism; the main error text never shows raw paths.
  */
-export type FixTarget = { "kind": "story_field", sceneId: string, stepId?: string | null, stepIndex?: number | null, field: string, } | { "kind": "story_scene", sceneId: string, } | { "kind": "theme_field", path: string, } | { "kind": "theme_reset" } | { "kind": "screens_field", path: string, elementId?: string | null, } | { "kind": "screens_element", elementId: string, } | { "kind": "asset", assetPath: string, } | { "kind": "project_field", field: string, } | { "kind": "export_target", target: string, action?: string | null, } | { "kind": "project_folder" } | { "kind": "none", reason: string, };
+export type FixTarget = { "kind": "story_field", sceneId: string, stepId?: string | null, stepIndex?: number | null, field: string, } | { "kind": "story_scene", sceneId: string, } | { "kind": "theme_field", path: string, } | { "kind": "theme_reset" } | { "kind": "screens_field", path: string, elementId?: string | null, } | { "kind": "screens_element", elementId: string, } | { "kind": "asset", assetPath: string, 
+/**
+ * A Library filter to turn on as well: `no_licence` (the "No
+ * licence" chip) for `asset_missing_licence`.
+ */
+filter?: string | null, } | { "kind": "project_field", field: string, } | { "kind": "export_target", target: string, action?: string | null, } | { "kind": "project_folder" } | { "kind": "none", reason: string, };

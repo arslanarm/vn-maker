@@ -157,6 +157,7 @@ for (const locale of ["en", "ru"] as const) {
     // The demo has only ASSETS.md: the field edits that file.
     expect(await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().snapshot.credits.file)).toBe("ASSETS.md");
     expect(await issueKinds(page)).not.toContain("missing_credits");
+    expect(await issueKinds(page)).not.toContain("asset_missing_licence");
 
     await page.locator(".rail").getByRole("button", { name: text.project, exact: true }).click();
     const section = page.getByTestId("project-credits");
@@ -164,18 +165,22 @@ for (const locale of ["en", "ru"] as const) {
     await expect(field).toHaveValue(/Demo asset licences/);
     await expect(section.getByText(locale === "ru" ? "«Экраны → Титры»" : "“Screens → Credits”")).toBeVisible();
 
-    // Clearing the field brings the warning back before any save.
+    // Clearing the field brings the warning back before any save. The demo's
+    // files are used, so it is the one that names them (#34vvptaa), not a second.
     await field.fill("");
     await expect(section.getByTestId("credits-no-file")).toHaveText(text.noFile);
-    await expect.poll(() => issueKinds(page)).toContain("missing_credits");
+    await expect.poll(() => issueKinds(page)).toContain("asset_missing_licence");
+    expect(await issueKinds(page)).not.toContain("missing_credits");
 
-    // Problems: "Fill in credits" first, "Open project folder" second; it opens the field with focus.
+    // Problems: the Library first, "Fill in credits" second (no file has a
+    // licence, so the text covers them all); it opens the field with focus.
     await page.locator(".rail").getByRole("button", { name: text.problems }).click();
     const card = page.getByTestId("problem-card").filter({ has: page.getByTestId("problem-fill-credits") });
     await expect(card).toHaveCount(1);
     const buttons = card.locator("button.v2-repair");
-    await expect(buttons.nth(0)).toHaveText(text.fillCredits);
-    await expect(buttons.nth(1)).toHaveText(text.openFolder);
+    await expect(buttons).toHaveCount(2);
+    await expect(buttons.nth(0)).toHaveAttribute("data-testid", "problem-action");
+    await expect(buttons.nth(1)).toHaveText(text.fillCredits);
     await card.getByTestId("problem-fill-credits").click();
     await expect(field).toBeFocused();
 
@@ -187,7 +192,7 @@ for (const locale of ["en", "ru"] as const) {
     const lines = value.trim().split("\n").length;
     await expect(section.getByTestId("credits-unfilled")).toHaveText(text.unfilled(lines));
     // Typing clears the warning live, before saving.
-    await expect.poll(() => issueKinds(page)).not.toContain("missing_credits");
+    await expect.poll(() => issueKinds(page)).not.toContain("asset_missing_licence");
 
     // Filling in one line lowers N; Undo brings it back.
     const filled = value.replace(/^(bg_rooftop\.png — )[^\n]*/m, "$1Me, CC0");
