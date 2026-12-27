@@ -1,6 +1,7 @@
 // #43fneev6: «Сдвиг» / "Shift" is whole pixels. A drag writes integers; an old
 // fractional shift is only shown rounded and stays as saved until edited.
 import { expect, test, type Page } from "@playwright/test";
+import { editInPreview } from "./preview";
 
 type Lang = "en" | "ru";
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };
@@ -55,14 +56,18 @@ for (const lang of ["en", "ru"] as Lang[]) {
     await openTitle(page, lang);
     // A project saved by an older editor: the shift has a fraction. Saved, so
     // the editor starts clean as if it had just opened it.
-    await page.evaluate(async () => {
+    await editInPreview(page, () => page.evaluate(async () => {
       const store = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
       const theme = structuredClone(store.snapshot.theme);
       theme.title = { ...(theme.title ?? {}), title_positioning: { anchor: "top_center", offset: { x: 105.642, y: -26.998 } } };
       store.updateTheme(theme);
       await (window as unknown as Win).__VN_EDITOR_STORE__.getState().save();
-    });
+    }));
     await expect.poll(() => dirty(page)).toBe(false);
+    // The "Saved" banner lies over the title's new place: close it first.
+    const saved = page.locator('.notice[role="status"]');
+    await saved.getByRole("button").click();
+    await expect(saved).toHaveCount(0);
     await selectTitle(page);
     const x = page.getByLabel(`${T[lang].shift} X`, { exact: true });
     const y = page.getByLabel(`${T[lang].shift} Y`, { exact: true });
