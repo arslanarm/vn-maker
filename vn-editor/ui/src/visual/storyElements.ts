@@ -143,7 +143,8 @@ export function charactersAt(project: Project, sceneId: string, stepIndex: numbe
 
 export interface SceneEdit {
   project: Project;
-  /** The selected step after the edit: a new step before it moves it along. */
+  /** The selected step after the edit: a new step before it moves it along, a
+   * new step after it is selected, so the stage shows it. */
   stepIndex: number;
 }
 
@@ -175,7 +176,7 @@ function editInMoment<T extends Step>(
     if (!step) return null;
     const at = setupEnd(scene.steps, moment);
     steps = [...scene.steps.slice(0, at), step, ...scene.steps.slice(at)];
-    if (at <= stepIndex) nextIndex += 1;
+    nextIndex = at <= stepIndex && stepIndex < scene.steps.length ? stepIndex + 1 : at;
   }
   return {
     project: { ...project, scenes: { ...project.scenes, [sceneId]: { ...scene, steps } } },

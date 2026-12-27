@@ -28,6 +28,7 @@ import { useStage } from "../visual/stageSession";
 import { carriedOver, inboundScenes, playerLeadIn } from "../scene/leadIn";
 import { EffectStage } from "../visual/EffectStage";
 import { CameraOnStage } from "../visual/CameraStage";
+import { askedStep } from "../visual/selectedStep";
 import { scrubModeFor, type EffectTarget } from "../visual/effectTarget";
 
 const ASPECTS = [
@@ -197,9 +198,10 @@ export function StepPreview({
    * hides (`all_answers`); «Как видит игрок» shows what the game does. */
   function sendStateTo(slot: SlotId) {
     const target = stateAtRef.current;
-    if (!target) return;
+    const asked = askedStep(scene.steps, step, exitRef.current);
+    if (!target || !asked) return;
     frameFor(slot)?.contentWindow?.postMessage(
-      { type: "show_state", scene: scene.id, step: step?.id, ...(exitRef.current ? { exit: true } : {}), ...(leadInRef.current.length ? { lead_in: leadInRef.current } : {}), ...(playRef.current ? { play: true } : { all_answers: true }), still: true, state: target, mock: infoMock },
+      { type: "show_state", scene: scene.id, ...asked, ...(exitRef.current ? { exit: true } : {}), ...(leadInRef.current.length ? { lead_in: leadInRef.current } : {}), ...(playRef.current ? { play: true } : { all_answers: true }), still: true, state: target, mock: infoMock },
       "*",
     );
   }
@@ -330,6 +332,7 @@ export function StepPreview({
         return;
       }
       void (async () => {
+        const key = `${projectJson}\n${themeJson}\n${screensJson}`;
         try {
           const leadIn = leadInKey ? leadInKey.split("\u0000") : [];
           const next = await visualStateAt(project, scene.id, shownIndex, leadIn, true);
@@ -441,11 +444,9 @@ export function StepPreview({
           if (prev?.choice?.length) {
             next.assumed = withAfterChoice(next.assumed ?? [], t("preview.afterChoice"));
           }
-          const key = `${projectJson}\n${themeJson}\n${screensJson}`;
           const displayed = visibleSlotRef.current;
           const currentUrl = slotUrlsRef.current[displayed];
           const contentChanged = key !== contentKey.current || !currentUrl;
-          contentKey.current = key;
           const screensChanged = screensJson !== loadedScreens.current;
           let nextUrl = currentUrl;
           let preloadSlot: SlotId | null = null;
@@ -474,6 +475,7 @@ export function StepPreview({
               },
               "*",
             );
+            contentKey.current = key;
             stills.refresh();
           } else if (contentChanged) {
             const info = await api.previewStill({
@@ -485,7 +487,10 @@ export function StepPreview({
               screens_json: screensJson,
               generation: nextGeneration(),
             });
+            // Cancelled while it was built: the stage doesn't have this project
+            // yet, so the next run has to send it.
             if (cancelled || generation.current !== seq) return;
+            contentKey.current = key;
             loadedAssetSignature.current = assetSignature;
             loadedScreens.current = screensJson;
             nextUrl = withVisualEdit(info.url);
@@ -510,6 +515,7 @@ export function StepPreview({
           }
         } catch (cause) {
           if (cancelled || generation.current !== seq) return;
+          contentKey.current = key;
           setError(cause);
         }
       })();

@@ -387,22 +387,6 @@ export function StoryStage({
     useStage.setState({ characters });
   }, [hits, stateAt]);
 
-  // Undoing an edit that had added a step: stay on the step that was selected.
-  const steps = snapshot?.project.scenes[sceneId]?.steps;
-  const selectedStep = useRef<{ scene: string; id: string | undefined; revision: number }>({ scene: "", id: undefined, revision: -1 });
-  useEffect(() => {
-    const before = selectedStep.current;
-    let id = steps?.[stepIndex]?.id;
-    if (steps && before.scene === sceneId && before.id !== id && before.revision !== historyRevision) {
-      const at = steps.findIndex((step) => step.id === before.id);
-      if (at >= 0) {
-        setSceneStepIndex(at);
-        id = before.id;
-      }
-    }
-    selectedStep.current = { scene: sceneId, id, revision: historyRevision };
-  }, [steps, stepIndex, sceneId, historyRevision]);
-
   // A change of the whole game made from a scene always says so.
   const lastTheme = useRef({ theme: snapshot?.theme, revision: historyRevision });
   useEffect(() => {
