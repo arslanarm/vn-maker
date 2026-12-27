@@ -22,9 +22,9 @@ import { answerRemovedNote, currentCharacter, importOntoStage, moveCharacter, mo
 import { panelCaret } from "./stagePages";
 import { scrubModeFor } from "./effectTarget";
 import { hotspotsStepIsEmpty } from "../scene/hotspot-edit";
-import { StageTyping, type LineFallback } from "./StageTyping";
+import { keepHeld, StageTyping, type LineFallback } from "./StageTyping";
 import { typeAhead } from "./typeAhead";
-import { keepsTyping, STAGE_LEAVE_EVENT, type TypingAt } from "./stageLeave";
+import { keepsTyping, STAGE_LEAVE_EVENT, startsElsewhere, waitPlace, type TypingAt } from "./stageLeave";
 import { askAction } from "./stageAsk";
 import { answerHits, answerId, cycleHit, hitsAt, outlineRect, reachOf, remapLineSelection, storyTarget, type Reach } from "./storyElements";
 import { stageTab } from "./keyboardRegions";
@@ -90,6 +90,7 @@ function insertPosition(hit: VisualElementHit): { x: number; y: number } {
 /** How long a new answer may take to appear on the stage before its typing
  * goes on in the panel. */
 const ANSWER_WAIT_MS = 1500;
+const LINE_FIELD_READY = '[data-testid="stage-text"][data-ready]';
 const ANSWER_FIELD = '[data-testid="stage-answer-text"], [data-testid="stage-answer-field"]';
 
 export function StoryStage({
@@ -332,6 +333,26 @@ export function StoryStage({
     // `typingAt` reads this render's moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typeAsk, hits, mode, sceneId, stepIndex, snapshot]);
+
+  // Until the field is there, the artist may begin something else: then the
+  // stage gives up and never takes the focus back (#9rn8byth).
+  const waiting = typeNew !== null || typeAsk !== null || typing !== null || awaitingField;
+  useEffect(() => {
+    if (!waiting) return;
+    const giveUp = (event: Event) => {
+      if (!startsElsewhere(event as globalThis.KeyboardEvent, waitPlace(event.target))) return;
+      useStage.setState({ typeNew: null, typeAsk: null });
+      if (awaitingField) setAnswerTyping(null);
+      if (typing && !document.querySelector(LINE_FIELD_READY)) {
+        keepHeld(sceneId, typing.stepId);
+        setTyping(null);
+      }
+    };
+    const events = ["pointerdown", "focusin", "keydown"];
+    for (const name of events) window.addEventListener(name, giveUp, true);
+    return () => { for (const name of events) window.removeEventListener(name, giveUp, true); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting, typing, awaitingField, sceneId]);
 
   // Play: the story runs, nothing is being typed and the line isn't outlined.
   useEffect(() => {
