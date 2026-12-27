@@ -153,7 +153,7 @@ for (const lang of ["en", "ru"] as const) {
     await expect(page.getByTestId("stage-answer-hidden-if-0")).toHaveText(w.hidden);
     await inside();
     // More room beside the button: the condition is there, cut with "…".
-    await page.setViewportSize({ width: 2200, height: 1300 });
+    await page.setViewportSize({ width: 2700, height: 1600 });
     await expect(page.getByTestId("stage-answer-hidden-if-0")).toHaveText(w.hiddenIf("Нашла ключ от старой ма…"), { timeout: 15_000 });
     await expect(chip).toHaveClass(/fitted/);
     await inside();
