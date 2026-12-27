@@ -2655,4 +2655,8 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-shell .v2-panel .scene-transitions > summary { font-size: 13px; white-space: nowrap; cursor: pointer; }
 .library-detail-panel .add-expression .asset-picker-field > span, .library-detail-panel .add-expression .asset-name { font-size: var(--v2-label); }
 .v2-shell .v2-panel .scenes { align-content: start; }
+.v2-shell .v2-panel .scenes > .scene-list { padding-bottom: 0; }
+.v2-shell .v2-panel .scenes > .scene-panel { padding-top: 0; }
+/* Characters' thumbnails: from the head down, on the Library's background. */
+.stage-panel :is(.stage-faces, .shelf-tiles:not(.of-pictures)) img { object-position: top; background: #11151e; }
 .v2-shell .v2-panel .project-screen .drag-handle { font-size: 11px; padding: 0; }

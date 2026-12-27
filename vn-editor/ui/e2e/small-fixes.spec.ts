@@ -102,7 +102,7 @@ for (const lang of ["en", "ru"] as const) {
     expect(fit.over).toBeLessThanOrEqual(0);
     const list = (await page.locator(".scene-list li").last().boundingBox())!;
     const name = (await page.locator(".scene-title").boundingBox())!;
-    expect(name.y - (list.y + list.height)).toBeLessThanOrEqual(28);
+    expect(name.y - (list.y + list.height)).toBeLessThanOrEqual(9);
   });
 
   test(`${lang}: Project uses the text sizes of the other inspectors`, async ({ page }) => {
@@ -127,6 +127,7 @@ for (const lang of ["en", "ru"] as const) {
     expect(await fit(".shelf-tiles img")).toBe("contain");
     await page.getByTestId("stage-shelf").getByRole("radio", { name: words.characters }).click();
     expect(await fit(".shelf-tiles img")).toBe("contain");
+    expect(await page.locator(".shelf-tiles img").first().evaluate((node) => getComputedStyle(node).objectPosition)).toBe("50% 0%");
     await rail(page, words.library);
     await page.getByTestId("add-expression-toggle").click();
     await page.locator(".add-expression .asset-picker-field button").first().click();

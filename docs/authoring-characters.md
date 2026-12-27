@@ -4,49 +4,31 @@ How to bring a character into a scene, give them expressions, choose where they
 stand and how big they are, and make them move. Everything is done on the stage
 and in the panel beside it.
 
-## Prepare the pictures
+## Create a character
 
-Use one picture per expression, with a see-through background (PNG or WebP).
-Name the files `name_expression`:
+Use one picture per expression, with a see-through background (PNG or WebP). Draw
+all expressions of one character on a canvas of the same size, so the character
+does not jump when the expression changes.
 
-- `mira_neutral.png`
-- `mira_smile.png`
-- `mira_sad.png`
+Name the pictures `name_expression`: `mira_neutral.png`, `mira_smile.png`,
+`mira_sad.png`. The editor reads the name and the expression from the file. The
+first picture you use makes **Mira** with the expression `neutral`, and the editor
+offers the others as her expressions. `-` or a space works like `_`. A name in two
+words stays whole if it has no other pictures: `old_man` alone becomes "Old man"
+with the expression `neutral`. If the project already has a Mira, a new character
+from `mira_sad` is called "Mira sad", so you can tell the two apart.
 
-The editor reads the name and the expression from the file. The first picture you
-use makes **Mira** with the expression `neutral`, and the editor offers the others
-as her expressions. `-` or a space works like `_`. A name in two words stays whole
-if it has no other pictures: `old_man` alone becomes "Old man" with the
-expression `neutral`. If the project already has a Mira, a new character from
-`mira_sad` is called "Mira sad", so you can tell the two apart.
+Then, in the moment where the character should appear:
 
-Draw all expressions of one character on a canvas of the same size. Then the
-character does not jump when the expression changes.
+1. Open **Characters** (Персонажи) in the panel beside the stage.
+2. Press **+ Character** (+ Персонаж) and pick a picture, or import one.
+3. Type the **Display name** (Отображаемое имя): players see it above the lines.
 
-## Bring a character in
-
-Click the card of the moment where the character should appear. Then use the way
-you like:
-
-- **Drag from the shelf.** Drag a picture from **Pictures** (Картинки), or someone
-  from **Characters** (Персонажи), onto the stage. The character stands where
-  you let go.
-- **Make a new character from a picture.** Open **Characters** (Персонажи) and
-  press **+ Character** (+ Персонаж). Pick a picture or import one.
-- **Use the + menu on the strip.** Under **On the picture** (На картинке), choose
-  **Character enters** (Персонаж входит).
-
-The character stays on the stage in the moments that follow, until you add
-**Character leaves** (Персонаж уходит) or the scene ends.
-
-The panel now shows the character. Type their **Display name** (Отображаемое имя)
-at the top: players see it above the lines.
+You can also drag a character picture from **Pictures** (Картинки) onto the stage.
 
 ## Expressions
 
 The faces under **Expression** (Эмоция) in the panel are the character's pictures.
-Click one, and the character looks like that from this moment on.
-
 To add more:
 
 - **Several at once.** If the project has more pictures with the same name, the
@@ -58,6 +40,18 @@ To add more:
 
 You can also do this in the Library: click the character there and press **Add
 expression** (Добавить эмоцию).
+
+## Put a character on the stage
+
+Click the card of the moment where the character should appear. Then either:
+
+- drag them from **Characters** (Персонажи) onto the stage: they stand where you
+  let go; or
+- open the **+** menu on the strip and, under **On the picture** (На картинке),
+  choose **Character enters** (Персонаж входит).
+
+The character stays on the stage in the moments that follow, until you add
+**Character leaves** (Персонаж уходит) or the scene ends.
 
 ## Place and size
 
@@ -91,6 +85,16 @@ across 50, down about 120.
 **Someone far away.** Set **Size** to 50% and drag the character up a little. In
 numbers: down about 85.
 
+## Change the expression in a moment
+
+1. Click the card of the moment.
+2. Click the character on the stage.
+3. Click a face under **Expression** (Эмоция).
+
+The character looks like that from this moment on. The card gets an **Expression
+change** (Смена эмоции) mark: click it to choose how one picture turns into the
+other.
+
 ## Move a character during the scene
 
 1. Click the card of a later moment, where the character is already on the stage.
@@ -116,10 +120,20 @@ change** (Смена эмоции) work the same way. See
 A character who is not on the stage yet does not slide in from their last place:
 they come in with their **Entrance** (Появление).
 
+## Talk animation
+
+A character can move their lips while their line is showing. Each expression has
+its own animation:
+
+1. In the Library, click the character, then the expression.
+2. Under **Talk animation** (Анимация речи), choose an animation, or press **New
+   talk animation…** (Новая анимация речи…) to make one from pictures.
+
+**No talk animation** (Без анимации речи) switches it off. See
+[animated images](authoring-animated-assets.md) for how to prepare the pictures.
+
 ## If the export says the templates are outdated
 
-Games are built from player templates that come with the editor. An old set of
-templates can't place characters freely or change their size, so the export stops
-and says "Templates are outdated". Install the current editor, or ask whoever
-builds your templates to rebuild them with `scripts/build-player.sh`, and export
-again.
+The editor builds games from player templates that come with it. An old set can't
+place characters freely or change their size, so the export stops and says
+"Templates are outdated". Install the current editor and export again.
