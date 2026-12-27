@@ -4131,12 +4131,10 @@ fn apply<'a>(
                     ui.has_any_save = true;
                     refresh_slot_menu(ui, store, theme);
                     let count = manual_slot_count(theme);
-                    if let Some(Menu::Save {
-                        selected, scroll, ..
-                    }) = &mut ui.menu
-                    {
+                    // The list stays where it is: another click in the same
+                    // place must not save to another slot.
+                    if let Some(Menu::Save { selected, .. }) = &mut ui.menu {
                         *selected = (index - 1).min(count.saturating_sub(1));
-                        *scroll = 0;
                     }
                 }
             } else if let Some(slot) = store.load_slot(index) {
