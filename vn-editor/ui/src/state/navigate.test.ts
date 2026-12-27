@@ -51,3 +51,19 @@ describe("FixTarget navigator guard", () => {
     expect(useEditor.getState().requestedThemeReset).toBe(true);
   });
 });
+
+describe("a fix that opens a Screens element keeps it selected (QA P2-4)", () => {
+  const original = useEditor.getState();
+  afterEach(() => { useEditor.setState(original, true); });
+  for (const from of ["scenes", "problems"] as const) {
+    it(`from ${from}`, () => {
+      useEditor.setState({ tab: from, visualSelectedId: "game.choice.0" });
+      navigateToTarget({ kind: "screens_element", elementId: "help.title" });
+      expect(useEditor.getState().tab).toBe("theme");
+      expect(useEditor.getState().visualSelectedId).toBe("help.title");
+      useEditor.setState({ tab: from, visualSelectedId: "game.choice.0" });
+      navigateToTarget({ kind: "screens_field", path: "help[0].title", elementId: "help.title" });
+      expect(useEditor.getState().visualSelectedId).toBe("help.title");
+    });
+  }
+});

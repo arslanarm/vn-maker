@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { en, ru } from "../src/i18n";
 
 // #bv6e5jhp: the strip's footer says the scene's real end (P2-1), every step
 // card says what it holds in words (P2-3), Screens opens with the screen on
@@ -30,86 +31,147 @@ async function sceneSteps(page: Page, id: string): Promise<Step[]> {
 
 const line = (id: string, text = "Hello"): Step => ({ id, type: "line", text });
 const climbOrStay: Step = { id: "ask", type: "choice", options: [{ label: "Climb", then: { goto: "talk" } }, { label: "Go home", then: "continue" }] };
+const metAnna = { all: [{ variable: "met_anna", op: "eq", value: true }] };
 
-const words = {
-  en: { end: "End of the story", goes: "Then the story goes to", answers: "Answers decide", earlier: "Can leave earlier:", climb: "“Climb”", home: "“Go home”", ghost: "Click to add a line", choice: "Choice: 2 answers" },
-  ru: { end: "Конец истории", goes: "Дальше история идёт сюда", answers: "Решают ответы", earlier: "Раньше можно уйти:", climb: "«Climb»", home: "«Go home»", ghost: "Нажмите, чтобы добавить реплику", choice: "Выбор: 2 ответа" },
-};
+const store = (page: Page) => page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().visualSelectedId);
+
+/** A rectangle on the page, to compare within a pixel. */
+async function rectOf(page: Page, selector: string) {
+  const box = await page.locator(selector).boundingBox();
+  expect(box, selector).not.toBeNull();
+  return box!;
+}
+function expectSameRect(a: { x: number; y: number; width: number; height: number }, b: typeof a) {
+  for (const key of ["x", "y", "width", "height"] as const) expect(Math.abs(a[key] - b[key]), key).toBeLessThanOrEqual(1);
+}
+
+const quotes = { en: (text: string) => `“${text}”`, ru: (text: string) => `«${text}»` };
 
 for (const lang of ["en", "ru"] as const) {
-  const w = words[lang];
+  // The words come from the dictionary, never typed here.
+  const d = lang === "en" ? en : ru;
+  const q = quotes[lang];
 
-  test(`P2-1: the strip's footer says how the scene really ends: end, go to, answers (${lang})`, async ({ page }) => {
+  test(`P2-1: the strip's footer says how the scene really ends: end, go to, answers, conditions (${lang})`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openDemo(page, lang);
     const footer = page.getByTestId("moment-next");
+    const heading = page.getByTestId("moment-ending");
 
     // The QA case: an answer leaves in the middle, the scene itself ends the story.
     await setScene(page, "rooftop", [line("a"), climbOrStay, line("b", "Home again")], { type: "end" });
     await expect(footer).toHaveAttribute("data-ending", "end");
-    await expect(page.getByTestId("moment-ending")).toHaveText(w.end);
-    // The answer that leaves earlier is not where the story goes; it is named as earlier.
-    await expect(page.getByTestId("moment-earlier")).toContainText(w.earlier);
-    await expect(page.getByTestId("moment-earlier").getByTestId("moment-earlier-talk")).toContainText(w.climb);
+    await expect(heading).toHaveText(d["strip.end"]);
+    // The answer that leaves earlier is not where the story goes; it is named, muted, as earlier.
+    await expect(page.getByTestId("moment-earlier")).toContainText(d["strip.earlier"]);
+    await expect(page.getByTestId("moment-earlier").getByTestId("moment-earlier-talk")).toContainText(q("Climb"));
 
     // A Go to scene.
     await setScene(page, "rooftop", [line("a")], { type: "goto", scene: "hallway" });
     await expect(footer).toHaveAttribute("data-ending", "goes");
-    await expect(page.getByTestId("moment-ending")).toHaveText(w.goes);
+    await expect(heading).toHaveText(d["strip.next"]);
     await expect(page.getByTestId("moment-next-hallway")).toHaveText("Hallway");
     await expect(page.getByTestId("moment-earlier")).toHaveCount(0);
 
     // A last jump that always happens is the end too.
     await setScene(page, "rooftop", [line("a"), { id: "j", type: "jump", to: "talk" }], { type: "end" });
     await expect(footer).toHaveAttribute("data-ending", "goes");
-    await expect(page.getByTestId("moment-ending")).toHaveText(w.goes);
+    await expect(heading).toHaveText(d["strip.next"]);
     await expect(page.getByTestId("moment-next-talk")).toHaveText("Talking with Anna");
 
     // The last step is a choice that leaves: the answers decide; "Go home" goes on to the end.
     await setScene(page, "rooftop", [line("a"), climbOrStay], { type: "end" });
     await expect(footer).toHaveAttribute("data-ending", "answers");
-    await expect(page.getByTestId("moment-ending")).toHaveText(w.answers);
-    await expect(page.getByTestId("moment-next-talk")).toHaveText(`${w.climb} → Talking with Anna`);
-    await expect(page.getByTestId("moment-end-way")).toHaveText(`${w.home} → ${w.end}`);
-    // Its card says what the moment asks.
-    await expect(page.getByTestId("moment-1").locator(".v2-moment-tx")).toHaveText(w.choice);
+    await expect(heading).toHaveText(d["strip.answersDecide"]);
+    await expect(page.getByTestId("moment-next-talk")).toHaveText(`${q("Climb")} → Talking with Anna`);
+    await expect(page.getByTestId("moment-end-way")).toHaveText(`${q("Go home")} → ${d["strip.end"]}`);
+    // Its card says what the moment asks, with the right plural.
+    await expect(page.getByTestId("moment-1").locator(".v2-moment-tx")).toHaveText(`${d["strip.add.choice"]}: ${lang === "en" ? "2 answers" : "2 ответа"}`);
+
+    // Mixed: the "continue" answers take the scene's own exit, one row per target.
+    await setScene(page, "rooftop", [line("a"), climbOrStay], { type: "goto", scene: "hallway" });
+    await expect(footer).toHaveAttribute("data-ending", "answers");
+    await expect(page.getByTestId("moment-next-talk")).toHaveText(`${q("Climb")} → Talking with Anna`);
+    await expect(page.getByTestId("moment-next-hallway")).toHaveText(`${q("Go home")} → Hallway`);
+
+    // A conditional last jump: "if … → scene", "otherwise → …".
+    await setScene(page, "rooftop", [line("a"), { id: "j", type: "jump", to: "talk", when: metAnna }], { type: "goto", scene: "hallway" });
+    await expect(footer).toHaveAttribute("data-ending", "conditions");
+    await expect(heading).toHaveText(d["strip.conditionsDecide"]);
+    const ifWord = d["strip.ifWay"].split(" ")[0];
+    await expect(page.getByTestId("moment-next-talk")).toHaveText(new RegExp(`^${ifWord} .+ → Talking with Anna$`));
+    await expect(page.getByTestId("moment-next-hallway")).toHaveText(d["strip.otherwiseWay"].replace("{scene}", "Hallway"));
+
+    // A branch exit, with a target scene that is gone: said in the warning colour.
+    await setScene(page, "rooftop", [line("a")], { type: "branch", cases: [{ condition: metAnna, target: "talk" }], default: "old_scene" });
+    await expect(footer).toHaveAttribute("data-ending", "conditions");
+    await expect(page.getByTestId("moment-next-talk")).toHaveText(new RegExp(`^${ifWord} .+ → Talking with Anna$`));
+    const gone = page.getByTestId("moment-gone-way");
+    await expect(gone).toHaveText(d["strip.otherwiseWay"].replace("{scene}", d["strip.sceneDeleted"]));
+    await expect(gone).toHaveClass(/gone/);
+    expect(await gone.evaluate((node) => getComputedStyle(node).color)).not.toBe(await heading.evaluate((node) => getComputedStyle(node).color));
+
+    // Many ways out earlier: three, then "and N more".
+    await setScene(page, "rooftop", [
+      { id: "j1", type: "jump", to: "talk", when: metAnna },
+      { id: "j2", type: "jump", to: "hallway", when: metAnna },
+      { id: "j3", type: "jump", to: "gone_one", when: metAnna },
+      { id: "j4", type: "jump", to: "gone_two", when: metAnna },
+      line("a"),
+    ], { type: "end" });
+    await expect(footer).toHaveAttribute("data-ending", "end");
+    const earlier = page.getByTestId("moment-earlier");
+    await expect(earlier.getByTestId("moment-earlier-talk")).toBeVisible();
+    await expect(earlier.getByTestId("moment-earlier-hallway")).toBeVisible();
+    await expect(earlier.getByTestId("moment-gone-way")).toHaveText(d["strip.sceneDeleted"]);
+    await expect(page.getByTestId("moment-earlier-more")).toHaveText(d["strip.andMore"].replace("{count}", "1"));
 
     // Clicking the words still opens how the scene ends.
-    await page.getByTestId("moment-ending").click();
+    await heading.click();
     await expect(page.getByTestId("stage-inspector")).toBeVisible();
   });
 
   test(`P2-3: every step card says what it holds, translated (${lang})`, async ({ page }) => {
     await openDemo(page, lang);
-    const all: Array<[Step, { en: [string, string]; ru: [string, string] }]> = [
-      [{ id: "s1", type: "background", asset: "assets/images/bg_hallway.png" }, { en: ["Background", "bg_hallway"], ru: ["Фон", "bg_hallway"] }],
-      [{ id: "s2", type: "show", character: "anna", expression: "smile", position: "center" }, { en: ["Character enters", "· smile"], ru: ["Персонаж входит", "· smile"] }],
-      [{ id: "s3", type: "line", speaker: "anna", text: "Nice view" }, { en: ["Line", ": Nice view"], ru: ["Реплика", ": Nice view"] }],
-      [{ id: "s4", type: "line", text: "Chapter one", presentation: "caption" }, { en: ["Caption", "Chapter one"], ru: ["Субтитр", "Chapter one"] }],
-      [{ id: "s5", type: "music", asset: "assets/audio/theme.ogg", loop: true }, { en: ["Music", "theme (loop)"], ru: ["Музыка", "theme (повтор)"] }],
-      [{ id: "s6", type: "sound", asset: "assets/audio/chime.mp3" }, { en: ["Sound effect", "chime"], ru: ["Звуковой эффект", "chime"] }],
-      [{ id: "s7", type: "camera", zoom: 1.5, duration_ms: 400 }, { en: ["Camera", "×1.5 · 400 ms"], ru: ["Камера", "×1.5 · 400 мс"] }],
-      [{ id: "s8", type: "camera_shake", strength: 0.4, duration_ms: 250 }, { en: ["Shake", "250 ms"], ru: ["Тряска", "250 мс"] }],
-      [{ id: "s9", type: "scene_effect", blur: 2 }, { en: ["Blur, dim, tint", "blur 2"], ru: ["Размытие, затемнение, оттенок", "размытие 2"] }],
-      [{ id: "s10", type: "insert_show", insert: "note", asset: "assets/images/theme_panel.png", position: "center", width: 0.3, style: "default", z: 0 }, { en: ["Picture on top", "theme_panel"], ru: ["Картинка поверх", "theme_panel"] }],
-      [{ id: "s11", type: "insert_hide", insert: "note" }, { en: ["Hide picture on top", "note"], ru: ["Скрыть картинку поверх", "note"] }],
-      [{ id: "s12", type: "set", variable: "met_anna", value: true }, { en: ["Remember something", "Met Anna = Yes"], ru: ["Запомнить значение", "Met Anna = Да"] }],
-      [{ id: "s13", type: "hotspots", complete: "manual", hotspots: [] }, { en: ["Hotspots", "0 hotspots"], ru: ["Активные зоны", "0 зон"] }],
-      [{ id: "s14", type: "choice", options: [{ label: "A", then: "continue" }, { label: "B", then: "continue" }] }, { en: ["Choice", "2 answers"], ru: ["Выбор", "2 ответа"] }],
-      [{ id: "s15", type: "hide", character: "anna" }, { en: ["Character leaves", ""], ru: ["Персонаж уходит", ""] }],
-      [{ id: "s16", type: "jump", to: "hallway" }, { en: ["Jump to scene", "Hallway"], ru: ["Переход к сцене", "Hallway"] }],
+    const long = "This line is much too long to fit on a card of the strip";
+    const all: Array<[Step, string, string]> = [
+      [{ id: "s1", type: "background", asset: "assets/images/bg_hallway.png" }, d["strip.add.background"], "bg hallway"],
+      [{ id: "s1b", type: "background", asset: null }, d["strip.add.background"], d["card.notChosen"]],
+      [{ id: "s2", type: "show", character: "anna", expression: "smile", position: "center" }, d["strip.add.show"], "· smile"],
+      [{ id: "s3", type: "line", speaker: "anna", text: "Nice view" }, d["strip.add.line"], ": Nice view"],
+      [{ id: "s3b", type: "line", text: "" }, d["strip.add.line"], d["card.emptyLine"]],
+      [{ id: "s3c", type: "line", text: long }, d["strip.add.line"], "This line is much too long to fit on a…"],
+      [{ id: "s4", type: "line", text: "Chapter one", presentation: "caption" }, d["strip.add.caption"], "Chapter one"],
+      [{ id: "s5", type: "music", asset: "assets/audio/theme.ogg", loop: true }, d["strip.add.music"], `theme ${d["summary.loop"]}`],
+      [{ id: "s6", type: "sound", asset: "assets/audio/chime.mp3" }, d["strip.add.sound"], "chime"],
+      [{ id: "s7", type: "camera", zoom: 1.5, duration_ms: 400 }, d["strip.add.camera"], `×1.5 · ${d["card.ms"].replace("{ms}", "400")}`],
+      [{ id: "s8", type: "camera_shake", strength: 0.4, duration_ms: 250 }, d["strip.add.camera_shake"], d["card.ms"].replace("{ms}", "250")],
+      [{ id: "s9", type: "scene_effect", blur: 2 }, d["strip.add.scene_effect"], d["card.blur"].replace("{value}", "2")],
+      [{ id: "s10", type: "insert_show", insert: "note", asset: "assets/images/theme_panel.png", position: "center", width: 0.3, style: "default", z: 0 }, d["strip.add.insert_show"], "theme panel"],
+      [{ id: "s11", type: "insert_hide", insert: "note" }, d["strip.add.insert_hide"], "note"],
+      [{ id: "s12", type: "set", variable: "met_anna", value: true }, d["strip.add.set"], `Met Anna = ${d["condition.yes"]}`],
+      [{ id: "s13", type: "hotspots", complete: "manual", hotspots: [] }, d["strip.add.hotspots"], "0"],
+      [{ id: "s14", type: "choice", options: [{ label: "A", then: "continue" }, { label: "B", then: "continue" }] }, d["strip.add.choice"], lang === "en" ? "2 answers" : "2 ответа"],
+      [{ id: "s14b", type: "choice", options: [1, 2, 3, 4, 5].map((n) => ({ label: `A${n}`, then: "continue" })) }, d["strip.add.choice"], lang === "en" ? "5 answers" : "5 ответов"],
+      [{ id: "s15", type: "hide", character: "anna" }, d["strip.add.hide"], ""],
+      [{ id: "s16", type: "jump", to: "hallway" }, d["strip.add.jump"], "Hallway"],
+      [{ id: "s17", type: "jump", to: "old_scene" }, d["strip.add.jump"], d["strip.sceneDeleted"]],
     ];
     await setScene(page, "rooftop", all.map(([step]) => step), { type: "end" });
     await page.getByTestId("strip-mode-toggle").click();
     await expect(page.getByTestId("strip-steps")).toBeVisible();
-    for (const [index, [step, said]] of all.entries()) {
+    for (const [index, [step, kind, detail]] of all.entries()) {
       const card = page.getByTestId(`strip-step-${index}`);
-      const [kind, detail] = said[lang];
-      await expect(card.locator("b"), step.type).toHaveText(kind);
-      await expect(card.locator("em"), step.type).toContainText(detail);
-      // Never the step's raw type (unless it is the word itself, "0 hotspots").
-      if (!`${kind} ${detail}`.toLowerCase().includes(step.type)) await expect(card, step.type).not.toContainText(new RegExp(`\\b${step.type}\\b`));
+      await expect(card.locator("b"), step.id).toHaveText(kind);
+      await expect(card.locator("em"), step.id).toContainText(detail);
+      // Never a raw type or value word.
+      for (const raw of ["manual", "blur", "default", "true", "false", "bg_hallway", "theme_panel"]) {
+        if (!`${kind} ${detail}`.includes(raw)) await expect(card, `${step.id}: ${raw}`).not.toContainText(new RegExp(`\\b${raw}\\b`));
+      }
+      if (!`${kind} ${detail}`.toLowerCase().includes(step.type)) await expect(card, step.id).not.toContainText(new RegExp(`\\b${step.type}\\b`));
     }
+    // A jump to a deleted scene is in the warning colour.
+    await expect(page.getByTestId(`strip-step-${all.length - 1}`)).toHaveClass(/gone/);
   });
 
   test(`P2-4: Screens opens with the screen on view in its inspector, not the scene's choice (${lang})`, async ({ page }) => {
@@ -119,41 +181,99 @@ for (const lang of ["en", "ru"] as const) {
     const answer = page.locator('[data-stage-item="game.choice.0"]');
     await expect(answer).toBeAttached({ timeout: 15_000 });
     await answer.click({ force: true });
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().visualSelectedId)).toBe("game.choice.0");
+    await expect.poll(() => store(page)).toBe("game.choice.0");
 
     await page.locator(".rail").getByRole("button", { name: lang === "en" ? "Screens" : "Экраны", exact: true }).click();
     await expect(page.getByTestId("strip-card-title")).toHaveClass(/active/);
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().visualSelectedId)).toBeNull();
-    // Nothing is selected: the panel offers what to add to the screen on view, not the choice's settings.
-    await expect(page.getByTestId("v2-empty-design")).toBeVisible();
+    await expect.poll(() => store(page)).toBeNull();
+    // Nothing is selected: the panel names the screen on view (as the preview does) and offers what to add.
+    const empty = page.getByTestId("v2-empty-design");
+    await expect(empty).toBeVisible();
+    await expect(page.getByTestId("v2-empty-screen")).toHaveText(d["preview.screen.title"]);
+    await expect(page.getByTestId("v2-empty-screen")).toHaveAttribute("data-screen", "title");
+    await expect(empty).toContainText(d["visual.editMode"]);
     await expect(page.getByTestId("v2-inspector")).toHaveCount(0);
     await expect(page.getByTestId("v2-panel")).not.toContainText(lang === "en" ? "Space between answers" : "Между ответами");
   });
 
-  test(`P2-9: a moment with no line shows a ghost box; a click adds a line and types in it (${lang})`, async ({ page }) => {
+  test(`P2-4: a Screens element opened from Problems is still selected, after a stage selection (${lang})`, async ({ page }) => {
     await openDemo(page, lang);
-    await setScene(page, "hallway", [line("l1", "First"), { id: "late_bg", type: "background", asset: "assets/images/bg_rooftop.png" }], { type: "end" });
+    await page.getByTestId("moment-2").click();
+    const answer = page.locator('[data-stage-item="game.choice.0"]');
+    await expect(answer).toBeAttached({ timeout: 15_000 });
+    await answer.click({ force: true });
+    await expect.poll(() => store(page)).toBe("game.choice.0");
+    // What a Problems card's "Open" does for a help row's issue.
+    await page.evaluate(() => {
+      (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState()
+        .focusIssue({ kind: "screens_invalid", field: "help[1].rows[1].action", severity: "warning", message: "probe" });
+    });
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().visualHelpRow)).toEqual({ section: 1, row: 1 });
+    await expect(page.getByTestId("v2-inspector")).toBeVisible();
+    await expect(page.getByTestId("v2-empty-design")).toHaveCount(0);
+    await expect(page.getByTestId("visual-outline-row")).toHaveAttribute("data-visual-row", "1");
+  });
+
+  for (const mode of ["box", "adv"] as const) {
+    test(`P2-9: a moment with no line shows a ghost box where the ${mode} dialogue box is; a click adds a line and types in it (${lang})`, async ({ page }) => {
+      await openDemo(page, lang);
+      if (mode === "adv") {
+        await page.evaluate(() => {
+          const state = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState();
+          const theme = state.snapshot.theme;
+          state.updateTheme({ ...theme, dialogue: { ...theme.dialogue, mode: "adv" } });
+        });
+      }
+      await setScene(page, "hallway", [line("l1", "First"), { id: "late_bg", type: "background", asset: "assets/images/bg_rooftop.png" }], { type: "end" });
+      await page.getByTestId("moment-1").click();
+      const ghost = page.getByTestId("stage-ghost-line");
+      await expect(ghost).toHaveText(d["stage.ghostLine"]);
+      const before = await rectOf(page, '[data-testid="stage-ghost-line"]');
+
+      await ghost.click();
+      await expect.poll(async () => (await sceneSteps(page, "hallway")).map((step) => step.type)).toEqual(["line", "background", "line"]);
+      await expect(ghost).toHaveCount(0);
+      // The ghost stood exactly where the line's box now is.
+      const box = mode === "adv" ? '[data-stage-item="game.dialogue.adv.gradient"], [data-stage-item="game.dialogue.box"]' : '[data-stage-item="game.dialogue.box"]';
+      await expect(page.locator(box).first()).toBeAttached();
+      expectSameRect(before, (await page.locator(box).first().boundingBox())!);
+      // The new line has the cursor: typing goes into it.
+      await expect(page.locator(".stage-text-field")).toBeFocused();
+      await page.keyboard.type("Ghost words");
+      await expect.poll(async () => (await sceneSteps(page, "hallway"))[2].text).toBe("Ghost words");
+      await expect(page.getByTestId("moment-1").locator(".v2-moment-tx")).toHaveText("Ghost words");
+
+      // A moment with a line has no ghost.
+      await page.getByTestId("moment-0").click();
+      await expect(page.getByTestId("moment-0")).toHaveClass(/active/);
+      await expect(ghost).toHaveCount(0);
+    });
+  }
+
+  test(`P2-9: the ghost is a button for the keyboard, one Undo takes its line away, and a choice has none (${lang})`, async ({ page }) => {
+    await openDemo(page, lang);
+    const steps: Step[] = [line("l1", "First"), { id: "late_bg", type: "background", asset: "assets/images/bg_rooftop.png" }];
+    await setScene(page, "hallway", steps, { type: "end" });
     await page.getByTestId("moment-1").click();
     const ghost = page.getByTestId("stage-ghost-line");
-    await expect(ghost).toHaveText(w.ghost);
-    // Where the dialogue box is drawn for a line.
-    const stage = (await page.getByTestId("story-stage").boundingBox())!;
-    const box = (await ghost.boundingBox())!;
-    expect(box.y).toBeGreaterThan(stage.y + stage.height / 2);
-    expect(box.width).toBeGreaterThan(stage.width / 2);
-
-    await ghost.click();
+    await expect(ghost).toBeVisible();
+    await ghost.focus();
+    await page.keyboard.press("Enter");
     await expect.poll(async () => (await sceneSteps(page, "hallway")).map((step) => step.type)).toEqual(["line", "background", "line"]);
-    await expect(ghost).toHaveCount(0);
-    // The new line has the cursor: typing goes into it.
     await expect(page.locator(".stage-text-field")).toBeFocused();
-    await page.keyboard.type("Ghost words");
-    await expect.poll(async () => (await sceneSteps(page, "hallway"))[2].text).toBe("Ghost words");
-    await expect(page.getByTestId("moment-1").locator(".v2-moment-tx")).toHaveText("Ghost words");
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState().undo());
+    await expect.poll(async () => (await sceneSteps(page, "hallway")).map((step) => step.id)).toEqual(["l1", "late_bg"]);
 
-    // A moment with a line has no ghost.
-    await page.getByTestId("moment-0").click();
-    await expect(page.getByTestId("moment-0")).toHaveClass(/active/);
+    // A moment that asks a choice, or the scene's end choice, gets no ghost over its answers.
+    await setScene(page, "hallway", [line("l1", "First"), climbOrStay], { type: "end" });
+    await page.getByTestId("moment-1").click();
+    await expect(page.getByTestId("moment-1")).toHaveClass(/active/);
+    await expect(page.locator('[data-stage-item="game.choice.0"]')).toBeAttached({ timeout: 15_000 });
+    await expect(ghost).toHaveCount(0);
+    await page.locator(".v2-scene-switch select").selectOption("rooftop");
+    await page.getByTestId("moment-2").click();
+    await expect(page.locator('[data-stage-item="game.choice.0"]')).toBeAttached({ timeout: 15_000 });
     await expect(ghost).toHaveCount(0);
   });
 }

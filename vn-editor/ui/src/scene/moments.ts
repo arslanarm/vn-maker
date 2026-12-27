@@ -289,10 +289,14 @@ export function nextScenes(scene: { steps: Step[]; exit: import("../gen/Scene").
 }
 
 /** One way the scene's end leads: a scene, or the end of the story (null),
- * with the answers that lead there (empty: not chosen by an answer). */
+ * with the answers that lead there (empty: not chosen by an answer). With
+ * conditions deciding, `when` is the way's condition and `otherwise` marks the
+ * way taken when none holds. */
 export interface EndingWay {
   scene: string | null;
   answers: string[];
+  when?: import("../gen/Condition").Condition;
+  otherwise?: boolean;
 }
 
 /** What the strip's footer says the scene's real end does (QA P2-1):
@@ -314,7 +318,7 @@ export interface StripEnding {
 type EndingScene = { steps: Step[]; exit: import("../gen/Scene").Scene["exit"] };
 
 function addWay(ways: EndingWay[], scene: string | null, answer: string | null) {
-  let way = ways.find((item) => item.scene === scene);
+  let way = ways.find((item) => item.scene === scene && !item.when && !item.otherwise);
   if (!way) {
     way = { scene, answers: [] };
     ways.push(way);
@@ -331,12 +335,14 @@ function exitEnding(exit: EndingScene["exit"]): Pick<StripEnding, "kind" | "ways
     return { kind: "answers", ways };
   }
   if (exit.type === "branch") {
-    const ways: EndingWay[] = [];
-    for (const to of [...exit.cases.map((item) => item.target), exit.default]) addWay(ways, to, null);
+    const ways: EndingWay[] = exit.cases.map((item) => ({ scene: item.target, answers: [], when: item.condition }));
+    ways.push({ scene: exit.default, answers: [], otherwise: true });
     return { kind: "conditions", ways };
   }
   return { kind: "end", ways: [] };
 }
+
+const leaves = (then: unknown): then is { goto: string } => typeof then === "object" && then !== null && "goto" in then;
 
 export function stripEnding(scene: EndingScene): StripEnding {
   const steps = scene.steps;
@@ -346,33 +352,33 @@ export function stripEnding(scene: EndingScene): StripEnding {
   let used = steps.length;
   if (last?.type === "jump") {
     used = steps.length - 1;
-    if (!last.when) ending = { kind: "goes", ways: [{ scene: last.to, answers: [] }] };
+    if (!last.when || last.when.all.length === 0) ending = { kind: "goes", ways: [{ scene: last.to, answers: [] }] };
     else {
       // The jump happens when its condition holds; otherwise the scene's own ending.
-      const ways: EndingWay[] = [{ scene: last.to, answers: [] }];
-      for (const way of own.ways) addWay(ways, way.scene, null);
-      if (own.kind === "end") addWay(ways, null, null);
+      const ways: EndingWay[] = [{ scene: last.to, answers: [], when: last.when }];
+      if (own.kind === "end" || own.kind === "goes") ways.push({ scene: own.ways[0]?.scene ?? null, answers: [], otherwise: true });
+      else ways.push(...own.ways);
       ending = { kind: "conditions", ways };
     }
-  } else if (last?.type === "choice" && last.options.some((option) => typeof option.then === "object" && option.then !== null && "goto" in option.then)) {
+  } else if (last?.type === "choice" && last.options.some((option) => leaves(option.then))) {
     used = steps.length - 1;
     const ways: EndingWay[] = [];
     const goOn: string[] = [];
     for (const option of last.options) {
       const answer = shortAnswer(option.label);
-      if (typeof option.then === "object" && option.then !== null && "goto" in option.then) addWay(ways, option.then.goto, answer);
+      if (leaves(option.then)) addWay(ways, option.then.goto, answer);
       else goOn.push(answer);
     }
     // Answers that go on here reach the scene's own ending.
     if (goOn.length) {
       if (own.kind === "end") for (const answer of goOn) addWay(ways, null, answer);
       else if (own.kind === "goes") for (const answer of goOn) addWay(ways, own.ways[0].scene, answer);
-      else for (const way of own.ways) for (const answer of way.answers.length ? way.answers : [null]) addWay(ways, way.scene, answer);
+      else ways.push(...own.ways);
     }
     ending = { kind: "answers", ways };
   }
   // A scene the end reaches anyway needs no second button.
-  const anyway = new Set(ending.ways.filter((way) => way.answers.length === 0).map((way) => way.scene));
+  const anyway = new Set(ending.ways.filter((way) => way.answers.length === 0 && !way.when && !way.otherwise).map((way) => way.scene));
   const earlier = nextScenes({ steps: steps.slice(0, used), exit: { type: "end" } }).filter((item) => !anyway.has(item.scene));
   return { ...ending, earlier };
 }

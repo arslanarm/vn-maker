@@ -22,7 +22,7 @@ test("moments strip: cards, Page Up/Down, every-step switch keeps selection, en/
   expect(count).toBeGreaterThan(1);
   await expect(page.getByTestId("moment-0")).toHaveClass(/active/);
   await expect(page.getByTestId("moment-strip")).toContainText("Show every step");
-  await expect(page.getByTestId("moment-strip")).toContainText("Answers decide");
+  await expect(page.getByTestId("moment-strip")).toContainText("The answers decide:");
 
   await page.keyboard.press("PageDown");
   await expect(page.getByTestId("moment-1")).toHaveClass(/active/);
@@ -43,7 +43,7 @@ test("moments strip: cards, Page Up/Down, every-step switch keeps selection, en/
 
   await page.getByTestId("language-switch").selectOption("ru");
   await expect(page.getByTestId("strip-mode-toggle")).toHaveText("Показать все шаги");
-  await expect(page.getByTestId("moment-strip")).toContainText("Решают ответы");
+  await expect(page.getByTestId("moment-strip")).toContainText("Решают ответы:");
 });
 
 test("add between moments inserts a step at the boundary and one undo removes it", async ({ page }) => {

@@ -527,7 +527,7 @@ test("F18: a moment that only changes the background is captioned with the pictu
     });
   });
   const last = page.getByTestId("moment-3");
-  await expect(last.locator(".v2-moment-tx")).toHaveText("Background: bg_hallway");
+  await expect(last.locator(".v2-moment-tx")).toHaveText("Background: bg hallway");
 });
 
 test("F2: a template without the end choice on the stage quietly shows the moment as before", async ({ page }) => {

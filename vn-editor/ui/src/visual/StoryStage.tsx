@@ -1059,6 +1059,14 @@ export function StoryStage({
           data-testid="stage-ghost-line"
           style={percent(ghostRect)}
           onPointerDown={(event) => event.stopPropagation()}
+          // Enter or Space on the focused box does what a click does; the
+          // stage's own keys stay out of it.
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            event.stopPropagation();
+            addGhostLine();
+          }}
           onClick={(event) => { event.stopPropagation(); addGhostLine(); }}
         >
           <span>{t("stage.ghostLine")}</span>

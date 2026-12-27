@@ -7,8 +7,9 @@ import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import type { StepType } from "./model";
-import { plainWords, stepKindKey } from "./model";
-import { stepCardKind, stepCardLabel } from "./cardLabel";
+import { stepKindKey } from "./model";
+import { cardWords, stepCardKind, stepCardLabel } from "./cardLabel";
+import { formatCondition } from "../graph/condition";
 import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentSounds, momentThumbnail, newMomentPlacement, soundBadge, stepForMoment, stripEnding } from "./moments";
 import { previewFor } from "../assets/preview";
 import { leadInChain } from "./leadIn";
@@ -27,6 +28,8 @@ const ICON: Record<string, string> = {
   camera_shake: "vibrate", set: "flag", jump: "arrow-right", insert_hide: "log-out",
 };
 const CHIP_ICON: Record<string, string> = { background: "image", show: "log-in", move: "move", face: "user-round", hide: "log-out", music: "music", sound: "volume-2", choice: "split", scene: "clapperboard", camera: "video", insert: "images", effect: "sparkles" };
+/** Ways out before the scene's end shown in the footer; the rest are counted. */
+const EARLIER_SHOWN = 3;
 const ADD_GROUPS: { title: string; types: AddType[] }[] = [
   { title: "strip.playerClicks", types: ["line", "choice", "hotspots", "caption"] },
   { title: "strip.onPicture", types: ["background", "show", "hide", "insert_show", "insert_hide"] },
@@ -77,7 +80,7 @@ function StepCard({ step, index, active, variables, names, onSelect, onKey, onMe
       data-testid={`strip-step-${index}`}
       data-step-id={step.id}
       aria-label={`${t("scene.step")} ${index + 1}: ${label.kind} · ${label.detail}`}
-      className={`v2-strip-card${active ? " active" : ""}${isDragging ? " dragging" : ""}`}
+      className={`v2-strip-card${active ? " active" : ""}${isDragging ? " dragging" : ""}${label.missing ? " gone" : ""}`}
       onClick={onSelect}
       onKeyDown={onKey}
       onContextMenu={onMenu}
@@ -327,7 +330,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                   ? t("strip.cardLabel", { kind: stepCardKind({ type: "choice" }), detail: tp("scene.optionCount", moment.exitChoice) })
                   : wait ? stepCardLabel(wait, project.meta.variables, project).text : "";
                 const speaker = wait?.type === "line" && wait.presentation !== "caption" ? characterName(project as any, wait.speaker) : "";
-                const lineText = speaker && wait?.type === "line" ? (plainWords(wait.text).trim() || t("summary.emptyLine")) : summary;
+                const lineText = speaker && wait?.type === "line" ? (cardWords(wait.text) || t("card.emptyLine")) : summary;
                 const picUrl = thumb.background ? previews[thumb.background] : null;
                 const fallback = thumb.background ? cleanAssetName(thumb.background) : thumb.waiting === "choice" ? t("strip.add.choice") : t(stepKindKey((thumb.waiting ?? "line") as any));
                 return (
@@ -398,27 +401,39 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
               ) : (
                 <b data-testid="moment-ending-text">{endingTitle}</b>
               )}
-              {ending.ways.map(({ scene: id, answers }, index) => {
-                const via = answers.length ? quoted(answers) : "";
-                if (id === null) {
-                  // Answers that end the story: words, not a scene to open.
+              {ending.ways.map((way, index) => {
+                const via = way.answers.length ? quoted(way.answers) : "";
+                // A way decided by a condition says which: "if … → Forest", "otherwise → …".
+                const lead = (scene: string) => way.when
+                  ? t("strip.ifWay", { condition: formatCondition(way.when, project), scene })
+                  : way.otherwise ? t("strip.otherwiseWay", { scene }) : scene;
+                if (way.scene === null || !project.scenes[way.scene]) {
+                  // The end of the story, or a scene that is gone: words, not a scene to open.
+                  const gone = way.scene !== null;
+                  const words = lead(gone ? t("strip.sceneDeleted") : t("strip.end"));
                   return (
-                    <span key="end" className="v2-next-end" data-testid="moment-end-way" title={via ? t("strip.viaAnswers", { answers: via, scene: t("strip.end") }) : undefined}>
+                    <span key={`way-${index}`} className={`v2-next-end${gone ? " gone" : ""}`} data-testid={gone ? "moment-gone-way" : "moment-end-way"} title={via ? t("strip.viaAnswers", { answers: via, scene: words }) : undefined}>
                       {via && <span className="v2-next-via">{t("strip.viaAnswers", { answers: via, scene: "" }).trim()} </span>}
-                      {t("strip.end")}
+                      {words}
                     </span>
                   );
                 }
-                return project.scenes[id] && (
-                  <NextButton key={id} id={id} title={project.scenes[id].title} via={via} label={`${t("strip.nextScene")} ${index + 1}`} onSelect={onSelectScene} />
+                return (
+                  <NextButton key={`way-${index}`} id={way.scene} title={lead(project.scenes[way.scene].title)} via={via} label={`${t("strip.nextScene")} ${index + 1}`} onSelect={onSelectScene} />
                 );
               })}
-              {ending.earlier.some(({ scene: id }) => project.scenes[id]) && (
+              {ending.earlier.length > 0 && (
+                // Ways out before the end, quieter (at most three, then "and N more").
                 <span className="v2-next-earlier" data-testid="moment-earlier">
                   <span className="v2-next-earlier-label">{t("strip.earlier")}</span>
-                  {ending.earlier.map(({ scene: id, answers }, index) => project.scenes[id] && (
-                    <NextButton key={id} id={id} title={project.scenes[id].title} via={answers.length ? quoted(answers) : ""} label={`${t("strip.nextScene")} ${ending.ways.length + index + 1}`} onSelect={onSelectScene} earlier />
-                  ))}
+                  {ending.earlier.slice(0, EARLIER_SHOWN).map(({ scene: id, answers }, index) => project.scenes[id]
+                    ? <NextButton key={id} id={id} title={project.scenes[id].title} via={answers.length ? quoted(answers) : ""} label={`${t("strip.nextScene")} ${ending.ways.length + index + 1}`} onSelect={onSelectScene} earlier />
+                    : <span key={id} className="v2-next-end gone" data-testid="moment-gone-way">{answers.length ? `${quoted(answers)} → ` : ""}{t("strip.sceneDeleted")}</span>)}
+                  {ending.earlier.length > EARLIER_SHOWN && (
+                    <span className="v2-next-more" data-testid="moment-earlier-more" title={ending.earlier.slice(EARLIER_SHOWN).map(({ scene: id }) => project.scenes[id]?.title ?? t("strip.sceneDeleted")).join(", ")}>
+                      {t("strip.andMore", { count: ending.earlier.length - EARLIER_SHOWN })}
+                    </span>
+                  )}
                 </span>
               )}
             </div>

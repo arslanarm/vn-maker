@@ -223,12 +223,21 @@ describe("the strip's footer says the scene's real end (QA P2-1)", () => {
       .toEqual({ kind: "answers", ways: [{ scene: "talk", answers: ["Hi"] }, { scene: "hall", answers: ["Bye"] }], earlier: [] });
     expect(stripEnding({ steps: [ask([["A", "continue"], ["B", "continue"]])], exit: { type: "end" } }).kind).toBe("end");
   });
-  it("depends on conditions for a branch or a last jump with a condition", () => {
-    expect(stripEnding({ steps: [], exit: { type: "branch", cases: [{ condition: { all: [] }, target: "a" }], default: "b" } as never }))
-      .toMatchObject({ kind: "conditions", ways: [{ scene: "a" }, { scene: "b" }] });
+  it("depends on conditions for a branch or a last jump with a condition: one row per case, then otherwise", () => {
     const when = { all: [{ variable: "met", op: "eq", value: true }] };
+    expect(stripEnding({ steps: [], exit: { type: "branch", cases: [{ condition: when, target: "a" }, { condition: when, target: "a" }], default: "b" } as never }).ways)
+      .toEqual([{ scene: "a", answers: [], when }, { scene: "a", answers: [], when }, { scene: "b", answers: [], otherwise: true }]);
     expect(stripEnding({ steps: [{ id: "j", type: "jump", to: "roof", when } as unknown as Step], exit: { type: "end" } }))
-      .toMatchObject({ kind: "conditions", ways: [{ scene: "roof", answers: [] }, { scene: null, answers: [] }] });
+      .toEqual({ kind: "conditions", ways: [{ scene: "roof", answers: [], when }, { scene: null, answers: [], otherwise: true }], earlier: [] });
+    expect(stripEnding({ steps: [{ id: "j", type: "jump", to: "roof", when } as unknown as Step], exit: { type: "goto", scene: "hall" } }).ways[1])
+      .toEqual({ scene: "hall", answers: [], otherwise: true });
+  });
+  it("mixed answers: one row per target, the staying answers get the scene's exit", () => {
+    const ask3 = ask([["Run", { goto: "forest" }], ["Stay", "continue"], ["Think", "continue"]]);
+    expect(stripEnding({ steps: [ask3], exit: { type: "goto", scene: "village" } }).ways)
+      .toEqual([{ scene: "forest", answers: ["Run"] }, { scene: "village", answers: ["Stay", "Think"] }]);
+    expect(stripEnding({ steps: [ask3], exit: { type: "end" } }).ways)
+      .toEqual([{ scene: "forest", answers: ["Run"] }, { scene: null, answers: ["Stay", "Think"] }]);
   });
 });
 
