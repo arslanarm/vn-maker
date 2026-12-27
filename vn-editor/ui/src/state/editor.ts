@@ -190,6 +190,8 @@ export interface EditorState {
   setVisualSelectedPlace(place: { fields: string[]; anchor: string } | null): void;
   beginHistoryGroup(): void;
   endHistoryGroup(): void;
+  /** The next change of the same value joins the last Undo step. */
+  joinNextEdit(): void;
   flushRecovery(): Promise<void>;
   restoreRecovery(): void;
   discardRecovery(): Promise<void>;
@@ -837,6 +839,7 @@ export function createEditorStore(api: EditorApi) {
       const { snapshot, api } = get();
       if (!snapshot || isEditingBlocked()) return false;
       history.endGroup();
+      history.dropJoin();
       const savedSlices = sliceOf(snapshot);
       set({ saving: true, error: null, errorSource: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
@@ -926,6 +929,9 @@ export function createEditorStore(api: EditorApi) {
     },
     endHistoryGroup() {
       history.endGroup();
+    },
+    joinNextEdit() {
+      history.joinNext();
     },
     async flushRecovery() {
       await performRecoveryWrite();

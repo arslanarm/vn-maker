@@ -495,15 +495,24 @@ export function ThemeScreen() {
     });
     return () => cancelAnimationFrame(frame);
   }, [requestedThemeReset, workspaceMode, showAllSettings]);
+  // One row for the three tabs, the same on each of them.
+  const tab = (mode: "design" | "content" | "styles", label: string) => (
+    <button className={workspaceMode === mode ? "active" : ""} onClick={() => switchWorkspace(mode)}>{label}</button>
+  );
+  const tabs = (
+    <div className="v2-design-top">
+      <div className="view-toggle" role="tablist" aria-label={t("shell.tab.theme")}>
+        {tab("design", t("preview.mode.design"))}
+        {tab("content", t("preview.mode.content"))}
+        {tab("styles", t("visual.styles"))}
+      </div>
+    </div>
+  );
   if (workspaceMode === "content") {
     return (
       <div className="theme-layout">
         <div className="theme-content-column">
-          <div className="view-toggle" style={{ marginBottom: 8 }}>
-            <button onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
-            <button className="active" onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
-            <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
-          </div>
+          {tabs}
           <AddElementPalette screen={previewScreen} />
           <ScreensContentScreen />
         </div>
@@ -525,13 +534,7 @@ export function ThemeScreen() {
     return (
       <div className="theme-layout">
         <section className="panel style-panel">
-          <div className="row spread" style={{ flexWrap: "wrap", gap: 8 }}>
-            <div className="view-toggle" style={{ marginBottom: 0 }}>
-              <button onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
-              <button onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
-              <button className="active" onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
-            </div>
-          </div>
+          {tabs}
           <StyleGallery
             theme={theme}
             assets={assets}
@@ -557,13 +560,7 @@ export function ThemeScreen() {
   return (
     <div className="theme-layout v2-design-layout">
       <section className="panel v2-design-panel" data-testid="v2-design-panel">
-        <div className="v2-design-top">
-          <div className="view-toggle" role="tablist" aria-label={t("shell.tab.theme")}>
-            <button className={workspaceMode === ("design" as string) ? "active" : ""} onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
-            <button onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
-            <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
-          </div>
-        </div>
+        {tabs}
         {showAllSettings ? (
           <AllSettingsPanel
             key={selectedOwner}

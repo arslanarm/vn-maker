@@ -1,27 +1,34 @@
 /** The tag beside an answer that its condition hides from the player
  * (#chg7frkn). It never covers the button: with little room the condition gets
- * shorter, then goes. Pure: the caller measures. */
+ * shorter, then goes, then the arrow goes, and only then the scene's name is
+ * cut. Pure: the caller measures. */
 import { truncateLabel } from "../graph/condition";
 
 /** The longest and the shortest condition a tag shows. */
 const CONDITION_MAX = 24;
 const CONDITION_MIN = 8;
 
-export type HiddenTag =
-  /** `condition` as shown, null when there is room only for "hidden". */
-  | { fits: true; condition: string | null }
-  /** Not even "hidden" fits: the tag is laid out as any other answer's. */
-  | { fits: false };
+export interface HiddenTag {
+  /** False when even "hidden" and the name are too wide: the tag is laid out
+   * as any other answer's, which cuts the name. */
+  fits: boolean;
+  /** The condition as shown, null when there is room only for "hidden". */
+  condition: string | null;
+  /** The arrow before the scene's name. */
+  arrow: boolean;
+}
 
-/** `widthOf`: how wide the tag is with this condition (null: without one). */
-export function hiddenTag(condition: string, available: number, widthOf: (condition: string | null) => number): HiddenTag {
+/** `widthOf`: how wide the tag is with this condition (null: without one),
+ * with or without the arrow. */
+export function hiddenTag(condition: string, available: number, widthOf: (condition: string | null, arrow: boolean) => number): HiddenTag {
   if (condition) {
     for (let max = CONDITION_MAX; max >= CONDITION_MIN; max -= 1) {
       const shown = truncateLabel(condition, max);
-      if (widthOf(shown) <= available) return { fits: true, condition: shown };
+      if (widthOf(shown, true) <= available) return { fits: true, condition: shown, arrow: true };
     }
   }
-  return widthOf(null) <= available ? { fits: true, condition: null } : { fits: false };
+  if (widthOf(null, true) <= available) return { fits: true, condition: null, arrow: true };
+  return { fits: widthOf(null, false) <= available, condition: null, arrow: false };
 }
 
 let context: CanvasRenderingContext2D | null | undefined;
