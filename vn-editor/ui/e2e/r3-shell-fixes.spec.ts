@@ -158,7 +158,7 @@ test("F5: at 1280x720 no panel select value is clipped (ru and en)", async ({ pa
     };
 
     // Scenes: dialogue transition selects.
-    await selectStepByText(page, locale === "ru" ? /Реплика/i : /Dialogue line/i);
+    await selectStepByText(page, locale === "ru" ? /Реплика/i : /^\d+Line/);
     await clipped("dialogue step");
     // Scenes: choice condition + option target.
     await page.locator(".scene-list").getByRole("button", { name: /Talking with Anna/ }).click();

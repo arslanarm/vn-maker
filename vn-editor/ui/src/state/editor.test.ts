@@ -603,3 +603,21 @@ describe("save before export", () => {
     expect(store.getState().noticeKey).toBeNull();
   });
 });
+
+describe("entering Screens (QA P2-4)", () => {
+  it("drops what the scene's stage had selected, so the inspector shows the screen on view", async () => {
+    const store = createEditorStore(api());
+    await store.getState().openPath("demo");
+    store.getState().setVisualSelectedId("game.choice.0");
+    store.getState().setTab("theme");
+    expect(store.getState().tab).toBe("theme");
+    expect(store.getState().visualSelectedId).toBeNull();
+    // Picked on Screens, it stays while there and after Problems closes.
+    store.getState().setVisualSelectedId("title.button.0");
+    store.getState().setTab("theme");
+    expect(store.getState().visualSelectedId).toBe("title.button.0");
+    store.getState().setTab("problems");
+    store.getState().setTab("theme");
+    expect(store.getState().visualSelectedId).toBe("title.button.0");
+  });
+});

@@ -52,7 +52,7 @@ for (const locale of ["en", "ru"] as const) {
     await expect(page.getByTestId("moment-add-type-caption")).toHaveText(text.caption);
     await page.getByTestId("moment-add-type-hotspots").click();
     await page.getByTestId("strip-mode-toggle").click();
-    await expect(page.getByTestId("strip-steps").getByRole("button", { name: new RegExp(`: ${text.hotspots}$`) })).toHaveCount(1);
+    await expect(page.getByTestId("strip-steps").getByRole("button", { name: new RegExp(`: ${text.hotspots} · `) })).toHaveCount(1);
   });
 
   // Replaces the old-forms "Advanced editors group is named in full" check:

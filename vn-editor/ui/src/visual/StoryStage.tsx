@@ -3,10 +3,12 @@ import { previewFor } from "../assets/preview";
 import { errorMessage } from "../errors";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
-import { characterName, cleanAssetName } from "../scene/moments";
+import { characterName, cleanAssetName, ghostLineAt } from "../scene/moments";
+import { themeForEditing } from "../theme/defaults";
+import { ghostLineRect } from "./ghostLine";
 import type { VisualStateAt } from "../scene/visual-state";
 import { useEditor } from "../store";
-import { getSceneExitSelected, setSceneStepIndex, useSceneExitSelected } from "../v2/stage";
+import { getSceneExitSelected, setSceneExitSelected, setSceneStepIndex, useSceneExitSelected } from "../v2/stage";
 import { swallowNextClick } from "./clickGuard";
 import { DragHandles } from "./DragHandles";
 import { useSelectedPlace } from "./useSelectedPlace";
@@ -879,6 +881,35 @@ export function StoryStage({
     || shelfDrag?.item.kind === "background" || pictureUse === "background";
   useEffect(() => useStage.setState({ stageAspect }), [stageAspect]);
 
+  // ---- ghost dialogue box ----------------------------------------------------
+
+  // A moment with no line shows where its line would be; a click adds one
+  // there and types in it (QA P2-9).
+  const ghostScene = snapshot?.project.scenes[sceneId];
+  const ghostAt = ghostScene && !choiceShown ? ghostLineAt(ghostScene.steps, ghostScene.exit, stepIndex) : null;
+  const ghostTheme = snapshot?.theme;
+  // The player names the box only while a line is shown (visual_query.rs,
+  // `is_line`), so the ghost is placed by `ghostLineRect`, a copy of the
+  // player's DialogueGeometry/AdvGeometry (checked against native pixels in
+  // #bv6e5jhp).
+  // A moment that does not wait shows what comes next (a jump not taken, then
+  // a line): when the player says a line or answers are on the stage, the
+  // ghost would cover them.
+  const somethingShown = hits.some((hit) => hit.id === "game.dialogue.box" || hit.id === "game.dialogue.adv.gradient" || hit.id === "game.dialogue.caption" || hit.id === "game.choices");
+  const themeBox = useMemo(() => (ghostAt === null ? null : ghostLineRect(themeForEditing(ghostTheme ?? null), layout)), [ghostAt, ghostTheme, layout]);
+  const ghostRect = ghostAt === null || somethingShown ? null : themeBox;
+  const ghostShown = ghostRect !== null && mode === "live" && !typing && !draft && !dropLabel && !dropBox && !scrubbingChip;
+  function addGhostLine() {
+    if (ghostAt === null) return;
+    const editor = useEditor.getState();
+    editor.insertStep(sceneId, ghostAt, "line");
+    const added = useEditor.getState().snapshot?.project.scenes[sceneId]?.steps[ghostAt];
+    if (added?.type !== "line") return;
+    setSceneExitSelected(false);
+    setSceneStepIndex(ghostAt);
+    useStage.setState({ typeNew: added.id });
+  }
+
   // ---- answers -------------------------------------------------------------
 
   const [exitSelected] = useSceneExitSelected();
@@ -1047,6 +1078,26 @@ export function StoryStage({
       {dropBox && (shelfDrag?.image
         ? <img className="stage-ghost drop" src={shelfDrag.image} alt="" style={percent(dropBox.rect)} data-testid="stage-drop-character" />
         : <div className="stage-before" style={percent(dropBox.rect)} data-testid="stage-drop-character" />)}
+      {ghostShown && ghostRect && (
+        <button
+          type="button"
+          className="stage-ghost-line"
+          data-testid="stage-ghost-line"
+          style={percent(ghostRect)}
+          onPointerDown={(event) => event.stopPropagation()}
+          // Enter or Space on the focused box does what a click does; the
+          // stage's own keys stay out of it.
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            event.stopPropagation();
+            addGhostLine();
+          }}
+          onClick={(event) => { event.stopPropagation(); addGhostLine(); }}
+        >
+          <span>{t("stage.ghostLine")}</span>
+        </button>
+      )}
       {mode === "still" && <p className="stage-old" data-testid="stage-old-template">{t("stage.oldTemplate")}</p>}
       {importError && <p className="stage-old stage-old-bad" role="alert" data-testid="stage-import-error">{importError}</p>}
       {typing && (

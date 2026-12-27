@@ -7,8 +7,10 @@ import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import type { StepType } from "./model";
-import { plainWords, stepKindKey, stepSummary } from "./model";
-import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentSounds, momentThumbnail, newMomentPlacement, nextScenes, soundBadge, stepForMoment } from "./moments";
+import { stepKindKey } from "./model";
+import { cardWords, stepCardKind, stepCardLabel } from "./cardLabel";
+import { formatCondition } from "../graph/condition";
+import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentSounds, momentThumbnail, newMomentPlacement, soundBadge, stepForMoment, stripEnding } from "./moments";
 import { previewFor } from "../assets/preview";
 import { leadInChain } from "./leadIn";
 import { StillImage } from "../visual/StillImage";
@@ -26,6 +28,8 @@ const ICON: Record<string, string> = {
   camera_shake: "vibrate", set: "flag", jump: "arrow-right", insert_hide: "log-out",
 };
 const CHIP_ICON: Record<string, string> = { background: "image", show: "log-in", move: "move", face: "user-round", hide: "log-out", music: "music", sound: "volume-2", choice: "split", scene: "clapperboard", camera: "video", insert: "images", effect: "sparkles" };
+/** Ways out before the scene's end shown in the footer; the rest are counted. */
+const EARLIER_SHOWN = 3;
 const ADD_GROUPS: { title: string; types: AddType[] }[] = [
   { title: "strip.playerClicks", types: ["line", "choice", "hotspots", "caption"] },
   { title: "strip.onPicture", types: ["background", "show", "hide", "insert_show", "insert_hide"] },
@@ -55,6 +59,7 @@ function StepCard({ step, index, active, variables, names, onSelect, onKey, onMe
   onMenu: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: step.id });
+  const label = stepCardLabel(step, variables, names);
   const style = {
     transform: transform ? `translate3d(${transform.x}px, 0, 0)` : undefined,
     transition,
@@ -74,15 +79,37 @@ function StepCard({ step, index, active, variables, names, onSelect, onKey, onMe
       aria-description={t("stage.stepKeys")}
       data-testid={`strip-step-${index}`}
       data-step-id={step.id}
-      aria-label={`${t("scene.step")} ${index + 1}: ${t(stepKindKey(step.type))}`}
-      className={`v2-strip-card${active ? " active" : ""}${isDragging ? " dragging" : ""}`}
+      aria-label={`${t("scene.step")} ${index + 1}: ${label.kind} · ${label.detail}`}
+      className={`v2-strip-card${active ? " active" : ""}${isDragging ? " dragging" : ""}${label.missing ? " gone" : ""}`}
       onClick={onSelect}
       onKeyDown={onKey}
       onContextMenu={onMenu}
     >
       <span>{index + 1}</span>
-      <b>{t(stepKindKey(step.type))}</b>
-      <em>{stepSummary(step, variables, names)}</em>
+      <b>{label.kind}</b>
+      <em>{label.detail}</em>
+    </button>
+  );
+}
+
+/** A scene the strip's footer leads to, with the answers that lead there. */
+function NextButton({ id, title, via, label, onSelect, earlier = false }: { id: string; title: string; via: string; label: string; onSelect: (id: string) => void; earlier?: boolean }) {
+  const described = via ? t("strip.viaAnswers", { answers: via, scene: title }) : undefined;
+  return (
+    <button
+      type="button"
+      className={via ? "via" : undefined}
+      title={described}
+      data-testid={earlier ? `moment-earlier-${id}` : `moment-next-${id}`}
+      aria-label={label}
+      aria-description={described}
+      onClick={() => onSelect(id)}
+    >
+      {via && (
+        // Which answers lead there; a compact strip keeps it in the tooltip.
+        <span className="v2-next-via">{t("strip.viaAnswers", { answers: via, scene: "" }).trim()} </span>
+      )}
+      {title}
     </button>
   );
 }
@@ -118,7 +145,9 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const scrollRef = useRef<HTMLDivElement>(null);
   const lanes = momentMusicLane(steps, scene.id);
-  const next = nextScenes(scene);
+  const ending = stripEnding(scene);
+  const endingTitle = ending.kind === "end" ? t("strip.end") : ending.kind === "answers" ? t("strip.answersDecide") : ending.kind === "conditions" ? t("strip.conditionsDecide") : t("strip.next");
+  const quoted = (answers: string[]) => answers.map((answer) => t("strip.answerQuoted", { answer })).join(", ");
   const thumbs = moments.map((m) => momentThumbnail(m, steps));
   const openChip = useStage((state) => state.effect);
   const bgKey = thumbs.map((x) => x.background).filter(Boolean).join("|");
@@ -295,17 +324,13 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                 if (index === 0) chips.unshift({ kind: "scene", label: "", effect: "sceneIn" });
                 if (index === moments.length - 1 && scene.exit.type !== "end") chips.push({ kind: "scene", label: "", effect: "sceneOut" });
                 const wait = moment.exitOnly ? undefined : steps[moment.end];
-                const plainChoice = Boolean(moment.exitChoice) || wait?.type === "choice";
-                const summary = plainChoice
-                  ? t("strip.add.choice")
-                  : wait?.type === "jump"
-                    ? `→ ${project.scenes[wait.to]?.title ?? wait.to}`
-                    : wait?.type === "background"
-                      // The picture's name, not its path (QA F18).
-                      ? cleanAssetName(wait.asset) || t("summary.noImage")
-                      : wait ? stepSummary(wait, project.meta.variables, project) : t("strip.add.choice");
-                const speaker = wait?.type === "line" ? characterName(project as any, wait.speaker) : "";
-                const lineText = wait?.type === "line" ? (plainWords(wait.text) || t("summary.emptyLine")) : summary;
+                // Every kind in plain words: "Choice: 2 answers" (QA P2-3); a
+                // background by the picture's name, not its path (QA F18).
+                const summary = moment.exitChoice && wait?.type !== "choice"
+                  ? t("strip.cardLabel", { kind: stepCardKind({ type: "choice" }), detail: tp("scene.optionCount", moment.exitChoice) })
+                  : wait ? stepCardLabel(wait, project.meta.variables, project).text : "";
+                const speaker = wait?.type === "line" && wait.presentation !== "caption" ? characterName(project as any, wait.speaker) : "";
+                const lineText = speaker && wait?.type === "line" ? (cardWords(wait.text) || t("card.emptyLine")) : summary;
                 const picUrl = thumb.background ? previews[thumb.background] : null;
                 const fallback = thumb.background ? cleanAssetName(thumb.background) : thumb.waiting === "choice" ? t("strip.add.choice") : t(stepKindKey((thumb.waiting ?? "line") as any));
                 return (
@@ -368,32 +393,49 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                 })}
               </div>
             )}
-            <div className="v2-next" data-testid="moment-next">
+            <div className={`v2-next${ending.earlier.length ? " with-earlier" : ""}`} data-testid="moment-next" data-ending={ending.kind}>
               {onSelectEnding ? (
                 <button type="button" className="v2-next-ending" data-testid="moment-ending" title={t("stage.ending")} onClick={onSelectEnding}>
-                  {next.length ? t("strip.next") : t("strip.end")}
+                  {endingTitle}
                 </button>
               ) : (
-                <b>{next.length ? t("strip.next") : t("strip.end")}</b>
+                <b data-testid="moment-ending-text">{endingTitle}</b>
               )}
-              {next.map(({ scene: id, answers }, index) => project.scenes[id] && (
-                <button
-                  key={id}
-                  type="button"
-                  className={answers.length ? "via" : undefined}
-                  title={answers.length ? t("strip.viaAnswers", { answers: answers.map((answer) => t("strip.answerQuoted", { answer })).join(", "), scene: project.scenes[id].title }) : undefined}
-                  data-testid={`moment-next-${id}`}
-                  aria-label={`${t("strip.nextScene")} ${index + 1}`}
-                  aria-description={answers.length ? t("strip.viaAnswers", { answers: answers.map((answer) => t("strip.answerQuoted", { answer })).join(", "), scene: project.scenes[id].title }) : undefined}
-                  onClick={() => onSelectScene(id)}
-                >
-                  {answers.length > 0 && (
-                    // Which answers lead there; a compact strip keeps it in the tooltip.
-                    <span className="v2-next-via">{t("strip.viaAnswers", { answers: answers.map((answer) => t("strip.answerQuoted", { answer })).join(", "), scene: "" }).trim()} </span>
+              {ending.ways.map((way, index) => {
+                const via = way.answers.length ? quoted(way.answers) : "";
+                // A way decided by a condition says which: "if … → Forest", "otherwise → …".
+                const lead = (scene: string) => way.when
+                  ? t("strip.ifWay", { condition: formatCondition(way.when, project), scene })
+                  : way.otherwise ? t("strip.otherwiseWay", { scene }) : scene;
+                if (way.scene === null || !project.scenes[way.scene]) {
+                  // The end of the story, or a scene that is gone: words, not a scene to open.
+                  const gone = way.scene !== null;
+                  const words = lead(gone ? t("strip.sceneDeleted") : t("strip.end"));
+                  return (
+                    <span key={`way-${index}`} className={`v2-next-end${gone ? " gone" : ""}`} data-testid={gone ? "moment-gone-way" : "moment-end-way"} title={via ? t("strip.viaAnswers", { answers: via, scene: words }) : undefined}>
+                      {via && <span className="v2-next-via">{t("strip.viaAnswers", { answers: via, scene: "" }).trim()} </span>}
+                      {words}
+                    </span>
+                  );
+                }
+                return (
+                  <NextButton key={`way-${index}`} id={way.scene} title={lead(project.scenes[way.scene].title)} via={via} label={`${t("strip.nextScene")} ${index + 1}`} onSelect={onSelectScene} />
+                );
+              })}
+              {ending.earlier.length > 0 && (
+                // Ways out before the end, quieter (at most three, then "and N more").
+                <span className="v2-next-earlier" data-testid="moment-earlier">
+                  <span className="v2-next-earlier-label">{t("strip.earlier")}</span>
+                  {ending.earlier.slice(0, EARLIER_SHOWN).map(({ scene: id, answers }, index) => project.scenes[id]
+                    ? <NextButton key={id} id={id} title={project.scenes[id].title} via={answers.length ? quoted(answers) : ""} label={`${t("strip.nextScene")} ${ending.ways.length + index + 1}`} onSelect={onSelectScene} earlier />
+                    : <span key={id} className="v2-next-end gone" data-testid="moment-gone-way">{answers.length ? `${quoted(answers)} → ` : ""}{t("strip.sceneDeleted")}</span>)}
+                  {ending.earlier.length > EARLIER_SHOWN && (
+                    <span className="v2-next-more" data-testid="moment-earlier-more" title={ending.earlier.slice(EARLIER_SHOWN).map(({ scene: id }) => project.scenes[id]?.title ?? t("strip.sceneDeleted")).join(", ")}>
+                      {t("strip.andMore", { count: ending.earlier.length - EARLIER_SHOWN })}
+                    </span>
                   )}
-                  {project.scenes[id].title}
-                </button>
-              ))}
+                </span>
+              )}
             </div>
           </div>
         </div>
