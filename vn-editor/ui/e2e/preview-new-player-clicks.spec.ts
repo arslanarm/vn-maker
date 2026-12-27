@@ -88,3 +88,63 @@ for (const lang of ["en", "ru"] as Lang[]) {
     await expect(selected(page)).toHaveAttribute("data-visual-element-id", "title.title");
   });
 }
+
+// The new player may answer only after the overlay's first question has timed
+// out (1.5 s). Until it answers, no frame of the page before is shown, and the
+// selection is kept for when it does.
+test("a new player that answers late is still asked, and the old page's frames are gone meanwhile", async ({ page }) => {
+  let pages = 0;
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => { arrive = resolve; });
+  await page.route(PAGE, async (route) => {
+    pages += 1;
+    const response = await route.fetch();
+    let body = await response.text();
+    if (pages === 1) {
+      body = body.replace("let revision = 1;", "let revision = 3;");
+    } else {
+      await held;
+      // Says it is ready at once, answers questions only 2.5 s after its page started.
+      const gate = 'if (data.type !== "vn-preview-visual" || typeof data.seq !== "number") return;';
+      expect(body).toContain(gate);
+      body = body.replace(gate, `${gate} if (performance.now() < 2500) return;`);
+    }
+    await route.fulfill({ response, body }).catch(() => undefined);
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: T.en.open }).click();
+  await page.getByRole("button", { name: T.en.screens, exact: true }).click();
+  await expect(overlay(page)).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
+  await clickTitle(page);
+  await expect(selected(page)).toHaveAttribute("data-visual-element-id", "title.title");
+
+  const before = await frame(page).getAttribute("src");
+  await page.evaluate(() => {
+    const store = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
+    const theme = structuredClone(store.snapshot.theme ?? {});
+    theme.title = { ...(theme.title ?? {}), background_color: "#203040" };
+    store.updateTheme(theme);
+  });
+  await expect(frame(page)).not.toHaveAttribute("src", before!);
+  // The old player, still in the frame, has answered the restarted overlay.
+  await expect(overlay(page)).toHaveAttribute("data-visual-supported", "1");
+  await expect(selected(page)).toHaveAttribute("data-visual-element-id", "title.title");
+
+  arrive();
+  // The new page is in, its player not answering yet: nothing to click or drag
+  // from the page before, and the title is still the selected element.
+  await expect(overlay(page)).toHaveAttribute("data-visual-player", "waiting");
+  await expect(selected(page)).toHaveCount(0);
+  await expect(page.getByTestId("visual-drag-root")).toHaveCount(0);
+  await expect(page.getByTestId("visual-outline-hover")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().visualSelectedId)).toBe("title.title");
+
+  // It answers once it can, without a ready message after that.
+  await expect(overlay(page)).toHaveAttribute("data-visual-player", "ready", { timeout: 10_000 });
+  await expect(selected(page)).toHaveAttribute("data-visual-element-id", "title.title");
+  await page.keyboard.press("Escape");
+  await expect(selected(page)).toHaveCount(0);
+  await clickTitle(page);
+  await expect(selected(page)).toHaveAttribute("data-visual-element-id", "title.title");
+});
