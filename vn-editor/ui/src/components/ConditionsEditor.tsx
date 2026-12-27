@@ -8,7 +8,7 @@ import { variableDefault, variableIdFromName, variableLabel } from "../variables
 import { Segments } from "../v2/controls";
 import { t } from "../i18n";
 import { useEditor } from "../store";
-import { coerceValue, compareOpsForKind, defaultComparison, defaultFor, type Value } from "../scene/model";
+import { coerceValue, compareOpsForKind, conditionValueFor, defaultComparison, type Value } from "../scene/model";
 
 export function findVariable(variables: Variable[], id: string): Variable | undefined {
   return variables.find((variable) => variable.id === id);
@@ -253,7 +253,7 @@ export function ConditionsEditor({
                   ...comparison,
                   variable: next,
                   op: ops.includes(comparison.op) && kind !== "bool" ? comparison.op : "eq",
-                  value: defaultFor(chosen),
+                  value: conditionValueFor(chosen),
                 });
               }}
             />

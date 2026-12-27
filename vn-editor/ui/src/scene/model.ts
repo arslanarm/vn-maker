@@ -335,12 +335,18 @@ export function emptyCondition(): Condition {
   return { all: [] };
 }
 
+/** What a condition first compares with: "yes" for a yes/no variable ("show
+ * only if the key was found"), else the variable's own default. */
+export function conditionValueFor(variable: Variable | undefined): Value {
+  return variable?.kind === "bool" ? true : defaultFor(variable);
+}
+
 export function defaultComparison(variables: Variable[]): Comparison {
   const variable = variables[0];
   return {
     variable: variable?.id ?? "",
     op: "eq",
-    value: defaultFor(variable),
+    value: conditionValueFor(variable),
   };
 }
 

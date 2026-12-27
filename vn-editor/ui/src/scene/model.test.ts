@@ -7,6 +7,7 @@ import {
   defaultSpeaker,
   coerceValue,
   compareOpsForKind,
+  conditionValueFor,
   connectScenes,
   replacedTargetTitle,
   createBranchCase,
@@ -14,6 +15,8 @@ import {
   createExit,
   createScene,
   createStep,
+  defaultComparison,
+  defaultFor,
   duplicateStep,
   moveStep,
   reorderStep,
@@ -493,5 +496,23 @@ describe("stepSummary names things as the artist does (#ns9fqdp9)", () => {
     expect(stepSummary({ type: "jump", id: "e", to: "hall" } as Scene["steps"][number], [], names)).toBe("→ Коридор");
     // Without names (a character since deleted) the id is still something to go on.
     expect(stepSummary({ type: "hide", id: "f", character: "ghost" } as Scene["steps"][number], [], names)).toBe("ghost");
+  });
+});
+
+describe("a new comparison in a condition", () => {
+  const flag = { id: "found_key", kind: "bool" as const, default: false };
+  const score = { id: "score", kind: "int" as const, default: 3 };
+  const mood = { id: "mood", kind: "text" as const, default: "calm" };
+
+  it("starts at yes for a yes/no variable, whatever the variable starts as", () => {
+    expect(conditionValueFor(flag)).toBe(true);
+    expect(defaultComparison([flag])).toEqual({ variable: "found_key", op: "eq", value: true });
+    // Outside conditions ("Remember something") the variable's own default stays.
+    expect(defaultFor(flag)).toBe(false);
+  });
+
+  it("keeps the variable's default for numbers and text", () => {
+    expect(conditionValueFor(score)).toBe(3);
+    expect(conditionValueFor(mood)).toBe("calm");
   });
 });

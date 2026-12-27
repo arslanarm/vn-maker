@@ -1413,7 +1413,7 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 /* Variable rows carry Name + ID (format v9), then type/default. */
 .v2-shell .v2-panel .content .variable-row {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 22px minmax(0, 1.25fr) minmax(0, 1fr);
   grid-template-areas: "drag name name" "drag id id" "drag type default" "drag . remove";
   gap: 4px;
   align-items: end;

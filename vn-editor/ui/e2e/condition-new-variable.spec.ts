@@ -58,7 +58,8 @@ for (const lang of ["en", "ru"] as const) {
     await expect(answerConditionField(page, 0)).toBeFocused();
     await expect(answerConditionField(page, 0).locator("option:checked")).toHaveText(words.picked);
     await expect(editor.getByRole("radio")).toHaveText([words.yes, words.no]);
-    await editor.getByRole("radio", { name: words.yes, exact: true }).click();
+    // "Show only if the key was found": it starts at yes; the variable itself at no.
+    await expect(editor.getByRole("radio", { name: words.yes, exact: true })).toHaveAttribute("aria-checked", "true");
     const condition = { all: [{ variable: ID, op: "eq", value: true }] };
     await expect.poll(() => answerCondition(page)).toEqual(condition);
 
@@ -78,6 +79,7 @@ for (const lang of ["en", "ru"] as const) {
       await expect(page.getByLabel(words.display)).toHaveValue(NAME);
       await expect(page.getByLabel(words.id, { exact: true })).toHaveValue(ID);
       await expect(page.getByLabel(words.start).locator("option")).toHaveText([words.yes, words.no]);
+      await expect(page.getByLabel(words.start)).toHaveValue("false");
     };
     await inProject();
 
@@ -132,5 +134,7 @@ test("Remember something takes a new variable the same way; Escape closes the fo
   await form.getByRole("button", { name: "Add", exact: true }).click();
   await expect(form.locator('[data-issue-field="variable"]')).toHaveValue(ID);
   await expect(form.locator('[data-issue-field="value"] option')).toHaveText(["yes", "no"]);
-  expect((await variables(page)).at(-1)).toMatchObject({ id: ID, name: NAME, kind: "bool" });
+  // Only a condition starts at yes: a remembered value keeps the variable's default.
+  await expect(form.locator('[data-issue-field="value"]')).toHaveValue("false");
+  expect((await variables(page)).at(-1)).toMatchObject({ id: ID, name: NAME, kind: "bool", default: false });
 });
