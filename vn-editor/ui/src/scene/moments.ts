@@ -287,3 +287,106 @@ export function nextScenes(scene: { steps: Step[]; exit: import("../gen/Scene").
   else for (const to of sceneTargets({ steps: [], exit: scene.exit } as never)) add(to, null);
   return [...found].map(([to, entry]) => ({ scene: to, answers: entry.anyway ? [] : entry.answers }));
 }
+
+/** One way the scene's end leads: a scene, or the end of the story (null),
+ * with the answers that lead there (empty: not chosen by an answer). */
+export interface EndingWay {
+  scene: string | null;
+  answers: string[];
+}
+
+/** What the strip's footer says the scene's real end does (QA P2-1):
+ * - `end`: the story ends here;
+ * - `goes`: it goes on to one scene (the scene's "Go to scene", or a last
+ *   jump that always happens);
+ * - `answers`: the answers decide (the last step is a choice that leaves the
+ *   scene, or the scene ends with a choice); answers that go on here lead to
+ *   the scene's own ending;
+ * - `conditions`: flags decide (a branch, or a last jump with a condition).
+ * `earlier`: scenes a step before the end can leave for (a choice in the
+ * middle, a jump, a hotspot); never shown as where the story goes. */
+export interface StripEnding {
+  kind: "end" | "goes" | "answers" | "conditions";
+  ways: EndingWay[];
+  earlier: NextScene[];
+}
+
+type EndingScene = { steps: Step[]; exit: import("../gen/Scene").Scene["exit"] };
+
+function addWay(ways: EndingWay[], scene: string | null, answer: string | null) {
+  let way = ways.find((item) => item.scene === scene);
+  if (!way) {
+    way = { scene, answers: [] };
+    ways.push(way);
+  }
+  if (answer !== null && !way.answers.includes(answer)) way.answers.push(answer);
+}
+
+/** The scene's own ending (its `exit`), as ways. */
+function exitEnding(exit: EndingScene["exit"]): Pick<StripEnding, "kind" | "ways"> {
+  if (exit.type === "goto") return { kind: "goes", ways: [{ scene: exit.scene, answers: [] }] };
+  if (exit.type === "choice") {
+    const ways: EndingWay[] = [];
+    for (const option of exit.options) addWay(ways, option.target, shortAnswer(option.text));
+    return { kind: "answers", ways };
+  }
+  if (exit.type === "branch") {
+    const ways: EndingWay[] = [];
+    for (const to of [...exit.cases.map((item) => item.target), exit.default]) addWay(ways, to, null);
+    return { kind: "conditions", ways };
+  }
+  return { kind: "end", ways: [] };
+}
+
+export function stripEnding(scene: EndingScene): StripEnding {
+  const steps = scene.steps;
+  const last = steps[steps.length - 1];
+  const own = exitEnding(scene.exit);
+  let ending: Pick<StripEnding, "kind" | "ways"> = own;
+  let used = steps.length;
+  if (last?.type === "jump") {
+    used = steps.length - 1;
+    if (!last.when) ending = { kind: "goes", ways: [{ scene: last.to, answers: [] }] };
+    else {
+      // The jump happens when its condition holds; otherwise the scene's own ending.
+      const ways: EndingWay[] = [{ scene: last.to, answers: [] }];
+      for (const way of own.ways) addWay(ways, way.scene, null);
+      if (own.kind === "end") addWay(ways, null, null);
+      ending = { kind: "conditions", ways };
+    }
+  } else if (last?.type === "choice" && last.options.some((option) => typeof option.then === "object" && option.then !== null && "goto" in option.then)) {
+    used = steps.length - 1;
+    const ways: EndingWay[] = [];
+    const goOn: string[] = [];
+    for (const option of last.options) {
+      const answer = shortAnswer(option.label);
+      if (typeof option.then === "object" && option.then !== null && "goto" in option.then) addWay(ways, option.then.goto, answer);
+      else goOn.push(answer);
+    }
+    // Answers that go on here reach the scene's own ending.
+    if (goOn.length) {
+      if (own.kind === "end") for (const answer of goOn) addWay(ways, null, answer);
+      else if (own.kind === "goes") for (const answer of goOn) addWay(ways, own.ways[0].scene, answer);
+      else for (const way of own.ways) for (const answer of way.answers.length ? way.answers : [null]) addWay(ways, way.scene, answer);
+    }
+    ending = { kind: "answers", ways };
+  }
+  // A scene the end reaches anyway needs no second button.
+  const anyway = new Set(ending.ways.filter((way) => way.answers.length === 0).map((way) => way.scene));
+  const earlier = nextScenes({ steps: steps.slice(0, used), exit: { type: "end" } }).filter((item) => !anyway.has(item.scene));
+  return { ...ending, earlier };
+}
+
+/** Where a line goes when the author clicks the ghost dialogue box of the
+ * moment that shows `stepIndex` (QA P2-9), or null when that moment has no
+ * room for one: it already waits on a line, its answers or its hotspots. A
+ * moment that ends in a jump gets the line before the jump. */
+export function ghostLineAt(steps: Step[], exit: import("../gen/Scene").Scene["exit"], stepIndex: number): number | null {
+  const moments = groupSceneMoments(steps, exit);
+  if (moments.length === 0) return 0;
+  const at = momentForStep(moments, stepIndex);
+  const moment = moments[at];
+  if (!moment || moment.waits || moment.exitChoice) return null;
+  if (moment.exitOnly) return null;
+  return steps[moment.end]?.type === "jump" ? moment.end : moment.end + 1;
+}

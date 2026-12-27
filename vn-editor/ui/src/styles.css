@@ -1501,6 +1501,12 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-shell .v2-next b { font-weight: 500; }
 .v2-shell .v2-next button { height: 24px; padding: 0 8px; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font: 500 11.5px var(--v2-font); cursor: pointer; }
 .v2-shell .v2-next button.via { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The scene's real end (QA P2-1): answers that end the story are words, not a
+   button; ways out before the end follow, quieter. */
+.v2-shell .v2-next .v2-next-end { height: 24px; line-height: 22px; padding: 0 8px; border: 1px dashed var(--v2-line); border-radius: 5px; color: var(--v2-ink); white-space: nowrap; }
+.v2-shell .v2-next .v2-next-earlier { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.v2-shell .v2-next .v2-next-earlier-label { color: var(--v2-mute); }
+.v2-shell .v2-next .v2-next-earlier button { opacity: 0.8; }
 .v2-add-menu button { gap: 7px; }
 .v2-add-menu button img { filter: invert(0.85); flex: none; }
 @media (max-width: 1360px), (max-height: 780px) {
@@ -2629,5 +2635,9 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 
 /* An empty stage: what to do first. Clicks go through to the stage. */
 .stage-empty-hint { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); margin: 0; padding: 8px 14px; border: 1px dashed var(--v2-line); border-radius: 6px; color: var(--v2-mute); background: rgba(20, 20, 22, 0.6); font-size: 13px; pointer-events: none; white-space: nowrap; }
+/* Where the line would be in a moment with none: a click adds it (QA P2-9). */
+.stage-ghost-line { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 2px dashed rgba(200, 210, 230, 0.7); border-radius: 6px; background: rgba(20, 20, 22, 0.35); color: #e8ecf4; font: 500 14px var(--v2-font, sans-serif); cursor: text; pointer-events: auto; }
+.stage-ghost-line span { padding: 4px 10px; border-radius: 4px; background: rgba(20, 20, 22, 0.7); }
+.stage-ghost-line:is(:hover, :focus-visible) { border-color: #fff; background: rgba(40, 44, 52, 0.5); }
 /* Holds what is typed while the next line's field opens (#hjnmsegm): focused, never seen. */
 .stage-type-ahead { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; resize: none; border: 0; padding: 0; }

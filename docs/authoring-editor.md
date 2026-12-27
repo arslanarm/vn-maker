@@ -54,19 +54,33 @@ Anna speaks" is one moment.
 The strip shows one card per moment:
 
 - the number and a small picture of the moment, drawn by the game itself;
-- what is said, and who says it;
+- what is said, and who says it. A moment without a line says what it holds, for
+  example **Choice: 2 answers** (Выбор: 2 ответа) or **Background: bg_hallway**
+  (Фон: bg_hallway);
 - small marks for what changes in that moment: a new background, a character who
   enters (**+** and the name), leaves (**−** and the name) or moves (arrows and
   the name), music, a sound, a choice and so on. In a low window the cards show
   only the picture;
 - a line under the cards shows how long each piece of music plays;
-- the last row, **Then the story goes to** (Дальше история идёт сюда), has a
-  button for each scene that can follow. A scene reached by answers names them,
-  like **“Climb down” → Hallway**; in a narrow window the button shows only the
-  scene, and the answers are in its tooltip. Click one to open that scene. If
-  nothing follows, it says **End of the story** (Конец истории).
+- the last row says how the scene really ends:
+  - **End of the story** (Конец истории): the story ends here;
+  - **Then the story goes to** (Дальше история идёт сюда) and the next scene:
+    the scene's own **Go to scene**, or a last **Jump to scene** step;
+  - **Answers decide** (Решают ответы): the scene ends with a choice, or its last
+    step is a choice whose answers go to other scenes. Each button names its
+    answers, like **“Climb” → Climb the lighthouse**; answers that go on here
+    lead where the scene itself ends, like **“Go home” → End of the story**;
+  - **Depends on conditions** (Зависит от условий): the scene ends with
+    **Branch on flags** or with a jump that has a condition.
 
-Click a card to see that moment on the stage.
+  Answers or jumps earlier in the scene that lead to another scene follow under
+  **Can leave earlier:** (Раньше можно уйти:). In a narrow window a button shows
+  only the scene, and the answers are in its tooltip. Click a button to open that
+  scene.
+
+Click a card to see that moment on the stage. A moment without a line shows a
+dashed box where the dialogue box would be, **Click to add a line** (Нажмите,
+чтобы добавить реплику): click it to add a line there and type it.
 
 A scene starts with what the scene before it left on the stage, as in the
 game: its background and characters stay until the scene changes them. The
@@ -429,6 +443,9 @@ has the same settings and **Use for every …** button as the effects above.
 ### Seeing every step
 
 **Show every step** (Показать все шаги) turns the strip into one card per step.
+Each card names the kind of step, as in the **New moment** menu (**Line**,
+**Choice**, **Character enters**…), and what it holds (**2 answers**, the start
+of the line, the picture's name).
 **Show moments** (Показать моменты) turns it back. This changes only the view;
 your scene stays the same.
 
@@ -437,8 +454,8 @@ step**. Drag a card to move its step, or press **Alt+↑** / **Alt+↓** on it. 
 right click opens **Duplicate step** (Дублировать шаг) and **Delete step**
 (Удалить шаг); **Delete** on a card deletes it too. The panel shows the settings
 of the selected step. To choose how the scene ends, click **Then the story goes
-to** (Дальше история идёт сюда) or **End of the story** (Конец истории) at the
-end of the strip: the panel shows **How it ends** (Как заканчивается сцена).
+to** (Дальше история идёт сюда), **End of the story** (Конец истории) or the
+other words at the end of the strip: the panel shows **How it ends** (Как заканчивается сцена).
 
 ### The step preview
 
