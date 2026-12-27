@@ -35,6 +35,16 @@ export function withHeld(source: string, keys: readonly HeldKey[]): string {
   return writeLine(doc);
 }
 
+/** The stage won't type this line after all: the keys held for it go into it. */
+export function keepHeld(sceneId: string, stepId: string) {
+  const held = typeAhead.take();
+  if (held.length === 0) return;
+  useEditor.getState().mutateProject((current) => {
+    const text = lineStep(current, sceneId, stepId)?.text;
+    return text === undefined ? current : setLineText(current, sceneId, stepId, withHeld(text, held));
+  });
+}
+
 /** Why a line is typed in the panel instead. */
 export type LineFallback = "tags" | "pages" | "font" | "place";
 
@@ -70,13 +80,7 @@ export function StageTyping({
 }) {
   // Typed in the panel instead: the keys held for this line go into it.
   const fallBack = (reason: LineFallback) => {
-    const held = typeAhead.take();
-    if (held.length > 0) {
-      useEditor.getState().mutateProject((current) => {
-        const text = lineStep(current, sceneId, stepId)?.text;
-        return text === undefined ? current : setLineText(current, sceneId, stepId, withHeld(text, held));
-      });
-    }
+    keepHeld(sceneId, stepId);
     onFallback(reason);
   };
   const client = useStage((state) => state.client);
