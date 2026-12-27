@@ -132,6 +132,7 @@ pub fn add_credit_context<'a>(
 ) {
     if let Some(theme) = theme {
         index.credit(theme_credited_paths(theme));
+        index.mark_used(crate::theme::theme_asset_paths(theme));
     }
     for (owner, text) in animations {
         for part in animation_parts(text) {

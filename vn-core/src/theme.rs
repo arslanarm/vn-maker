@@ -3550,6 +3550,18 @@ pub fn validated_asset_color_paths() -> ThemeFieldPaths {
     ThemeFieldPaths { images, colors }
 }
 
+/// Every asset file the theme uses (frames, backgrounds, fonts, sounds…),
+/// found by the same walk `validate` does, sorted and without repeats.
+pub fn theme_asset_paths(theme: &Theme) -> Vec<String> {
+    let assets = AssetIndex::from_paths(std::iter::empty::<&str>());
+    let mut validator = Validator::new(&assets, false);
+    validator.run(theme);
+    let mut used = validator.used_assets;
+    used.sort();
+    used.dedup();
+    used
+}
+
 /// Validate a theme against the project's asset index.
 pub fn validate(theme: &Theme, assets: &AssetIndex) -> Vec<Issue> {
     let mut validator = Validator::new(assets, false);
@@ -3563,6 +3575,8 @@ struct Validator<'a> {
     record_paths: bool,
     asset_paths: Vec<String>,
     color_paths: Vec<String>,
+    /// Every asset path value the theme names, as `asset_in` sees it.
+    used_assets: Vec<String>,
 }
 
 impl<'a> Validator<'a> {
@@ -3573,6 +3587,7 @@ impl<'a> Validator<'a> {
             record_paths,
             asset_paths: Vec::new(),
             color_paths: Vec::new(),
+            used_assets: Vec::new(),
         }
     }
 
@@ -3732,6 +3747,9 @@ impl<'a> Validator<'a> {
     }
 
     fn asset_in(&mut self, field: &str, path: &str, font: bool) {
+        if !path.trim().is_empty() {
+            self.used_assets.push(path.to_string());
+        }
         let safe = path.starts_with("assets/") && crate::bundle::validate_entry_path(path).is_ok();
         if !safe || (font && !path.starts_with("assets/fonts/")) {
             self.error_value(
@@ -6017,6 +6035,19 @@ mod tests {
         .unwrap();
         assert_eq!(names, fixture);
     }
+    #[test]
+    fn theme_asset_paths_lists_every_file_the_theme_names() {
+        let theme = Theme::from_json(PROBE_THEME_JSON).unwrap();
+        assert_eq!(
+            theme_asset_paths(&theme),
+            vec![
+                "assets/probe.ogg".to_string(),
+                "assets/probe.png".to_string()
+            ]
+        );
+        assert!(theme_asset_paths(&Theme::default()).is_empty());
+    }
+
     #[test]
     fn editor_theme_path_fixture_matches_core() {
         let expected = validated_asset_color_paths();

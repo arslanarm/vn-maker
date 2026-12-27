@@ -5,6 +5,8 @@ import { useI18n } from "../I18nProvider";
 import { errorMessage, errorPresentation } from "../errors";
 import { exportProblemsActionLabel, presentError, targetActionLabel } from "../problems/present";
 import { navigateToTarget } from "../state/navigate";
+import { exportWarningLines, exportWarnings } from "../problems/exportWarnings";
+import { presentIssue } from "../problems/present";
 import { DetailsFold } from "../components/DetailsFold";
 import type { FixTarget } from "../gen/FixTarget";
 import { useEditor } from "../store";
@@ -60,6 +62,7 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
   const plainError = error !== null ? errorMessage(error) : null;
   const targetName = target ? t(LABELS[target]) : t("export.targetName.web");
   const checkAssets = !snapshot.issues.some((issue) => issue.kind === "missing_asset" || issue.kind === "theme_missing_asset" || issue.kind === "insert_missing_asset");
+  const warnings = exportWarnings(snapshot.issues);
   const checkScenes = !snapshot.issues.some((issue) => issue.kind === "unreachable_scene" || issue.kind === "dead_end");
   const reason = errors > 0 ? t("export.needProblems", { count: errors }) : !selected?.available ? t("export.needTarget") : outDir.trim() === "" ? t("export.needFolder") : "";
 
@@ -118,6 +121,28 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
             </fieldset>
             <section className="v2-export-checks" aria-label={t("export.checks")}>
               <h3>{t("export.checks")}</h3>
+              {warnings.length > 0 && (
+                <div className="v2-export-warning" role="note" data-testid="export-warnings">
+                  <strong>{tp("export.warnings", warnings.length)}</strong>
+                  <ul>
+                    {warnings.map((issue, index) => {
+                      const presented = presentIssue(issue, locale);
+                      const scene = issue.scene ? snapshot.project.scenes[issue.scene] : undefined;
+                      return (
+                        <li key={`${issue.kind}-${issue.scene ?? ""}-${index}`} data-testid="export-warning" data-kind={issue.kind}>
+                          <span className="v2-export-warning-text">{presented.message}</span>
+                          {exportWarningLines(issue, scene?.title).map((line) => <span key={line} className="muted">{line}</span>)}
+                          {presented.action && presented.action.target.kind !== "none" && (
+                            <button type="button" className="link" data-testid="export-warning-fix" onClick={() => navigateToTarget(presented.action!.target)}>
+                              {targetActionLabel(presented.action.target, locale)}
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
               <ul>
                 <li className={checkAssets ? "ok" : "bad"}>{checkAssets ? "✓" : "✕"} {checkAssets ? t("export.check.assets") : t("export.check.assetsMissing")}</li>
                 <li className={checkScenes ? "ok" : "bad"}>{checkScenes ? "✓" : "✕"} {checkScenes ? t("export.check.scenes") : t("export.check.scenesMissing")}</li>

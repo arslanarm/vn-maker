@@ -68,7 +68,9 @@ fn credit_issues(project: &Project, index: &AssetIndex) -> Vec<vn_core::Issue> {
     validate(project, index)
         .into_iter()
         .filter(|issue| {
-            issue.kind == IssueKind::MissingCredits || issue.field.starts_with("assets.")
+            issue.kind == IssueKind::MissingCredits
+                || issue.kind == IssueKind::AssetMissingLicence
+                || issue.field.starts_with("assets.")
         })
         .collect()
 }
@@ -301,35 +303,45 @@ fn missing_credits_reasons_point_at_the_asset_and_use_the_library_name() {
 #[test]
 fn project_warning_follows_coverage_and_the_hand_written_file() {
     let files = ["assets/images/bg.png", "assets/images/anna.png"];
-    // Nothing filled in: exactly as before (warning without CREDITS.md, none with it).
+    // The game uses both files (as the story or the theme would).
+    let used = || {
+        let mut index = AssetIndex::from_paths(files);
+        index.mark_used(files);
+        index
+    };
+    // Nothing filled in: one warning without CREDITS.md, none with it.
     let none = project_with("{}");
-    assert_eq!(
-        credit_issues(&none, &AssetIndex::from_paths(files)).len(),
-        1
-    );
-    let mut with_file = AssetIndex::from_paths(files);
+    let issues = credit_issues(&none, &used());
+    assert_eq!(issues.len(), 1);
+    assert_eq!(issues[0].code(), "asset_missing_licence");
+    assert_eq!(issues[0].params["count"], "2");
+    let mut with_file = used();
     with_file.insert("CREDITS.md");
     assert!(credit_issues(&none, &with_file).is_empty());
+    // Files the game does not use need no licence yet: no warning at all
+    // (the general missing_credits warning is gone, #34vvptaa).
+    assert!(credit_issues(&none, &AssetIndex::from_paths(files)).is_empty());
 
-    // Some files covered: still the warning; all covered (own counts): none.
+    // Some files covered: the warning names the rest; all covered (own counts): none.
     let some = project_with(r#"{"assets/images/bg.png":{"licence":"cc0"}}"#);
-    let issues = credit_issues(&some, &AssetIndex::from_paths(files));
+    let issues = credit_issues(&some, &used());
     assert_eq!(issues.len(), 1);
-    assert_eq!(issues[0].code(), "missing_credits");
-    assert_eq!(issues[0].target, FixTarget::ProjectFolder);
+    assert_eq!(issues[0].code(), "asset_missing_licence");
+    assert_eq!(issues[0].params["assets"], "assets/images/anna.png");
+    assert_eq!(
+        issues[0].target,
+        FixTarget::asset_filtered("assets/images/anna.png", "no_licence")
+    );
     let all = project_with(
         r#"{"assets/images/bg.png":{"licence":"cc0"},"assets/images/anna.png":{"licence":"own"}}"#,
     );
-    assert!(credit_issues(&all, &AssetIndex::from_paths(files)).is_empty());
+    assert!(credit_issues(&all, &used()).is_empty());
 
     // An entry with only an author (no licence) does not cover its file.
     let author_only = project_with(
         r#"{"assets/images/bg.png":{"author":"Jane"},"assets/images/anna.png":{"licence":"own"}}"#,
     );
-    assert_eq!(
-        credit_issues(&author_only, &AssetIndex::from_paths(files)).len(),
-        1
-    );
+    assert_eq!(credit_issues(&author_only, &used()).len(), 1);
 }
 
 #[test]
@@ -342,7 +354,8 @@ fn licence_texts_theme_fonts_and_animation_frames_need_no_entry_of_their_own() {
         "assets/images/run_01.png",
     ]);
     index.set_owner("assets/images/run_01.png", "assets/images/run.anim.json");
-    // The font is not credited yet: the project warning shows.
+    // The theme uses the font, which is not credited yet: the warning shows.
+    index.mark_used(["assets/fonts/Game.ttf"]);
     assert_eq!(credit_issues(&project, &index).len(), 1);
 
     let theme = Theme {

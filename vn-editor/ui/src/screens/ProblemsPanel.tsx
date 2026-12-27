@@ -12,6 +12,7 @@ import { cleanAssetName, groupSceneMoments, momentForStep, stepForMoment } from 
 import { placeLabel, stepKindName } from "../project/references";
 import { setSceneStepIndex } from "../v2/stage";
 import { t } from "../i18n";
+import { exportWarningLines } from "../problems/exportWarnings";
 
 const CREDITS_FIELD: FixTarget = { kind: "project_field", field: "credits" };
 
@@ -122,7 +123,7 @@ export function ProblemsPanel({ onClose }: { onClose?: () => void } = {}) {
     const scene = issue.scene ? snapshot.project.scenes[issue.scene] : undefined;
     const momentIndex = scene ? issueMomentIndex(scene.steps, scene.exit, issue) : -1;
     const file = fileLabel(issue);
-    const sceneOnly = issue.kind === "unreachable_scene";
+    const sceneOnly = issue.kind === "unreachable_scene" || issue.kind === "empty_scene";
     // Named as the strip and the Library's "Used:" name it: «Rooftop › момент 3: фон».
     const stepType = issue.step == null || isExitIssue(issue) ? null : scene?.steps[issue.step]?.type;
     const place = scene
@@ -130,6 +131,8 @@ export function ProblemsPanel({ onClose }: { onClose?: () => void } = {}) {
       : file;
     const location = [scene ? `${scene.title} (${scene.id})` : issue.scene, issue.step == null ? null : t("problems.step", { number: issue.step + 1 }), issue.field || null].filter(Boolean).join(" · ");
     const why = consequence(issue, snapshot!.project);
+    const licenceCredits = issue.kind === "asset_missing_licence"
+      && !Object.values(snapshot.project.meta.assets ?? {}).some((credit) => Boolean(credit?.licence));
     return (
       <li key={`${issueKey(issue)}-${index}`} className="v2-problem-item">
         <div className={`v2-problem-card sev-${issue.severity}${active ? " selected" : ""}`} data-testid="problem-card">
@@ -139,6 +142,7 @@ export function ProblemsPanel({ onClose }: { onClose?: () => void } = {}) {
             <span className="issue-message">{p.message}</span>
             {place && <span className="v2-problem-place">{place}</span>}
             {why && <span className="v2-problem-why">{why}</span>}
+            {exportWarningLines(issue, scene?.title).map((line) => <span key={line} className="v2-problem-why">{line}</span>)}
           </button>
           {issue.kind === "missing_credits" && issue.reason === "unknown_asset" && issue.params?.asset && (
             // The file is gone (e.g. Undo of a delete brought the entry back): drop the entry.
@@ -146,15 +150,15 @@ export function ProblemsPanel({ onClose }: { onClose?: () => void } = {}) {
               {t("credits.removeEntry")}
             </button>
           )}
-          {issue.kind === "missing_credits" && !issue.reason && (
-            // M7: the no-code fix first; "Open project folder" stays second.
-            <button type="button" className={`v2-repair${active ? " primary" : ""}`} data-testid="problem-fill-credits" onClick={() => { pick(issue); navigateToTarget(CREDITS_FIELD, {}); }}>
-              {t("problems.fillCredits")}
+          {p.action && targetIsFixable(target) && (
+            <button type="button" className={`v2-repair${active ? " primary" : ""}`} title={location} data-testid="problem-action" onClick={() => { pick(issue); navigateToTarget(target!, {}); }}>
+              {targetActionLabel(target!, locale)}
             </button>
           )}
-          {p.action && targetIsFixable(target) && (
-            <button type="button" className={`v2-repair${active && !(issue.kind === "missing_credits" && !issue.reason) ? " primary" : ""}`} title={location} data-testid="problem-action" onClick={() => { pick(issue); navigateToTarget(target!, {}); }}>
-              {targetActionLabel(target!, locale)}
+          {licenceCredits && (
+            // No file has a licence yet: text in Credits and licences covers them all.
+            <button type="button" className="v2-repair" data-testid="problem-fill-credits" onClick={() => { pick(issue); navigateToTarget(CREDITS_FIELD, {}); }}>
+              {t("problems.fillCredits")}
             </button>
           )}
         </div>

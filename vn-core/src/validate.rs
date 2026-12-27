@@ -114,6 +114,11 @@ pub enum IssueKind {
     ThemeMissingAsset,
     ThemeInvalidAssetPath,
     ThemeMissingFontLicense,
+    /// A scene with nothing to show: no steps and no choice or branch to end it.
+    EmptyScene,
+    /// Files the game uses that have no licence (format v10 per-asset credits):
+    /// one grouped warning.
+    AssetMissingLicence,
 }
 
 impl IssueKind {
@@ -161,6 +166,8 @@ impl IssueKind {
             IssueKind::ThemeMissingAsset => "theme_missing_asset",
             IssueKind::ThemeInvalidAssetPath => "theme_invalid_asset_path",
             IssueKind::ThemeMissingFontLicense => "theme_missing_font_license",
+            IssueKind::EmptyScene => "empty_scene",
+            IssueKind::AssetMissingLicence => "asset_missing_licence",
         }
     }
 }
@@ -222,6 +229,10 @@ pub struct AssetIndex {
     /// Animation frame → the `.anim.json` that owns it: the frame shares the
     /// animation's credit entry.
     owners: BTreeMap<String, String>,
+    /// Files the game uses outside the project (the theme's pictures and
+    /// sounds), for `asset_missing_licence`; the project's own uses are found
+    /// by the validator.
+    used: BTreeSet<String>,
 }
 
 impl AssetIndex {
@@ -258,6 +269,20 @@ impl AssetIndex {
         S: Into<String>,
     {
         self.credited.extend(paths.into_iter().map(Into::into));
+    }
+
+    /// Marks files the game uses outside the project (see `used`).
+    pub fn mark_used<I, S>(&mut self, paths: I)
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.used.extend(paths.into_iter().map(Into::into));
+    }
+
+    /// Files marked by [`AssetIndex::mark_used`].
+    pub fn used(&self) -> impl Iterator<Item = &str> {
+        self.used.iter().map(String::as_str)
     }
 
     /// Records that `frame` belongs to the animation `owner` (`.anim.json`).
@@ -514,6 +539,63 @@ pub const HOTSPOT_REASONS: &[&str] = &[
     "aspect_outside",
 ];
 
+/// Files the project's story uses: character pictures and talk animations,
+/// and every file a step names (backgrounds, music, sounds, pictures on top,
+/// hotspot pictures and view backgrounds, steps inside an examine). The theme's
+/// files come through [`AssetIndex::mark_used`].
+pub fn project_asset_uses(project: &Project) -> BTreeSet<String> {
+    fn steps(list: &[crate::model::Step], out: &mut BTreeSet<String>) {
+        use crate::model::{HotspotThen, Step};
+        fn hotspots_of(list: &[crate::model::Hotspot], out: &mut BTreeSet<String>) {
+            for hotspot in list {
+                if let Some(image) = &hotspot.hover_image {
+                    out.insert(image.clone());
+                }
+                if let Some(HotspotThen::Examine { examine }) = &hotspot.then {
+                    steps(&examine.steps, out);
+                }
+            }
+        }
+        for step in list {
+            match step {
+                Step::Background { asset, .. } | Step::Sound { asset, .. } => {
+                    out.insert(asset.clone());
+                }
+                Step::Music {
+                    asset: Some(asset), ..
+                }
+                | Step::InsertShow {
+                    asset: Some(asset), ..
+                } => {
+                    out.insert(asset.clone());
+                }
+                Step::Hotspots {
+                    hotspots, views, ..
+                } => {
+                    hotspots_of(hotspots, out);
+                    for view in views {
+                        if let Some(background) = &view.background {
+                            out.insert(background.clone());
+                        }
+                        hotspots_of(&view.hotspots, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut out = BTreeSet::new();
+    for character in project.characters.values() {
+        out.extend(character.expressions.values().cloned());
+        out.extend(character.talk.values().cloned());
+    }
+    for scene in project.scenes.values() {
+        steps(&scene.steps, &mut out);
+    }
+    out.retain(|path| !path.trim().is_empty());
+    out
+}
+
 struct Validator<'a> {
     project: &'a Project,
     assets: &'a AssetIndex,
@@ -616,16 +698,45 @@ impl<'a> Validator<'a> {
                 .or_else(|| self.assets.owner(path).and_then(|owner| entries.get(owner)))
                 .is_some_and(|credit| credit.licence.is_some())
         };
-        let uncredited = self.assets.creditable().any(|path| !has_licence(path));
-        if uncredited && !self.assets.has_credits() {
+        // Files the game uses (the story's and, through the index, the
+        // theme's) that need a credit and have no licence: one warning.
+        let mut used = project_asset_uses(self.project);
+        used.extend(self.assets.used().map(str::to_string));
+        let creditable: BTreeSet<&str> = self.assets.creditable().collect();
+        let unlicensed: Vec<String> = used
+            .into_iter()
+            .filter(|path| creditable.contains(path.as_str()) && !has_licence(path))
+            .collect();
+        // A project that credits its files in CREDITS.md / ASSETS.md and
+        // fills in no per-file licence keeps the old way: no warning.
+        let old_style =
+            self.assets.has_credits() && !entries.values().any(|credit| credit.licence.is_some());
+        if let Some(first) = unlicensed.first().filter(|_| !old_style) {
+            let count = unlicensed.len().to_string();
+            let assets = unlicensed.join("\n");
+            let names = unlicensed
+                .iter()
+                .map(|path| crate::credits::asset_display_name(path))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let first = first.clone();
             self.push(
                 Severity::Warning,
-                IssueKind::MissingCredits,
+                IssueKind::AssetMissingLicence,
                 None,
                 None,
-                "credits",
-                "Add CREDITS.md with the source and licence of your images and sounds; CC-BY requires credit in the game.".into(),
-            &[]);
+                "assets",
+                format!(
+                    "{count} file(s) the game uses have no author or licence: {}. The game will export, but credit the authors before you publish.",
+                    names.replace('\n', ", ")
+                ),
+                &[
+                    ("count", count.as_str()),
+                    ("asset", first.as_str()),
+                    ("assets", assets.as_str()),
+                    ("names", names.as_str()),
+                ],
+            );
         }
         let entries: Vec<(String, crate::model::AssetCredit)> = entries
             .iter()
@@ -1031,6 +1142,30 @@ impl<'a> Validator<'a> {
     fn check_scene(&mut self, scene: &'a Scene) {
         let scene_id = scene.id.as_str();
         self.check_renderable(Some(scene_id), None, "title", &scene.title);
+        // The story ends on arrival: no moments and the exit is `end`. Answers,
+        // a jump or a condition carry the player on. A project with no moments
+        // anywhere is not written yet and gets no warning.
+        if scene.steps.is_empty()
+            && matches!(scene.exit, crate::model::Exit::End)
+            && self
+                .project
+                .scenes
+                .values()
+                .any(|other| !other.steps.is_empty())
+        {
+            self.push(
+                Severity::Warning,
+                IssueKind::EmptyScene,
+                Some(scene_id),
+                None,
+                "",
+                format!(
+                    "Scene \"{}\" has no moments: the story ends as soon as it gets here.",
+                    self.label(scene_id)
+                ),
+                &[],
+            );
+        }
         if let Some(t) = &scene.enter_transition {
             self.check_transition(
                 scene_id,

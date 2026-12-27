@@ -39,7 +39,7 @@ export function navigateToTarget(target: FixTarget, opts: { keepTab?: boolean } 
       return true;
     case "asset":
       if (!opts.keepTab) {
-        set({ requestedAsset: target.assetPath });
+        set({ requestedAsset: target.assetPath, requestedLibraryFilter: target.filter ?? null });
         state.setTab("library");
       }
       return true;

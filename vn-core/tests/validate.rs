@@ -742,9 +742,25 @@ fn missing_credits_warns_only_when_assets_exist() {
     let project = base_project();
     let no_credits = AssetIndex::from_paths(["assets/images/bg.png"]);
     let issues = validate(&project, &no_credits);
-    assert!(issues.iter().any(|i| i.kind == IssueKind::MissingCredits
-        && i.severity == Severity::Warning
-        && i.field == "credits"));
+    // The story uses bg.png: the warning that names it, not a second one (#34vvptaa).
+    assert!(issues
+        .iter()
+        .any(|i| i.kind == IssueKind::AssetMissingLicence
+            && i.severity == Severity::Warning
+            && i.field == "assets"));
+    assert!(!issues.iter().any(|i| i.kind == IssueKind::MissingCredits));
+    // Only an unused file lacks a licence: no warning (#34vvptaa).
+    let unused = AssetIndex::from_paths(["assets/images/bg.png", "assets/images/other.png"]);
+    let mut licensed = project.clone();
+    licensed.meta.assets.insert(
+        "assets/images/bg.png".into(),
+        serde_json::from_str(r#"{"licence":"cc0"}"#).unwrap(),
+    );
+    let issues = validate(&licensed, &unused);
+    assert!(!issues.iter().any(|i| i.kind == IssueKind::MissingCredits));
+    assert!(!issues
+        .iter()
+        .any(|i| i.kind == IssueKind::AssetMissingLicence));
 
     let no_assets = validate(&project, &AssetIndex::new());
     assert!(!no_assets

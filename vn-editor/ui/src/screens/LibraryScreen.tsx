@@ -356,6 +356,22 @@ export function LibraryScreen() {
     const latest = useEditor.getState().snapshot;
     const asset = latest?.assets.find((item) => item.path === requestedAsset);
     if (latest && asset) {
+      const filter = useEditor.getState().requestedLibraryFilter ?? null;
+      const noLicence =
+        filter === "no_licence"
+          ? assetsWithoutLicence(latest.project, latest.assets.filter((item) => item.kind !== "licence"), latest.theme)
+              .map((item) => item.path)
+          : [];
+      if (noLicence.includes(requestedAsset)) {
+        // The licence warning's Fix: the "No licence (N)" list with the file selected.
+        pendingAsset.current = { path: requestedAsset, section: "pictures" };
+        setNoLicencePaths(noLicence);
+        setFocusCredit(requestedAsset);
+        setSelectedCharacter(null);
+        setSelectedAsset(requestedAsset);
+        useEditor.setState({ requestedAsset: null, requestedLibraryFilter: null });
+        return;
+      }
       const target = assetSection(asset, latest.project, latest.theme, latest.screens);
       pendingAsset.current = { path: requestedAsset, section: target };
       setNoLicencePaths(null);
@@ -363,7 +379,7 @@ export function LibraryScreen() {
       setSection(target);
       setSelectedCharacter(null);
       setSelectedAsset(requestedAsset);
-      useEditor.setState({ requestedAsset: null });
+      useEditor.setState({ requestedAsset: null, requestedLibraryFilter: null });
     }
   }, [requestedAsset]);
   useEffect(() => {
