@@ -84,3 +84,27 @@ for (const lang of ["en", "ru"] as Lang[]) {
     expect(await dirty(page)).toBe(true);
   });
 }
+
+// The mock, not the editor (#zrjbtbe4): on a busy machine the page of the mock
+// player loads in pieces. The theme must not reach it before its last script,
+// which puts the title in its place and answers the editor's questions.
+test("the mock player asks for its theme only when its page is all there", async ({ page }) => {
+  await page.route("**/mock-player/late.js", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await route.fulfill({ contentType: "text/javascript", body: "" });
+  });
+  await page.route("**/mock-player/index.html*", async (route) => {
+    const response = await route.fetch();
+    const html = await response.text();
+    const last = html.lastIndexOf("<script>");
+    await route.fulfill({ response, body: `${html.slice(0, last)}<script src="late.js"></script>${html.slice(last)}` });
+  });
+  await openTitle(page, "en");
+  await editInPreview(page, () => page.evaluate(() => {
+    const store = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
+    const theme = structuredClone(store.snapshot.theme);
+    theme.title = { ...(theme.title ?? {}), title_positioning: { anchor: "top_center", offset: { x: 105, y: -26 } } };
+    store.updateTheme(theme);
+  }));
+  await selectTitle(page);
+});
