@@ -10,6 +10,7 @@ import type { VisualStateAt } from "../scene/visual-state";
 import { useEditor } from "../store";
 import { getSceneExitSelected, setSceneExitSelected, setSceneStepIndex, useSceneExitSelected } from "../v2/stage";
 import { swallowNextClick } from "./clickGuard";
+import { putHere } from "./selectedStep";
 import { DragHandles } from "./DragHandles";
 import { useSelectedPlace } from "./useSelectedPlace";
 import { visualElementLabel } from "./elementLabel";
@@ -245,6 +246,11 @@ export function StoryStage({
     window.addEventListener("message", onMessage);
     useStage.setState({ client, mode: "pending", choiceText: false, captionText: false, effectScrub: false, sceneScrub: false, stillLeadIn: false });
     ask();
+    // A player that takes the stage in the middle of a drag shows the project's
+    // own places: it is told where the thing is now, or it would jump back.
+    const under = draftRef.current;
+    if (under?.kind === "character") void client.patch({ sprites: { [under.character]: under.now.placement } });
+    else if (under?.kind === "insert") void client.patch({ inserts: { [under.insert]: under.at } });
     return () => {
       closed = true;
       window.clearTimeout(again);
@@ -272,7 +278,7 @@ export function StoryStage({
       (target?.kind === "insert" && !stateAt.visual.inserts?.[target.insert]) ||
       (target?.kind === "text" && !stateAt.line) ||
       (target?.kind === "answer" && !choiceShown);
-    if (gone) select(null);
+    if (gone && !(snapshot && selectedId && putHere(selectedId, { project: snapshot.project, sceneId, stepIndex, exit: getSceneExitSelected() }))) select(null);
     // Only a new moment or state can take the selection away.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stateAt]);

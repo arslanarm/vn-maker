@@ -6,8 +6,9 @@ import type { AssetSource } from "../api/types";
 import { t, tp } from "../i18n";
 import { characterName, cleanAssetName, groupMoments, groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
 import { useEditor } from "../store";
-import { getSceneStepIndex, setScenePanel, setSceneExitSelected, setSceneStepIndex } from "../v2/stage";
-import { keepSelectedStep } from "./selectedStep";
+import { getSceneExitSelected, getSceneStepIndex, setScenePanel, setSceneExitSelected, setSceneStepIndex } from "../v2/stage";
+import { hotspotList, useHotspotEdit } from "../scene/hotspot-edit";
+import { keepSelectedStep, takenOffStage } from "./selectedStep";
 import type { StageClient } from "./stageProtocol";
 import type { EffectTarget } from "./effectTarget";
 import type { CameraValues } from "./cameraFrame";
@@ -140,9 +141,9 @@ export const useStage = create<StageSession>(() => ({
   shelfTab: "pictures",
 }));
 
-// The selected step always exists: every change of the open scene's steps goes
-// through here (edits, Undo, Redo, another project). An edit that wants another
-// step selected sets it right after.
+// What is selected always exists: every change of the open scene goes through
+// here (edits, Undo, Redo, another project). An edit that wants another step or
+// thing selected sets it right after.
 useEditor.subscribe((state, before) => {
   const steps = state.sceneId ? state.snapshot?.project.scenes[state.sceneId]?.steps : undefined;
   if (!steps) return;
@@ -151,8 +152,24 @@ useEditor.subscribe((state, before) => {
     if (getSceneStepIndex() >= steps.length) setSceneStepIndex(Math.max(0, steps.length - 1));
     return;
   }
-  const old = before.snapshot?.project.scenes[state.sceneId!]?.steps;
-  if (old && old !== steps) setSceneStepIndex(keepSelectedStep(old, getSceneStepIndex(), steps));
+  const sceneId = state.sceneId!;
+  const project = state.snapshot!.project;
+  const oldProject = before.snapshot?.project;
+  const old = oldProject?.scenes[sceneId];
+  if (!oldProject || !old || old === project.scenes[sceneId]) return;
+  const exit = getSceneExitSelected();
+  const index = getSceneStepIndex();
+  if (old.steps !== steps) setSceneStepIndex(keepSelectedStep(old.steps, index, steps));
+  const selected = state.visualSelectedId;
+  if (takenOffStage(selected, { project: oldProject, sceneId, stepIndex: index, exit }, { project, sceneId, stepIndex: getSceneStepIndex(), exit })) {
+    state.setVisualSelectedId(null);
+  }
+  // A zone is selected by its place in the step's list.
+  const zone = useHotspotEdit.getState();
+  if (zone.stepId && zone.index !== null) {
+    const count = (of: typeof steps) => hotspotList(of.find((step) => step.id === zone.stepId), zone.path).length;
+    if (count(old.steps) > zone.index && count(steps) <= zone.index) zone.select(zone.stepId, zone.path, null);
+  }
 });
 
 // The editor store asks whether "Play from here" may send a lead-in.

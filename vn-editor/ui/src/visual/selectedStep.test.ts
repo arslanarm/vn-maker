@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Step } from "../gen/Step";
-import { askedStep, keepSelectedStep } from "./selectedStep";
+import type { Project } from "../gen/Project";
+import { askedStep, keepSelectedStep, putHere, takenOffStage } from "./selectedStep";
 
 const show = (id: string): Step => ({ type: "show", id, character: id, expression: "calm", position: "center" });
 const line = (id: string): Step => ({ type: "line", id, text: "Hi" });
@@ -61,5 +62,55 @@ describe("what the player is asked for (#uigudbxq)", () => {
     expect(askedStep([], undefined, false)).toEqual({});
     expect(askedStep([bg], undefined, true)).toEqual({});
     expect(askedStep([bg], undefined, false)).toBeUndefined();
+  });
+});
+
+describe("the selected thing after a change (#7sqvr5up)", () => {
+  const at = (steps: Step[], index = steps.length - 1, exit = false, options: string[] = []) => ({
+    project: {
+      scenes: { s: { id: "s", steps, exit: options.length ? { type: "choice", options: options.map((text) => ({ text, target: "s" })) } : { type: "end" } } },
+    } as unknown as Project,
+    sceneId: "s",
+    stepIndex: index,
+    exit,
+  });
+  const insert = (id: string): Step => ({ type: "insert_show", id, insert: "map", asset: "map.png" }) as unknown as Step;
+  const choice = (id: string, ...labels: string[]): Step => ({ type: "choice", id, options: labels.map((label) => ({ label, then: "continue" })) }) as unknown as Step;
+
+  it("goes with a character, an insert, a line and an answer the change took out", () => {
+    expect(takenOffStage("game.sprite.mira", at([bg, show("mira")]), at([bg]))).toBe(true);
+    expect(takenOffStage("game.scene_insert.map", at([bg, insert("i")]), at([bg]))).toBe(true);
+    expect(takenOffStage("game.dialogue.text", at([line("a"), line("b")]), at([line("a")]))).toBe(true);
+    expect(takenOffStage("game.choice.1", at([choice("c", "x", "y")]), at([choice("c", "x")]))).toBe(true);
+    expect(takenOffStage("game.choice.0", at([bg, choice("c", "x")]), at([bg]))).toBe(true);
+    expect(takenOffStage("game.choice.1", at([bg], 0, true, ["x", "y"]), at([bg], 0, true, ["x"]))).toBe(true);
+  });
+
+  it("stays while the thing is there, whatever else changed", () => {
+    expect(takenOffStage("game.sprite.mira", at([bg, show("mira"), show("anna")]), at([show("mira")]))).toBe(false);
+    expect(takenOffStage("game.scene_insert.map", at([insert("i")]), at([bg, insert("i")]))).toBe(false);
+    expect(takenOffStage("game.dialogue.text", at([line("a")]), at([bg, line("a")]))).toBe(false);
+    expect(takenOffStage("game.choice.0", at([choice("c", "x", "y")]), at([choice("c", "x")]))).toBe(false);
+  });
+
+  it("leaves what was not in the scene before the change to the player: just added, or from the scene before", () => {
+    expect(takenOffStage("game.sprite.mira", at([bg]), at([bg, show("mira")]))).toBe(false);
+    expect(takenOffStage("game.sprite.mira", at([bg]), at([bg, line("a")]))).toBe(false);
+    expect(takenOffStage("game.dialogue.text", at([bg]), at([]))).toBe(false);
+    expect(takenOffStage("game.choice.2", at([choice("c", "x")]), at([choice("c", "x", "y")]))).toBe(false);
+  });
+
+  it("leaves the background, the theme's things and no selection alone", () => {
+    for (const id of [null, "game.background", "game.dialogue.box"]) expect(takenOffStage(id, at([bg]), at([]))).toBe(false);
+  });
+
+  it("is in the project already when the stage's state is still the one from before it was added", () => {
+    expect(putHere("game.sprite.mira", at([bg, show("mira")]))).toBe(true);
+    expect(putHere("game.scene_insert.map", at([insert("i")]))).toBe(true);
+    expect(putHere("game.dialogue.text", at([bg, line("a")]))).toBe(true);
+    // Another moment: the state is right, the selection goes.
+    expect(putHere("game.sprite.mira", at([bg, show("mira")], 0))).toBe(false);
+    expect(putHere("game.dialogue.text", at([line("a"), bg]))).toBe(false);
+    expect(putHere("game.dialogue.text", at([line("a")], 0, true, ["x"]))).toBe(false);
   });
 });
