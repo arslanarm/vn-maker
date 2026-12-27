@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { saveAndWait } from "./preview";
 import { everyStep, panel, showMoments } from "./v2";
 
 const stepOrder = (page: Page) =>
@@ -46,14 +47,7 @@ test("steps and choice answers reorder by dragging, and the order is saved", asy
   await page.getByTestId("stage-answer-grip-1").dragTo(page.getByTestId("stage-panel-answer-0"));
   await expect.poll(() => optionOrder(page)).toEqual(["好的 — уйти", "Say hello"]);
 
-  const save = page.getByRole("button", { name: "Save", exact: true });
-  const savedNotice = page.locator('.notice[role="status"]');
-  await expect(async () => {
-    if (!(await savedNotice.isVisible())) {
-      await save.click({ timeout: 2000 }).catch(() => {});
-    }
-    await expect(savedNotice).toContainText("Saved", { timeout: 1500 });
-  }).toPass({ timeout: 10_000 });
+  await saveAndWait(page, () => page.getByRole("button", { name: "Save", exact: true }).click());
   const saved = await page.evaluate(() => {
     const mock = (window as unknown as {
       __VN_MOCK_SAVED_PROJECT__?: () => { scenes: Record<string, { steps: { type: string }[]; exit: { options?: { text: string }[] } }> } | null;

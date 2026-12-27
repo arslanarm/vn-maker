@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { saveAndWait } from "./preview";
 import { openAllSettingsFor, searchAllSettings, themeAt } from "./design";
 import { addStep, lineField, panel, selectStepByText, showMoments } from "./v2";
 
@@ -21,8 +22,7 @@ test("open the demo, see scenes, save", async ({ page }) => {
 
   await title.fill("Rooftop revised");
   await expect(save).toBeEnabled();
-  await save.click();
-  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+  await saveAndWait(page, () => save.click());
   await expect(save).toBeDisabled();
 });
 
@@ -147,8 +147,7 @@ test("scene editor: edit a line, add a choice option, delete a step, flag and sa
   await page.getByRole("button", { name: /Problems/ }).click();
   await expect(page.getByText(/be reached from the start/i)).toBeVisible();
 
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+  await saveAndWait(page, () => page.getByRole("button", { name: "Save", exact: true }).click());
 });
 
 test("theme search and slider update the live preview", async ({ page }) => {
@@ -194,8 +193,7 @@ test("theme tab and mock preview bridge: ended, stuck and error", async ({ page 
   await all.getByTestId("all-setting-title.background_color").locator('input[type="color"]').fill("#ff0000");
   await expect.poll(() => themeAt(page, "title.background_color")).toBe("#ff0000");
   await expect(page.locator('iframe[title="player-preview"]')).toBeVisible();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+  await saveAndWait(page, () => page.getByRole("button", { name: "Save", exact: true }).click());
 
   await page.getByRole("button", { name: "Play from here" }).click();
   await expect(page.getByRole("dialog", { name: "Mock preview" })).toBeVisible();

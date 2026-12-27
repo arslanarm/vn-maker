@@ -64,10 +64,6 @@ for (const lang of ["en", "ru"] as Lang[]) {
       await (window as unknown as Win).__VN_EDITOR_STORE__.getState().save();
     }));
     await expect.poll(() => dirty(page)).toBe(false);
-    // The "Saved" banner lies over the title's new place: close it first.
-    const saved = page.locator('.notice[role="status"]');
-    await saved.getByRole("button").click();
-    await expect(saved).toHaveCount(0);
     await selectTitle(page);
     const x = page.getByLabel(`${T[lang].shift} X`, { exact: true });
     const y = page.getByLabel(`${T[lang].shift} Y`, { exact: true });

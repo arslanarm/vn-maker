@@ -57,8 +57,8 @@ export function navigateToTarget(target: FixTarget, opts: { keepTab?: boolean } 
       return true;
     case "project_folder":
       if (!opts.keepTab) {
-        if (state.api?.projectReveal) void state.api.projectReveal().catch((error: unknown) => set({ notice: errorMessage(error), noticeAutoDismiss: false }));
-        else set({ notice: "Open the project folder from the Welcome screen or your file manager.", noticeAutoDismiss: false });
+        if (state.api?.projectReveal) void state.api.projectReveal().catch((error: unknown) => set({ notice: errorMessage(error), noticeKey: null, noticeTone: "error" }));
+        else set({ notice: "Open the project folder from the Welcome screen or your file manager.", noticeKey: null, noticeTone: "info" });
       }
       return true;
     case "none":

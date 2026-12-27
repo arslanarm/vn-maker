@@ -26,6 +26,10 @@ stage; close it with **✕** to return to where you were.
 - A dot after the story's name means there are unsaved changes. The editor does
   not overwrite your project by itself: press **Save**. If the editor closes
   before you save, it offers to restore your unsaved changes next time.
+  After **Save** the bottom line says **Saved** («Сохранено»); nothing covers
+  the stage. Short notes at the top close by themselves after a few seconds
+  and let your clicks through to the stage; error messages stay until you
+  close them.
 - **Undo** is Ctrl/Cmd+Z. **Redo** is Ctrl/Cmd+Shift+Z or Ctrl+Y. Both work
   across the whole story: scenes, map, screens and styles.
 - **Play from here** starts the game from the selected moment of the open scene;

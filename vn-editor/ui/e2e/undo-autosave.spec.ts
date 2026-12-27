@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { saveAndWait } from "./preview";
 import { openAllSettingsFor, searchAllSettings, setInvalidBaseWidth } from "./design";
 import { panel, selectStep, showMoments } from "./v2";
 
@@ -380,8 +381,7 @@ test("non-undoable actions (tabs, selection, Save, asset import/delete, export t
   await page.getByLabel("Scene title").fill("Saved then undone");
   await heading(page).click();
   await expect(undo(page)).toBeEnabled();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator('.notice[role="status"]')).toContainText("Saved");
+  await saveAndWait(page, () => page.getByRole("button", { name: "Save", exact: true }).click());
   await expect(undo(page)).toBeEnabled();
   await undo(page).click();
   await expect(page.getByLabel("Scene title")).toHaveValue("Rooftop");

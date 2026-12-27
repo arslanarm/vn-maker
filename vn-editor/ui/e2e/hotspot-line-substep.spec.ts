@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { saveAndWait } from "./preview";
 import { addStep, panel } from "./v2";
 
 const TEXT = {
@@ -78,8 +79,7 @@ for (const locale of ["en", "ru"] as const) {
     await page.getByTestId("history-redo").click();
     await expect.poll(() => substep(page)).toEqual({ speaker: "mira", text: "Examine the lock" });
 
-    await page.getByRole("button", { name: text.save, exact: true }).click();
-    await expect(page.locator('.notice[role="status"]')).toContainText(text.saved);
+    await saveAndWait(page, () => page.getByRole("button", { name: text.save, exact: true }).click());
     await page.evaluate(async () => {
       await (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().openPath("demo");
     });
