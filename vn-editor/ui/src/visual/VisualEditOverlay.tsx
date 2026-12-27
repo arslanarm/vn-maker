@@ -323,6 +323,22 @@ export function VisualEditOverlay({
     };
 
     window.addEventListener("message", onMessage);
+    // A new page in the frame is a new player. Its revision counts from the
+    // start again, so it must not be held against the count of the player
+    // before it (which may have answered while the page was on its way): its
+    // answers would all be dropped and clicks would select nothing. What was
+    // asked of the old player is not answered any more.
+    const onFrameLoad = () => {
+      if (cancelled) return;
+      revision = -1;
+      for (const entry of pending.values()) {
+        window.clearTimeout(entry.timer);
+        entry.resolve(null);
+      }
+      pending.clear();
+      requestElements();
+    };
+    frame?.addEventListener("load", onFrameLoad);
     const requestCapabilities = () => {
       if (cancelled || connected) return;
       iframeRef.current?.contentWindow?.postMessage({ type: "preview_capabilities_request" }, "*");
@@ -337,6 +353,7 @@ export function VisualEditOverlay({
       cancelled = true;
       if (retry !== undefined) window.clearInterval(retry);
       window.removeEventListener("message", onMessage);
+      frame?.removeEventListener("load", onFrameLoad);
       for (const entry of pending.values()) {
         window.clearTimeout(entry.timer);
         entry.resolve(null);
