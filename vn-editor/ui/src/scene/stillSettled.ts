@@ -20,5 +20,6 @@ export function pointerMayDrag(target: { tagName?: string; closest?: (selector: 
   if (!target?.tagName) return true;
   const tag = target.tagName.toUpperCase();
   if (tag === "SELECT" || tag === "OPTION") return false;
-  return !target.closest?.("select");
+  // A stage waiting for its frames takes no press, and must get them.
+  return !target.closest?.("select") && !target.closest?.(".stage-overlay.paused");
 }

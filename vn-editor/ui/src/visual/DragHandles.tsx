@@ -1,10 +1,17 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { t } from "../i18n";
 import { RESIZE_HANDLES, useDragGesture } from "./useDragGesture";
 import { shouldShowResizeHandles, type Rect, type VisualLayout } from "./geometry";
 import type { DragElementHit, DragElementInfo } from "./overlayTypes";
 import { positionIsDefault } from "./gesture";
 import { useEditor } from "../store";
+
+const place = (rect: Rect) => ({
+  left: `${rect.x * 100}%`,
+  top: `${rect.y * 100}%`,
+  width: `${rect.w * 100}%`,
+  height: `${rect.h * 100}%`,
+});
 
 /** Handles, snap guides, drag/resize gestures, keyboard nudge and Reset
  * position for the selected visual element (Wave 8 C-editor).
@@ -41,6 +48,7 @@ export function DragHandles({
 }) {
   const drag = useDragGesture({ active, paused, element, hit, layout, others, iframeRef, onDraft, onCommit, clickThrough });
   const theme = useEditor((store) => store.snapshot?.theme);
+  const moveRef = useRef<HTMLDivElement>(null);
   const [frameSize, setFrameSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
     const measure = () => {
@@ -61,23 +69,26 @@ export function DragHandles({
     };
   }, [iframeRef, layout]);
   if (!active || !element || !hit || !layout || !(drag.canMove || drag.canResize)) return null;
-  if (paused && !drag.draftRect) return null;
+  if (paused && !drag.draftRect) {
+    // The keys go on moving it: the frame that has the focus stays for them.
+    if (!moveRef.current || document.activeElement !== moveRef.current) return null;
+    return (
+      <div className="visual-drag-root" data-element-id={element.id}>
+        <div ref={moveRef} className="visual-drag-move" style={{ ...place(hit.rect), pointerEvents: "none" }} aria-label={t("visual.dragHint")} tabIndex={0} />
+      </div>
+    );
+  }
   const rect = drag.draftRect ?? hit.rect;
   const cssW = frameSize.w > 0 ? rect.w * frameSize.w : rect.w * layout.viewport.w;
   const cssH = frameSize.h > 0 ? rect.h * frameSize.h : rect.h * layout.viewport.h;
   const showResize = shouldShowResizeHandles(drag.canResize, drag.resizing, cssW, cssH);
-  const style = {
-    left: `${rect.x * 100}%`,
-    top: `${rect.y * 100}%`,
-    width: `${rect.w * 100}%`,
-    height: `${rect.h * 100}%`,
-  };
   return (
     <div className="visual-drag-root" data-testid="visual-drag-root" data-element-id={element.id}>
       {drag.canMove && (
         <div
           className="visual-drag-move"
-          style={style}
+          ref={moveRef}
+          style={place(rect)}
           data-testid="visual-drag-move"
           aria-label={t("visual.dragHint")}
           onPointerDown={drag.startMove}

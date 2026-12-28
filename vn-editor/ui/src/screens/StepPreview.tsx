@@ -87,6 +87,12 @@ export function StepPreview({
   const [error, setError] = useState<unknown>(null);
   const [playing, setPlaying] = useState(false);
   const [hotspotViewIndex, setHotspotViewIndex] = useState(0);
+  // The theme each player was last given. What the player says of its frames
+  // counts for this theme only (#qra592sy).
+  const [slotThemes, setSlotThemes] = useState<Record<SlotId, string>>({ a: "", b: "" });
+  const slotThemesRef = useRef(slotThemes);
+  // The cards wait for the still below when only the theme went ahead of it.
+  const cardsBehind = useRef(false);
   const swapSupported = useRef(false);
   const swapCapabilities = useRef<{ max: number } | null>(null);
   const loadedAssetSignature = useRef("");
@@ -195,6 +201,43 @@ export function StepPreview({
     setSlotUrls((current) => ({ ...current, [slot]: url }));
   }
 
+  function setSlotTheme(slot: SlotId, theme: string) {
+    slotThemesRef.current = { ...slotThemesRef.current, [slot]: theme };
+    setSlotThemes(slotThemesRef.current);
+  }
+
+  /** Whether the player on the stage takes the project as it is now in place:
+   * no reload, no new slot. */
+  function swaps(): boolean {
+    return screensJson === loadedScreens.current && canHotSwap({
+      supported: swapSupported.current,
+      currentUrl: slotUrlsRef.current[visibleSlotRef.current] ?? "",
+      projectJson,
+      themeJson,
+      limit: swapCapabilities.current?.max ?? PREVIEW_SWAP_LIMIT_BYTES,
+      assetsUnchanged: loadedAssetSignature.current === previewAssetSignature(snapshot?.assets ?? []),
+    });
+  }
+
+  /** screens_json is carried too; the player rejects a changed screens snapshot
+   * and the editor reloads the iframe (screens data is immutable in the loaded
+   * bundle and menus cache its text). */
+  function swapStage() {
+    const slot = visibleSlotRef.current;
+    frameFor(slot)?.contentWindow?.postMessage(
+      {
+        type: "swap_project",
+        project_json: projectJson,
+        theme_json: themeJson,
+        screens_json: screensJson,
+        asset_credits_json: assetCreditsJson(projectJson, themeJson),
+      },
+      "*",
+    );
+    contentKey.current = `${projectJson}\n${themeJson}\n${screensJson}`;
+    setSlotTheme(slot, themeJson);
+  }
+
   /** The editing frame shows every answer of a choice, also those a condition
    * hides (`all_answers`); «Как видит игрок» shows what the game does. */
   function sendStateTo(slot: SlotId) {
@@ -280,6 +323,7 @@ export function StepPreview({
         if (swapSupported.current) {
           swapSupported.current = false;
           contentKey.current = "";
+          setSlotTheme(visibleSlotRef.current, "");
           setReloadTick((tick) => tick + 1);
         }
         return;
@@ -313,6 +357,19 @@ export function StepPreview({
       window.removeEventListener("change", up, true);
     };
   }, []);
+
+  // An edit of the theme alone goes to the player at once: until it is drawn,
+  // the frames of the dialogue box and other theme elements are old, and the
+  // stage takes no press (#qra592sy). The still below follows it as before.
+  useEffect(() => {
+    const given = slotThemesRef.current[visibleSlotRef.current];
+    if (given === themeJson || contentKey.current !== `${projectJson}\n${given}\n${screensJson}`) return;
+    if (stateForRef.current !== shownKey || !swaps()) return;
+    swapStage();
+    sendStateTo(visibleSlotRef.current);
+    cardsBehind.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [themeJson]);
 
   // Debounced (150 ms) still state. Step/scene changes only send show_state into
   // the displayed player; content/theme changes prepare one new bundle into the
@@ -448,35 +505,10 @@ export function StepPreview({
           const displayed = visibleSlotRef.current;
           const currentUrl = slotUrlsRef.current[displayed];
           const contentChanged = key !== contentKey.current || !currentUrl;
-          const screensChanged = screensJson !== loadedScreens.current;
           let nextUrl = currentUrl;
           let preloadSlot: SlotId | null = null;
-          const assetSignature = previewAssetSignature(snapshot?.assets ?? []);
-          const limit = swapCapabilities.current?.max ?? PREVIEW_SWAP_LIMIT_BYTES;
-          const hotSwap = contentChanged && !screensChanged && canHotSwap({
-            supported: swapSupported.current,
-            currentUrl: currentUrl ?? "",
-            projectJson,
-            themeJson,
-            limit,
-            assetsUnchanged: loadedAssetSignature.current === assetSignature,
-          });
-          if (contentChanged && hotSwap) {
-            // Player re-parses the snapshot in place: no reload, no new slot.
-            // screens_json is carried too; the player rejects a changed screens
-            // snapshot and the editor reloads the iframe (screens data is
-            // immutable in the loaded bundle and menus cache its text).
-            frameFor(displayed)?.contentWindow?.postMessage(
-              {
-                type: "swap_project",
-                project_json: projectJson,
-                theme_json: themeJson,
-                screens_json: screensJson,
-                asset_credits_json: assetCreditsJson(projectJson, themeJson),
-              },
-              "*",
-            );
-            contentKey.current = key;
+          if (contentChanged && swaps()) {
+            swapStage();
             stills.refresh();
           } else if (contentChanged) {
             const info = await api.previewStill({
@@ -492,17 +524,21 @@ export function StepPreview({
             // yet, so the next run has to send it.
             if (cancelled || generation.current !== seq) return;
             contentKey.current = key;
-            loadedAssetSignature.current = assetSignature;
+            loadedAssetSignature.current = previewAssetSignature(snapshot?.assets ?? []);
             loadedScreens.current = screensJson;
             nextUrl = withVisualEdit(info.url);
             if (!currentUrl) {
               preloadSlot = "a";
+              setSlotTheme("a", themeJson);
               setSlotUrl("a", nextUrl);
             } else if (nextUrl !== currentUrl) {
               preloadSlot = displayed === "a" ? "b" : "a";
+              setSlotTheme(preloadSlot, themeJson);
               setSlotUrl(preloadSlot, nextUrl);
             }
           }
+          if (!contentChanged && cardsBehind.current) stills.refresh();
+          cardsBehind.current = false;
           stateAtRef.current = next;
           stateForRef.current = shownKey;
           leadInRef.current = leadIn;
@@ -726,6 +762,7 @@ export function StepPreview({
                 choiceShown={exit || step?.type === "choice"}
                 iframeRef={visibleSlot === "a" ? frameA : frameB}
                 frameUrl={slotUrls[visibleSlot] ? `${visibleSlot}:${slotUrls[visibleSlot]}` : ""}
+                drawnTheme={slotThemes[visibleSlot]}
               />
             )}
             {effect?.kind === "camera" && !zonesShown && (

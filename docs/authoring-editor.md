@@ -120,6 +120,12 @@ keyboard, **Tab** goes from one thing to the next.
 
 #### Without a mouse
 
+After an edit that changes the look of the whole game, such as moving the
+dialogue box, the stage takes no click until it has drawn it, usually for less
+than a blink. If it takes longer, the frame is dimmed, and after a second the
+stage says **Updating preview…** (Превью обновляется…). The settings in the panel
+keep working.
+
 | Key | What it does |
 | --- | --- |
 | **Tab** / **Shift+Tab** on the stage | Selects the next or the previous thing. After the last one, **Tab** goes to its settings in the panel. |
