@@ -245,9 +245,10 @@ Open **Screens** (Экраны) on the left. For the rest of the window, see
   is saved to the project. It isn't there when **On other screen sizes** (На
   других экранах) is **Stretch to fill** (Растянуть) or **Scale with bars**
   (Вписать с полосами): both sizes look the same then.
-- **While the preview updates.** After an edit the frames on the preview may take a moment to catch up. Until then the
-  selected frame is dimmed and the preview does not react to the mouse; the settings on the right keep working. If it
-  takes longer than a second, the preview says "Updating preview…".
+- **While the preview updates** after an edit, the selected frame is dimmed and the
+  preview does not react to the mouse, usually for less than a blink. The settings
+  on the right keep working. If it takes longer than a second, the preview says
+  **Updating preview…** (Превью обновляется…).
 - **In-game** (В игре) has one more row, **Show it with** (Показать с): Normal,
   Choice, End, No quick save, Empty backlog, Nothing to skip and Toast (Обычное,
   Выбор, Конец, Нет быстрого сохранения, Пустой журнал, Нечего пропускать,
