@@ -2140,7 +2140,8 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-shell .v2-strip:has(> .v2-game-window) > .v2-strip-with { grid-column: 1 / -1; }
 .v2-game-window { display: flex; align-items: center; gap: 7px; align-self: center; font-size: 11px; color: var(--v2-mute); white-space: nowrap; }
 .v2-shell .v2-game-window .v2-segments { flex: none; flex-wrap: nowrap; }
-.v2-shell .v2-game-window .v2-segment { white-space: nowrap; font-size: 11px; }
+/* One width: the bold letters of the chosen one must not run into its edge. */
+.v2-shell .v2-game-window .v2-segment { flex: none; width: 76px; padding: 2px 0; white-space: nowrap; font-size: 11px; }
 /* Grey: violet means a change in every scene, and this changes nothing. */
 .v2-shell .v2-game-window .v2-segment[aria-checked="true"] { background: var(--v2-raise2); color: var(--v2-ink); }
 /* ---- Editor v2 R5: the stage of a scene ------------------------------- */
