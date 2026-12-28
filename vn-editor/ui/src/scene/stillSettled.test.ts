@@ -27,6 +27,10 @@ describe("the still waits only on pointers that may drag (#nxnj7eyy F3)", () => 
     expect(pointerMayDrag(element("OPTION"))).toBe(false);
     expect(pointerMayDrag(element("span", true))).toBe(false);
   });
+  it("never waits on a press the stage does not take while its frames are old (#qra592sy)", () => {
+    const pressed = { tagName: "DIV", closest: (selector: string) => (selector === ".stage-overlay.paused" ? {} : null) };
+    expect(pointerMayDrag(pressed)).toBe(false);
+  });
   it("waits on anything else, a row that may be dragged", () => {
     expect(pointerMayDrag(element("div"))).toBe(true);
     expect(pointerMayDrag(element("BUTTON"))).toBe(true);

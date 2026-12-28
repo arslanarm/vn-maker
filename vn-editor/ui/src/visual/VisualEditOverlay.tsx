@@ -19,6 +19,7 @@ import {
 } from "./protocol";
 import { loadVisualElements } from "./registry";
 import { DragHandles } from "./DragHandles";
+import { useLongPause } from "./useLongPause";
 import { commitThemePatches } from "./gesture";
 import { useSelectedPlace } from "./useSelectedPlace";
 import { visualElementLabel } from "./elementLabel";
@@ -399,14 +400,7 @@ export function VisualEditOverlay({
     setHovered(null);
   }, [paused]);
   // A long pause is explained; the first loading of a screen is not one.
-  const [longPause, setLongPause] = useState(false);
-  const paint = paused && framesFor !== 0;
-  useEffect(() => {
-    setLongPause(false);
-    if (!paint) return;
-    const timer = window.setTimeout(() => setLongPause(true), 1000);
-    return () => window.clearTimeout(timer);
-  }, [paint]);
+  const longPause = useLongPause(paused && framesFor !== 0);
 
   // Another window for the same player: it lays the screen out again a frame or
   // more later, so it is asked for its frames until it has.

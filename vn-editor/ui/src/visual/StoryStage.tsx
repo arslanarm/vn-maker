@@ -13,6 +13,7 @@ import { getSceneExitSelected, setSceneExitSelected, setSceneStepIndex, useScene
 import { swallowNextClick } from "./clickGuard";
 import { putHere } from "./selectedStep";
 import { DragHandles } from "./DragHandles";
+import { useLongPause } from "./useLongPause";
 import { useSelectedPlace } from "./useSelectedPlace";
 import { visualElementLabel } from "./elementLabel";
 import { clientToNormalized, resolveHit } from "./protocol";
@@ -52,7 +53,7 @@ import {
   type StageCamera,
   type StageGuide,
 } from "./storyPlacement";
-import type { VisualElementHit, VisualElementInfo, VisualLayout, VisualRect } from "./types";
+import type { VisualElementHit, VisualResultPayload, VisualElementInfo, VisualLayout, VisualRect } from "./types";
 
 /** Pointer travel before a press becomes a drag. */
 const DRAG_START_PX = 3;
@@ -80,7 +81,12 @@ interface Gesture {
   corner: Corner | null;
   moved: boolean;
   element: HTMLElement;
+  /** Where the character stood when this drag took it. */
+  start?: SpriteBox;
 }
+
+/** Where a thing being dragged is drawn. */
+const draftBox = (draft: Draft): VisualRect => (draft.kind === "character" ? shownRect(draft.now) : draft.now);
 
 const round = (value: number) => Math.round(value * 10000) / 10000;
 
@@ -103,6 +109,7 @@ export function StoryStage({
   choiceShown,
   iframeRef,
   frameUrl,
+  drawnTheme,
 }: {
   sceneId: string;
   stepIndex: number;
@@ -111,6 +118,8 @@ export function StoryStage({
   choiceShown: boolean;
   iframeRef: RefObject<HTMLIFrameElement>;
   frameUrl: string;
+  /** The theme the player was last given, as JSON. */
+  drawnTheme: string;
 }) {
   useI18n();
   const snapshot = useEditor((state) => state.snapshot);
@@ -128,6 +137,24 @@ export function StoryStage({
   const shelfDrag = useStage((state) => state.shelfDrag);
   const [hits, setHits] = useState<VisualElementHit[]>([]);
   const [layout, setLayout] = useState<VisualLayout | null>(null);
+  // The theme the frames belong to. After an edit of the theme they are old
+  // until the player has drawn it: a drag from them would write a wrong place,
+  // so the stage takes no press meanwhile, as on Screens (#qra592sy).
+  const [framesOf, setFramesOf] = useState<string | null>(null);
+  const theme = snapshot?.theme;
+  const themeNow = useMemo(() => JSON.stringify(theme ?? null), [theme]);
+  const paused = framesOf !== null && framesOf !== themeNow;
+  const drawnRef = useRef(drawnTheme);
+  drawnRef.current = drawnTheme;
+  // A press during a pause starts nothing, also when it ends after the pause.
+  const pressTaken = useRef(true);
+  const longPause = useLongPause(paused);
+  const takeFrames = useCallback((answer: VisualResultPayload, of: string) => {
+    if (!answer.elements) return;
+    setHits(answerHits(answer.elements));
+    if (answer.layout) setLayout(answer.layout);
+    setFramesOf(of);
+  }, []);
   const [registry, setRegistry] = useState<VisualElementInfo[]>([]);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -218,10 +245,10 @@ export function StoryStage({
     const refresh = (tries = PICTURE_TRIES) => {
       window.clearTimeout(again);
       const request = ++latest;
+      const of = drawnRef.current;
       void client.elements().then((answer) => {
         if (closed || request !== latest || answer?.screen !== "game" || !answer.elements) return;
-        setHits(answerHits(answer.elements));
-        if (answer.layout) setLayout(answer.layout);
+        takeFrames(answer, of);
         // A picture still loading has no visible part yet. Resizing from the
         // whole picture would move the feet, so ask again.
         const loading = answer.elements.some((hit) => storyTarget(hit)?.kind === "sprite" && !hit.visible_rect);
@@ -261,7 +288,25 @@ export function StoryStage({
         useStage.setState({ client: null, mode: "pending", characters: {}, dragged: null });
       }
     };
-  }, [frameUrl, iframeRef]);
+  }, [frameUrl, iframeRef, takeFrames]);
+
+  // The player has the theme of now: ask until it answers with its frames.
+  useEffect(() => {
+    if (!paused || drawnTheme !== themeNow) return;
+    let stopped = false;
+    void (async () => {
+      while (!stopped) {
+        const answer = await useStage.getState().client?.elements();
+        if (stopped) return;
+        if (answer?.screen === "game" && answer.elements) return takeFrames(answer, drawnTheme);
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+      }
+    })();
+    return () => { stopped = true; };
+  }, [paused, drawnTheme, themeNow, frameUrl, takeFrames]);
+  useEffect(() => {
+    if (paused) setHoveredId(null);
+  }, [paused]);
 
   // Choosing something on the stage closes a chip's effect.
   useEffect(() => {
@@ -465,9 +510,14 @@ export function StoryStage({
     event.preventDefault();
     overlay.current?.focus({ preventScroll: true });
     const point = pointOf(event);
-    if (!point || mode !== "live") return;
+    if (!point || mode !== "live" || paused) return;
     const corner = (event.target as HTMLElement).dataset.corner as Corner | undefined;
-    const stack = hitsAt(selectable, point.x, point.y);
+    // A thing just let go lies where it was left, whatever its last frame says.
+    const left = draftRef.current;
+    const stack = hitsAt(
+      left ? selectable.map((hit) => (hit.id === left.id ? { ...hit, rect: draftBox(left), visible_rect: undefined } : hit)) : selectable,
+      point.x, point.y,
+    ).map((hit) => selectable.find((item) => item.id === hit.id) ?? hit);
     // What is selected moves even when something lies over it.
     const target = (corner || stack.some((hit) => hit.id === selectedId)) && selected ? selected : stack[0];
     const kind = target && storyTarget(target)?.kind;
@@ -493,7 +543,7 @@ export function StoryStage({
         setHoveredId(null);
         return;
       }
-      const point = pointOf(event);
+      const point = paused ? null : pointOf(event);
       setHoveredId(point ? hitsAt(selectable, point.x, point.y)[0]?.id ?? null : null);
       return;
     }
@@ -510,10 +560,9 @@ export function StoryStage({
     const target = storyTarget(current.target);
     const client = useStage.getState().client;
     if (target?.kind === "sprite") {
-      const before = draftRef.current;
-      const start = before?.kind === "character" ? before.start : currentCharacter(target.character)?.box;
+      if (!current.start) loadGhost(target.character);
+      const start = current.start ??= currentCharacter(target.character)?.box;
       if (!start) return;
-      if (!before) loadGhost(target.character);
       const settings = { stage, off: event.altKey };
       const moved = current.corner
         ? resizeCharacter(start, current.corner, delta, { ...settings, otherScales: otherScales(target.character) })
@@ -529,9 +578,11 @@ export function StoryStage({
       });
       void client?.patch({ sprites: { [target.character]: moved.placement } });
     } else if (target?.kind === "insert") {
-      const from = insertPosition(current.target);
+      // From where the project has it: the frame can be of a drag before.
+      const known = insertPosition(current.target);
+      const from = stateInsert(target.insert) ?? known;
       const at = { x: insertLimit(from.x + delta.x), y: insertLimit(from.y + delta.y) };
-      const rect = current.target.rect;
+      const rect = { ...current.target.rect, x: current.target.rect.x + from.x - known.x, y: current.target.rect.y + from.y - known.y };
       showDraft({
         kind: "insert",
         id: current.target.id,
@@ -550,7 +601,11 @@ export function StoryStage({
     if (!current || current.pointerId !== event.pointerId) return;
     gesture.current = null;
     const done = draftRef.current;
-    if (!current.moved) return;
+    if (!current.moved) {
+      // The press stopped the drag before it from settling.
+      if (done) void settle(undefined);
+      return;
+    }
     swallowNextClick();
     if (done?.kind === "character") void settle(moveCharacter(done.character, done.now.placement));
     else if (done?.kind === "insert") void settle(moveInsert(done.insert, done.at));
@@ -559,9 +614,10 @@ export function StoryStage({
   /** Keep the draft on screen until the player reports the new places. */
   async function settle(drawn: Promise<unknown> | undefined) {
     await drawn;
+    const of = drawnRef.current;
     const answer = await useStage.getState().client?.elements();
     if (gesture.current) return;
-    if (answer?.elements) setHits(answerHits(answer.elements));
+    if (answer?.elements) takeFrames(answer, of);
     showDraft(null);
   }
 
@@ -590,7 +646,7 @@ export function StoryStage({
   });
 
   function onClick(event: React.MouseEvent<HTMLDivElement>) {
-    if ((event.target as HTMLElement).closest(`button, ${OWN_CONTROLS}`)) return;
+    if (!pressTaken.current || (event.target as HTMLElement).closest(`button, ${OWN_CONTROLS}`)) return;
     const point = pointOf(event);
     if (!point) return;
     const stage = size();
@@ -945,7 +1001,7 @@ export function StoryStage({
 
   // ---- drawing -------------------------------------------------------------
 
-  const draftRect = draft ? (draft.kind === "character" ? shownRect(draft.now) : draft.now) : null;
+  const draftRect = draft ? draftBox(draft) : null;
   const outline = (hit: VisualElementHit, kind: "hover" | "selected") => {
     const rect = kind === "selected" && draft?.id === hit.id && draftRect ? draftRect : outlineRect(hit);
     const reach: Reach = reachOf(hit);
@@ -962,7 +1018,7 @@ export function StoryStage({
         >
           {labelOf(hit)}
         </span>
-        {kind === "selected" && mode === "live" && storyTarget(hit)?.kind === "sprite" &&
+        {kind === "selected" && mode === "live" && (!paused || draft) && storyTarget(hit)?.kind === "sprite" &&
           CORNERS.map((corner) => (
             <i key={corner} className={`stage-corner ${corner}`} data-corner={corner} data-testid={`stage-corner-${corner}`} />
           ))}
@@ -975,15 +1031,17 @@ export function StoryStage({
   return (
     <div
       ref={overlay}
-      className={`stage-overlay${draft ? " dragging" : ""}`}
+      className={`stage-overlay${draft ? " dragging" : ""}${paused ? " paused" : ""}`}
       role="group"
       tabIndex={0}
       aria-label={t("stage.label")}
       aria-description={t("stage.keys")}
       data-testid="story-stage"
       data-stage-mode={mode}
+      data-stage-frames={paused ? "waiting" : "ready"}
       data-stage-items={selectable.length}
       data-pictures={hits.some((hit) => storyTarget(hit)?.kind === "sprite" && !hit.visible_rect) ? "loading" : "ready"}
+      onPointerDownCapture={() => { pressTaken.current = !paused; }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -1042,9 +1100,13 @@ export function StoryStage({
           {draft.resizing ? `${Math.round(place.scale * 100)}%` : `↔ ${Math.round(place.x * 100)}%  ↕ ${Math.round(place.y * 100)}%`}
         </span>
       )}
+      {longPause && (
+        <div className="visual-note" role="status" data-testid="stage-updating">{t("visual.updating")}</div>
+      )}
       {selected && selectedInfo && (
         <DragHandles
           active
+          paused={paused}
           clickThrough
           element={selectedInfo}
           hit={selected}
