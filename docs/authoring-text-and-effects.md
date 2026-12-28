@@ -98,7 +98,8 @@ Select a Line step and choose **Caption** instead of the dialogue box.
   pressing **H** or clicking while hidden brings the caption back without
   advancing. A caption hides automatically when a choice appears.
 - The backlog lists captions as narration and keeps their styles (motion tags
-  are shown still).
+  are shown still). Every line of the story is shown there whole: long text
+  wraps inside the screen and follows the player's text scale.
 - Saves do not store caption settings; on load the caption style is taken from
   the project step, so changing a caption style updates existing saves.
 - Caption text is included in font subsetting for the caption style's font, so

@@ -38,6 +38,7 @@ pub mod toast;
 #[cfg(feature = "runtime")]
 mod animation;
 pub mod audio;
+pub mod backlog;
 pub mod blur;
 pub mod effects;
 pub mod element_transitions;

@@ -724,7 +724,7 @@ async fn run_loaded(
             hotspots_ui::reset_cursor();
             menu_input(
                 menu,
-                story.backlog().len(),
+                story.backlog(),
                 &theme,
                 &layout,
                 &fonts,
@@ -1768,7 +1768,7 @@ enum Menu {
         back: Back,
     },
     Backlog {
-        scroll: usize,
+        scroll: crate::backlog::Position,
         back: Back,
     },
     Settings {
@@ -2017,7 +2017,7 @@ fn preview_menu(
         }
         PreviewScreen::Pause => Menu::Pause { selected: 0 },
         PreviewScreen::Backlog => Menu::Backlog {
-            scroll: 0,
+            scroll: crate::backlog::Position::default(),
             back: Back::Title,
         },
     })
@@ -2311,7 +2311,7 @@ fn should_skip(ctrl_held: bool, skip_unread: bool, was_seen: bool) -> bool {
 #[allow(clippy::too_many_arguments)]
 fn menu_input(
     menu: &mut Menu,
-    backlog_len: usize,
+    backlog: &[BacklogLine],
     theme: &Theme,
     layout: &UiLayout,
     fonts: &FontRoles,
@@ -2517,28 +2517,31 @@ fn menu_input(
             {
                 return Intent::CloseMenu;
             }
-            let visible = backlog_visible_lines(theme, layout);
-            let max_scroll = backlog_len.saturating_sub(visible);
-            let mut delta = 0;
+            let mut steps = 0;
             if is_key_pressed(KeyCode::Up) {
-                delta -= 1;
+                steps -= 1;
             }
             if is_key_pressed(KeyCode::Down) {
-                delta += 1;
-            }
-            if is_key_pressed(KeyCode::PageUp) {
-                delta -= visible as i32;
-            }
-            if is_key_pressed(KeyCode::PageDown) {
-                delta += visible as i32;
+                steps += 1;
             }
             let (_, wheel) = mouse_wheel();
             if wheel.abs() > 0.0 {
-                delta -= wheel as i32;
+                steps -= wheel as i32;
             }
-            if delta != 0 {
-                let next = (*scroll as i32 + delta).clamp(0, max_scroll as i32) as usize;
-                *scroll = next;
+            let mut pages = Vec::new();
+            if is_key_pressed(KeyCode::PageUp) {
+                pages.push(false);
+            }
+            if is_key_pressed(KeyCode::PageDown) {
+                pages.push(true);
+            }
+            if steps != 0 || !pages.is_empty() {
+                let story_layout = layout.scaled(settings.text_scale);
+                let mut window = backlog_window(backlog, theme, fonts, layout, &story_layout);
+                *scroll = window.scroll(*scroll, steps);
+                for down in pages {
+                    *scroll = window.page(*scroll, down);
+                }
             }
             Intent::None
         }
@@ -3992,12 +3995,10 @@ fn apply<'a>(
             set_menu(ui, menu);
         }
         Intent::OpenBacklog(back) => {
-            let visible = backlog_visible_lines(theme, layout);
-            let len = story.backlog().len();
             set_menu(
                 ui,
                 Some(Menu::Backlog {
-                    scroll: len.saturating_sub(visible),
+                    scroll: crate::backlog::Position::END,
                     back,
                 }),
             );
@@ -7687,6 +7688,7 @@ fn draw_menu(
                 *scroll,
                 fonts,
                 theme,
+                layout,
                 &story_layout,
                 bundle,
                 textures,
@@ -13433,6 +13435,8 @@ fn draw_slot_grid_cards(
             textures,
         );
     }
+    let color = theme_color(&theme.menus.button.text.color);
+    draw_slot_scroll_bar(&rects, scroll, slots.len(), color, layout);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -13794,7 +13798,37 @@ fn draw_slots_overlay(
     draw_menu_chrome_front(theme, fonts, layout, bundle, textures);
 }
 
-/// Shows that the list has more slots and where they are. Not a control.
+/// The frame around all slots on the screen.
+fn frame_of(rects: &[Rect]) -> Option<Area> {
+    let all = rects
+        .iter()
+        .copied()
+        .reduce(|frame, rect| frame.combine_with(rect))?;
+    Some(Area {
+        x: all.x,
+        y: all.y,
+        w: all.w,
+        h: all.h,
+    })
+}
+
+/// Track and thumb of the bar that shows there are more slots than fit.
+fn slot_scroll_bar(
+    rects: &[Rect],
+    scroll: usize,
+    count: usize,
+    layout: &UiLayout,
+) -> Option<(Area, Area)> {
+    let size = crate::slot_list::BarSize {
+        gap: layout.w(8.0),
+        width: layout.w(4.0),
+        min_thumb: layout.h(24.0),
+    };
+    let slots = frame_of(rects)?;
+    crate::slot_list::scroll_bar(slots, layout.area, scroll, rects.len(), count, size)
+}
+
+/// Shows that there are more slots and where they are. Not a control.
 fn draw_slot_scroll_bar(
     rects: &[Rect],
     scroll: usize,
@@ -13802,22 +13836,7 @@ fn draw_slot_scroll_bar(
     color: Color,
     layout: &UiLayout,
 ) {
-    let (Some(first), Some(last)) = (rects.first(), rects.last()) else {
-        return;
-    };
-    let list = Area {
-        x: first.x,
-        y: first.y,
-        w: first.w,
-        h: last.y + last.h - first.y,
-    };
-    let size = crate::slot_list::BarSize {
-        gap: layout.w(8.0),
-        width: layout.w(4.0),
-        min_thumb: layout.h(24.0),
-    };
-    let bar = crate::slot_list::scroll_bar(list, layout.area, scroll, rects.len(), count, size);
-    let Some((track, thumb)) = bar else {
+    let Some((track, thumb)) = slot_scroll_bar(rects, scroll, count, layout) else {
         return;
     };
     for (part, opacity) in [(track, 0.25), (thumb, 0.7)] {
@@ -15297,12 +15316,73 @@ fn draw_status_indicators(
     );
 }
 
+const BACKLOG_TEXT_SIZE: f64 = 22.0;
+
+fn backlog_text_x(layout: &UiLayout) -> f32 {
+    layout.area.x + layout.w(BOX_MARGIN as f64 + 8.0)
+}
+
+/// A History entry's text in lines. The right margin equals the left one.
+fn backlog_lines(
+    line: &BacklogLine,
+    fonts: &FontRoles,
+    layout: &UiLayout,
+) -> Vec<crate::rich_layout::LaidLine> {
+    let margin = backlog_text_x(layout) - layout.area.x;
+    crate::rich_layout::layout(
+        &line.text,
+        1.0,
+        layout.font_size(BACKLOG_TEXT_SIZE) as f32,
+        (layout.area.w - margin * 2.0).max(100.0),
+        |ch, glyph, size| {
+            let (font, _, _) =
+                fonts.resolve_rich(vn_core::theme::FontRole::Dialogue, glyph.bold, glyph.italic);
+            let mut buf = [0u8; 4];
+            measure_text(ch.encode_utf8(&mut buf), Some(font), size as u16, 1.0).width
+        },
+    )
+    .lines
+}
+
+/// Which History entries are where, for input and drawing alike. `scaled`
+/// has the player's text scale, `layout` doesn't.
+fn backlog_window<'a>(
+    backlog: &'a [BacklogLine],
+    theme: &Theme,
+    fonts: &'a FontRoles,
+    layout: &UiLayout,
+    scaled: &'a UiLayout,
+) -> crate::backlog::Window<impl FnMut(usize) -> Vec<f32> + 'a> {
+    let letters = scaled.font_size(BACKLOG_TEXT_SIZE) as f32;
+    let line_spacing = match theme.dialogue.mode {
+        DialogueMode::Adv => theme.dialogue.adv.text_style.line_spacing,
+        _ => theme.dialogue.text.line_spacing,
+    };
+    let metrics = crate::backlog::Metrics::new(
+        layout.area.h * 0.72,
+        layout.h(1.0),
+        layout.font_size(BACKLOG_TEXT_SIZE) as f32,
+        letters,
+        layout.h(line_spacing),
+    );
+    crate::backlog::Window::new(metrics, backlog.len(), move |entry| {
+        backlog_lines(&backlog[entry], fonts, scaled)
+            .iter()
+            .map(|line| {
+                let percent = line.glyphs.iter().map(|glyph| glyph.size_percent as f32);
+                letters * percent.fold(0.0, f32::max) / 100.0
+            })
+            .collect()
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_backlog(
     story: &Story,
-    scroll: usize,
+    scroll: crate::backlog::Position,
     fonts: &FontRoles,
     theme: &Theme,
+    plain_layout: &UiLayout,
     layout: &UiLayout,
     bundle: &Bundle,
     textures: &mut Textures,
@@ -15332,15 +15412,14 @@ fn draw_backlog(
         layout.area.y + layout.area.h * 0.1,
     );
 
-    let visible = backlog_visible_lines(theme, layout);
-    let lines = story.backlog();
-    let start = scroll.min(lines.len().saturating_sub(visible));
-    let line_size = layout.font_size(22.0);
-    let step = layout.h(62.0);
-    let name_gap = layout.h(26.0);
-    let text_x = layout.area.x + layout.w(BOX_MARGIN as f64 + 8.0);
-    let mut y = layout.area.y + layout.area.h * 0.18;
-    for line in lines.iter().skip(start).take(visible) {
+    let backlog = story.backlog();
+    let mut window = backlog_window(backlog, theme, fonts, plain_layout, layout);
+    let line_size = layout.font_size(BACKLOG_TEXT_SIZE);
+    let text_x = backlog_text_x(layout);
+    let top = layout.area.y + layout.area.h * 0.18;
+    for shown in window.shown(scroll) {
+        let line = &backlog[shown.entry];
+        let y = top + shown.y;
         let (name, color) = match &line.speaker_name {
             Some(name) => (
                 name.clone(),
@@ -15364,45 +15443,30 @@ fn draw_backlog(
                 },
             );
         }
-        let laid = crate::rich_layout::layout(
-            &line.text,
-            1.0,
-            line_size as f32,
-            (layout.area.w * 0.8).max(100.0),
-            |ch, _g, sz| {
-                let mut buf = [0u8; 4];
-                measure_text(ch.encode_utf8(&mut buf), Some(line_font), sz as u16, 1.0).width
-            },
-        );
-        let mut x = text_x;
-        let mut seen = 0usize;
-        'outer: for laid_line in &laid.lines {
+        let laid = backlog_lines(line, fonts, layout);
+        let laid = &laid[shown.lines.clone()];
+        let baselines = window.baselines(shown.entry, shown.lines);
+        for (laid_line, baseline) in laid.iter().zip(baselines) {
+            let line_y = y + baseline;
+            let mut x = text_x;
             let mut gi = 0usize;
             while gi < laid_line.glyphs.len() {
                 let glyph = &laid_line.glyphs[gi];
-                if seen >= 90 {
-                    break 'outer;
+                if let Some((next, advance)) = try_draw_italic_run(
+                    &laid_line.glyphs,
+                    gi,
+                    line_size as f32,
+                    WHITE,
+                    vn_core::theme::FontRole::Dialogue,
+                    fonts,
+                    x,
+                    line_y,
+                    usize::MAX,
+                ) {
+                    x += advance;
+                    gi = next;
+                    continue;
                 }
-                let run_len = crate::rich_layout::italic_run_len(&laid_line.glyphs, gi);
-                if seen + run_len <= 90 {
-                    if let Some((next, advance)) = try_draw_italic_run(
-                        &laid_line.glyphs,
-                        gi,
-                        line_size as f32,
-                        WHITE,
-                        vn_core::theme::FontRole::Dialogue,
-                        fonts,
-                        x,
-                        y + name_gap,
-                        usize::MAX,
-                    ) {
-                        seen += next - gi;
-                        x += advance;
-                        gi = next;
-                        continue;
-                    }
-                }
-                seen += 1;
                 let size = line_size as f32 * glyph.size_percent as f32 / 100.0;
                 let color = glyph.color.as_deref().map(theme_color).unwrap_or(WHITE);
                 let (gfont, faux_bold, faux_italic) = fonts.resolve_rich(
@@ -15418,7 +15482,7 @@ fn draw_backlog(
                     size,
                     color,
                     x,
-                    y + name_gap,
+                    line_y,
                     faux_bold,
                     faux_italic,
                     None,
@@ -15429,7 +15493,7 @@ fn draw_backlog(
                 if glyph.underline {
                     draw_rectangle(
                         x,
-                        y + name_gap + size * 0.12,
+                        line_y + size * 0.12,
                         advance,
                         (size * 0.06).max(1.0),
                         color,
@@ -15438,7 +15502,7 @@ fn draw_backlog(
                 if glyph.strike {
                     draw_rectangle(
                         x,
-                        y + name_gap - size * 0.32,
+                        line_y - size * 0.32,
                         advance,
                         (size * 0.06).max(1.0),
                         color,
@@ -15448,7 +15512,6 @@ fn draw_backlog(
                 gi += 1;
             }
         }
-        y += step;
     }
 
     draw_menu_text(
@@ -15726,12 +15789,6 @@ fn mouse_position_opt() -> Option<(f32, f32)> {
     } else {
         None
     }
-}
-
-fn backlog_visible_lines(theme: &Theme, layout: &UiLayout) -> usize {
-    let _ = theme;
-    let step = layout.h(62.0).max(1.0);
-    (((layout.area.h * 0.72) / step).floor() as usize).max(1)
 }
 
 // ---------------------------------------------------------------------------
@@ -17805,6 +17862,48 @@ mod tests {
             let (rects, _) = save_places(&theme, 1280.0, 600.0, false);
             assert_eq!((rects.len(), rects[0].y), (7, 82.0));
         }
+    }
+
+    #[test]
+    fn a_slot_grid_shows_a_bar_only_when_there_are_more_slots() {
+        let layout = UiLayout::new(&Theme::default(), 1280.0, 720.0);
+        let mut theme = Theme::default();
+        theme.save_slots.layout = SaveLayout::Grid;
+        theme.save_slots.grid.columns = 3;
+        theme.save_slots.grid.rows = 2;
+        let no_room = MenuRoom::default();
+        let rects = slot_rects(&theme, &layout, 9, &no_room);
+        assert_eq!(rects.len(), 6);
+        // More slots never move the cells.
+        assert_eq!(rects, slot_rects(&theme, &layout, 6, &no_room));
+        assert_eq!(slot_scroll_bar(&rects, 0, 6, &layout), None);
+
+        let right = rects[2].x + rects[2].w;
+        let (track, thumb) = slot_scroll_bar(&rects, 3, 9, &layout).unwrap();
+        assert_eq!((track.x, track.y), (right + 8.0, rects[0].y));
+        assert_eq!(track.h, rects[5].y + rects[5].h - rects[0].y);
+        assert!((thumb.y + thumb.h - track.y - track.h).abs() < 0.01);
+
+        // The last row may be shorter: the bar still stands beside all cells.
+        let short = slot_scroll_bar(&rects[..4], 0, 9, &layout).unwrap().0;
+        assert_eq!(short.x, right + 8.0);
+    }
+
+    #[test]
+    fn the_bar_of_a_grid_at_the_screen_edge_stays_on_the_screen() {
+        let layout = UiLayout::new(&Theme::default(), 1280.0, 720.0);
+        let mut theme = Theme::default();
+        theme.save_slots.layout = SaveLayout::Grid;
+        theme.save_slots.grid.rows = 2;
+        theme.save_slots.grid_positioning = Some(vn_core::theme::Positioning {
+            anchor: vn_core::theme::DecorationAnchor::CenterRight,
+            ..Default::default()
+        });
+        let rects = slot_rects(&theme, &layout, 60, &MenuRoom::default());
+        let slots = frame_of(&rects).unwrap();
+        assert!((slots.x + slots.w - 1280.0).abs() < 0.01);
+        let (track, _) = slot_scroll_bar(&rects, 0, 60, &layout).unwrap();
+        assert!((track.x + track.w - 1280.0).abs() < 0.01);
     }
 
     #[test]
