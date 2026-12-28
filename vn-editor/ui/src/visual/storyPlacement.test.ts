@@ -4,6 +4,7 @@ import {
   clampPlacement,
   dragCharacter,
   dropPlacement,
+  freeUsualX,
   newCharacterBox,
   screenToStage,
   nudgePlacement,
@@ -154,5 +155,35 @@ describe("dropping", () => {
     const plain = { zoom: 1, background: null };
     expect(dropPlacement({ x: 0.51, y: 0.2 }, plain, { stage })).toEqual(usual);
     expect(dropPlacement({ x: 0.65, y: 0.2 }, plain, { stage })).toEqual({ ...usual, x: 0.65 });
+  });
+});
+
+describe("a free usual place", () => {
+  it("fills the centre, then the right, then the left", () => {
+    expect(freeUsualX([])).toBe(0.5);
+    expect(freeUsualX([0.5])).toBe(0.82);
+    expect(freeUsualX([0.82])).toBe(0.5);
+    expect(freeUsualX([0.18])).toBe(0.5);
+    expect(freeUsualX([0.5, 0.82])).toBe(0.18);
+    expect(freeUsualX([0.5, 0.18])).toBe(0.82);
+  });
+
+  it("shares the place with the fewest characters when all are taken", () => {
+    expect(freeUsualX([0.18, 0.5, 0.82])).toBe(0.5);
+    expect(freeUsualX([0.18, 0.5, 0.5, 0.82])).toBe(0.82);
+    expect(freeUsualX([0.18, 0.5, 0.5, 0.82, 0.82])).toBe(0.18);
+  });
+
+  it("counts a character placed by hand at the usual place it is nearest to", () => {
+    expect(freeUsualX([0.35])).toBe(0.82);
+    expect(freeUsualX([0.33])).toBe(0.5);
+    expect(freeUsualX([0.65])).toBe(0.82);
+    expect(freeUsualX([0.67])).toBe(0.5);
+    expect(freeUsualX([0.5, 0.67])).toBe(0.18);
+  });
+
+  it("does not count one at the very edge or off the stage", () => {
+    expect(freeUsualX([0.5, 0.99])).toBe(0.82);
+    expect(freeUsualX([0.5, 0.82, 0.01, -0.2])).toBe(0.18);
   });
 });

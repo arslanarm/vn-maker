@@ -9,7 +9,7 @@ import { groupMoments, isWaitStep, momentForStep } from "../scene/moments";
 import { SPRITE_DEFAULT_SCALE, SPRITE_DEFAULT_Y } from "../scene/spriteLimits";
 import { characterForPicture, type PictureUse } from "./pictureUse";
 import type { Placement } from "./storyPlacement";
-import { USUAL_X } from "./storyPlacement";
+import { freeUsualX, USUAL_PLACE, USUAL_X } from "./storyPlacement";
 import type { VisualElementHit, VisualRect } from "./types";
 
 type ShowStep = Extract<Step, { type: "show" }>;
@@ -139,6 +139,43 @@ export function charactersAt(project: Project, sceneId: string, stepIndex: numbe
     else if (step.type === "hide") shown.delete(step.character);
   }
   return [...shown];
+}
+
+/** Everyone on the stage at this step and where they stand, with those who came
+ * over from the scenes leading in (`leadIn`, oldest first). */
+function standingAt(project: Project, sceneId: string, stepIndex: number, leadIn: readonly string[]): Map<string, Placement> {
+  const played = [
+    ...leadIn.flatMap((scene) => project.scenes[scene]?.steps ?? []),
+    ...(project.scenes[sceneId]?.steps ?? []).slice(0, stepIndex + 1),
+  ];
+  const standing = new Map<string, Placement>();
+  for (const step of played) {
+    if (step.type === "show") {
+      standing.set(step.character, { ...positionPoint(step.position), scale: step.scale ?? SPRITE_DEFAULT_SCALE });
+    } else if (step.type === "hide") standing.delete(step.character);
+  }
+  return standing;
+}
+
+/** Where a character goes when nobody pointed at a place (a click on the
+ * shelf). One who is on the stage stays put, only the picture changes; a new
+ * one takes a free usual place. */
+export function placeWithoutPointing(
+  project: Project,
+  sceneId: string,
+  stepIndex: number,
+  character: string,
+  leadIn: readonly string[] = [],
+): Placement {
+  const steps = project.scenes[sceneId]?.steps ?? [];
+  const moments = groupMoments(steps);
+  // The new step goes after all that the moment sets up, so those who come in
+  // later in the same moment are on the stage with it.
+  const seen = Math.max(stepIndex, setupEnd(steps, moments[momentForStep(moments, stepIndex)]) - 1);
+  const standing = standingAt(project, sceneId, seen, leadIn);
+  const own = standingAt(project, sceneId, stepIndex, leadIn).get(character) ?? standing.get(character);
+  if (own) return own;
+  return { ...USUAL_PLACE, x: freeUsualX([...standing.values()].map((place) => place.x)) };
 }
 
 export interface SceneEdit {

@@ -1121,7 +1121,7 @@ function ShelfTile({ tile }: { tile: Tile }) {
   }
 
   /** On the stage: a picture as the label said, anything else as it is. */
-  function put(place: Placement, shift: boolean, guess: import("./pictureUse").PictureUse | null) {
+  function put(place: Placement | null, shift: boolean, guess: import("./pictureUse").PictureUse | null) {
     const item = tile.item;
     if (item.kind !== "picture") {
       addFromShelf(item, place);
@@ -1149,7 +1149,7 @@ function ShelfTile({ tile }: { tile: Tile }) {
       onPointerUp={onPointerUp}
       onPointerCancel={stop}
       onDragStart={(event) => event.preventDefault()}
-      onClick={(event) => put(USUAL_PLACE, event.shiftKey, null)}
+      onClick={(event) => put(null, event.shiftKey, null)}
     >
       {tile.thumb ? <AssetThumb asset={tile.thumb} lazy /> : <span className="shelf-note" aria-hidden="true">♪</span>}
       <span>{tile.name}</span>
