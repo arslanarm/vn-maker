@@ -25,6 +25,7 @@ import { visualElementLabel } from "./elementLabel";
 import { VisualPopover } from "./VisualPopover";
 import { helpRowAtPoint, helpRowIndex, itemAtPoint, itemIndex } from "../scene/helpRow";
 import { isListItemElement } from "./listItem";
+import { stills } from "./stills";
 import type {
   VisualElementHit,
   VisualElementInfo,
@@ -136,6 +137,7 @@ export function VisualEditOverlay({
   state,
   suppressReveal = false,
   suppressPopover = false,
+  gameWindow = "",
 }: {
   active: boolean;
   iframeRef: RefObject<HTMLIFrameElement>;
@@ -144,6 +146,8 @@ export function VisualEditOverlay({
   state: string;
   suppressReveal?: boolean;
   suppressPopover?: boolean;
+  /** The window the preview gives the player; another one moves every frame. */
+  gameWindow?: string;
 }) {
   useI18n();
   const snapshot = useEditor((store) => store.snapshot);
@@ -382,6 +386,30 @@ export function VisualEditOverlay({
       sendRef.current = null;
     };
   }, [active, frameVersion, screen, state, iframeRef]);
+
+  // Another window for the same player: it lays the screen out again a frame or
+  // more later, so it is asked for its frames until it has.
+  const shownWindow = useRef(gameWindow);
+  useEffect(() => {
+    if (shownWindow.current === gameWindow) return;
+    shownWindow.current = gameWindow;
+    const before = layoutRef.current?.viewport.w;
+    let stopped = false;
+    void (async () => {
+      for (let tries = 0; !stopped && tries < 100; tries += 1) {
+        const result = await sendRef.current?.("elements");
+        if (!stopped && result?.op === "elements" && result.layout && result.layout.viewport.w !== before) {
+          setLayout(result.layout);
+          if (result.elements) setRects(result.elements);
+          // This player draws the cards too: they show the same window.
+          stills.refresh();
+          return;
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 100));
+      }
+    })();
+    return () => { stopped = true; };
+  }, [gameWindow]);
 
   useEffect(() => {
     rectsRef.current = rects;

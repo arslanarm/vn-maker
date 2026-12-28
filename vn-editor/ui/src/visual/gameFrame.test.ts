@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gameFrame, stageFrame } from "./gameFrame";
+import { GAME_WINDOWS, gameWindowMatters } from "./gameWindow";
 
 describe("the player's window in the preview (#t7xs49sz)", () => {
   it("is the game's window, scaled to the stage, when sizes are in screen pixels", () => {
@@ -32,5 +33,25 @@ describe("the player's window in the preview (#t7xs49sz)", () => {
 
   it("takes the window as a parameter", () => {
     expect(gameFrame({ width: 960, height: 540 }, "native", { width: 1920, height: 1080 })).toEqual({ width: 1920, height: 1080, scaleX: 0.5, scaleY: 0.5 });
+  });
+});
+
+describe("the window Screens shows the game in (#rsgdsygx)", () => {
+  it("fills the same stage at both sizes", () => {
+    for (const { width, height } of Object.values(GAME_WINDOWS)) {
+      const frame = gameFrame({ width: 957, height: 538 }, "native", { width, height })!;
+      expect([frame.width, frame.height]).toEqual([width, height]);
+      expect(frame.width * frame.scaleX).toBeCloseTo(957, 6);
+      expect(frame.height * frame.scaleY).toBeCloseTo(538, 6);
+    }
+  });
+
+  it("is a choice only when sizes are in screen pixels", () => {
+    const theme = (scaling?: string) => ({ screen: scaling ? { scaling } : undefined }) as never;
+    expect(gameWindowMatters(null)).toBe(true);
+    expect(gameWindowMatters(theme())).toBe(true);
+    expect(gameWindowMatters(theme("native"))).toBe(true);
+    expect(gameWindowMatters(theme("stretch"))).toBe(false);
+    expect(gameWindowMatters(theme("fit"))).toBe(false);
   });
 });

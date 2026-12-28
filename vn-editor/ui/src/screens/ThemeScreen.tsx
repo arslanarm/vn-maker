@@ -3,6 +3,7 @@ import type { Theme } from "../api/types";
 import { t } from "../i18n";
 import { useEditor } from "../store";
 import { ScreenPreview } from "./ScreenPreview";
+import { useGameWindow } from "../visual/gameWindow";
 import { StagePortal, useThemeGameState, useThemeScreen, useThemeStylePreview } from "../v2/stage";
 import { ScreensContentScreen } from "./ScreensContentScreen";
 import { StyleGallery } from "../styles/StyleGallery";
@@ -456,6 +457,8 @@ export function ThemeScreen() {
   }, [theme]);
 
 
+  const gameWindow = useGameWindow((state) => state.size);
+
   function replaceTheme(next: Theme) {
     themeRef.current = next;
     setTheme(next);
@@ -524,6 +527,7 @@ export function ThemeScreen() {
             onScreen={setPreviewScreen}
             onGameState={setGameState}
             hidePickers
+            gameWindow={gameWindow}
           />
         </div></StagePortal>
       </div>
@@ -551,6 +555,7 @@ export function ThemeScreen() {
             onScreen={setPreviewScreen}
             onGameState={setGameState}
             hidePickers
+            gameWindow={gameWindow}
           />
         </div></StagePortal>
       </div>
@@ -623,6 +628,7 @@ export function ThemeScreen() {
           onScreen={setPreviewScreen}
           onGameState={setGameState}
           hidePickers
+          gameWindow={gameWindow}
         />
       </div></StagePortal>
     </div>

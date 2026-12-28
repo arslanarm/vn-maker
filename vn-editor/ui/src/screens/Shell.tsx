@@ -24,6 +24,7 @@ import { ProjectScreen } from "./ProjectScreen";
 import { SceneEditor } from "./SceneEditor";
 import { ThemeScreen } from "./ThemeScreen";
 import { ScreenPreview } from "./ScreenPreview";
+import { GameWindowSwitch } from "./GameWindowSwitch";
 import { ScreenCards } from "./ScreenCards";
 import { stills } from "../visual/stills";
 import { importToShelf, openEffect, openEnding, takePendingOpen, useStage } from "../visual/stageSession";
@@ -680,6 +681,7 @@ export function Shell() {
                         onSelect={setThemeScreen}
                         testIds
                       />
+                      {tab === "theme" && <GameWindowSwitch />}
                       {tab === "theme" && themeScreen === "game" && (
                         <div className="v2-strip-with" data-testid="show-it-with">
                           <span>{t("shell.showItWith")}</span>
