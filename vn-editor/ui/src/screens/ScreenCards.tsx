@@ -79,8 +79,23 @@ export function ScreenCards({ selected, state, label, onSelect, testIds = false 
   };
   // Tab scrolls a card into view after focusing it: the picture moves along.
   const follow = () => setHover((now) => now && { ...now, at: now.element.getBoundingClientRect() });
+  // An ordinary mouse wheel only turns up and down; the cards lie in one row.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = row.current;
+    if (!element) return;
+    const onWheel = (event: WheelEvent) => {
+      if (event.deltaX || event.shiftKey || event.ctrlKey) return;
+      const before = element.scrollLeft;
+      element.scrollLeft += event.deltaY;
+      if (element.scrollLeft !== before) event.preventDefault();
+    };
+    // React's own wheel listener is passive and could not keep the page still.
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => element.removeEventListener("wheel", onWheel);
+  }, []);
   return (
-    <div className="v2-strip-cards" onScroll={follow}>
+    <div ref={row} className="v2-strip-cards" onScroll={follow}>
       {PREVIEW_SCREENS.map((id) => {
         const name = t(("preview.screen." + id) as Parameters<typeof t>[0]);
         return (

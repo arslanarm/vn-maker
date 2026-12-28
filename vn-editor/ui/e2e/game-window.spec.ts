@@ -158,3 +158,17 @@ test("clicks, frames and snapping fit both windows, and the same drag writes the
   expect(places[1]).toBe(places[0]);
   expect(places[2]).toBe(places[0]);
 });
+
+test("the mouse wheel reaches the last card beside the switch, and back", async ({ page }) => {
+  await openScreens(page);
+  await expect(page.getByTestId("game-window")).toBeVisible();
+  const row = page.locator(".v2-strip-cards");
+  const last = row.locator("button").last();
+  await expect(last).not.toBeInViewport({ ratio: 0.99 });
+  const at = (await row.boundingBox())!;
+  await page.mouse.move(at.x + 150, at.y + 20);
+  await page.mouse.wheel(0, 1200);
+  await expect(last).toBeInViewport({ ratio: 0.99 });
+  await page.mouse.wheel(0, -1200);
+  await expect.poll(() => row.evaluate((element) => element.scrollLeft)).toBe(0);
+});
