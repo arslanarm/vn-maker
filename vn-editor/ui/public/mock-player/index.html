@@ -925,6 +925,7 @@
       function acceptSwap(data, project, theme) {
         lastGoodProject = project;
         lastGoodTheme = theme;
+        window.__mockThemeTaken = true;
         if (typeof data.screens_json === "string") {
           try {
             lastGoodScreens = JSON.parse(data.screens_json);
@@ -1803,10 +1804,11 @@
         // screen, moved by `offset` theme units, clamped on screen. Without a
         // positioning the element keeps its default place `base`. The theme's
         // positioning wins; the `?<paramName>=x,y,anchor` URL parameter is the
-        // one the still URL carries before the theme arrives.
+        // one the still URL carries before the theme arrives. After that a
+        // theme without a place means the default one (an undone drag).
         function positioned(base, positioning, paramName) {
           let place = positioning || null;
-          const raw = place ? null : params.get(paramName);
+          const raw = place || window.__mockThemeTaken ? null : params.get(paramName);
           if (raw) {
             const parts = raw.split(",");
             place = { anchor: parts[2] || "center", offset: { x: Number(parts[0]) || 0, y: Number(parts[1]) || 0 } };

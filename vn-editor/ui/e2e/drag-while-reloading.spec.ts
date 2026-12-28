@@ -573,3 +573,25 @@ test("a drag that snaps lands in the same place when the new page comes in under
   }
   expect(places[1]).toEqual(places[0]);
 });
+
+test("an undone drag is drawn where it was before the next page comes", async ({ page }) => {
+  const pages = await holdPages(page);
+  await openTitle(page);
+  const src = (await frame(page).getAttribute("src"))!;
+  const letters = page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-text="title.title"]');
+  const old = (await letters.boundingBox())!;
+  const at = await take(page);
+  await page.mouse.move(at.x + 60, at.y + 30, { steps: 3 });
+  await drop(page);
+  // This page was loaded for the dragged title; the one for the undo stays away.
+  await expect(frame(page)).not.toHaveAttribute("src", src);
+  await expect(next(page)).toHaveCount(0);
+  await ready(page);
+  pages.hold();
+  await page.getByTestId("history-undo").click();
+  expect(await place(page)).toBeNull();
+  await ready(page);
+  expect(Math.abs((await letters.boundingBox())!.x - old.x)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs((await outline(page).boundingBox())!.x - old.x)).toBeLessThan(1);
+  pages.arrive();
+});
