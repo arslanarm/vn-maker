@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BannerSlotContext } from "../components/BannerSlot";
 import type { Theme } from "../api/types";
@@ -10,6 +10,7 @@ import { useGameFrame } from "../visual/gameFrame";
 import { GAME_WINDOWS, type GameWindowId } from "../visual/gameWindow";
 import { VisualEditOverlay } from "../visual/VisualEditOverlay";
 import { connectStills, disconnectStills } from "../visual/stills";
+import { buildVisualQuery, VISUAL_QUERY_CAPABILITY } from "../visual/protocol";
 import { creditsEntryCount, creditsPartOfOwner, helpPreviewSection, helpSectionIndex, itemIndex, splashEntryIndex } from "../scene/helpRow";
 import { optionsTabCount, optionsTabIndex } from "../scene/optionsTabs";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
@@ -28,15 +29,57 @@ import {
   type PreviewScreenId,
 } from "./preview-intent";
 
+const swapMessage = ({ projectJson, themeJson, screensJson }: { projectJson: string; themeJson: string; screensJson: string }) => ({
+  type: "swap_project",
+  project_json: projectJson,
+  theme_json: themeJson,
+  screens_json: screensJson,
+  asset_credits_json: assetCreditsJson(projectJson, themeJson),
+});
+
 let screenGeneration = 0;
 function nextGeneration(): string {
   screenGeneration += 1;
   return `s${Date.now()}-${screenGeneration}`;
 }
 
+/** What a player has been given. Its frames are right while the editor holds the same. */
+interface Shown {
+  projectJson: string;
+  themeJson: string;
+  screensJson: string;
+  assetSignature: string;
+}
+const sameShown = (a: Shown, b: Shown) =>
+  a.themeJson === b.themeJson && a.projectJson === b.projectJson && a.screensJson === b.screensJson && a.assetSignature === b.assetSignature;
+
+/** A player on its way in, behind the one on the stage. */
+interface Incoming {
+  url: string;
+  /** What it is being built with. */
+  base: string;
+  built: Shown;
+  swap: { known: boolean; supported: boolean; limit: number };
+  visual: boolean;
+  ready: boolean;
+  /** What it was handed once it was ready; null: nothing yet. */
+  handed: Shown | null;
+  swapped: boolean;
+  /** Its last question; a new one for each look it is handed. */
+  seq: number;
+  /** It has drawn what it was handed. */
+  drawn: boolean;
+  timer?: number;
+}
+/** The question to an incoming player; the overlay counts its own from 1. */
+const INCOMING_SEQ = 1_000_000;
+/** An incoming page that never says it is ready is shown as it is after this. */
+const INCOMING_GIVE_UP_MS = 10_000;
+
 export function ScreenPreview({
   theme: realTheme,
   tryOn = null,
+  newest = realTheme,
   screen,
   gameState,
   onScreen,
@@ -50,6 +93,8 @@ export function ScreenPreview({
   /** A style being tried on: shown instead of `theme`, swapped into the same
    * player when it comes, changes and goes (no reload). */
   tryOn?: Theme | null;
+  /** The project's theme of now, when `theme` is still a little behind it. */
+  newest?: Theme;
   screen: PreviewScreenId;
   gameState: PreviewGameState;
   onScreen: (screen: PreviewScreenId) => void;
@@ -74,6 +119,16 @@ export function ScreenPreview({
   const visualSelectedId = useEditor((state) => state.visualSelectedId);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [url, setUrl] = useState("");
+  // The page that will replace it: loaded out of sight, so the picture does not
+  // blink and the player before it goes on answering clicks and drags.
+  const nextRef = useRef<HTMLIFrameElement>(null);
+  const [nextUrl, setNextUrl] = useState("");
+  // Which element each page is in. Another screen is loaded in the same element
+  // (a new one is white at first); every page out of sight gets its own, so a
+  // message of a page given up is never taken for one of its successor.
+  const elements = useRef(0);
+  const [element, setElement] = useState(0);
+  const incoming = useRef<Incoming | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [ready, setReady] = useState(false);
   const [mock, setMock] = useState(false);
@@ -102,6 +157,10 @@ export function ScreenPreview({
   const creditsEntry = screen === "extras" && creditsTab && creditsEntryIndex != null
     ? { part: creditsPart, entry: creditsEntryIndex }
     : null;
+  // Another screen, state or tab: the player before it shows something else, so
+  // it does not stay on the stage while the new one loads.
+  const view = previewQuery(screen, gameState, creditsTab, helpTab, splashEntry, creditsEntry, achievementsTab, optionsTab);
+  const loadedView = useRef("");
   // What the loaded player was built for. An edit of the project or its theme
   // loads a new player as before; only a tried style comes and goes in place.
   const base = screenPreviewBase({ screen, gameState, creditsTab, achievementsTab, helpTab, splashEntry, creditsEntry, optionsTab, projectJson, themeJson: realThemeJson, screensJson, assetSignature, startScene });
@@ -124,6 +183,116 @@ export function ScreenPreview({
   const readyRef = useRef(false);
   readyRef.current = ready;
   const [reloadTick, setReloadTick] = useState(0);
+  const wanted: Shown = { projectJson, themeJson, screensJson, assetSignature };
+  const latest = useRef({ wanted, base, screen });
+  latest.current = { wanted, base, screen };
+  /** The screens and files of the player on the stage: a swap does not bring them. */
+  const built = useRef<Shown | null>(null);
+  const [shown, setShown] = useState<Shown | null>(null);
+  // Counts what the stage should show: another content, or another page in its place.
+  const [pages, setPages] = useState(0);
+  const looks = useRef({ wanted, pages, count: 1 });
+  if (looks.current.pages !== pages || !sameShown(looks.current.wanted, wanted)) {
+    looks.current = { wanted, pages, count: looks.current.count + 1 };
+  }
+  const behind = newest !== realTheme && JSON.stringify(newest) !== realThemeJson;
+  const look = ready && !behind && shown && sameShown(shown, wanted) ? looks.current.count : 0;
+
+  const dropIncoming = useCallback(() => {
+    window.clearInterval(incoming.current?.timer);
+    incoming.current = null;
+  }, []);
+  useEffect(() => dropIncoming, [dropIncoming]);
+
+  /** Puts the incoming player on the stage in place of the one before it. */
+  const bringIn = useCallback((next: Incoming) => {
+    // Out of date: the page that will replace it is on its way.
+    if (next !== incoming.current || next.base !== latest.current.base) return;
+    dropIncoming();
+    disconnectStills(frameRef);
+    loadedUrl.current = next.url;
+    built.current = next.built;
+    swap.current = next.swap;
+    builtContent.current = next.built.themeJson;
+    frameContent.current = next.handed?.themeJson ?? "";
+    setReady(next.ready);
+    setSwaps(next.swapped ? 1 : 0);
+    setShown(next.handed);
+    setUrl(next.url);
+    setElement(elements.current);
+    setNextUrl("");
+  }, [dropIncoming]);
+
+  /** The next step of the incoming player: it is given the look of now, and
+   * comes in once it has drawn it. */
+  const advance = useCallback((next: Incoming) => {
+    const { wanted: now, base: nowBase } = latest.current;
+    if (next !== incoming.current || !next.ready || next.base !== nowBase) return;
+    if (next.handed && next.handed.themeJson === now.themeJson) {
+      if (next.drawn) bringIn(next);
+      return;
+    }
+    const step = screenSwapStep({
+      content: now.themeJson, handed: "", built: next.built.themeJson,
+      known: next.swap.known, supported: next.swap.supported, refused: refusedContent.current,
+    });
+    if (step === "wait") return;
+    // It cannot take a tried style: the stage deals with it, as with any player.
+    if (step === "reload") return bringIn(next);
+    const player = nextRef.current?.contentWindow;
+    if (step === "swap") {
+      player?.postMessage(swapMessage(now), "*");
+      next.swapped = true;
+    }
+    next.handed = { ...next.built, projectJson: now.projectJson, themeJson: now.themeJson };
+    next.drawn = false;
+    next.seq += 1;
+    if (!next.visual) return bringIn(next);
+    player?.postMessage(buildVisualQuery(next.seq, "elements"), "*");
+  }, [bringIn]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const next = incoming.current;
+      const player = nextRef.current?.contentWindow;
+      if (!next || !player || event.source !== player) return;
+      const data = event.data as { type?: string; screen?: string; seq?: number; swap_project?: boolean; max_swap_bytes?: number; visual_query?: number } | null;
+      if (data?.type === "vn-preview-capabilities") {
+        next.swap = { known: true, supported: Boolean(data.swap_project), limit: Number(data.max_swap_bytes ?? PREVIEW_SWAP_LIMIT_BYTES) };
+        next.visual = Number(data.visual_query ?? 0) >= VISUAL_QUERY_CAPABILITY;
+      } else if (data?.type === "vn-preview-ready") {
+        next.ready = data.screen === latest.current.screen;
+      } else if (data?.type === "vn-preview-error") {
+        // Before it is ready the page itself says what is wrong.
+        if (!next.handed) return bringIn(next);
+        refusedContent.current = next.handed.themeJson;
+      } else if (data?.type === "vn-preview-visual-result" && data.seq === next.seq) {
+        next.drawn = true;
+      } else return;
+      advance(next);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [advance, bringIn]);
+  // Back to what the incoming player was built for, or another tried style.
+  useEffect(() => {
+    if (incoming.current) advance(incoming.current);
+  }, [advance, base, themeJson]);
+  /** What an incoming page did not hear or answer in time is asked again. */
+  const onIncomingLoad = () => {
+    const next = incoming.current;
+    if (!next || next.url !== nextUrl) return;
+    const since = performance.now();
+    window.clearInterval(next.timer);
+    const ask = () => {
+      const player = nextRef.current?.contentWindow;
+      if (!next.swap.known) player?.postMessage({ type: "preview_capabilities_request" }, "*");
+      else if (next.handed && !next.drawn) player?.postMessage(buildVisualQuery(next.seq, "elements"), "*");
+      if (!next.ready && performance.now() - since > INCOMING_GIVE_UP_MS) bringIn(next);
+    };
+    next.timer = window.setInterval(ask, 250);
+    ask();
+  };
 
   useEffect(() => {
     if (!snapshot || !startScene) return;
@@ -158,6 +327,22 @@ export function ScreenPreview({
           if (cancelled || generation.current !== seq) return;
           const sep = info.url.includes("?") ? "&" : "?";
           loadedBase.current = base;
+          const address = `${info.url}${sep}${view}&still=1&audio=0&visual_edit=1`;
+          const content: Shown = { projectJson, themeJson, screensJson, assetSignature };
+          setMock(Boolean(info.mock));
+          setError(null);
+          dropIncoming();
+          if (readyRef.current && urlRef.current && loadedView.current === view) {
+            incoming.current = {
+              url: address, base, built: content, visual: false, ready: false, handed: null, swapped: false, seq: INCOMING_SEQ, drawn: false,
+              swap: { known: false, supported: false, limit: PREVIEW_SWAP_LIMIT_BYTES },
+            };
+            elements.current += 1;
+            setNextUrl(address);
+            return;
+          }
+          loadedView.current = view;
+          built.current = content;
           // The ready player is handed its project and theme once, as before
           // (the browser mock learns the theme only from a swap).
           frameContent.current = "";
@@ -166,9 +351,10 @@ export function ScreenPreview({
           swap.current = { known: false, supported: false, limit: PREVIEW_SWAP_LIMIT_BYTES };
           setReady(false);
           setSwaps(0);
-          setMock(Boolean(info.mock));
-          setUrl(`${info.url}${sep}${previewQuery(screen, gameState, creditsTab, helpTab, splashEntry, creditsEntry, achievementsTab, optionsTab)}&still=1&audio=0&visual_edit=1`);
-          setError(null);
+          setShown(null);
+          setPages((count) => count + 1);
+          setNextUrl("");
+          setUrl(address);
         } catch (err) {
           if (!cancelled) setError(err);
         }
@@ -201,6 +387,7 @@ export function ScreenPreview({
         // the player loaded with that look is not given it again.
         refusedContent.current = frameContent.current;
         swap.current = { known: true, supported: false, limit: PREVIEW_SWAP_LIMIT_BYTES };
+        setShown(null);
         loadedBase.current = null;
         setReloadTick((tick) => tick + 1);
       }
@@ -209,12 +396,16 @@ export function ScreenPreview({
       if (loadedUrl.current === url) connectStills(frameRef, source, url, event.data);
     };
     window.addEventListener("message", onMessage);
+    // A player brought in from behind said what it can do before it was here.
+    if (loadedUrl.current === url) frameRef.current?.contentWindow?.postMessage({ type: "preview_capabilities_request" }, "*");
     return () => window.removeEventListener("message", onMessage);
   }, [url]);
   useEffect(() => () => disconnectStills(frameRef), []);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
+      // An incoming player has its own readiness.
+      if (nextRef.current && event.source === nextRef.current.contentWindow) return;
       const data = event.data as { type?: string; screen?: string } | null;
       if (data?.type === "vn-preview-ready") setReady(data.screen === screen);
     };
@@ -241,6 +432,7 @@ export function ScreenPreview({
     if (step === "skip") {
       // Loaded with this look already; it cannot (or would not) take it again.
       frameContent.current = content;
+      setShown(built.current);
       return;
     }
     if (step === "reload") {
@@ -251,19 +443,14 @@ export function ScreenPreview({
     }
     try {
       frameRef.current?.contentWindow?.postMessage(
-        {
-          type: "swap_project",
-          project_json: projectJson,
-          theme_json: themeJson,
-          screens_json: screensJson,
-          asset_credits_json: assetCreditsJson(projectJson, themeJson),
-        },
+        swapMessage({ projectJson, themeJson, screensJson }),
         "*",
       );
     } catch {
       // cross-origin preview (real player) receives the snapshot another way
     }
     frameContent.current = content;
+    if (built.current) setShown({ ...built.current, projectJson, themeJson });
     setSwaps((count) => count + 1);
   }, [projectJson, ready, screensJson, themeJson, url, capsTick]);
 
@@ -328,6 +515,7 @@ export function ScreenPreview({
       <div ref={stageRef} style={{ width: "100%", aspectRatio: "16 / 9", overflow: "hidden", position: "relative", background: "#000", borderRadius: 6 }}>
         {url && (
           <iframe
+            key={element}
             ref={frameRef}
             title="player-preview"
             src={url}
@@ -345,6 +533,20 @@ export function ScreenPreview({
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0, ...gameFrameStyle }}
           />
         )}
+        {nextUrl && (
+          // Always after the one on the stage: brought in, it stays the same
+          // element in the same place and is not loaded again.
+          <iframe
+            key={elements.current}
+            ref={nextRef}
+            title="player-preview-next"
+            src={nextUrl}
+            aria-hidden="true"
+            tabIndex={-1}
+            onLoad={onIncomingLoad}
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0, ...gameFrameStyle, opacity: 0, pointerEvents: "none" }}
+          />
+        )}
         <VisualEditOverlay
           key={`${screen}:${gameState}`}
           active={true}
@@ -353,6 +555,8 @@ export function ScreenPreview({
           screen={screen}
           state={screen === "game" ? gameState : screen}
           gameWindow={gameWindow}
+          look={look}
+          swaps={swaps}
           suppressReveal={!revealOnClick}
           suppressPopover
         />

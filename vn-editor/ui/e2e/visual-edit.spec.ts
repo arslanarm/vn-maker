@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { editInPreview } from "./preview";
 import { selectStepByText } from "./v2";
 
 async function openThemePreview(page: Page) {
@@ -408,13 +409,14 @@ test("C follow-up: title logo, title and subtitle drag/nudge write positioning; 
   ] as const;
   for (const item of cases) {
     if (item.id === "title.logo") {
-      await page.evaluate(() => {
+      await editInPreview(page, () => page.evaluate(() => {
         const state = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
         state.updateTheme({ ...state.snapshot.theme, title: { ...state.snapshot.theme.title, logo: "assets/images/theme_panel.png" } });
-      });
+      }));
       await expect(page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-text="title.logo"]')).toBeVisible();
       await expect(page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-text="title.title"]')).toHaveCount(0);
     }
+    await expect(overlay).toHaveAttribute("data-visual-player", "ready");
     const point = await textPoint(page, item.id);
     await page.mouse.move(point.x, point.y);
     await page.mouse.click(point.x, point.y);
@@ -438,6 +440,7 @@ test("C follow-up: title logo, title and subtitle drag/nudge write positioning; 
     await expectOverlayChromeSeparated(page, item.id);
     await undo();
     await expect.poll(async () => await themePath(item.path)).toBeNull();
+    await expect(overlay).toHaveAttribute("data-visual-player", "ready");
 
     await overlay.focus();
     await page.keyboard.press("ArrowRight");
@@ -473,6 +476,7 @@ test("C follow-up: save grid drag, nudge and reset write save_slots.grid_positio
   await expect.poll(async () => await position()).toBeTruthy();
   await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().undo());
   await expect.poll(async () => await position()).toBeNull();
+  await expect(overlay).toHaveAttribute("data-visual-player", "ready");
   await overlay.focus();
   await page.keyboard.press("ArrowRight");
   await expect.poll(async () => (await position())?.offset?.x ?? 0).toBeCloseTo(1, 1);

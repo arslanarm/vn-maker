@@ -4,13 +4,15 @@ import type { Rect, ResizeHandle, VisualLayout } from "./geometry";
 import type { SnapGuide } from "./snap";
 import { RESIZE_HANDLES } from "./geometry";
 import { snapMove, snapResize, thresholdInCanvas } from "./snap";
-import { applyThemePatches, commitThemePatches, movePatch, nudgePatch, placeRectOf, resetMovePatches, resizePatch, type ThemePatch } from "./gesture";
+import { applyThemePatches, commitThemePatches, movePatch, nudgePatch, placeRectOf, positionIsDefault, resetMovePatches, resizePatch, type ThemePatch } from "./gesture";
 import { useEditor } from "../store";
 import type { DragElementHit, DragElementInfo } from "./overlayTypes";
 import { normalizedToCanvas } from "./overlayTypes";
 
 export interface DragGestureOptions {
   active: boolean;
+  /** `hit` is not of the theme of now. */
+  paused?: boolean;
   element: DragElementInfo | null;
   hit: DragElementHit | null;
   layout: VisualLayout | null;
@@ -27,6 +29,8 @@ interface Gesture {
   kind: "move" | "resize";
   handle?: ResizeHandle;
   start: Rect;
+  /** The element's frame as it was taken, in window fractions. */
+  taken: Rect;
   /** Layout box at the start when the player sent one (`place_rect`). */
   place: Rect | null;
   pointerId: number;
@@ -38,7 +42,7 @@ interface Gesture {
 
 /** Pointer drag/resize + keyboard nudge controller for the selected element. */
 export function useDragGesture(options: DragGestureOptions) {
-  const { active, element, hit, layout, others, iframeRef, onDraft, onCommit, onGuides, clickThrough = false } = options;
+  const { active, paused = false, element, hit, layout, others, iframeRef, onDraft, onCommit, onGuides, clickThrough = false } = options;
   const layoutPx = useMemo<VisualLayout | null>(() => {
     if (!layout) return null;
     return {
@@ -70,6 +74,7 @@ export function useDragGesture(options: DragGestureOptions) {
       kind,
       handle,
       start: normalizedToCanvas(hit.rect, layoutPx!),
+      taken: hit.rect,
       place: hit.place_rect ? normalizedToCanvas(hit.place_rect, layoutPx!) : null,
       pointerId: event.pointerId,
       clientX: event.clientX,
@@ -173,14 +178,31 @@ export function useDragGesture(options: DragGestureOptions) {
     if (patches.length > 0) commitThemePatches(useEditor.getState(), patches);
   }
 
+  // The element turned out to be somewhere else than where the drag took it:
+  // going on would write a wrong place.
   useEffect(() => {
-    if (!active || !element || !hit || !layout || !layoutPx) return;
-    if (!canMove && !canResize) return;
+    const current = gesture.current;
+    if (!current || !hit || !layout) return;
+    const off = (key: "x" | "y" | "w" | "h", size: number) => Math.abs(hit.rect[key] - current.taken[key]) * size > 0.5;
+    const { w, h } = layout.viewport;
+    if (off("x", w) || off("w", w) || off("y", h) || off("h", h)) cancel();
+  }, [hit, layout]);
+
+  // The keys keep one listener while the element is selected: every step brings
+  // new frames, and steps in a row are one undo step.
+  const now = useRef({ paused, element, hit, layoutPx, canMove });
+  now.current = { paused, element, hit, layoutPx, canMove };
+  const listens = active && Boolean(element && hit && layoutPx) && (canMove || canResize);
+  const elementId = element?.id;
+  useEffect(() => {
+    if (!listens) return;
     function isTyping(target: EventTarget | null): boolean {
       const el = target as HTMLElement | null;
       return Boolean(el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable));
     }
     const onKeyDown = (event: KeyboardEvent) => {
+      const { paused, element, hit, layoutPx, canMove } = now.current;
+      if (!element || !hit || !layoutPx) return;
       if (event.key === "Escape" && gesture.current) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -197,6 +219,9 @@ export function useDragGesture(options: DragGestureOptions) {
       const store = useEditor.getState();
       const theme = store.snapshot?.theme;
       if (!theme) return;
+      // A saved place is moved on from itself; without one the first step
+      // starts from the frame, so it waits for the right one.
+      if (paused && positionIsDefault(element, theme)) return;
       if (!nudgeGroup.current.open) {
         nudgeGroup.current.open = true;
         nudgeGroup.current.original = theme;
@@ -226,7 +251,7 @@ export function useDragGesture(options: DragGestureOptions) {
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("keyup", onKeyUp, true);
     };
-  }, [active, element, hit, layout, canMove, canResize]);
+  }, [listens, elementId]);
 
   return {
     canMove,

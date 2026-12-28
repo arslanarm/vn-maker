@@ -739,13 +739,22 @@
           validator = null;
         }
         if (typeof validator !== "function") return acceptSwap(data, project, theme);
+        // The real player takes a swap at the start of a frame and answers what
+        // was asked after it from the new look: questions wait for the check.
+        window.__mockSwaps = (window.__mockSwaps || 0) + 1;
         Promise.resolve(validator(projectText, themeText)).then(
           (problem) => {
             if (problem) notifyError("Preview swap failed: " + problem);
             else acceptSwap(data, project, theme);
           },
           (error) => notifyError("Preview swap failed: " + (error && error.message ? error.message : String(error))),
-        );
+        ).finally(() => {
+          window.__mockSwaps -= 1;
+          if (window.__mockSwaps) return;
+          const asked = window.__mockAsked || [];
+          window.__mockAsked = [];
+          for (const data of asked) window.dispatchEvent(new MessageEvent("message", { data, source: window.parent }));
+        });
         return true;
       }
       // The title divider line, as vn-player's `title_divider_area`: no choice
@@ -2228,6 +2237,10 @@
         window.addEventListener("message", function (event) {
           if (event.source !== window.parent) return;
           const data = event.data || {};
+          if (data.type === "vn-preview-visual" && window.__mockSwaps) {
+            (window.__mockAsked = window.__mockAsked || []).push(data);
+            return;
+          }
           if (data.type !== "vn-preview-visual" || typeof data.seq !== "number") return;
           // Tests: a player from before `choice_text` does not answer it.
           if (data.op === "choice_text") {
