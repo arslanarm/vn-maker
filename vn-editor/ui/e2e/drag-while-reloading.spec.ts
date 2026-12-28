@@ -271,13 +271,24 @@ test("a page that fails after another screen was chosen does not come in", async
   await drop(page);
   const next = page.locator('iframe[title="player-preview-next"]');
   await expect(next).toHaveCount(1);
-  await page.getByTestId("strip-card-save").click();
-  // The title's page says it cannot start, in the same turn as the click is felt.
-  await next.evaluate((node: HTMLIFrameElement) =>
-    window.dispatchEvent(new MessageEvent("message", { source: node.contentWindow, data: { type: "vn-preview-error", message: "late" } }))).catch(() => undefined);
+  await page.evaluate(async () => {
+    const seen = ((window as any).__shown = [] as string[]);
+    new MutationObserver(() => {
+      const front = document.querySelector('iframe[title="player-preview"]')?.getAttribute("src") ?? "";
+      if (seen[seen.length - 1] !== front) seen.push(front);
+    }).observe(document.body, { attributes: true, childList: true, subtree: true });
+    const incoming = document.querySelector<HTMLIFrameElement>('iframe[title="player-preview-next"]')!;
+    (window as any).__late = incoming.getAttribute("src");
+    const source = incoming.contentWindow;
+    document.querySelector<HTMLElement>('[data-testid="strip-card-save"]')!.click();
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    // The page of Save is still 0.3 s away; the title's one says it cannot start.
+    window.dispatchEvent(new MessageEvent("message", { source, data: { type: "vn-preview-error", message: "late" } }));
+  });
   await expect(frame(page)).toHaveAttribute("src", /screen=save/);
   await expect(overlay(page)).toHaveAttribute("data-visual-supported", "1");
   await expect(next).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).__shown.includes((window as any).__late))).toBe(false);
   pages.arrive();
 });
 
@@ -450,4 +461,35 @@ test("an answer of the old page that arrives after the new one came in is droppe
   const text = page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-text="title.title"]');
   const [drawn, framed] = [(await text.boundingBox())!, (await outline(page).boundingBox())!];
   expect(Math.abs(drawn.x + drawn.width / 2 - framed.x - framed.width / 2)).toBeLessThan(2);
+});
+
+test("a drag goes on through an edit that leaves the element where it is", async ({ page }) => {
+  const pages = await holdPages(page);
+  await openTitle(page);
+  pages.hold();
+  const at = await take(page);
+  await page.mouse.move(at.x + 20, at.y + 10, { steps: 3 });
+  await holdSwaps(page);
+  await setTheme(page, { background_color: "#203040" });
+  await expect(overlay(page)).toHaveAttribute("data-visual-player", "waiting");
+  await expect(handle(page)).toBeVisible();
+  await page.evaluate(() => (window as any).__letSwap());
+  await ready(page);
+  await page.mouse.move(at.x + 40, at.y + 20, { steps: 3 });
+  await drop(page);
+  const now = await place(page);
+  expect(now.offset.x).toBeGreaterThan((await inGame(page, 40)) - 2);
+  pages.arrive();
+});
+
+test("a player on the stage that misses the first questions is asked again", async ({ page }) => {
+  await page.route(PAGE, async (route) => {
+    const response = await route.fetch();
+    const gate = 'if (data.type !== "vn-preview-visual" || typeof data.seq !== "number") return;';
+    const body = await response.text();
+    expect(body).toContain(gate);
+    await route.fulfill({ response, body: body.replace(gate, `${gate} if (data.op === "elements" && (window.__missed = (window.__missed || 0) + 1) < 3) return;`) }).catch(() => undefined);
+  });
+  await openTitle(page);
+  await ready(page);
 });

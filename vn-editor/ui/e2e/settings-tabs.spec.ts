@@ -39,6 +39,8 @@ async function openSettings(page: Page, lang: "en" | "ru") {
 }
 
 async function clickDrawn(page: Page, selector: string) {
+  // A press while the page of another tab loads starts nothing.
+  await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-player", "ready");
   await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute("data-preview-ready", "1");
   const drawn = page.frameLocator('iframe[title="player-preview"]').locator(selector);
   await expect(drawn).toBeVisible();

@@ -46,13 +46,15 @@ function nextGeneration(): string {
 
 /** What a player has been given. Its frames are right while the editor holds the same. */
 interface Shown {
+  /** The screen, state, tab and entry it shows, as in its address. */
+  view: string;
   projectJson: string;
   themeJson: string;
   screensJson: string;
   assetSignature: string;
 }
 const sameShown = (a: Shown, b: Shown) =>
-  a.themeJson === b.themeJson && a.projectJson === b.projectJson && a.screensJson === b.screensJson && a.assetSignature === b.assetSignature;
+  a.view === b.view && a.themeJson === b.themeJson && a.projectJson === b.projectJson && a.screensJson === b.screensJson && a.assetSignature === b.assetSignature;
 
 /** A player on its way in, behind the one on the stage. */
 interface Incoming {
@@ -184,7 +186,7 @@ export function ScreenPreview({
   const readyRef = useRef(false);
   readyRef.current = ready;
   const [reloadTick, setReloadTick] = useState(0);
-  const wanted: Shown = { projectJson, themeJson, screensJson, assetSignature };
+  const wanted: Shown = { view, projectJson, themeJson, screensJson, assetSignature };
   const latest = useRef({ wanted, base, screen });
   latest.current = { wanted, base, screen };
   /** The screens and files of the player on the stage: a swap does not bring them. */
@@ -340,7 +342,7 @@ export function ScreenPreview({
           const sep = info.url.includes("?") ? "&" : "?";
           loadedBase.current = base;
           const address = `${info.url}${sep}${view}&still=1&audio=0&visual_edit=1`;
-          const content: Shown = { projectJson, themeJson, screensJson, assetSignature };
+          const content: Shown = { view, projectJson, themeJson, screensJson, assetSignature };
           setMock(Boolean(info.mock));
           mockRef.current = Boolean(info.mock);
           setError(null);

@@ -129,7 +129,9 @@ test("clicks, frames and snapping fit both windows, and the same drag writes the
   const place = () => page.evaluate(() => JSON.stringify((window as unknown as Win).__VN_EDITOR_STORE__.getState().snapshot.theme?.title?.title_positioning ?? null));
   // The frame lies on the letters.
   const off = async () => {
-    const frame = (await outline.boundingBox())!, text = (await title.boundingBox())!;
+    const frame = await outline.boundingBox(), text = await title.boundingBox();
+    // The player draws its letters anew with each look it is given.
+    if (!frame || !text) return Infinity;
     return Math.max(Math.abs(frame.x - text.x), Math.abs(frame.x + frame.width - text.x - text.width));
   };
   const before = await place(), places: string[] = [];
@@ -140,6 +142,7 @@ test("clicks, frames and snapping fit both windows, and the same drag writes the
     await expect.poll(async () => (await inner(page))[0]).toBe(width);
     // Still selected; the frame follows the player's new window.
     await expect(outline).toHaveAttribute("data-visual-element-id", "title.title");
+    await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-player", "ready");
     await expect.poll(off, name).toBeLessThan(3);
     const handle = (await page.getByTestId("visual-drag-move").boundingBox())!, stage = (await page.locator(FRAME).boundingBox())!;
     const from = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
