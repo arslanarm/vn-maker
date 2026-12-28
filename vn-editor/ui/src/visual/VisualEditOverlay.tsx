@@ -395,14 +395,14 @@ export function VisualEditOverlay({
     const before = layoutRef.current?.viewport.w;
     let stopped = false;
     void (async () => {
-      for (let tries = 0; !stopped && tries < 30; tries += 1) {
+      for (let tries = 0; !stopped && tries < 100; tries += 1) {
         const result = await sendRef.current?.("elements");
         if (!stopped && result?.op === "elements" && result.layout && result.layout.viewport.w !== before) {
           setLayout(result.layout);
           if (result.elements) setRects(result.elements);
           return;
         }
-        await new Promise((resolve) => window.setTimeout(resolve, 50));
+        await new Promise((resolve) => window.setTimeout(resolve, 100));
       }
     })();
     return () => { stopped = true; };
