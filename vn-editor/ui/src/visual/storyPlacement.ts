@@ -147,6 +147,20 @@ function nearest(value: number, targets: readonly number[], limit: number): numb
   return best;
 }
 
+/** Where characters added without pointing at a place go, first to last: the
+ * second one stands opposite the first, not at the edge. */
+const FILL_X: readonly number[] = [USUAL_X[1], USUAL_X[2], USUAL_X[0]];
+
+/** The usual column with the fewest characters; `taken` is where they stand.
+ * One placed by hand takes the column it is nearest to, unless it is more than
+ * half the way to the next one off. Height and size don't count. */
+export function freeUsualX(taken: readonly number[]): number {
+  const half = (USUAL_X[1] - USUAL_X[0]) / 2;
+  const columns = taken.map((x) => nearest(x, USUAL_X, half));
+  const count = (column: number) => columns.filter((x) => x === column).length;
+  return FILL_X.reduce((best, column) => (count(column) < count(best) ? column : best));
+}
+
 /** Drag by `delta` (fractions of the screen). Usual places are always shown as
  * guides; the ones the character sits on are `snapped`. */
 export function dragCharacter(

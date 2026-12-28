@@ -153,7 +153,11 @@ When nothing is selected, the panel shows **Put on the stage** (Добавить
 сцену): your pictures, characters and sounds. The shelf has three tabs,
 **Pictures** (Картинки), **Characters** (Персонажи) and **Sound** (Звук), and a
 search box to filter them. Drag one onto the stage, or click it to add it to
-this moment. While a moment has no background yet, the stage says **Drag a
+this moment. A character added with a click stands in the centre; if someone is
+already there, on the right, then on the left. When all three places are taken,
+it goes where there are the fewest characters, in front of them. A click on
+another expression of a character who is on the stage changes only the picture:
+the place and size stay. While a moment has no background yet, the stage says **Drag a
 picture here from the shelf** (Перетащите сюда картинку с полки). **Import**
 (Импорт) at the top of the shelf opens the file dialog right there: the files go
 onto the shelf (and into the Library), and a note says how many, for example
@@ -185,7 +189,8 @@ To make a character without leaving the stage, open **Characters** (Персон
 and press **+ Character** (+ Персонаж) above the list. Pick a picture
 or import one. The character comes into this moment and the panel opens on it.
 One **Undo** takes back both the character and its entrance. You can also drop a
-picture from a folder onto that tab.
+picture from a folder onto that tab. The new character takes a free place, as
+with a click.
 
 If the project has more pictures with the same name (`mira_smile`, `mira_sad`), the
 panel offers them right away: **More pictures for Mira** (Ещё картинки для Mira).
@@ -199,7 +204,7 @@ name if you like, and press **Add** (Добавить). You can also do this in 
 
 You can also drop files from a folder onto the stage. They are copied into the
 project first. One picture or sound goes on this moment, like one from the
-panel, and **Shift** works the same. Two or more files only go to the shelf (in
+panel, and **Shift** works the same. A new character takes a free place. Two or more files only go to the shelf (in
 the panel) and the Library, and nothing changes on the stage. Files dropped
 anywhere else in **Scenes** (beside the stage) go to the shelf the same way. After a sound is
 added, a note says which moment it is in, and the moment's card shows ♪ (♪2 when

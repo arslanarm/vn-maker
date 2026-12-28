@@ -13,13 +13,15 @@ import type { StageClient } from "./stageProtocol";
 import type { EffectTarget } from "./effectTarget";
 import type { CameraValues } from "./cameraFrame";
 import type { FormatState } from "./StageFormat";
-import { setPlayerTakesLeadIn } from "./playerLeadInSupport";
+import { playerTakesLeadIn, setPlayerTakesLeadIn } from "./playerLeadInSupport";
+import { playerLeadIn } from "../scene/leadIn";
 import type { TextFieldApi } from "./StageTextField";
 import {
   dropOnMoment,
   placeCharacter,
   placeInsert,
   placementAt,
+  placeWithoutPointing,
   type SceneEdit,
   type ShelfItem,
 } from "./storyElements";
@@ -306,13 +308,18 @@ export async function moveInsert(insert: string, position: { x: number; y: numbe
   if (done) await useStage.getState().client?.patch({ inserts: { [insert]: position } });
 }
 
-/** Puts a shelf item on this moment. Says which character came in, if one did. */
-export function addFromShelf(item: ShelfItem, place: Placement): { character: string | null } | null {
+/** Puts a shelf item on this moment. Says which character came in, if one did.
+ * `place` is null when nobody pointed at one: see `placeWithoutPointing`. */
+export function addFromShelf(item: ShelfItem, place: Placement | null): { character: string | null } | null {
   const data = project();
   if (!data) return null;
   const made = item.kind === "picture" && item.use === "character" ? characterForPicture(data, item.asset, library()) : null;
   const character = item.kind === "character" ? item.character : made?.character ?? null;
-  const done = commit((sceneId, stepIndex) => dropOnMoment(data, sceneId, stepIndex, item, place, library()));
+  const done = commit((sceneId, stepIndex) => {
+    const leadIn = playerLeadIn(data, sceneId, playerTakesLeadIn());
+    const at = place ?? (character ? placeWithoutPointing(data, sceneId, stepIndex, character, leadIn) : USUAL_PLACE);
+    return dropOnMoment(data, sceneId, stepIndex, item, at, library());
+  });
   if (!done) return null;
   if (made?.created && item.kind === "picture") {
     const pictures = siblingPictures(project()!, library(), item.asset);
@@ -390,11 +397,11 @@ async function importFiles(files: Array<File | string>, kinds: Array<"image" | "
   return imported;
 }
 
-/** A new character wearing the picture comes in at the usual place and is
+/** A new character wearing the picture comes in at a free usual place and is
  * selected, so its name can be typed in the panel. */
 export function characterFromPicture(asset: string): boolean {
   const known = project() && characterForPicture(project()!, asset, library()).created === null;
-  const added = addFromShelf({ kind: "picture", asset, use: "character" }, USUAL_PLACE);
+  const added = addFromShelf({ kind: "picture", asset, use: "character" }, null);
   if (!added?.character) return false;
   // One Undo takes back the character and its step together.
   if (!known) {
@@ -434,7 +441,7 @@ export async function importToShelf(files: Array<File | string>): Promise<string
 
 /** Copy files into the project. One file then goes on this moment like a
  * shelf item; several only go to the shelf. The desktop app gives paths. */
-export async function importOntoStage(files: Array<File | string>, place: Placement, shift = false): Promise<void> {
+export async function importOntoStage(files: Array<File | string>, place: Placement | null, shift = false): Promise<void> {
   const named = files.map((file) => ({ file, name: typeof file === "string" ? file : file.name }));
   const plan = planFileDrop(named);
   if (plan.kind === "none") return;

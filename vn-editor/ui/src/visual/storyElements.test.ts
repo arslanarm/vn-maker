@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "../gen/Project";
 import type { Step } from "../gen/Step";
-import { answerHits, cycleHit, dropOnMoment, hitsAt, outlineRect, placeCharacter, placeInsert, placementAt, positionFor, reachOf, remapLineSelection, setupEnd, storyTarget } from "./storyElements";
+import { answerHits, cycleHit, dropOnMoment, hitsAt, outlineRect, placeCharacter, placeInsert, placementAt, placeWithoutPointing, positionFor, reachOf, remapLineSelection, setupEnd, storyTarget } from "./storyElements";
 import type { VisualElementHit } from "./types";
 
 const hits: VisualElementHit[] = [
@@ -231,6 +231,66 @@ describe("dropping from the shelf", () => {
     expect(placementAt(project(steps), "s", 1, "mars")).toEqual({ x: 0.18, y: 0.92, scale: 2 });
     expect(placementAt(project(steps), "s", 2, "mars")).toEqual({ x: 0.4, y: 1, scale: 1 });
     expect(placementAt(project(steps), "s", 2, "anna")).toBeNull();
+  });
+});
+
+describe("adding a character without pointing at a place (#earapi65)", () => {
+  const enter = (character: string, position: unknown, more: object = {}): Step =>
+    ({ type: "show", id: `in-${character}`, character, expression: "calm", position, ...more }) as Step;
+  const hide = (character: string): Step => ({ type: "hide", id: `out-${character}`, character }) as Step;
+  const at = (steps: Step[], index: number, character = "new") => placeWithoutPointing(project(steps), "s", index, character);
+
+  it("takes a free usual place with the usual height and size", () => {
+    expect(at([], 0)).toEqual({ x: 0.5, y: 0.92, scale: 1 });
+    expect(at([enter("a", "center"), line("l")], 1)).toEqual({ x: 0.82, y: 0.92, scale: 1 });
+    expect(at([enter("a", "right"), line("l")], 1).x).toBe(0.5);
+    expect(at([enter("a", "center"), enter("b", "right"), line("l")], 2).x).toBe(0.18);
+    expect(at([enter("a", "center"), enter("b", "right"), enter("c", "left"), line("l")], 3).x).toBe(0.5);
+  });
+
+  it("counts where they stand now: moved, hidden, placed by hand", () => {
+    expect(at([enter("a", "center"), line("l"), enter("a", "left"), line("m")], 3).x).toBe(0.5);
+    expect(at([enter("a", "center"), line("l"), hide("a"), line("m")], 3).x).toBe(0.5);
+    // Height and size don't matter, only how near the column is.
+    expect(at([enter("a", { x: 0.45, y: 1.3 }, { scale: 2 }), line("l")], 1).x).toBe(0.82);
+    expect(at([enter("a", { x: 0.33 }), line("l")], 1).x).toBe(0.5);
+  });
+
+  it("sees who comes in later in the same moment, not in the next one", () => {
+    const steps = [enter("a", "right"), enter("b", "center"), line("l"), enter("c", "left"), line("m")];
+    expect(at(steps, 0).x).toBe(0.18);
+  });
+
+  it("leaves a character who is on the stage where it is, with its size", () => {
+    const steps = [enter("a", "center"), enter("b", { x: 0.7, y: 1 }, { scale: 1.4 }), line("l"), line("m")];
+    expect(at(steps, 3, "b")).toEqual({ x: 0.7, y: 1, scale: 1.4 });
+    expect(at(steps, 0, "b")).toEqual({ x: 0.7, y: 1, scale: 1.4 });
+    // Gone and back: a new entrance.
+    expect(at([...steps, hide("b"), line("n")], 5, "b")).toEqual({ x: 0.82, y: 0.92, scale: 1 });
+  });
+
+  it("counts those who came over from the scenes leading in", () => {
+    const lead = (steps: Step[]) => ({ id: "x", title: "X", steps, exit: { type: "end" } });
+    const both = {
+      scenes: {
+        first: lead([enter("a", "center"), enter("b", "right"), line("l")]),
+        second: lead([hide("b"), line("m")]),
+        s: lead([line("n"), hide("a"), line("o")]),
+      },
+    } as unknown as Project;
+    const chain = ["first", "second"];
+    expect(placeWithoutPointing(both, "s", 0, "new", chain).x).toBe(0.82);
+    expect(placeWithoutPointing(both, "s", 0, "a", chain).x).toBe(0.5);
+    expect(placeWithoutPointing(both, "s", 2, "new", chain).x).toBe(0.5);
+    // A player that opens every scene on a clean stage.
+    expect(placeWithoutPointing(both, "s", 0, "new").x).toBe(0.5);
+  });
+
+  it("keeps the layers when the expression changes in the moment that shows the character", () => {
+    const steps = [enter("a", "right", { scale: 1.2 }), enter("b", "center"), line("l")];
+    const item = { kind: "character", character: "a", expression: "happy", asset: "a.png" } as const;
+    const edit = dropOnMoment(project(steps), "s", 2, item, at(steps, 2, "a"))!;
+    expect(edit.project.scenes.s!.steps).toEqual([{ ...steps[0], expression: "happy" }, ...steps.slice(1)]);
   });
 });
 

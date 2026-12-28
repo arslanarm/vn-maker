@@ -46,7 +46,6 @@ import {
   resizeCharacter,
   shownFeet,
   shownRect,
-  USUAL_PLACE,
   type Corner,
   type Placement,
   type SpriteBox,
@@ -815,7 +814,7 @@ export function StoryStage({
   function dropFiles(dropped: Array<File | string>, shift: boolean) {
     setFiles(false);
     setImportError(null);
-    void importOntoStage(dropped, USUAL_PLACE, shift).catch((cause) => setImportError(errorMessage(cause)));
+    void importOntoStage(dropped, null, shift).catch((cause) => setImportError(errorMessage(cause)));
   }
   // The desktop app's drag carries no keys: listen for Shift while files are over the stage.
   const shiftHeld = useRef(false);
