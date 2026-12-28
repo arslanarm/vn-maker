@@ -25,6 +25,7 @@ import { visualElementLabel } from "./elementLabel";
 import { VisualPopover } from "./VisualPopover";
 import { helpRowAtPoint, helpRowIndex, itemAtPoint, itemIndex } from "../scene/helpRow";
 import { isListItemElement } from "./listItem";
+import { stills } from "./stills";
 import type {
   VisualElementHit,
   VisualElementInfo,
@@ -400,6 +401,8 @@ export function VisualEditOverlay({
         if (!stopped && result?.op === "elements" && result.layout && result.layout.viewport.w !== before) {
           setLayout(result.layout);
           if (result.elements) setRects(result.elements);
+          // This player draws the cards too: they show the same window.
+          stills.refresh();
           return;
         }
         await new Promise((resolve) => window.setTimeout(resolve, 100));

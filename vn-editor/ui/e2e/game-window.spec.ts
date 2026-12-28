@@ -105,6 +105,23 @@ test("the cards scroll beside the switch, and only get wider without it", async 
   }
 });
 
+test("the cards are drawn again for the chosen window", async ({ page }) => {
+  await openScreens(page);
+  await expect(page.locator('.v2-screen-card [data-still-card]').first()).toHaveAttribute("data-still", "1");
+  await page.locator(FRAME).evaluate((node: HTMLIFrameElement) => {
+    const player = node.contentWindow! as Window & { __asked?: string[] };
+    player.__asked = [];
+    player.addEventListener("message", (event) => {
+      if (event.data?.type === "vn-preview-moment-still") player.__asked!.push(`${event.data.screen} ${player.innerWidth}`);
+    });
+  });
+  const asked = () => page.locator(FRAME).evaluate((node: HTMLIFrameElement) => (node.contentWindow! as Window & { __asked?: string[] }).__asked!);
+  for (const [name, width] of [["1920×1080", 1920], ["1280×720", 1280]] as const) {
+    await size(page, name).click();
+    for (const screen of ["title", "save"]) await expect.poll(asked).toContain(`${screen} ${width}`);
+  }
+});
+
 test("clicks, frames and snapping fit both windows, and the same drag writes the same place", async ({ page }) => {
   await openScreens(page);
   const title = page.frameLocator(FRAME).locator('[data-mock-text="title.title"]');
