@@ -242,9 +242,9 @@ Open **Screens** (Экраны) on the left. For the rest of the window, see
 - **Game window** (Окно игры), at the right end of the strip, shows the same
   screen as in a larger window: **1920×1080** is full screen on a common monitor,
   where sizes set in screen pixels look smaller. It only changes the view: nothing
-  is saved to the project. It isn't there when the interface grows with the window
-  (**Stretch to fill** or **Scale with bars**), because both sizes look the same
-  then.
+  is saved to the project. It isn't there when **On other screen sizes** (На
+  других экранах) is **Stretch to fill** (Растянуть) or **Scale with bars**
+  (Вписать с полосами): both sizes look the same then.
 - **In-game** (В игре) has one more row, **Show it with** (Показать с): Normal,
   Choice, End, No quick save, Empty backlog, Nothing to skip and Toast (Обычное,
   Выбор, Конец, Нет быстрого сохранения, Пустой журнал, Нечего пропускать,
