@@ -493,3 +493,83 @@ test("a player on the stage that misses the first questions is asked again", asy
   await openTitle(page);
   await ready(page);
 });
+
+test("a resize held while the new page comes in goes on and writes the whole way", async ({ page }) => {
+  let held = false;
+  let arrive = () => {};
+  const gate = new Promise<void>((resolve) => { arrive = resolve; });
+  await page.route(/mock-player\/index\.html\?.*\bscreen=game\b/, async (route) => {
+    if (held) await gate;
+    await route.continue().catch(() => undefined);
+  });
+  await openTitle(page);
+  await page.getByTestId("strip-card-game").click();
+  await expect(frame(page)).toHaveAttribute("src", /screen=game/);
+  await ready(page);
+  await page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().setVisualSelectedId("game.dialogue.box"));
+  const corner = page.getByTestId("visual-handle-se");
+  const size = () => page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().snapshot.theme.dialogue?.box?.layout ?? null);
+  const pull = async (dx: number, dy: number, between = async () => {}) => {
+    const box = (await corner.boundingBox())!, at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await page.keyboard.down("Alt");
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + dx / 2, at.y + dy / 2, { steps: 2 });
+    await between();
+    await page.mouse.move(at.x + dx, at.y + dy, { steps: 2 });
+    await drop(page);
+  };
+  await expect(corner).toBeVisible();
+  held = true;
+  const src = (await frame(page).getAttribute("src"))!;
+  await pull(-40, -20);
+  await ready(page);
+  const first = (await size())!, box = (await outline(page).boundingBox())!;
+  await pull(-30, -10, async () => {
+    arrive();
+    await expect(frame(page)).not.toHaveAttribute("src", src);
+    await expect(next(page)).toHaveCount(0);
+  });
+  await ready(page);
+  // The whole pull is written, from the frame it took (the mock draws this box
+  // in one size, whatever its theme says).
+  const second = (await size())!;
+  expect(second).not.toEqual(first);
+  expect(Math.abs(second.width - (await inGame(page, box.width - 30)))).toBeLessThan(2);
+  expect(Math.abs(second.height - (await inGame(page, box.height - 10)))).toBeLessThan(2);
+});
+
+test("a drag that snaps lands in the same place when the new page comes in under it", async ({ page }) => {
+  const pages = await holdPages(page);
+  await openTitle(page);
+  pages.hold();
+  const src = (await frame(page).getAttribute("src"))!;
+  let at = await take(page);
+  await page.mouse.move(at.x + 60, at.y + 30, { steps: 3 });
+  await drop(page);
+  await ready(page);
+  const start = await place(page), places: unknown[] = [];
+  const box = (await handle(page).boundingBox())!;
+  at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  // First with the page still away, then with the page coming in halfway.
+  for (const comes of [false, true]) {
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x - 30, at.y, { steps: 2 });
+    if (comes) {
+      pages.arrive();
+      await expect(frame(page)).not.toHaveAttribute("src", src);
+      await expect(next(page)).toHaveCount(0);
+    }
+    await page.mouse.move(at.x - 57, at.y, { steps: 2 });
+    await expect(page.getByTestId(/^visual-snap-guide-/).first()).toBeVisible();
+    await page.mouse.up();
+    places.push(await place(page));
+    expect(places[places.length - 1]).not.toEqual(start);
+    if (comes) break;
+    await page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().undo());
+    expect(await place(page)).toEqual(start);
+    await ready(page);
+  }
+  expect(places[1]).toEqual(places[0]);
+});
