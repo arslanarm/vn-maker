@@ -1627,6 +1627,15 @@
           base_width: 1280,
           base_height: 720,
         };
+        // The Screens stage at 1920×1080 (#rsgdsygx): the mock draws its theme
+        // units larger there, and says so.
+        const fitWindow = () => {
+          const big = window.innerWidth === 1920 && window.innerHeight === 1080;
+          layout.viewport = big ? { w: 1920, h: 1080 } : { w: 1280, h: 720 };
+          layout.scale_x = layout.scale_y = layout.font_scale = big ? 1.5 : 1;
+        };
+        fitWindow();
+        window.addEventListener("resize", fitWindow);
         function r(x, y, w, h) { return { x, y, w, h }; }
         // The drawn glyphs of a title text, as fractions of the stage (like
         // vn-player's `text_ink_area`): the frame encloses the letters it draws.

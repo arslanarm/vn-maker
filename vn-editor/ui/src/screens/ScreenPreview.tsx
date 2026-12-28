@@ -7,6 +7,7 @@ import { useEditor } from "../store";
 import { assetCreditsJson } from "../project/assetCreditsScreen";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import { useGameFrame } from "../visual/gameFrame";
+import { GAME_WINDOWS, type GameWindowId } from "../visual/gameWindow";
 import { VisualEditOverlay } from "../visual/VisualEditOverlay";
 import { connectStills, disconnectStills } from "../visual/stills";
 import { creditsEntryCount, creditsPartOfOwner, helpPreviewSection, helpSectionIndex, itemIndex, splashEntryIndex } from "../scene/helpRow";
@@ -43,6 +44,7 @@ export function ScreenPreview({
   hidePickers = false,
   hideScreenPicker = false,
   revealOnClick = false,
+  gameWindow = "1280",
 }: {
   theme: Theme;
   /** A style being tried on: shown instead of `theme`, swapped into the same
@@ -55,6 +57,8 @@ export function ScreenPreview({
   hidePickers?: boolean;
   hideScreenPicker?: boolean;
   revealOnClick?: boolean;
+  /** The window the stage shows the game in. */
+  gameWindow?: GameWindowId;
 }) {
   const bannerSlot = useContext(BannerSlotContext);
   const snapshot = useEditor((state) => state.snapshot);
@@ -77,7 +81,7 @@ export function ScreenPreview({
   const startScene = (snapshot?.project as unknown as { meta?: { start_scene?: string } })?.meta?.start_scene ?? "";
   const projectJson = JSON.stringify(snapshot?.project ?? null);
   const theme = tryOn ?? realTheme;
-  const [stageRef, gameFrameStyle] = useGameFrame(theme);
+  const [stageRef, gameFrameStyle] = useGameFrame(theme, GAME_WINDOWS[gameWindow]);
   // What the player shows: the tried style, else the project's theme.
   const themeJson = JSON.stringify(theme);
   const realThemeJson = JSON.stringify(realTheme);
@@ -348,6 +352,7 @@ export function ScreenPreview({
           frameVersion={`${screen}:${gameState}:${url}`}
           screen={screen}
           state={screen === "game" ? gameState : screen}
+          gameWindow={gameWindow}
           suppressReveal={!revealOnClick}
           suppressPopover
         />

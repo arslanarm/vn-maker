@@ -33,7 +33,7 @@ const scalingOf = (theme: { screen?: unknown } | null | undefined) =>
 
 /** A ref for the stage around the preview's iframe, and the iframe's style;
  * undefined leaves the iframe as it is. */
-export function useGameFrame(theme: { screen?: unknown } | null | undefined): [(node: HTMLElement | null) => void, CSSProperties | undefined] {
+export function useGameFrame(theme: { screen?: unknown } | null | undefined, window: FrameSize = GAME_WINDOW): [(node: HTMLElement | null) => void, CSSProperties | undefined] {
   const [node, setNode] = useState<HTMLElement | null>(null);
   const [size, setSize] = useState<FrameSize>({ width: 0, height: 0 });
   useLayoutEffect(() => {
@@ -50,7 +50,7 @@ export function useGameFrame(theme: { screen?: unknown } | null | undefined): [(
     observer?.observe(node);
     return () => observer?.disconnect();
   }, [node]);
-  const frame = gameFrame(size, scalingOf(theme));
+  const frame = gameFrame(size, scalingOf(theme), window);
   return [setNode, frame ? {
     position: "absolute", left: 0, top: 0, right: "auto", bottom: "auto", maxWidth: "none",
     width: frame.width, height: frame.height,
