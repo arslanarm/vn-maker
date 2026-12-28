@@ -112,6 +112,10 @@ pub struct TemplateMeta {
     /// Export never refuses a template for it.
     #[serde(default)]
     pub options_tab_version: u32,
+    /// Preview-only gate for a theme taken in place that keeps the stage.
+    /// Export never refuses a template for it.
+    #[serde(default)]
+    pub swap_keeps_stage_version: u32,
     pub player_version: String,
 }
 
@@ -141,6 +145,7 @@ impl TemplateMeta {
             still_lead_in_version: SUPPORTED_STILL_LEAD_IN_VERSION,
             caption_text_version: SUPPORTED_CAPTION_TEXT_VERSION,
             options_tab_version: SUPPORTED_OPTIONS_TAB_VERSION,
+            swap_keeps_stage_version: SUPPORTED_SWAP_KEEPS_STAGE_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }

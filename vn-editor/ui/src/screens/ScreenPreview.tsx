@@ -134,7 +134,6 @@ export function ScreenPreview({
   const [error, setError] = useState<unknown>(null);
   const [ready, setReady] = useState(false);
   const [mock, setMock] = useState(false);
-  const mockRef = useRef(false);
   const generation = useRef(0);
   const startScene = (snapshot?.project as unknown as { meta?: { start_scene?: string } })?.meta?.start_scene ?? "";
   const projectJson = JSON.stringify(snapshot?.project ?? null);
@@ -270,9 +269,9 @@ export function ScreenPreview({
       const next = incoming.current;
       const player = nextRef.current?.contentWindow;
       if (!next || !player || event.source !== player) return;
-      const data = event.data as { type?: string; screen?: string; seq?: number; swap_project?: boolean; max_swap_bytes?: number; visual_query?: number } | null;
+      const data = event.data as { type?: string; screen?: string; seq?: number; swap_project?: boolean; swap_keeps_stage?: number; max_swap_bytes?: number; visual_query?: number } | null;
       if (data?.type === "vn-preview-capabilities") {
-        next.swap = { known: true, supported: Boolean(data.swap_project) && takesLookInPlace(latest.current.screen, mockRef.current), limit: Number(data.max_swap_bytes ?? PREVIEW_SWAP_LIMIT_BYTES) };
+        next.swap = { known: true, supported: takesLookInPlace(latest.current.screen, data), limit: Number(data.max_swap_bytes ?? PREVIEW_SWAP_LIMIT_BYTES) };
         next.visual = Number(data.visual_query ?? 0) >= VISUAL_QUERY_CAPABILITY;
       } else if (data?.type === "vn-preview-ready") {
         next.ready = data.screen === latest.current.screen;
@@ -344,7 +343,6 @@ export function ScreenPreview({
           const address = `${info.url}${sep}${view}&still=1&audio=0&visual_edit=1`;
           const content: Shown = { view, projectJson, themeJson, screensJson, assetSignature };
           setMock(Boolean(info.mock));
-          mockRef.current = Boolean(info.mock);
           setError(null);
           incoming.current = null;
           if (readyRef.current && urlRef.current && loadedView.current === view) {
@@ -389,11 +387,11 @@ export function ScreenPreview({
     const onMessage = (event: MessageEvent) => {
       const source = frameRef.current?.contentWindow;
       if (!source || event.source !== source) return;
-      const data = event.data as { type?: string; swap_project?: boolean; max_swap_bytes?: number } | null;
+      const data = event.data as { type?: string; swap_project?: boolean; swap_keeps_stage?: number; max_swap_bytes?: number } | null;
       if (data?.type === "vn-preview-capabilities") {
         swap.current = {
           known: true,
-          supported: Boolean(data.swap_project) && takesLookInPlace(latest.current.screen, mockRef.current),
+          supported: takesLookInPlace(latest.current.screen, data),
           limit: Number(data.max_swap_bytes ?? PREVIEW_SWAP_LIMIT_BYTES),
         };
         setCapsTick((tick) => tick + 1);

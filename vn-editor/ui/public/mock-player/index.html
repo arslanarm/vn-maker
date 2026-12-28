@@ -696,10 +696,15 @@
       function stageCapable() {
         return params.get("visual_edit") === "1" && localStorage.getItem("vn-mock-old-player") !== "1";
       }
+      // Tests set `vn-mock-old-swap` to get a player template from before
+      // swap_keeps_stage_version: a swap starts its story again (#k5szhpks).
+      function forgetsStory() {
+        return localStorage.getItem("vn-mock-old-swap") === "1";
+      }
       function postCapabilities() {
         try {
           if (window.parent && window.parent !== window) {
-            window.__mockAnnounce({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }), ...(localStorage.getItem("vn-mock-old-captions") === "1" ? {} : { caption_text: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" ? {} : { effect_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" || localStorage.getItem("vn-mock-no-scene-scrub") === "1" ? {} : { scene_transition_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-lead-in") === "1" ? {} : { still_lead_in: 1 }), still_play: 2 } : {}) });
+            window.__mockAnnounce({ type: "vn-preview-capabilities", swap_project: true, ...(forgetsStory() ? {} : { swap_keeps_stage: 1 }), max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }), ...(localStorage.getItem("vn-mock-old-captions") === "1" ? {} : { caption_text: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" ? {} : { effect_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" || localStorage.getItem("vn-mock-no-scene-scrub") === "1" ? {} : { scene_transition_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-lead-in") === "1" ? {} : { still_lead_in: 1 }), still_play: 2 } : {}) });
           }
         } catch (e) {}
       }
@@ -926,6 +931,7 @@
         lastGoodProject = project;
         lastGoodTheme = theme;
         window.__mockThemeTaken = true;
+        if (forgetsStory()) document.body.dataset.mockStoryLost = "1";
         if (typeof data.screens_json === "string") {
           try {
             lastGoodScreens = JSON.parse(data.screens_json);

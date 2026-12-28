@@ -3172,6 +3172,13 @@ fn effect_scrub_gate_is_preview_only_and_never_refuses_an_export() {
     assert_eq!(vn_export::TemplateMeta::current().options_tab_version, 1);
     assert!(!old.contains("options_tab_version"));
     assert_eq!(meta.options_tab_version, 0);
+    // So is a theme taken in place that keeps the stage.
+    assert_eq!(
+        vn_export::TemplateMeta::current().swap_keeps_stage_version,
+        1
+    );
+    assert!(!old.contains("swap_keeps_stage_version"));
+    assert_eq!(meta.swap_keeps_stage_version, 0);
     // ...and exporting with it is never refused: the gate is for the
     // editor's preview only.
     for target in [ExportTarget::Linux, ExportTarget::Web] {

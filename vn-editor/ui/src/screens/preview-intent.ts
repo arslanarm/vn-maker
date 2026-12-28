@@ -128,13 +128,16 @@ export function screenPreviewPlan(options: {
   return options.loadedBase !== null && options.loadedBase === options.base && options.canSwap ? "swap" : "reload";
 }
 
-/** Whether a player that can take a look in place is given it that way. The real
- * player starts the story anew for it: "In game" would lose its background and
- * characters (#k5szhpks), so that screen always loads a page built with the
- * look. The browser mock keeps them, and learns the look only this way. */
-export function takesLookInPlace(screen: PreviewScreenId, mock: boolean): boolean {
-  return mock || screen !== "game";
+/** Whether a player is given a look in place, by the abilities it announced. A
+ * player without `swap_keeps_stage` starts the story anew for it: the screens
+ * that show the story would lose it (#k5szhpks), so for them a page built with
+ * the look is loaded. */
+export function takesLookInPlace(screen: PreviewScreenId, abilities: { swap_project?: boolean; swap_keeps_stage?: number }): boolean {
+  if (!abilities.swap_project) return false;
+  return Number(abilities.swap_keeps_stage ?? 0) >= 1 || !SHOWS_STORY.includes(screen);
 }
+
+const SHOWS_STORY: readonly PreviewScreenId[] = ["game", "pause", "backlog"];
 
 /** What the Screens preview does with the look it should show on a ready
  * player. `built` is the look the player was loaded with, `handed` the one
