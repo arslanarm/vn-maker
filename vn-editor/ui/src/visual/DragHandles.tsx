@@ -11,6 +11,7 @@ import { useEditor } from "../store";
  * Mount inside A-editor's overlay over the same iframe stage. */
 export function DragHandles({
   active,
+  paused = false,
   element,
   hit,
   layout,
@@ -22,6 +23,9 @@ export function DragHandles({
   onCommit,
 }: {
   active: boolean;
+  /** The frames are not of the look of now: nothing to take hold of. A drag
+   * already going on keeps its handle. */
+  paused?: boolean;
   element: DragElementInfo | null;
   hit: DragElementHit | null;
   layout: VisualLayout | null;
@@ -35,7 +39,7 @@ export function DragHandles({
   /** Just before a finished drag is written to the theme. */
   onCommit?: (patches: import("./gesture").ThemePatch[]) => void;
 }) {
-  const drag = useDragGesture({ active, element, hit, layout, others, iframeRef, onDraft, onCommit, clickThrough });
+  const drag = useDragGesture({ active, paused, element, hit, layout, others, iframeRef, onDraft, onCommit, clickThrough });
   const theme = useEditor((store) => store.snapshot?.theme);
   const [frameSize, setFrameSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
@@ -57,6 +61,7 @@ export function DragHandles({
     };
   }, [iframeRef, layout]);
   if (!active || !element || !hit || !layout || !(drag.canMove || drag.canResize)) return null;
+  if (paused && !drag.draftRect) return null;
   const rect = drag.draftRect ?? hit.rect;
   const cssW = frameSize.w > 0 ? rect.w * frameSize.w : rect.w * layout.viewport.w;
   const cssH = frameSize.h > 0 ? rect.h * frameSize.h : rect.h * layout.viewport.h;

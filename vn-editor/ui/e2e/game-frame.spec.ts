@@ -81,9 +81,16 @@ for (const density of [1, 2]) test.describe(`density ${density}`, () => {
       store.updateTheme(theme);
     });
     const start = await position();
+    const across = async () => {
+      const box = (await stage.boundingBox())!, at = (await sprite.boundingBox())!;
+      return (at.x + at.width / 2 - box.x) / box.width;
+    };
+    const home = await across();
     for (const size of [WINDOWS[0], WINDOWS[2]]) {
       await page.setViewportSize(size);
       await expect.poll(async () => { const now = await frameSizes(page, scene); return [...now.inner, now.off < 0.6]; }).toEqual([1280, 720, true]);
+      // The undo of the drag before is drawn too, or the press below would miss.
+      await expect.poll(async () => Math.abs((await across()) - home)).toBeLessThan(0.005);
       const box = (await stage.boundingBox())!, at = (await sprite.boundingBox())!;
       const from = { x: at.x + at.width / 2, y: at.y + at.height / 4 };
       // Alt: no snapping. The same part of the stage at both widths.
@@ -112,6 +119,9 @@ for (const density of [1, 2]) test.describe(`density ${density}`, () => {
       const at = `${size.width}x${size.height}`;
       await page.setViewportSize(size);
       await expect.poll(async () => { const now = await frameSizes(page); return [...now.inner, now.off < 0.6]; }, at).toEqual([1280, 720, true]);
+      // The undo of the drag before is drawn too, or the letters are measured
+      // where they no longer are.
+      await expect(page.getByTestId("visual-overlay"), at).toHaveAttribute("data-visual-player", "ready");
       const text = (await title.boundingBox())!, stage = (await page.locator(FRAME).boundingBox())!;
       await page.mouse.click(text.x + text.width / 2, text.y + text.height / 2);
       const outline = page.getByTestId("visual-outline-selected");

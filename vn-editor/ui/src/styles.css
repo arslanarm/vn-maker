@@ -655,6 +655,11 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .visual-drag-move:hover ~ .visual-drag-hint, .visual-drag-move:focus-visible ~ .visual-drag-hint { display: block; }
 .visual-overlay { position: absolute; inset: 0; z-index: 8; pointer-events: none; outline: none; }
 .visual-overlay.active { pointer-events: auto; cursor: crosshair; }
+/* The frames are not of the look of now (#838ernaz): nothing reacts at once; the
+   selection dims only when that lasts, so a short pause does not blink. */
+.visual-overlay.active.paused { cursor: progress; }
+.visual-overlay.paused > .visual-box, .visual-overlay.paused > .visual-tag, .visual-overlay.paused > .visual-item-frame { animation: visual-paused 0s 150ms forwards; }
+@keyframes visual-paused { to { opacity: 0.4; } }
 .visual-overlay.active:focus-visible { box-shadow: inset 0 0 0 2px #7fb2ff; }
 .visual-box { position: absolute; box-sizing: border-box; pointer-events: none; border: 1px solid #7fb2ff; background: rgb(127 178 255 / 0.08); }
 .visual-box.selected { border: 2px solid #ffd166; background: rgb(255 209 102 / 0.1); }

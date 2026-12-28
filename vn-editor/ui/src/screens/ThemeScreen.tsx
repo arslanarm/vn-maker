@@ -29,6 +29,9 @@ function previewScreenForElement(element: VisualElementInfo, current: PreviewScr
   return current;
 }
 
+/** Edits closer together than this are one stream to the preview. */
+const PREVIEW_QUIET_MS = 120;
+
 export function ThemeScreen() {
   const snapshot = useEditor((state) => state.snapshot);
   const path = useEditor((state) => state.path);
@@ -448,13 +451,23 @@ export function ThemeScreen() {
     setTheme(next);
   }, [path, historyRevision, snapshot?.theme]);
 
+  // One edit goes to the preview at once; of edits on each other's heels (a
+  // slider, a held key) the first and, once it is quiet, the last: a loaded
+  // player takes only so many looks.
+  const themeJson = useMemo(() => JSON.stringify(theme), [theme]);
+  const editedAt = useRef(-Infinity);
+  const editedJson = useRef(themeJson);
   useEffect(() => {
+    if (editedJson.current === themeJson) return;
+    editedJson.current = themeJson;
+    const quiet = performance.now() - editedAt.current;
+    editedAt.current = performance.now();
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setPreviewTheme(theme), 300);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, [theme]);
+    const show = () => setPreviewTheme(themeRef.current);
+    if (quiet >= PREVIEW_QUIET_MS) show();
+    else timer.current = setTimeout(show, PREVIEW_QUIET_MS);
+  }, [themeJson]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
 
   const gameWindow = useGameWindow((state) => state.size);
@@ -522,6 +535,7 @@ export function ThemeScreen() {
         <StagePortal><div className="theme-preview-column">
           <ScreenPreview
             theme={previewTheme}
+            newest={theme}
             screen={previewScreen}
             gameState={gameState}
             onScreen={setPreviewScreen}
@@ -623,6 +637,7 @@ export function ThemeScreen() {
       <StagePortal><div className="theme-preview-column">
         <ScreenPreview
           theme={previewTheme}
+          newest={theme}
           screen={previewScreen}
           gameState={gameState}
           onScreen={setPreviewScreen}

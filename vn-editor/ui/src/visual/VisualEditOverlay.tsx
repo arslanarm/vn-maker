@@ -138,6 +138,8 @@ export function VisualEditOverlay({
   suppressReveal = false,
   suppressPopover = false,
   gameWindow = "",
+  look,
+  swaps,
 }: {
   active: boolean;
   iframeRef: RefObject<HTMLIFrameElement>;
@@ -148,6 +150,10 @@ export function VisualEditOverlay({
   suppressPopover?: boolean;
   /** The window the preview gives the player; another one moves every frame. */
   gameWindow?: string;
+  /** Counts what the stage should show; 0 while its player does not have it yet. */
+  look: number;
+  /** Looks handed to this player in place. */
+  swaps: number;
 }) {
   useI18n();
   const snapshot = useEditor((store) => store.snapshot);
@@ -168,9 +174,16 @@ export function VisualEditOverlay({
   const [selected, setSelected] = useState<ResolvedVisual | null>(null);
   const [reverse, setReverse] = useState<VisualElementInfo | null>(null);
   const [supported, setSupported] = useState<boolean | null>(null);
-  // A new page has come into the frame and its player has not answered yet:
-  // the frames of the page before are gone, the selection is kept but not drawn.
-  const [waiting, setWaiting] = useState(false);
+  // The look the frames belong to. Until the player has answered for the look
+  // of now the stage pauses (#838ernaz): a drag from an old frame would write a
+  // wrong place. The selection stays, dimmed; nothing on the stage reacts.
+  const [framesFor, setFramesFor] = useState(0);
+  const paused = supported !== false && (look === 0 || framesFor !== look);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  // A press during a pause starts nothing, also when it ends after the pause.
+  const pressTaken = useRef(false);
+  const answeredSwaps = useRef(0);
   const [popoverOpen, setPopoverOpen] = useState(false);
   // The quick menu just left the dialogue box: a note with the way back (QA M3).
   const [outOfBox, setOutOfBox] = useState(false);
@@ -240,11 +253,13 @@ export function VisualEditOverlay({
     const frame = iframeRef.current;
     const win = frame?.contentWindow;
     if (!win) return;
-    setRects([]);
-    setHovered(null);
-    setReverse(null);
-    setSupported(null);
-    setWaiting(false);
+    // A player brought in with the same look has the same frames: they stay.
+    if (pausedRef.current) {
+      setRects([]);
+      setHovered(null);
+      setReverse(null);
+      setSupported(null);
+    }
     let cancelled = false;
     let connected = false;
     let retry: number | undefined;
@@ -274,26 +289,6 @@ export function VisualEditOverlay({
     };
     sendRef.current = send;
 
-    const requestElements = () => {
-      void send("elements").then((result) => {
-        if (cancelled || !result || result.op !== "elements") return;
-        if (result.revision < revision) return;
-        revision = result.revision;
-        connected = true;
-        if (retry !== undefined) {
-          window.clearInterval(retry);
-          retry = undefined;
-        }
-        setWaiting(false);
-        setSupported(true);
-        if (result.layout) setLayout(result.layout);
-        if (result.elements) {
-          window.clearInterval(retry);
-          setRects(result.elements);
-        }
-      });
-    };
-
     const onMessage = (event: MessageEvent) => {
       if (event.source !== win) return;
       const data = event.data as {
@@ -303,23 +298,11 @@ export function VisualEditOverlay({
       } | null;
       if (!data) return;
       if (data.type === "vn-preview-capabilities") {
-        const ok = Number(data.visual_query ?? 0) >= VISUAL_QUERY_CAPABILITY;
-        if (!ok) {
-          if (retry !== undefined) {
-            window.clearInterval(retry);
-            retry = undefined;
-          }
-          setSupported(false);
-        } else {
-          // The page answers this before its player is ready, and a question
-          // asked too early is not answered: the handshake goes on until the
-          // first elements come.
-          requestElements();
-        }
-        return;
-      }
-      if (data.type === "vn-preview-ready") {
-        requestElements();
+        connected = true;
+        window.clearInterval(retry);
+        retry = undefined;
+        const answers = Number(data.visual_query ?? 0) >= VISUAL_QUERY_CAPABILITY;
+        setSupported((before) => (answers ? (before === false ? null : before) : false));
         return;
       }
       const result = parseVisualResult(data);
@@ -340,10 +323,8 @@ export function VisualEditOverlay({
     window.addEventListener("message", onMessage);
     // A new page in the frame is a new player. Its revision counts from the
     // start again, so it must not be held against the count of the player
-    // before it (which may have answered while the page was on its way): its
-    // answers would all be dropped and clicks would select nothing. What was
-    // asked of the old player is not answered any more, and its frames are
-    // not the page on screen: none is shown until the new player answers.
+    // before it: its answers would all be dropped. What was asked of the old
+    // player is not answered any more.
     const onFrameLoad = () => {
       if (cancelled) return;
       revision = -1;
@@ -353,14 +334,8 @@ export function VisualEditOverlay({
       }
       pending.clear();
       connected = false;
-      setRects([]);
-      setHovered(null);
-      setReverse(null);
-      setWaiting(true);
-      // The new player may be ready only later than a first question times out.
       if (retry === undefined) retry = window.setInterval(requestCapabilities, 250);
       requestCapabilities();
-      requestElements();
     };
     frame?.addEventListener("load", onFrameLoad);
     const requestCapabilities = () => {
@@ -368,10 +343,9 @@ export function VisualEditOverlay({
       iframeRef.current?.contentWindow?.postMessage({ type: "preview_capabilities_request" }, "*");
     };
     requestCapabilities();
-    requestElements();
     // A preview iframe can still be navigating when the first request is sent
-    // (or can reload while keeping the same window). Retry the handshake on
-    // state until the first elements response arrives; no fixed timeout.
+    // (or can reload while keeping the same window). Retry until it says what
+    // it can do; no fixed timeout.
     retry = window.setInterval(requestCapabilities, 250);
     return () => {
       cancelled = true;
@@ -386,6 +360,53 @@ export function VisualEditOverlay({
       sendRef.current = null;
     };
   }, [active, frameVersion, screen, state, iframeRef]);
+
+  // The frames of the look the player has just been given. It takes one look a
+  // frame and answers after drawing it, so after several looks in a row only as
+  // many answers later is the last one drawn.
+  const silent = supported === false;
+  useEffect(() => {
+    // A player without the visual query never answers.
+    if (!active || look === 0 || silent) return;
+    let stopped = false;
+    void (async () => {
+      let left = Math.min(4, Math.max(1, swaps - answeredSwaps.current));
+      while (!stopped) {
+        const result = await sendRef.current?.("elements");
+        if (stopped) return;
+        if (result?.op !== "elements") {
+          // Not ready yet, or gone: asked again until it answers.
+          await new Promise((resolve) => window.setTimeout(resolve, 50));
+          continue;
+        }
+        left -= 1;
+        if (left > 0) continue;
+        answeredSwaps.current = swaps;
+        if (result.layout) setLayout(result.layout);
+        if (result.elements) setRects(result.elements);
+        setSupported(true);
+        setFramesFor(look);
+        return;
+      }
+    })();
+    return () => { stopped = true; };
+  }, [active, frameVersion, look, screen, silent, state, swaps]);
+
+  // What the pointer was over belongs to the look before.
+  useEffect(() => {
+    if (!paused) return;
+    hoverToken.current += 1;
+    setHovered(null);
+  }, [paused]);
+  // A long pause is explained; the first loading of a screen is not one.
+  const [longPause, setLongPause] = useState(false);
+  const paint = paused && framesFor !== 0;
+  useEffect(() => {
+    setLongPause(false);
+    if (!paint) return;
+    const timer = window.setTimeout(() => setLongPause(true), 1000);
+    return () => window.clearTimeout(timer);
+  }, [paint]);
 
   // Another window for the same player: it lays the screen out again a frame or
   // more later, so it is asked for its frames until it has.
@@ -529,7 +550,7 @@ export function VisualEditOverlay({
   }
 
   function onPointerMove(event: React.PointerEvent<HTMLDivElement>) {
-    if (!active) return;
+    if (!active || paused) return;
     const point = pointFromEvent(event);
     if (!point) return;
     lastPoint.current = point;
@@ -560,10 +581,14 @@ export function VisualEditOverlay({
   }
 
   function onClick(event: React.MouseEvent<HTMLDivElement>) {
-    if (!active) return;
+    if (!active || paused || !pressTaken.current) return;
     const point = pointFromEvent(event);
     if (!point || !sendRef.current) return;
-    void sendRef.current("element_at", point).then((result) => {
+    const ask = async () =>
+      (await sendRef.current?.("element_at", point)) ??
+      // The player asked was just replaced by one with the same look.
+      (await new Promise((resolve) => window.setTimeout(resolve)), await sendRef.current?.("element_at", point));
+    void ask().then((result) => {
       if (!result || result.op !== "element_at") return;
       const hit = result.element ?? null;
       const resolved = resolveHit(hit, registryRef.current, rectsRef.current);
@@ -606,6 +631,7 @@ export function VisualEditOverlay({
     }
     if (event.key === "Tab") {
       event.preventDefault();
+      if (paused) return;
       const currentId = hovered?.hit.id ?? selected?.hit.id ?? null;
       // Story elements have no settings here yet, so Tab skips them.
       const selectable = rectsRef.current.filter((hit) => resolveHit(hit, registryRef.current));
@@ -664,16 +690,17 @@ export function VisualEditOverlay({
   return (
     <div
       ref={overlayRef}
-      className="visual-overlay active"
+      className={`visual-overlay active${paused ? " paused" : ""}`}
       tabIndex={0}
       role="application"
       aria-label={t("visual.overlayLabel")}
       data-testid="visual-overlay"
-      data-visual-player={waiting ? "waiting" : "ready"}
-      data-visual-supported={supported === null ? "pending" : supported ? "1" : "0"}
+      data-visual-player={paused ? "waiting" : "ready"}
+      data-visual-supported={supported === false ? "0" : paused ? "pending" : "1"}
       data-visual-layout={layout ? layout.scaling : ""}
       onPointerMove={onPointerMove}
       onPointerLeave={onPointerLeave}
+      onPointerDownCapture={() => { pressTaken.current = !paused; }}
       onPointerDown={onPointerDown}
       onClick={onClick}
       onKeyDown={onKeyDown}
@@ -683,7 +710,7 @@ export function VisualEditOverlay({
           {t("visual.templateTooOld")}
         </div>
       )}
-      {!waiting && reverse && reverseHit && (
+      {!paused && reverse && reverseHit && (
         <FaceOutline
           hit={reverseHit}
           label={visualElementLabel(reverse)}
@@ -691,7 +718,7 @@ export function VisualEditOverlay({
           testId="visual-outline-reverse"
         />
       )}
-      {!waiting && selected && selectedOutlineHit && (
+      {selected && selectedOutlineHit && (
         <FaceOutline
           hit={selectedOutlineHit}
           label={selectedOutlineLabel}
@@ -699,16 +726,16 @@ export function VisualEditOverlay({
           testId="visual-outline-selected"
         />
       )}
-      {!waiting && selectedCreditsRow != null && selectedCreditsRect && (
+      {selectedCreditsRow != null && selectedCreditsRect && (
         <ItemFrame rect={selectedCreditsRect} testId="visual-outline-row" index={selectedCreditsRow} />
       )}
-      {!waiting && selectedHelpRow != null && selectedHelpRect && (
+      {selectedHelpRow != null && selectedHelpRect && (
         <ItemFrame rect={selectedHelpRect} testId="visual-outline-row" index={selectedHelpRow} />
       )}
-      {!waiting && selectedHelpTab != null && selectedHelpTabRect && (
+      {selectedHelpTab != null && selectedHelpTabRect && (
         <ItemFrame rect={selectedHelpTabRect} testId="visual-outline-tab" index={selectedHelpTab} />
       )}
-      {!waiting && selectedOptionsTab != null && selectedOptionsRect && (
+      {selectedOptionsTab != null && selectedOptionsRect && (
         <div
           className="visual-item-frame"
           style={{
@@ -722,12 +749,16 @@ export function VisualEditOverlay({
           data-visual-options-tab={selectedOptionsTab}
         />
       )}
-      {!waiting && parent && (
+      {!paused && parent && (
         <ParentFrame hit={parent.hit} child={selected!.hit} label={visualElementLabel(parent.element)} onSelect={() => selectResolved(parent)} />
       )}
-      {!waiting && selected && (
+      {longPause && (
+        <div className="visual-note" role="status" data-testid="visual-updating">{t("visual.updating")}</div>
+      )}
+      {selected && (
         <DragHandles
           active={active}
+          paused={paused}
           clickThrough={selected.element.id === "options.tabs"}
           element={selected.element}
           hit={selected.hit}
@@ -759,7 +790,7 @@ export function VisualEditOverlay({
           </button>
         </div>
       )}
-      {hovered && hovered.hit.id !== selected?.hit.id && (
+      {!paused && hovered && hovered.hit.id !== selected?.hit.id && (
         <FaceOutline
           hit={hovered.hit}
           label={visualElementLabel(hovered.element)}

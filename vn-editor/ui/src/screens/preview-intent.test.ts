@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { previewQuery, screenForGroup, screenPreviewBase, screenPreviewPlan, screenSwapStep, showsAchievementsTab, showsCreditsTab } from "./preview-intent";
+import { previewQuery, screenForGroup, screenPreviewBase, screenPreviewPlan, screenSwapStep, showsAchievementsTab, showsCreditsTab,
+  PREVIEW_SCREENS,
+  takesLookInPlace,
+} from "./preview-intent";
 
 describe("theme group -> player preview screen", () => {
   it("maps groups to the matching screen", () => {
@@ -130,5 +133,20 @@ describe("Screens preview: a look goes to the ready player once, never in a relo
     expect(step({ content: "B", handed: "", built: "B", refused: "B" })).toBe("skip");
     // Another look still goes by swap.
     expect(step({ content: "C", handed: "B", built: "B", refused: "B" })).toBe("swap");
+  });
+});
+
+describe("takesLookInPlace", () => {
+  it("loads a page for every look of the game screen, but not in the mock", () => {
+    for (const screen of PREVIEW_SCREENS) {
+      expect(takesLookInPlace(screen, false)).toBe(screen !== "game");
+      expect(takesLookInPlace(screen, true)).toBe(true);
+    }
+  });
+
+  it("then shows a fresh page as it was built and reloads for another look", () => {
+    const player = { handed: "", built: "A", known: true, supported: takesLookInPlace("game", false), refused: null };
+    expect(screenSwapStep({ ...player, content: "A" })).toBe("skip");
+    expect(screenSwapStep({ ...player, content: "B" })).toBe("reload");
   });
 });

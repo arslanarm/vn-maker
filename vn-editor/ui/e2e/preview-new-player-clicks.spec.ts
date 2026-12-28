@@ -1,6 +1,6 @@
 // #3p9cf74n: after an edit of the theme the Screens preview loads a new player.
-// Until its page has come, the player before it is still in the frame and
-// answers the overlay. The answers of each player carry its own count of states
+// Until its page has come and drawn the edit, the player before it stays on the
+// stage and answers the overlay (#838ernaz: the new page loads out of sight). The answers of each player carry its own count of states
 // (`revision`), and a new player counts from the start again. The overlay must
 // not hold the new player's answers against the old one's count: a click on the
 // title then selected nothing, and went on selecting nothing until a restart.
@@ -83,13 +83,18 @@ for (const lang of ["en", "ru"] as Lang[]) {
     const before = await frame(page).getAttribute("src");
     edited = true;
     await changeTheme(page);
-    await expect(frame(page)).not.toHaveAttribute("src", before!);
     await expect.poll(() => pages).toBe(2);
-    // The overlay has started again, and the old player, still in the frame,
-    // has answered it.
+    // The new page is on its way: the old player is still on the stage, has the
+    // edit too, and answers clicks.
+    expect(await frame(page).getAttribute("src")).toBe(before);
     await expect(overlay(page)).toHaveAttribute("data-visual-supported", "1");
+    await clickTitle(page);
+    await expect(selected(page)).toHaveAttribute("data-visual-element-id", "title.title");
+    await page.keyboard.press("Escape");
+    await expect(selected(page)).toHaveCount(0);
 
     arrive();
+    await expect(frame(page)).not.toHaveAttribute("src", before!);
     await expect(frame(page)).toHaveAttribute("data-preview-ready", "1");
     await expect.poll(() => frame(page).evaluate((element: HTMLIFrameElement) => element.contentWindow?.location.href ?? "")).not.toBe(before);
     await expect(titleText(page)).toBeVisible();
@@ -105,10 +110,9 @@ for (const lang of ["en", "ru"] as Lang[]) {
   });
 }
 
-// The new player may answer only after the overlay's first question has timed
-// out (1.5 s). Until it answers, no frame of the page before is shown, and the
-// selection is kept for when it does.
-test("a new player that answers late is still asked, and the old page's frames are gone meanwhile", async ({ page }) => {
+// The new player may answer only long after it is ready. Until it has, it is not
+// shown: the player before it stays, with its frames, and still takes clicks.
+test("a new player that answers late is still asked, and the old one works meanwhile", async ({ page }) => {
   let edited = false;
   let arrive = () => {};
   const held = new Promise<void>((resolve) => { arrive = resolve; });
@@ -135,22 +139,23 @@ test("a new player that answers late is still asked, and the old page's frames a
   const before = await frame(page).getAttribute("src");
   edited = true;
   await changeTheme(page);
-  await expect(frame(page)).not.toHaveAttribute("src", before!);
-  // The old player, still in the frame, has answered the restarted overlay.
-  await expect(overlay(page)).toHaveAttribute("data-visual-supported", "1");
-  await expect(selected(page)).toHaveAttribute("data-visual-element-id", "title.title");
-
+  const next = page.locator('iframe[title="player-preview-next"]');
+  await expect(next).toHaveCount(1);
   arrive();
-  // The new page is in, its player not answering yet: nothing to click or drag
-  // from the page before, and the title is still the selected element.
-  await expect(overlay(page)).toHaveAttribute("data-visual-player", "waiting");
+  await expect.poll(() => next.evaluate((node: HTMLIFrameElement) => node.contentDocument?.querySelector('[data-mock-text="title.title"]') != null)).toBe(true);
+  // The new page is in, its player not answering yet.
+  expect(await frame(page).getAttribute("src")).toBe(before);
+  await expect(overlay(page)).toHaveAttribute("data-visual-player", "ready");
+  await page.keyboard.press("Escape");
   await expect(selected(page)).toHaveCount(0);
-  await expect(page.getByTestId("visual-drag-root")).toHaveCount(0);
-  await expect(page.getByTestId("visual-outline-hover")).toHaveCount(0);
-  expect(await page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().visualSelectedId)).toBe("title.title");
+  await clickTitle(page);
+  await expect(selected(page)).toHaveAttribute("data-visual-element-id", "title.title");
+  expect(await frame(page).getAttribute("src")).toBe(before);
 
   // It answers once it can, without a ready message after that.
-  await expect(overlay(page)).toHaveAttribute("data-visual-player", "ready", { timeout: 10_000 });
+  await expect(frame(page)).not.toHaveAttribute("src", before!, { timeout: 10_000 });
+  await expect(next).toHaveCount(0);
+  await expect(overlay(page)).toHaveAttribute("data-visual-player", "ready");
   await expect(selected(page)).toHaveAttribute("data-visual-element-id", "title.title");
   await page.keyboard.press("Escape");
   await expect(selected(page)).toHaveCount(0);
@@ -158,8 +163,8 @@ test("a new player that answers late is still asked, and the old page's frames a
   await expect(selected(page)).toHaveAttribute("data-visual-element-id", "title.title");
 });
 
-// While the overlay waits it asks again and again. A slow player then answers
-// all of it at once: the frames must come back once, and the selection stay.
+// A player on its way in is asked again and again. A slow one then answers all of
+// it at once: the frames must not blink or move, and the selection stay.
 test("a slow player's answers coming all at once neither blink the frames nor drop the selection", async ({ page }) => {
   let edited = false;
   await page.route(PAGE, async (route) => {
@@ -213,16 +218,18 @@ test("a slow player's answers coming all at once neither blink the frames nor dr
     });
   });
   edited = true;
+  const before = await frame(page).getAttribute("src");
   await changeTheme(page);
   await expect.poll(() => page.evaluate(() => (window as any).__seen.answers)).toBeGreaterThanOrEqual(5);
+  await expect(frame(page)).not.toHaveAttribute("src", before!);
   await expect(overlay(page)).toHaveAttribute("data-visual-player", "ready");
   await expect(selected(page)).toHaveAttribute("data-visual-element-id", "title.title");
 
   const seen = await page.evaluate(() => (window as any).__seen);
+  // One pause, for the edit itself; none for the page.
   expect(seen.player).toEqual(["ready", "waiting", "ready"]);
-  expect(seen.outline).toHaveLength(3);
-  expect(seen.outline[1]).toBe("none");
-  expect(seen.outline[2]).toBe(seen.outline[0]);
+  expect(seen.outline).toHaveLength(1);
+  expect(seen.outline[0]).toContain("title.title");
   expect(seen.selection).toEqual(["title.title"]);
 
   await page.keyboard.press("Escape");
@@ -244,7 +251,7 @@ test("a new player without the visual query is not asked again after it says so"
     expect(text).toContain(gate);
     const body = text
       .replace(ability, "")
-      .replace(gate, `if (data.type === "preview_capabilities_request") window.__asked = (window.__asked || 0) + 1; ${gate} return;`);
+      .replace(gate, `if (data.type === "preview_capabilities_request" || data.type === "vn-preview-visual") window.__asked = (window.__asked || 0) + 1; ${gate} return;`);
     await route.fulfill({ response, body }).catch(() => undefined);
   });
 
@@ -254,8 +261,8 @@ test("a new player without the visual query is not asked again after it says so"
   await expect(page.getByTestId("visual-unsupported")).toBeVisible();
   await expect(frame(page)).toHaveAttribute("data-preview-ready", "1");
 
-  // The overlay's turn comes every 250 ms: over eight such turns, counted in
-  // the page, nothing more is asked.
+  // The overlay asks what the player can do every 250 ms, and for the frames
+  // every 1.6 s: over sixteen turns of 250 ms, counted in the page, neither is asked.
   const [before, after] = await frame(page).evaluate((element: HTMLIFrameElement) => {
     const asked = () => (element.contentWindow as any).__asked ?? 0;
     return new Promise<[number, number]>((resolve) => {
@@ -263,7 +270,7 @@ test("a new player without the visual query is not asked again after it says so"
       let turns = 0;
       const timer = window.setInterval(() => {
         turns += 1;
-        if (turns < 8) return;
+        if (turns < 16) return;
         window.clearInterval(timer);
         resolve([start, asked()]);
       }, 250);
