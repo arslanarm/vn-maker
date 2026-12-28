@@ -280,3 +280,174 @@ test("a page that fails after another screen was chosen does not come in", async
   await expect(next).toHaveCount(0);
   pages.arrive();
 });
+
+const setTheme = (page: Page, title: Record<string, unknown>) =>
+  page.evaluate((change) => {
+    const store = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
+    store.updateTheme({ ...store.snapshot.theme, title: { ...store.snapshot.theme.title, ...change } });
+  }, title);
+const next = (page: Page) => page.locator('iframe[title="player-preview-next"]');
+
+test("of edits in a row only the page of the last one comes in, and never more than two are open", async ({ page }) => {
+  const held: { url: string; go: () => void }[] = [];
+  let hold = false;
+  await page.route(PAGE, async (route) => {
+    if (hold) await new Promise<void>((go) => { held.push({ url: route.request().url().replace(/^https?:\/\/[^/]+/, ""), go }); });
+    await route.continue().catch(() => undefined);
+  });
+  await openTitle(page);
+  hold = true;
+  await page.evaluate(() => {
+    const seen = ((window as any).__pages = { most: 0, shown: [] as string[] });
+    new MutationObserver(() => {
+      const frames = [...document.querySelectorAll<HTMLIFrameElement>('iframe[title^="player-preview"]')];
+      seen.most = Math.max(seen.most, frames.length);
+      const front = frames.find((node) => node.title === "player-preview")!.getAttribute("src")!;
+      if (seen.shown[seen.shown.length - 1] !== front) seen.shown.push(front);
+    }).observe(document.body, { attributes: true, childList: true, subtree: true });
+  });
+  const place = (x: number) => ({ title_positioning: { anchor: "top_center", offset: { x, y: 60 } } });
+  await setTheme(page, place(-100));
+  await expect.poll(() => held.length).toBe(1);
+  await setTheme(page, place(100));
+  await expect.poll(() => held.length).toBe(2);
+  // The page given up comes first.
+  held[0].go();
+  await expect(next(page)).toHaveAttribute("src", held[1].url);
+  held[1].go();
+  await expect(frame(page)).toHaveAttribute("src", held[1].url);
+  await ready(page);
+  const text = page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-text="title.title"]');
+  const [drawn, framed] = [(await text.boundingBox())!, (await outline(page).boundingBox())!];
+  expect(Math.abs(drawn.x + drawn.width / 2 - framed.x - framed.width / 2)).toBeLessThan(2);
+  const stage = (await frame(page).boundingBox())!;
+  expect(framed.x + framed.width / 2).toBeGreaterThan(stage.x + stage.width / 2 + 50);
+  const seen = await page.evaluate(() => (window as any).__pages);
+  expect(seen.most).toBe(2);
+  expect(seen.shown.filter((url: string) => url === held[0].url)).toEqual([]);
+});
+
+const SILENT = "<!doctype html><title>silent</title>";
+
+test("a new page that never answers is given up; the player on the stage works on", async ({ page }) => {
+  test.slow();
+  let silent = false;
+  await page.route(PAGE, (route) => (silent ? route.fulfill({ contentType: "text/html", body: SILENT }) : route.continue()));
+  await openTitle(page);
+  silent = true;
+  const src = (await frame(page).getAttribute("src"))!;
+  await setTheme(page, { title_positioning: { anchor: "top_center", offset: { x: 0, y: 60 } } });
+  await expect(next(page)).toHaveCount(1);
+  await ready(page);
+  await expect(next(page)).toHaveCount(0, { timeout: 20_000 });
+  await expect(frame(page)).toHaveAttribute("src", src);
+  await ready(page);
+  let at = await take(page);
+  silent = false;
+  await page.mouse.move(at.x + 30, at.y, { steps: 3 });
+  await drop(page);
+  expect((await place(page)).offset.x).toBeGreaterThan(30);
+  // The next edit loads a page again, and that one comes in.
+  await expect(frame(page)).not.toHaveAttribute("src", src);
+  await ready(page);
+  at = await take(page);
+  await drop(page);
+});
+
+test("a silent page the stage has to wait for is asked for again, with the old picture kept", async ({ page }) => {
+  test.slow();
+  let asked = 0;
+  let edited = false;
+  await page.route(PAGE, (route) => {
+    if (!edited) return route.continue();
+    asked += 1;
+    return asked === 1 ? route.fulfill({ contentType: "text/html", body: SILENT }) : route.continue();
+  });
+  await openTitle(page);
+  edited = true;
+  const src = (await frame(page).getAttribute("src"))!;
+  await page.evaluate(() =>
+    (window as unknown as Win).__VN_EDITOR_STORE__.getState().mutateProject((project: any) => ({ ...project, meta: { ...project.meta, title: "Another name" } })));
+  await expect(page.getByTestId("visual-updating")).toBeVisible();
+  await expect(frame(page)).toHaveAttribute("src", src);
+  await expect(frame(page)).not.toHaveAttribute("src", src, { timeout: 20_000 });
+  expect(asked).toBe(2);
+  await ready(page);
+  await expect(page.getByTestId("visual-updating")).toHaveCount(0);
+});
+
+test("the screen, its tab and what was scrolled stay when the new page comes in", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await openTitle(page);
+  await page.getByTestId("strip-card-settings").click();
+  await ready(page);
+  await page.evaluate(() => {
+    const store = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
+    store.setVisualSelectedId("options.tabs");
+    store.setVisualOptionsTab(1);
+  });
+  await expect(frame(page)).toHaveAttribute("src", /screen=settings&options_tab=1/);
+  await ready(page);
+  const scrolled = () => page.evaluate(() => {
+    const panel = [...document.querySelectorAll<HTMLElement>(".v2-panel, .v2-panel *")].filter((node) => node.scrollTop > 0).map((node) => node.scrollTop);
+    return { cards: document.querySelector(".v2-strip-cards")!.scrollLeft, panel };
+  });
+  await page.evaluate(() => {
+    document.querySelector(".v2-strip-cards")!.scrollLeft = 60;
+    for (const node of document.querySelectorAll<HTMLElement>(".v2-panel, .v2-panel *")) node.scrollTop = 40;
+  });
+  const before = await scrolled();
+  expect(before.cards).toBeGreaterThan(0);
+  expect(before.panel.length).toBeGreaterThan(0);
+  const src = (await frame(page).getAttribute("src"))!;
+  await setTheme(page, { background_color: "#203040" });
+  await expect(frame(page)).not.toHaveAttribute("src", src);
+  await ready(page);
+  await expect(frame(page)).toHaveAttribute("src", /screen=settings&options_tab=1/);
+  expect(await scrolled()).toEqual(before);
+  const store = await page.evaluate(() => {
+    const { visualSelectedId, visualOptionsTab } = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
+    return { visualSelectedId, visualOptionsTab };
+  });
+  expect(store).toEqual({ visualSelectedId: "options.tabs", visualOptionsTab: 1 });
+});
+
+test("an answer of the old page that arrives after the new one came in is dropped", async ({ page }) => {
+  const pages = await holdPages(page);
+  await openTitle(page);
+  pages.hold();
+  await page.evaluate(() =>
+    (window as unknown as Win).__VN_EDITOR_STORE__.getState().mutateProject((project: any) => ({ ...project, meta: { ...project.meta, title: "Another name" } })));
+  await expect(next(page)).toHaveCount(1);
+  // Whatever the overlay asks the new page, the old one "answers" first: with
+  // the same number, a higher count of states and the title in a corner.
+  await page.evaluate(() => {
+    const old = document.querySelector<HTMLIFrameElement>('iframe[title="player-preview"]')!.contentWindow!;
+    const state = ((window as any).__late = { sent: 0 });
+    new MutationObserver(() => {
+      const frame = document.querySelector<HTMLIFrameElement>('iframe[title="player-preview"]');
+      const now = frame?.contentWindow as any;
+      if (!now || now === old || now.__wrapped) return;
+      now.__wrapped = true;
+      now.addEventListener("message", (event: MessageEvent) => {
+        if (event.data?.type !== "vn-preview-visual" || event.data.op !== "elements") return;
+        state.sent += 1;
+        window.dispatchEvent(new MessageEvent("message", {
+          source: old,
+          data: {
+            type: "vn-preview-visual-result", seq: event.data.seq, op: "elements", screen: "title", state: "title", revision: 900,
+            layout: { viewport: { w: 1280, h: 720 }, area: { x: 0, y: 0, w: 1, h: 1 }, scaling: "native", scale_x: 1, scale_y: 1, font_scale: 1, base_width: 1280, base_height: 720 },
+            elements: [{ id: "title.title", rect: { x: 0, y: 0, w: 0.05, h: 0.05 } }],
+          },
+        }));
+      }, true);
+    }).observe(document.body, { attributes: true, childList: true, subtree: true });
+  });
+  pages.arrive();
+  await ready(page);
+  await expect.poll(() => page.evaluate(() => (window as any).__late.sent)).toBeGreaterThan(0);
+  await ready(page);
+  const text = page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-text="title.title"]');
+  const [drawn, framed] = [(await text.boundingBox())!, (await outline(page).boundingBox())!];
+  expect(Math.abs(drawn.x + drawn.width / 2 - framed.x - framed.width / 2)).toBeLessThan(2);
+});

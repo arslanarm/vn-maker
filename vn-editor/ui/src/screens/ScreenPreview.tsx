@@ -23,6 +23,7 @@ import {
   screenPreviewBase,
   screenPreviewPlan,
   screenSwapStep,
+  takesLookInPlace,
   showsAchievementsTab,
   showsCreditsTab,
   type PreviewGameState,
@@ -69,11 +70,10 @@ interface Incoming {
   seq: number;
   /** It has drawn what it was handed. */
   drawn: boolean;
-  timer?: number;
 }
 /** The question to an incoming player; the overlay counts its own from 1. */
 const INCOMING_SEQ = 1_000_000;
-/** An incoming page that never says it is ready is shown as it is after this. */
+/** How long an incoming page may take to say it is ready; doubled on each retry. */
 const INCOMING_GIVE_UP_MS = 10_000;
 
 export function ScreenPreview({
@@ -132,6 +132,7 @@ export function ScreenPreview({
   const [error, setError] = useState<unknown>(null);
   const [ready, setReady] = useState(false);
   const [mock, setMock] = useState(false);
+  const mockRef = useRef(false);
   const generation = useRef(0);
   const startScene = (snapshot?.project as unknown as { meta?: { start_scene?: string } })?.meta?.start_scene ?? "";
   const projectJson = JSON.stringify(snapshot?.project ?? null);
@@ -198,17 +199,16 @@ export function ScreenPreview({
   const behind = newest !== realTheme && JSON.stringify(newest) !== realThemeJson;
   const look = ready && !behind && shown && sameShown(shown, wanted) ? looks.current.count : 0;
 
-  const dropIncoming = useCallback(() => {
-    window.clearInterval(incoming.current?.timer);
-    incoming.current = null;
-  }, []);
-  useEffect(() => dropIncoming, [dropIncoming]);
+  const lookRef = useRef(look);
+  lookRef.current = look;
+  const patience = useRef(INCOMING_GIVE_UP_MS);
 
   /** Puts the incoming player on the stage in place of the one before it. */
   const bringIn = useCallback((next: Incoming) => {
     // Out of date: the page that will replace it is on its way.
     if (next !== incoming.current || next.base !== latest.current.base) return;
-    dropIncoming();
+    incoming.current = null;
+    patience.current = INCOMING_GIVE_UP_MS;
     disconnectStills(frameRef);
     loadedUrl.current = next.url;
     built.current = next.built;
@@ -221,7 +221,19 @@ export function ScreenPreview({
     setUrl(next.url);
     setElement(elements.current);
     setNextUrl("");
-  }, [dropIncoming]);
+  }, []);
+
+  /** The page is no use: the one on the stage stays. When that one shows what
+   * the editor holds nothing is missing; otherwise the page is asked for again. */
+  const giveUp = useCallback((next: Incoming) => {
+    if (next !== incoming.current) return;
+    incoming.current = null;
+    setNextUrl("");
+    if (lookRef.current || next.base !== latest.current.base) return;
+    patience.current *= 2;
+    loadedBase.current = null;
+    setReloadTick((tick) => tick + 1);
+  }, []);
 
   /** The next step of the incoming player: it is given the look of now, and
    * comes in once it has drawn it. */
@@ -237,8 +249,8 @@ export function ScreenPreview({
       known: next.swap.known, supported: next.swap.supported, refused: refusedContent.current,
     });
     if (step === "wait") return;
-    // It cannot take a tried style: the stage deals with it, as with any player.
-    if (step === "reload") return bringIn(next);
+    // It cannot take another look: a page built with it is on its way.
+    if (step === "reload") return;
     const player = nextRef.current?.contentWindow;
     if (step === "swap") {
       player?.postMessage(swapMessage(now), "*");
@@ -258,13 +270,14 @@ export function ScreenPreview({
       if (!next || !player || event.source !== player) return;
       const data = event.data as { type?: string; screen?: string; seq?: number; swap_project?: boolean; max_swap_bytes?: number; visual_query?: number } | null;
       if (data?.type === "vn-preview-capabilities") {
-        next.swap = { known: true, supported: Boolean(data.swap_project), limit: Number(data.max_swap_bytes ?? PREVIEW_SWAP_LIMIT_BYTES) };
+        next.swap = { known: true, supported: Boolean(data.swap_project) && takesLookInPlace(latest.current.screen, mockRef.current), limit: Number(data.max_swap_bytes ?? PREVIEW_SWAP_LIMIT_BYTES) };
         next.visual = Number(data.visual_query ?? 0) >= VISUAL_QUERY_CAPABILITY;
       } else if (data?.type === "vn-preview-ready") {
         next.ready = data.screen === latest.current.screen;
       } else if (data?.type === "vn-preview-error") {
-        // Before it is ready the page itself says what is wrong.
-        if (!next.handed) return bringIn(next);
+        // Before it is ready the page itself says what is wrong; it is shown
+        // unless the player on the stage has the look of now.
+        if (!next.handed) return lookRef.current ? giveUp(next) : bringIn(next);
         refusedContent.current = next.handed.themeJson;
       } else if (data?.type === "vn-preview-visual-result" && data.seq === next.seq) {
         next.drawn = true;
@@ -273,26 +286,25 @@ export function ScreenPreview({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [advance, bringIn]);
+  }, [advance, bringIn, giveUp]);
   // Back to what the incoming player was built for, or another tried style.
   useEffect(() => {
     if (incoming.current) advance(incoming.current);
   }, [advance, base, themeJson]);
-  /** What an incoming page did not hear or answer in time is asked again. */
-  const onIncomingLoad = () => {
+  // What an incoming page did not hear or answer in time is asked again.
+  useEffect(() => {
     const next = incoming.current;
-    if (!next || next.url !== nextUrl) return;
+    if (!nextUrl || !next) return;
     const since = performance.now();
-    window.clearInterval(next.timer);
-    const ask = () => {
+    const timer = window.setInterval(() => {
+      if (next !== incoming.current) return;
       const player = nextRef.current?.contentWindow;
       if (!next.swap.known) player?.postMessage({ type: "preview_capabilities_request" }, "*");
       else if (next.handed && !next.drawn) player?.postMessage(buildVisualQuery(next.seq, "elements"), "*");
-      if (!next.ready && performance.now() - since > INCOMING_GIVE_UP_MS) bringIn(next);
-    };
-    next.timer = window.setInterval(ask, 250);
-    ask();
-  };
+      if (!next.drawn && performance.now() - since > patience.current) giveUp(next);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [giveUp, nextUrl]);
 
   useEffect(() => {
     if (!snapshot || !startScene) return;
@@ -330,8 +342,9 @@ export function ScreenPreview({
           const address = `${info.url}${sep}${view}&still=1&audio=0&visual_edit=1`;
           const content: Shown = { projectJson, themeJson, screensJson, assetSignature };
           setMock(Boolean(info.mock));
+          mockRef.current = Boolean(info.mock);
           setError(null);
-          dropIncoming();
+          incoming.current = null;
           if (readyRef.current && urlRef.current && loadedView.current === view) {
             incoming.current = {
               url: address, base, built: content, visual: false, ready: false, handed: null, swapped: false, seq: INCOMING_SEQ, drawn: false,
@@ -378,7 +391,7 @@ export function ScreenPreview({
       if (data?.type === "vn-preview-capabilities") {
         swap.current = {
           known: true,
-          supported: Boolean(data.swap_project),
+          supported: Boolean(data.swap_project) && takesLookInPlace(latest.current.screen, mockRef.current),
           limit: Number(data.max_swap_bytes ?? PREVIEW_SWAP_LIMIT_BYTES),
         };
         setCapsTick((tick) => tick + 1);
@@ -543,7 +556,6 @@ export function ScreenPreview({
             src={nextUrl}
             aria-hidden="true"
             tabIndex={-1}
-            onLoad={onIncomingLoad}
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0, ...gameFrameStyle, opacity: 0, pointerEvents: "none" }}
           />
         )}
