@@ -598,6 +598,24 @@ mod tests {
     }
 
     #[test]
+    fn long_text_without_spaces_stays_inside_the_width() {
+        let width = 210.0;
+        let inside = |laid: &LaidRich| laid.lines.iter().all(|line| line.width <= width);
+        let cjk = layout_plain(&"你好世界欢迎".repeat(10), width);
+        assert_eq!(cjk.lines.len(), 6);
+        assert!(inside(&cjk));
+        let url = "https://example.com/a/very/long/address/without/any/spaces";
+        let alone = layout_plain(url, width);
+        assert!(alone.lines.len() > 1 && inside(&alone));
+        assert_eq!(flat(&alone).concat(), url);
+        // The address moves to its own line before it breaks.
+        let after_word = layout_plain(&format!("see {url}"), width);
+        assert!(inside(&after_word));
+        assert_eq!(flat(&after_word)[0], "see");
+        assert_eq!(flat(&after_word)[1..].concat(), url);
+    }
+
+    #[test]
     fn keeps_styles_size_color_font_and_motion() {
         let laid = layout(
             "{size=150%}{color=#ff0000}{font=ui}{shake=8}{wave=4}x{/wave}{/shake}{/font}{/color}{/size}",

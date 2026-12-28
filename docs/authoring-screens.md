@@ -345,7 +345,7 @@ the stage are edited there:
 | Area | What is here |
 | --- | --- |
 | **Sliders and switches** | The tabs and groups of the Settings screen: which settings are shown, where and in what order. Also the styles for pictures on top of the scene. |
-| **Save slots** | Pages, the number of rows and columns, the look of a card, and an estimate of how much room saves take in a browser. You can have up to 10 pages of saves, 1–3 columns and 1–6 rows per page, and at most 16 slots in all with large thumbnails (60 with small thumbnails or none). |
+| **Save slots** | Pages, the number of rows and columns, the look of a card, and an estimate of how much room saves take in a browser. You can have up to 10 pages of saves, 1–3 columns and 1–6 rows per page, and at most 16 slots in all with large thumbnails (60 with small thumbnails or none). Without pages, a thin bar beside the slots shows that there are more of them than fit on the screen. |
 | **Fonts** | The game's fonts and up to three fonts the player can choose from. Export warns when the fonts the player can choose add more than 2 MB to the game in total. |
 | **Menus and buttons** | Decorations, watermark, side tab, close button, blur behind the menus. |
 | **Transitions** | The usual transitions of the whole game, see [transitions](authoring-transitions.md). |
