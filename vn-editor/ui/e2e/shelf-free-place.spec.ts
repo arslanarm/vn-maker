@@ -69,7 +69,7 @@ async function openStage(page: Page, locale: "en" | "ru") {
 
 const item = (page: Page, character: string) => page.locator(`[data-stage-item="game.sprite.${character}"]`);
 
-/** A click on the character's tile; `label` picks one of its expressions. */
+/** A click on the first tile with this name. */
 async function clickTile(page: Page, locale: "en" | "ru", name: string) {
   const back = page.getByTestId("stage-back");
   if (await back.isVisible()) await back.click();
@@ -205,6 +205,7 @@ test("a character who came over from the scene before keeps the centre", async (
     it.getState().selectScene("next");
   });
   await expect(item(page, "anna")).toBeAttached({ timeout: 30_000 });
-  await clickTile(page, "en", "Mira");
+  const mira = await (await store(page)).evaluate((it) => it.getState().snapshot.project.characters.mira.display_name);
+  await clickTile(page, "en", mira);
   await expect.poll(() => shown(page)).toEqual([["mira", "right"]]);
 });
