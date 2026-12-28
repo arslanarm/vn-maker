@@ -251,7 +251,7 @@ test("a new player without the visual query is not asked again after it says so"
     expect(text).toContain(gate);
     const body = text
       .replace(ability, "")
-      .replace(gate, `if (data.type === "preview_capabilities_request") window.__asked = (window.__asked || 0) + 1; ${gate} return;`);
+      .replace(gate, `if (data.type === "preview_capabilities_request" || data.type === "vn-preview-visual") window.__asked = (window.__asked || 0) + 1; ${gate} return;`);
     await route.fulfill({ response, body }).catch(() => undefined);
   });
 
@@ -261,8 +261,8 @@ test("a new player without the visual query is not asked again after it says so"
   await expect(page.getByTestId("visual-unsupported")).toBeVisible();
   await expect(frame(page)).toHaveAttribute("data-preview-ready", "1");
 
-  // The overlay's turn comes every 250 ms: over eight such turns, counted in
-  // the page, nothing more is asked.
+  // The overlay asks what the player can do every 250 ms, and for the frames
+  // every 1.6 s: over sixteen turns of 250 ms, counted in the page, neither is asked.
   const [before, after] = await frame(page).evaluate((element: HTMLIFrameElement) => {
     const asked = () => (element.contentWindow as any).__asked ?? 0;
     return new Promise<[number, number]>((resolve) => {
@@ -270,7 +270,7 @@ test("a new player without the visual query is not asked again after it says so"
       let turns = 0;
       const timer = window.setInterval(() => {
         turns += 1;
-        if (turns < 8) return;
+        if (turns < 16) return;
         window.clearInterval(timer);
         resolve([start, asked()]);
       }, 250);

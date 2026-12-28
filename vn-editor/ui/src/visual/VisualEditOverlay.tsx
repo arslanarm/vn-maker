@@ -183,8 +183,6 @@ export function VisualEditOverlay({
   pausedRef.current = paused;
   // A press during a pause starts nothing, also when it ends after the pause.
   const pressTaken = useRef(false);
-  // Pages come and go in the frame without the overlay starting again.
-  const [loads, setLoads] = useState(0);
   const answeredSwaps = useRef(0);
   const [popoverOpen, setPopoverOpen] = useState(false);
   // The quick menu just left the dialogue box: a note with the way back (QA M3).
@@ -303,7 +301,8 @@ export function VisualEditOverlay({
         connected = true;
         window.clearInterval(retry);
         retry = undefined;
-        if (Number(data.visual_query ?? 0) < VISUAL_QUERY_CAPABILITY) setSupported(false);
+        const answers = Number(data.visual_query ?? 0) >= VISUAL_QUERY_CAPABILITY;
+        setSupported((before) => (answers ? (before === false ? null : before) : false));
         return;
       }
       const result = parseVisualResult(data);
@@ -337,7 +336,6 @@ export function VisualEditOverlay({
       connected = false;
       if (retry === undefined) retry = window.setInterval(requestCapabilities, 250);
       requestCapabilities();
-      setLoads((count) => count + 1);
     };
     frame?.addEventListener("load", onFrameLoad);
     const requestCapabilities = () => {
@@ -366,8 +364,10 @@ export function VisualEditOverlay({
   // The frames of the look the player has just been given. It takes one look a
   // frame and answers after drawing it, so after several looks in a row only as
   // many answers later is the last one drawn.
+  const silent = supported === false;
   useEffect(() => {
-    if (!active || look === 0) return;
+    // A player without the visual query never answers.
+    if (!active || look === 0 || silent) return;
     let stopped = false;
     void (async () => {
       let left = Math.min(4, Math.max(1, swaps - answeredSwaps.current));
@@ -390,7 +390,7 @@ export function VisualEditOverlay({
       }
     })();
     return () => { stopped = true; };
-  }, [active, frameVersion, loads, look, screen, state, swaps]);
+  }, [active, frameVersion, look, screen, silent, state, swaps]);
 
   // What the pointer was over belongs to the look before.
   useEffect(() => {
