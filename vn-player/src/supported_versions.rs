@@ -105,3 +105,10 @@ pub const SUPPORTED_STILL_LEAD_IN_VERSION: u32 = 1;
 /// it; an older template ignores the parameter and opens the first tab.
 #[allow(dead_code)]
 pub const SUPPORTED_OPTIONS_TAB_VERSION: u32 = 1;
+
+/// Narrow gate for a theme taken in place (`swap_project`) that keeps the
+/// stage, the line and the backlog on show. Preview-only: export never requires
+/// it; for an older template, which starts the story again, the editor loads a
+/// new page on the screens that show the story.
+#[allow(dead_code)]
+pub const SUPPORTED_SWAP_KEEPS_STAGE_VERSION: u32 = 1;

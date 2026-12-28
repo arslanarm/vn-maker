@@ -137,15 +137,20 @@ describe("Screens preview: a look goes to the ready player once, never in a relo
 });
 
 describe("takesLookInPlace", () => {
-  it("loads a page for every look of the game screen, but not in the mock", () => {
+  it("gives every screen its look in place when the player keeps the stage", () => {
     for (const screen of PREVIEW_SCREENS) {
-      expect(takesLookInPlace(screen, false)).toBe(screen !== "game");
-      expect(takesLookInPlace(screen, true)).toBe(true);
+      expect(takesLookInPlace(screen, { swap_project: true, swap_keeps_stage: 1 })).toBe(true);
+      expect(takesLookInPlace(screen, { swap_keeps_stage: 1 })).toBe(false);
     }
   });
 
+  it("loads a page for the screens that show the story in an older player", () => {
+    const pages = PREVIEW_SCREENS.filter((screen) => !takesLookInPlace(screen, { swap_project: true }));
+    expect([...pages].sort()).toEqual(["backlog", "game", "pause"]);
+  });
+
   it("then shows a fresh page as it was built and reloads for another look", () => {
-    const player = { handed: "", built: "A", known: true, supported: takesLookInPlace("game", false), refused: null };
+    const player = { handed: "", built: "A", known: true, supported: takesLookInPlace("game", { swap_project: true }), refused: null };
     expect(screenSwapStep({ ...player, content: "A" })).toBe("skip");
     expect(screenSwapStep({ ...player, content: "B" })).toBe("reload");
   });

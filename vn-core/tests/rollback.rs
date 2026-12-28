@@ -138,3 +138,37 @@ fn history_ring_is_bounded() {
     assert!(!story.can_rollback(), "only the last two stops are kept");
     assert!(!story.can_rollback(), "only the last two stops are kept");
 }
+
+#[test]
+fn an_edited_project_keeps_where_the_story_stands_and_its_way_back() {
+    let scene = |second: &str| {
+        format!(
+            r#"{{"id":"start","title":"Start","graph_pos":{{"x":0.0,"y":0.0}},"steps":[
+                {{"type":"background","id":"bg","asset":"bg.png"}},
+                {{"type":"line","id":"l1","text":"One"}},
+                {{"type":"line","id":"l2","text":"{second}"}},
+                {{"type":"line","id":"l3","text":"Three"}}
+            ],"exit":{{"type":"end"}}}}"#
+        )
+    };
+    let (before, after) = (project(&scene("Two")), project(&scene("2")));
+    let next_line = |story: &mut Story| loop {
+        if let Event::Line { text, .. } = story.advance() {
+            return text;
+        }
+    };
+    let mut story = Story::new(&before).unwrap();
+    assert_eq!(next_line(&mut story), "One");
+    assert_eq!(next_line(&mut story), "Two");
+    let mut next = story.with_project(&after).unwrap();
+    assert_eq!(next.state(), story.state());
+    assert_eq!(next.visual().background.as_deref(), Some("bg.png"));
+    // It goes on and back as the story it was made from.
+    let mut ahead = story.with_project(&after).unwrap();
+    assert_eq!(next_line(&mut ahead), "Three");
+    assert_eq!(next.rollback(), story.rollback());
+
+    let mut gone = after.clone();
+    gone.scenes.clear();
+    assert!(story.with_project(&gone).is_err());
+}

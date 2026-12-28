@@ -176,6 +176,9 @@
     try {
       if (window.parent && window.parent !== window) {
         var payload = { type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: SWAP_LIMIT };
+        // A swap keeps the stage, the line and the backlog on show
+        // (swap_keeps_stage_version 1).
+        payload.swap_keeps_stage = 1;
         if (VISUAL_EDIT) {
           payload.visual_query = 1;
           // Editor v2 stage (preview-only, visual_edit=1).

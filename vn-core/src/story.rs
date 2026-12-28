@@ -750,6 +750,26 @@ impl<'a> Story<'a> {
         })
     }
 
+    /// The same story over another version of its project (the editor's preview
+    /// takes an edit in place): everything it has reached stays. The scene it
+    /// stands in must still exist and, as for a new story, every link must lead
+    /// somewhere.
+    pub fn with_project<'b>(&self, project: &'b Project) -> Result<Story<'b>, StoryError> {
+        validate_scene_graph(project, &self.state.scene)?;
+        Ok(Story {
+            project,
+            state: self.state.clone(),
+            transition_defaults: self.transition_defaults.clone(),
+            pending_scene_change: self.pending_scene_change.clone(),
+            scene_change_streak: self.scene_change_streak,
+            history: self.history.clone(),
+            history_pos: self.history_pos,
+            history_limit: self.history_limit,
+            held_jumps: self.held_jumps.clone(),
+            all_answers_at: self.all_answers_at.clone(),
+        })
+    }
+
     /// Cap the rollback history (at least one stop).
     pub fn with_history_limit(mut self, limit: usize) -> Self {
         self.history_limit = limit.max(1);

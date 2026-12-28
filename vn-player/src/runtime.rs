@@ -207,20 +207,12 @@ async fn run_loaded(
     let mut audio = Audio::new(sounds);
     let mut theme = bundle.theme().cloned().unwrap_or_default();
 
-    let game_preview_setup = match preview_screen {
-        Some((crate::preview::PreviewScreen::Game, state)) => {
-            let state = crate::preview_states::PreviewGameState::from(
-                state.unwrap_or(crate::preview::PreviewState::Normal),
-            );
-            match crate::preview_states::setup_for_state(project, state) {
-                Ok(setup) => Some(setup),
-                Err(message) => {
-                    error_screen(&message).await;
-                    return;
-                }
-            }
+    let game_preview_setup = match game_setup(project, preview_screen) {
+        Ok(setup) => setup,
+        Err(message) => {
+            error_screen(&message).await;
+            return;
         }
-        _ => None,
     };
     if let Some(setup) = &game_preview_setup {
         persistent.settings.skip_unread = setup.skip_unread;
@@ -304,9 +296,7 @@ async fn run_loaded(
                 story = next;
                 ui.story_screen = screen;
                 if setup.toast {
-                    ui.toasts
-                        .push_normal(theme.strings.toasts.quick_saved.clone(), None);
-                    ui.toasts.tick(get_time(), TOAST_SECONDS, 1.0, false);
+                    preview_toast(&mut ui, &theme);
                 }
             }
             Err(error) => {
@@ -529,17 +519,20 @@ async fn run_loaded(
             );
         }
         if crate::preview::still() {
-            apply_swap_request(
+            if apply_swap_request(
                 bundle,
                 &mut project,
                 &mut theme,
                 &mut story,
                 &mut layout,
                 &mut ui,
-                preview_screen.map(|(screen, _)| screen),
+                preview_screen,
                 &fonts,
                 &mut swap_count,
-            );
+            ) {
+                // The look may have a drawer now: open it as a fresh page does.
+                preview_drawer_opened = false;
+            }
             apply_still_request(project, &mut story, &mut ui, &fonts, &theme, &layout);
             #[cfg(target_arch = "wasm32")]
             if crate::preview::visual_edit_enabled() {
@@ -5285,6 +5278,28 @@ fn settled_story_at<'a>(
     Ok((story, at))
 }
 
+/// What the in-game preview shows; none for the other screens.
+fn game_setup(
+    project: &vn_core::Project,
+    preview_screen: Option<(
+        crate::preview::PreviewScreen,
+        Option<crate::preview::PreviewState>,
+    )>,
+) -> Result<Option<crate::preview_states::PreviewStorySetup>, String> {
+    let Some((crate::preview::PreviewScreen::Game, state)) = preview_screen else {
+        return Ok(None);
+    };
+    let state = state.unwrap_or(crate::preview::PreviewState::Normal);
+    crate::preview_states::setup_for_state(project, state.into()).map(Some)
+}
+
+/// The message of the in-game preview's `toast` state, in the words of now.
+fn preview_toast(ui: &mut Ui, theme: &Theme) {
+    ui.toasts
+        .push_normal(theme.strings.toasts.quick_saved.clone(), None);
+    ui.toasts.tick(get_time(), TOAST_SECONDS, 1.0, false);
+}
+
 /// Build the frozen story + screen for an in-game preview state from the pure
 /// `preview_states` setup (first line, first choice, end, or backlog/skip
 /// variants) without touching storage.
@@ -5295,15 +5310,27 @@ fn story_from_preview_setup<'a>(
     theme: &Theme,
     layout: &UiLayout,
 ) -> Result<(Story<'a>, StoryScreen), String> {
-    use crate::preview_states::PreviewFrame;
     let story = Story::from_state(project, setup.state.clone())
         .map_err(|error| error.to_string())?
         .with_transition_defaults(&theme.transitions);
-    let screen = match &setup.frame {
+    let screen = frame_screen(&setup.frame, setup.line_seen, fonts, theme, layout);
+    Ok((story, screen))
+}
+
+/// The story screen of a preview's frame.
+fn frame_screen(
+    frame: &crate::preview_states::PreviewFrame,
+    line_seen: bool,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> StoryScreen {
+    use crate::preview_states::PreviewFrame;
+    match frame {
         PreviewFrame::Line(line) => {
             let mut screen = make_still_screen(Some((**line).clone()), None, fonts, theme, layout);
             if let StoryScreen::Line(dialogue) = &mut screen {
-                dialogue.was_seen = setup.line_seen;
+                dialogue.was_seen = line_seen;
             }
             screen
         }
@@ -5313,12 +5340,52 @@ fn story_from_preview_setup<'a>(
         PreviewFrame::End { stuck } => StoryScreen::End {
             stuck: stuck.clone(),
         },
-    };
-    Ok((story, screen))
+    }
 }
 
-/// Apply a queued `swap_project` request: parse + validate project/theme,
-/// recreate Story through `with_transition_defaults`, keep the texture cache
+/// The story after a swap, over the new project and theme, and the frame to
+/// build its screen from (none: the screen on show stays). What is shown stays:
+/// the stage, the line or the answers, the backlog. The states of the in-game
+/// preview (`setup`) are taken again, as a fresh page takes them. A line on
+/// show (`line_shown`) is built again: its text and wrapping follow the theme.
+fn story_after_swap<'b>(
+    story: &Story,
+    line_shown: bool,
+    setup: Option<&crate::preview_states::PreviewStorySetup>,
+    project: &'b vn_core::Project,
+    theme: &Theme,
+) -> Result<(Story<'b>, Option<crate::preview_states::PreviewFrame>), String> {
+    use crate::preview_states::PreviewFrame;
+    let (next, frame) = if let Some(setup) = setup {
+        let next = Story::from_state(project, setup.state.clone());
+        (next, Some(setup.frame.clone()))
+    } else if let Ok(next) = story.with_project(project) {
+        // A still's backlog ends with the line it shows.
+        let line = next.backlog().last().filter(|_| line_shown).cloned();
+        let frame = line.map(|line| PreviewFrame::Line(Box::new(line)));
+        (Ok(next), frame)
+    } else {
+        // The scene is gone: the editor asks for another one next.
+        (Story::new(project), None)
+    };
+    let next = next.map_err(|error| error.to_string())?;
+    Ok((next.with_transition_defaults(&theme.transitions), frame))
+}
+
+/// Puts everything drawn on the stage where `visual` has it, settled.
+fn settle_stage(visual: &vn_core::story::VisualState) {
+    camera_snap(visual.camera);
+    inserts_reset(visual);
+    sprite_anims_reset();
+    sprites_sync(visual);
+    effects_reset(&visual.effects);
+    bg_transition_reset();
+    scene_transition_finish();
+    anim_reset(AnimPhase::Still);
+}
+
+/// Apply a queued `swap_project` request: parse + validate project/theme, keep
+/// the story where it stands (`story_after_swap`), keep the texture cache
 /// (`ui.textures` untouched) and keep the last good frame on any error.
 #[allow(clippy::too_many_arguments)]
 fn apply_swap_request(
@@ -5328,7 +5395,10 @@ fn apply_swap_request(
     story: &mut Story<'static>,
     layout: &mut UiLayout,
     ui: &mut Ui,
-    preview_screen: Option<crate::preview::PreviewScreen>,
+    preview_screen: Option<(
+        crate::preview::PreviewScreen,
+        Option<crate::preview::PreviewState>,
+    )>,
     fonts: &FontRoles,
     swaps_used: &mut usize,
 ) -> bool {
@@ -5358,22 +5428,53 @@ fn apply_swap_request(
         return false;
     }
     let leaked = Box::leak(Box::new(new_project));
-    let next_story = match Story::new(leaked) {
-        Ok(story) => story.with_transition_defaults(&new_theme.transitions),
+    let new_layout = UiLayout::new(&new_theme, screen_width(), screen_height());
+    let shown_seen = match &ui.story_screen {
+        StoryScreen::Line(line) => Some(line.was_seen),
+        _ => None,
+    };
+    let built = game_setup(leaked, preview_screen).and_then(|setup| {
+        let (next, frame) = story_after_swap(
+            story,
+            shown_seen.is_some(),
+            setup.as_ref(),
+            leaked,
+            &new_theme,
+        )?;
+        let seen = setup
+            .as_ref()
+            .map_or(shown_seen.unwrap_or(false), |setup| setup.line_seen);
+        let screen = frame.map(|frame| frame_screen(&frame, seen, fonts, &new_theme, &new_layout));
+        Ok(((next, screen), setup.is_some_and(|setup| setup.toast)))
+    });
+    let ((next_story, next_screen), toast) = match built {
+        Ok(built) => built,
         Err(error) => {
             crate::preview::report_error(&format!("Preview swap failed: {error}"));
             return false;
         }
     };
+    // What runs on the stage goes on, unless the edit put something else there.
+    let same_stage = story.visual() == next_story.visual();
     *project = leaked;
     *theme = new_theme;
     *story = next_story;
+    if !same_stage {
+        settle_stage(story.visual());
+    }
     crate::italic::clear_italic_cache();
     clear_caption_cache();
-    *layout = UiLayout::new(theme, screen_width(), screen_height());
+    *layout = new_layout;
+    if let Some(screen) = next_screen {
+        ui.story_screen = screen;
+    }
+    if toast {
+        preview_toast(ui, theme);
+    }
     // A menu preview is drawn from `ui.menu`: rebuild it for the new theme.
     // Story swaps keep no menu, so a closing pause never stays stale.
-    ui.menu = preview_screen.and_then(|screen| {
+    let before = ui.menu.take();
+    ui.menu = preview_screen.and_then(|(screen, _)| {
         preview_menu(
             screen,
             bundle,
@@ -5387,6 +5488,23 @@ fn apply_swap_request(
     });
     if let (Some(entry), Some(menu)) = (crate::preview::credits_entry(), ui.menu.as_mut()) {
         preview_scroll_to_credits_entry(menu, bundle, theme, fonts, layout, entry);
+    } else if let (
+        Some(Menu::Extras {
+            tab: old_tab,
+            credits_scroll: old,
+            ..
+        }),
+        Some(Menu::Extras {
+            tab,
+            credits_scroll,
+            ..
+        }),
+    ) = (before, ui.menu.as_mut())
+    {
+        // Credits that move by themselves go on from where they are.
+        if old_tab == *tab {
+            *credits_scroll = old;
+        }
     }
     ui.auto_wait = 0.0;
     *swaps_used += 1;
@@ -6252,14 +6370,7 @@ fn apply_still_request<'a>(
             still_play_hotspots(story, request.play);
             ui.menu = None;
             ui.auto_wait = 0.0;
-            camera_snap(story.visual().camera);
-            inserts_reset(story.visual());
-            sprite_anims_reset();
-            sprites_sync(story.visual());
-            effects_reset(&story.visual().effects);
-            bg_transition_reset();
-            scene_transition_finish();
-            anim_reset(AnimPhase::Still);
+            settle_stage(story.visual());
             crate::visual_query::reset_text_hidden();
             crate::visual_query::bump_revision();
             true
@@ -19792,6 +19903,76 @@ mod tests {
     }
 
     // ---- The editor's scrub bar: a scene change part-way ----
+
+    #[test]
+    fn a_new_look_keeps_the_stage_the_line_and_the_backlog() {
+        let project = scene_scrub_project();
+        let mut story = Story::new(&project).unwrap();
+        while !matches!(story.advance(), vn_core::Event::Line { .. }) {}
+        // The state holds the pictures and their order, the effects, the line
+        // and the backlog.
+        assert_eq!(story.visual().background.as_deref(), Some("bg_a.png"));
+        assert_eq!(story.backlog().len(), 1);
+        let mut theme = Theme::default();
+        theme.dialogue.text.size += 6.0;
+        let edited = project.clone();
+        let (next, frame) = story_after_swap(&story, true, None, &edited, &theme).unwrap();
+        assert_eq!(next.state(), story.state());
+        // The line is laid out again with the new look; its words stay.
+        match frame {
+            Some(crate::preview_states::PreviewFrame::Line(line)) => assert_eq!(line.text, "Hi"),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_new_look_keeps_an_open_choice() {
+        let project = scene_scrub_project();
+        let mut story = Story::new(&project).unwrap();
+        while !matches!(story.advance(), vn_core::Event::Choice { .. }) {}
+        let (next, frame) =
+            story_after_swap(&story, false, None, &project, &Theme::default()).unwrap();
+        assert_eq!(next.state(), story.state());
+        assert!(next.state().pending.is_some());
+        // The answers on show stay as they are.
+        assert!(frame.is_none());
+    }
+
+    #[test]
+    fn a_new_look_shows_every_in_game_state_as_a_fresh_page_does() {
+        use crate::preview_states::{setup_for_state, PreviewGameState};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/demo");
+        let packed = vn_export::pack_project_dir(&root).expect("demo packs");
+        let bundle = Bundle::open(&packed).unwrap();
+        let project = bundle.project();
+        for state in PreviewGameState::ALL {
+            let setup = setup_for_state(project, state).unwrap();
+            let shown = Story::from_state(project, setup.state.clone()).unwrap();
+            let (next, frame) =
+                story_after_swap(&shown, true, Some(&setup), project, &Theme::default()).unwrap();
+            assert_eq!(next.state(), shown.state(), "{}", state.id());
+            assert_eq!(frame.as_ref(), Some(&setup.frame), "{}", state.id());
+        }
+        // The first line stands on a background: an empty stage is the bug.
+        let setup = setup_for_state(project, PreviewGameState::Normal).unwrap();
+        assert!(setup.state.visual.background.is_some());
+    }
+
+    #[test]
+    fn a_swap_that_removes_the_scene_starts_the_story_again() {
+        let project = scene_scrub_project();
+        let mut story = Story::start_at(&project, "c").unwrap();
+        while !matches!(story.advance(), vn_core::Event::Line { .. }) {}
+        // No link leads to `c` any more, and it is gone.
+        let mut edited = project.clone();
+        edited.scenes.get_mut("b").unwrap().exit = vn_core::model::Exit::End;
+        edited.scenes.retain(|id, _| id != "c");
+        let (next, frame) =
+            story_after_swap(&story, true, None, &edited, &Theme::default()).unwrap();
+        assert_eq!(next.state().scene, "a");
+        assert!(next.visual().background.is_none());
+        assert!(frame.is_none());
+    }
 
     fn scene_scrub_project() -> vn_core::Project {
         use std::collections::BTreeMap;

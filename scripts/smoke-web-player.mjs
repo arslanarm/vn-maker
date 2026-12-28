@@ -37,6 +37,14 @@ try {
   throw error;
 }
 
+/** theme-adv.json with a still continue arrow: its pulse follows the clock, and
+ * pictures of two pages are compared to the pixel. */
+function advTheme() {
+  const theme = JSON.parse(fs.readFileSync(path.join(ROOT, "examples", "demo", "theme-adv.json"), "utf8"));
+  theme.dialogue.adv.continue_indicator = { ...theme.dialogue.adv.continue_indicator, pulse: false };
+  return JSON.stringify(theme);
+}
+
 function prepare() {
   if (!fs.existsSync(path.join(TEMPLATE, "vn-player.wasm"))) {
     throw new Error("missing dist/templates/web/vn-player.wasm — run scripts/build-player.sh web first");
@@ -71,10 +79,7 @@ function prepare() {
 
   const advProject = path.join(WORK, "demo-adv-project");
   fs.cpSync(path.join(ROOT, "examples", "demo"), advProject, { recursive: true });
-  fs.copyFileSync(
-    path.join(ROOT, "examples", "demo", "theme-adv.json"),
-    path.join(advProject, "theme.json"),
-  );
+  fs.writeFileSync(path.join(advProject, "theme.json"), advTheme());
   exportWeb(advProject, path.join(WORK, "demo-adv"));
   fs.rmSync(advProject, { recursive: true, force: true });
 
@@ -523,8 +528,8 @@ async function runVisualEditSmoke(browser) {
   }
 }
 
-/** Menu previews stay drawn after a real swap, including after switching cards. */
-async function runMenuPreviewSwapSmoke(browser) {
+/** examples/demo as the payload of a `swap_project` message. */
+function demoSnapshot() {
   const demo = path.join(ROOT, "examples", "demo");
   const read = (rel) => JSON.parse(fs.readFileSync(path.join(demo, rel), "utf8"));
   const dir = (rel) => fs.readdirSync(path.join(demo, rel)).filter((name) => name.endsWith(".json")).sort();
@@ -536,11 +541,16 @@ async function runMenuPreviewSwapSmoke(browser) {
     const value = read(`scenes/${name}`);
     return [value.id, value];
   }));
-  const snapshot = {
+  return {
     project_json: JSON.stringify({ meta: read("project.json"), characters, scenes }),
     theme_json: JSON.stringify(read("theme.json")),
     screens_json: JSON.stringify(read("screens.json")),
   };
+}
+
+/** Menu previews stay drawn after a real swap, including after switching cards. */
+async function runMenuPreviewSwapSmoke(browser) {
+  const snapshot = demoSnapshot();
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
   try {
@@ -615,6 +625,133 @@ async function runMenuPreviewSwapSmoke(browser) {
     if (!Array.isArray(result) || result.length !== 9) {
       throw new Error(`menu preview swap smoke returned ${JSON.stringify(result)}`);
     }
+  } finally {
+    await context.close();
+  }
+}
+
+/** A small JPEG card against the big picture; one page against another. */
+const CARD_OFF = 6;
+const PAGE_OFF = 0.05;
+
+/** A theme taken in place changes only the look (#k5szhpks): the pages that show
+ * the story keep its background, characters, line, answers and backlog. The look
+ * goes there and back: the picture must be the first one again, to the pixel. */
+async function runStorySwapSmoke(browser) {
+  const snapshot = demoSnapshot();
+  const theme = JSON.parse(snapshot.theme_json);
+  theme.dialogue.text.size += 8;
+  theme.dialogue.box.opacity = 0.5;
+  theme.choices = { ...theme.choices, height: (theme.choices?.height ?? 58) + 20 };
+  theme.strings = { ...theme.strings, headings: { ...theme.strings?.headings, pause: "Break", backlog: "Read before", the_end: "Fin" } };
+  const other = { ...snapshot, theme_json: JSON.stringify(theme) };
+  const pages = {
+    ...Object.fromEntries(["normal", "choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip"].map((state) => [`game/${state}`, `screen=game&state=${state}`])),
+    pause: "screen=pause",
+    backlog: "screen=backlog",
+    scene: `scene=${ZONES.scene}&step=${ZONES.after}`,
+  };
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  try {
+    await Promise.all(Object.entries(pages).map(async ([name, query]) => {
+      const open = async (build) => {
+        const page = await context.newPage();
+        await page.goto(`http://127.0.0.1:${PORT}/demo/ASSETS-none`);
+        await page.setContent("<body style='margin:0'></body>");
+        await page.evaluate((src) => {
+          window.answers = [];
+          window.addEventListener("message", ({ data }) => {
+            if (data?.type === "vn-preview-visual-result" || data?.type === "vn-preview-moment-still-result") window.answers.push(data);
+            if (data?.type === "vn-preview-error") window.failed = JSON.stringify(data);
+            if (data?.type === "vn-preview-capabilities") window.keeps = data.swap_keeps_stage;
+          });
+          const frame = document.createElement("iframe");
+          frame.src = src;
+          frame.style.cssText = "border:0;width:1280px;height:720px;display:block";
+          document.body.appendChild(frame);
+          // A page not up yet hears nothing: ask until it answers.
+          window.asking = setInterval(() => {
+            if (window.answers.some((item) => item.elements?.length)) return clearInterval(window.asking);
+            frame.contentWindow.postMessage({ type: "vn-preview-visual", seq: 0, op: "elements" }, "*");
+          }, 100);
+        }, `/${build}/index.html?${query}&still=1&audio=0&visual_edit=1`);
+        await page.waitForFunction(() => window.failed || window.answers.some((item) => item.elements?.length), null, { timeout: 60000 });
+        return page;
+      };
+      const page = await open("demo");
+      let seq = 0;
+      /** The picture once the player has drawn all it was sent. */
+      const picture = async (payload, page) => {
+        seq += 1;
+        await page.evaluate(({ payload, seq }) => {
+          const player = document.querySelector("iframe").contentWindow;
+          if (payload) player.postMessage({ type: "swap_project", ...payload }, "*");
+          player.postMessage({ type: "vn-preview-visual", seq, op: "elements" }, "*");
+        }, { payload, seq });
+        await page.waitForFunction((seq) => window.failed || window.answers.some((item) => item.seq === seq), seq, { timeout: 60000 });
+        const failed = await page.evaluate(() => window.failed);
+        if (failed) throw new Error(`${name}: ${failed}`);
+        let shot = await page.screenshot();
+        for (let tries = 0; tries < 40; tries += 1) {
+          await page.waitForTimeout(100);
+          const next = await page.screenshot();
+          if (next.equals(shot)) return shot;
+          shot = next;
+        }
+        throw new Error(`${name}: the picture never settles`);
+      };
+      /** How far two pictures are apart, 0-255 per colour of a pixel; the second
+       * is made as large as the first. */
+      const apart = (first, second) => page.evaluate(async (urls) => {
+        const images = await Promise.all(urls.map(async (url) => createImageBitmap(await (await fetch(url)).blob())));
+        const [a, b] = images.map((image) => {
+          const canvas = new OffscreenCanvas(images[0].width, images[0].height), context = canvas.getContext("2d");
+          context.imageSmoothingQuality = "high";
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          return context.getImageData(0, 0, canvas.width, canvas.height).data;
+        });
+        return a.reduce((sum, value, index) => sum + Math.abs(value - b[index]), 0) / a.length;
+      }, [first, second]);
+      const png = (shot) => `data:image/png;base64,${shot.toString("base64")}`;
+      /** The card of this screen, drawn by the same player. */
+      const card = async () => {
+        seq += 1;
+        return page.evaluate(async ({ seq, state }) => {
+          document.querySelector("iframe").contentWindow.postMessage({ type: "vn-preview-moment-still", seq, screen: "game", state, large: true }, "*");
+          let answer;
+          while (!(answer = window.answers.find((item) => item.seq === seq))) await new Promise((done) => setTimeout(done, 20));
+          if (!answer.bytes) throw new Error(`no card: ${answer.error}`);
+          return `data:image/jpeg;base64,${btoa(String.fromCharCode(...new Uint8Array(answer.bytes)))}`;
+        }, { seq, state: name.slice("game/".length) });
+      };
+      const cards = name.startsWith("game/") ? [] : null;
+      const first = await picture(null, page);
+      if ((await page.evaluate(() => window.keeps)) !== 1) throw new Error("swap_keeps_stage capability missing");
+      cards?.push([await card(), first]);
+      const edited = await picture(other, page);
+      cards?.push([await card(), edited]);
+      const back = await picture(snapshot, page);
+      for (const [still, shot] of cards ?? []) {
+        const off = await apart(still, png(shot));
+        if (off > CARD_OFF) throw new Error(`${name}: the big preview is ${off.toFixed(2)} from its card`);
+      }
+      if (first.equals(edited)) throw new Error(`${name}: the new look is not drawn`);
+      if (!first.equals(back)) {
+        [first, edited, back].forEach((shot, index) => fs.writeFileSync(path.join(WORK, `swap-${name.replace("/", "-")}-${index}.png`), shot));
+        throw new Error(`${name}: the look put back shows another picture (${WORK}/swap-*.png)`);
+      }
+      // Another style altogether looks as in a page built with it; only the
+      // edges of letters may differ (they lie elsewhere in the font's texture).
+      const adv = await picture({ ...snapshot, theme_json: advTheme() }, page);
+      const built = await open("demo-adv");
+      const fresh = await picture(null, built);
+      const off = await apart(png(adv), png(fresh));
+      if (off > PAGE_OFF) {
+        [adv, fresh].forEach((shot, index) => fs.writeFileSync(path.join(WORK, `swap-${name.replace("/", "-")}-adv-${index}.png`), shot));
+        throw new Error(`${name}: a style taken in place is ${off.toFixed(2)} from a page built with it (${WORK}/swap-*-adv-*.png)`);
+      }
+      await Promise.all([page.close(), built.close()]);
+    }));
   } finally {
     await context.close();
   }
@@ -959,6 +1096,8 @@ async function main() {
     console.log("ok: stage (story elements, live patches, text metrics, font bytes, moment stills)");
     await runMenuPreviewSwapSmoke(browser);
     console.log("ok: menu previews stay drawn across swaps and card switches (Title/Settings)");
+    await runStorySwapSmoke(browser);
+    console.log("ok: a theme taken in place keeps the story on show (In game, Pause, History, a moment)");
     await runHotspotsPlaySmoke(browser);
     console.log("ok: «Как видит игрок» on a zones still (hover tooltip, click visited without its action and reported to the editor, Space, Tab, H, typing in the editor keeps its focus)");
     if (consoleErrors.length > 0) {
