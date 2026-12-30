@@ -551,6 +551,46 @@ describe("recovery timer", () => {
   });
 });
 
+describe("a project too big for a recovery copy", () => {
+  const tooBig = async () => {
+    const client = api();
+    client.recoveryWrite = vi.fn(async () => {
+      throw { code: "recovery.too_large", message: "too large", params: { mib: "16" } };
+    });
+    const store = await open(client);
+    const edit = async (title: string) => {
+      store.getState().renameScene("start", title);
+      await store.getState().flushRecovery();
+    };
+    return { store, edit };
+  };
+
+  it("is said once each time the project is opened, not at every edit", async () => {
+    const { store, edit } = await tooBig();
+    expect(store.getState().recoveryTooBig).toBeNull();
+    await edit("A");
+    expect(store.getState().recoveryTooBig).toEqual({ mib: "16" });
+    // A warning of its own: no error, and it does not wait in the queue of notices.
+    expect(store.getState().notice).toBeNull();
+    // Saving is what it asks for; it does not take it away.
+    await store.getState().save();
+    expect(store.getState().recoveryTooBig).toEqual({ mib: "16" });
+    store.setState({ recoveryTooBig: null });
+    await edit("B");
+    await edit("C");
+    expect(store.getState().recoveryTooBig).toBeNull();
+
+    await store.getState().save();
+    await store.getState().openPath("other");
+    expect(store.getState().recoveryTooBig).toBeNull();
+    await edit("D");
+    expect(store.getState().recoveryTooBig).toEqual({ mib: "16" });
+    await store.getState().save();
+    await store.getState().leaveToStart();
+    expect(store.getState().recoveryTooBig).toBeNull();
+  });
+});
+
 describe("recovery prompt", () => {
   it("blocks edits, undo, save and preview while open, then Restore applies recovered slices dirty", async () => {
     vi.useFakeTimers();

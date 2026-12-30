@@ -234,3 +234,34 @@ test("corrupt and oversized recovery files do not crash and are ignored", async 
   await expect(page.getByTestId("recovery-prompt")).toHaveCount(0);
   await expect.poll(() => recoveryRaw(page)).toBeNull();
 });
+
+for (const locale of ["en", "ru"] as const) {
+  test(`a project too big for a copy: one yellow line that can be closed (${locale})`, async ({ page }) => {
+    await page.addInitScript((lang) => localStorage.setItem("vn-editor-locale", lang), locale);
+    await page.goto("/");
+    await page.waitForFunction(() => "__VN_EDITOR_STORE__" in window);
+    const edit = (title: string) => page.evaluate(async (next) => {
+      const { getState } = (window as any).__VN_EDITOR_STORE__;
+      getState().renameScene(getState().sceneId, next);
+      await getState().flushRecovery();
+    }, title);
+    await page.evaluate(async () => {
+      const { getState } = (window as any).__VN_EDITOR_STORE__;
+      await getState().openPath("demo");
+      // Long credits; the mock's own limit is smaller than the app's 16 MiB.
+      const { api } = getState();
+      const write = api.recoveryWrite.bind(api);
+      api.recoveryWrite = (slices: object) => write({ ...slices, credits: { file: "CREDITS.md", text: "x".repeat(2 * 1024 * 1024) } });
+    });
+    await edit("Edited");
+    const line = page.getByTestId("recovery-too-big");
+    await expect(line.locator("span")).toHaveText(locale === "ru"
+      ? "Проект слишком большой для автоматической копии (больше 2 МиБ). Чтобы не потерять правки, сохраняйте проект почаще."
+      : "The project is too big for the automatic backup (over 2 MiB). Save often so you don't lose your changes.");
+    await expect(line).toHaveClass(/stage-warning/);
+    await line.getByRole("button").click();
+    await expect(line).toHaveCount(0);
+    await edit("Another edit");
+    await expect(line).toHaveCount(0);
+  });
+}

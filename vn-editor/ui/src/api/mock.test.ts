@@ -281,7 +281,7 @@ describe("mock plain host errors", () => {
     check(await capture(mockApi.recoveryWrite({ project, theme: null, screens: null })), "couldn’t write a recovery copy", "не смогло записать резервную копию", null);
     mockFailRecoveryWrite(null);
     const huge = { ...project, meta: { ...project.meta, title: "x".repeat(2 * 1024 * 1024 + 10) } };
-    check(await capture(mockApi.recoveryWrite({ project: huge, theme: null, screens: null })), "project is too large", "проект слишком большой", null);
+    check(await capture(mockApi.recoveryWrite({ project: huge, theme: null, screens: null })), "project is too big", "Проект слишком большой", null);
     const other = presentError({ code: "recovery.other_window", params: { pid: "4321" }, details: "pid 4321" }, "en");
     expect(other.message).toContain("another VN-Maker window");
     expect(other.message).not.toContain("4321");
@@ -304,6 +304,7 @@ describe("mock plain host errors", () => {
       mockApi.recoveryWrite({ project: huge, theme: null, screens: null }),
     ).rejects.toMatchObject({
       code: "recovery.too_large",
+      params: { mib: "2" },
       target: { kind: "none", reason: "global" },
     });
   });
