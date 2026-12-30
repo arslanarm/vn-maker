@@ -55,6 +55,9 @@ pub fn starter_theme(lang: &str, base_width: u32, base_height: u32) -> Theme {
     // New projects start every row of the save list at one left edge. Old
     // themes keep the empty slots' label centred.
     theme.save_slots.empty_align = crate::theme::EmptySlotAlign::Left;
+    // New projects give an answer of two lines some room above and below. Old
+    // themes keep 58, where the lines touch the button's edges.
+    theme.choices.height = 66.0;
     theme
 }
 
@@ -336,7 +339,28 @@ mod tests {
     }
 
     #[test]
-    fn applying_a_style_keeps_the_blur_behind_menus_and_the_save_list_edge() {
+    fn new_projects_have_taller_answer_buttons_and_old_themes_do_not() {
+        for lang in ["en", "ru"] {
+            let theme = starter_theme(lang, 1280, 720);
+            assert_eq!(theme.choices.height, 66.0, "{lang}");
+            let others = crate::theme::Choices {
+                height: 58.0,
+                ..theme.choices
+            };
+            assert_eq!(others, Theme::default().choices, "{lang}: only the height");
+        }
+        assert_eq!(Theme::default().choices.height, 58.0);
+        // An existing theme without the field keeps 58 and writes no height.
+        let old = Theme::from_json(r##"{"theme_version":4,"choices":{"gap":20.0}}"##).unwrap();
+        assert_eq!(old.choices.height, 58.0);
+        let text = old.to_json().unwrap();
+        let written: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(written["choices"], serde_json::json!({ "gap": 20.0 }));
+        assert_eq!(Theme::from_json(&text).unwrap(), old);
+    }
+
+    #[test]
+    fn applying_a_style_keeps_what_new_projects_start_with() {
         let theme = starter_theme("en", 1280, 720);
         for preset in crate::style::bundled_presets() {
             let styled = preset.apply(&theme, &crate::AssetIndex::new()).unwrap();
@@ -350,6 +374,7 @@ mod tests {
                 "{}",
                 preset.name
             );
+            assert_eq!(styled.theme.choices.height, 66.0, "{}", preset.name);
         }
     }
 }
