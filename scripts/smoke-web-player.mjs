@@ -1068,6 +1068,187 @@ async function runHotspotsPlaySmoke(browser) {
   }
 }
 
+/** Compares a picture the player made with a picture of the page, both scaled to
+ * the player's size: how far they are on average (0..255), the same with the
+ * player's picture upside down, the share of clearly different pixels, and how
+ * many colours the player's picture has. */
+function comparePictures(page, made, shown) {
+  return page.evaluate(
+    async ([madeUrl, shownUrl]) => {
+      const load = async (url) => {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        return image;
+      };
+      const madeImage = await load(madeUrl);
+      const shownImage = await load(shownUrl);
+      const { naturalWidth: width, naturalHeight: height } = madeImage;
+      const pixels = (image) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext("2d");
+        context.imageSmoothingQuality = "high";
+        context.drawImage(image, 0, 0, width, height);
+        return context.getImageData(0, 0, width, height).data;
+      };
+      const a = pixels(madeImage);
+      const b = pixels(shownImage);
+      const colours = new Set();
+      let sum = 0;
+      let flippedSum = 0;
+      let far = 0;
+      let clear = 0;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const at = (y * width + x) * 4;
+          const mirror = ((height - 1 - y) * width + x) * 4;
+          colours.add((a[at] << 16) | (a[at + 1] << 8) | a[at + 2]);
+          if (a[at + 3] !== 255) clear++;
+          let worst = 0;
+          for (let c = 0; c < 3; c++) {
+            const diff = Math.abs(a[at + c] - b[at + c]);
+            sum += diff;
+            flippedSum += Math.abs(a[mirror + c] - b[at + c]);
+            worst = Math.max(worst, diff);
+          }
+          if (worst > 60) far++;
+        }
+      }
+      const count = width * height;
+      return {
+        width,
+        height,
+        colours: colours.size,
+        diff: sum / (count * 3),
+        flippedDiff: flippedSum / (count * 3),
+        far: far / count,
+        clear,
+      };
+    },
+    [made, shown],
+  );
+}
+
+const pngUrl = (bytes) => `data:image/png;base64,${bytes.toString("base64")}`;
+
+/** The player's picture shows the same frame as the page: not one flat colour,
+ * the right way up, without a menu or message over it. */
+async function assertShowsFrame(page, made, shown, what) {
+  const result = await comparePictures(page, made, pngUrl(shown));
+  const text = JSON.stringify(result);
+  if (result.colours < 50) throw new Error(`${what}: the picture is blank: ${text}`);
+  if (result.flippedDiff < result.diff * 2) throw new Error(`${what}: the picture is upside down: ${text}`);
+  if (result.diff > 6 || result.far > 0.02) throw new Error(`${what}: the picture is not the frame on show: ${text}`);
+  if (result.clear > 0) throw new Error(`${what}: the picture has see-through pixels: ${text}`);
+  console.log(`   ${what}: ${text}`);
+  return result;
+}
+
+/** The pictures of the save slots (F5, the save menu, the auto-save) and the S
+ * screenshot show the game (#rtwpmpqc). `scale` is the screen's pixel density. */
+async function runSavePicturesSmoke(browser, consoleErrors, scale) {
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 720 },
+    deviceScaleFactor: scale,
+    acceptDownloads: true,
+  });
+  const page = await context.newPage();
+  page.on("console", (message) => {
+    if (message.type() === "error" || /glBindTexture/i.test(message.text())) {
+      consoleErrors.push(`${message.type()}: ${message.text()}`);
+    }
+  });
+  page.on("pageerror", (error) => consoleErrors.push(`pageerror: ${error.message}`));
+  activePage = page;
+  const at = `x${scale}`;
+  /** A slot's picture once it is written; `old` is the one to be replaced. */
+  const thumb = async (slot, old = null) => {
+    const handle = await page.waitForFunction(
+      ([ending, before]) => {
+        const key = Object.keys(localStorage).find((name) => name.endsWith(ending));
+        const value = key && localStorage.getItem(key);
+        return value && value !== before ? value : null;
+      },
+      [`:${slot}.thumb`, old],
+    );
+    const text = await handle.jsonValue();
+    const bytes = Buffer.from(text, "base64").length;
+    if (bytes > 32 * 1024) throw new Error(`${slot}: the picture takes ${bytes} bytes, over 32 KB`);
+    return { text, url: `data:image/jpeg;base64,${text}` };
+  };
+  /** The page once nothing moves on it: two pictures in a row are the same but
+   * for the pulse of the continue arrow. */
+  const settled = async () => {
+    let last = await page.screenshot();
+    for (let i = 0; i < 60; i++) {
+      await frames(page, 4);
+      const next = await page.screenshot();
+      const { far, diff } = await comparePictures(page, pngUrl(last), pngUrl(next));
+      if (far < 0.001 && diff < 0.05) return next;
+      last = next;
+    }
+    throw new Error("the page never came to rest");
+  };
+  try {
+    await page.goto(`http://127.0.0.1:${PORT}/demo/?scene=rooftop&debug_state=1`);
+    const first = await waitState(page, (state) => state.screen === "story", "story for the save pictures");
+    const line = await settled();
+
+    const download = page.waitForEvent("download");
+    await page.keyboard.press("S");
+    const file = await (await download).path();
+    const shot = await assertShowsFrame(page, pngUrl(fs.readFileSync(file)), line, `S screenshot ${at}`);
+    if (shot.width !== 1280 * scale || shot.height !== 720 * scale) {
+      throw new Error(`S screenshot ${at}: ${shot.width}x${shot.height}, not the whole frame`);
+    }
+
+    await press(page, "F5");
+    await assertShowsFrame(page, (await thumb("quick")).url, line, `F5 slot ${at}`);
+
+    await press(page, "Escape");
+    await waitState(page, (state) => state.screen === "pause", "pause before saving");
+    await selectLabel(page, ["Сохранить", "Save"], "Save");
+    await press(page, "Enter");
+    await waitState(page, (state) => state.screen === "save", "Save screen");
+    await press(page, "Enter");
+    await assertShowsFrame(page, (await thumb("slot_01")).url, line, `save menu slot ${at}`);
+    for (let i = 0; i < 4; i++) {
+      const state = await page.evaluate(() => window.__VN_DEBUG_STATE__);
+      if (state.screen === "story") break;
+      await press(page, "Escape");
+    }
+    const back = await waitState(page, (state) => state.screen === "story", "story after saving");
+    if (back.step !== first.step) throw new Error("saving moved the story");
+
+    // The auto-save writes on the way into the next scene.
+    await advanceUntil(page, (state) => state.screen === "choice", "rooftop choice before the auto-save");
+    await selectLabel(page, ["Say hello"], "Say hello choice");
+    const before = await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((name) => name.endsWith(":auto.thumb"));
+      return key ? localStorage.getItem(key) : null;
+    });
+    await press(page, "Enter");
+    await waitState(page, (state) => state.screen === "story" && state.scene === "talk", "talk after the auto-save");
+    const auto = await thumb("auto", before);
+    // The line types out and an achievement message goes away meanwhile.
+    let shown = await page.screenshot();
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline && (await comparePictures(page, auto.url, pngUrl(shown))).far > 0.005) {
+      await frames(page, 10);
+      shown = await page.screenshot();
+    }
+    await assertShowsFrame(page, auto.url, shown, `auto-save slot ${at}`);
+  } catch (error) {
+    await shotOnFailure(page, `save-pictures-${at}`);
+    throw error;
+  } finally {
+    activePage = null;
+    await context.close();
+  }
+}
+
 async function main() {
   prepare();
   const server = await serve(WORK);
@@ -1086,6 +1267,9 @@ async function main() {
   try {
     await runNormal(browser, consoleErrors);
     console.log("ok: normal demo path (splash/title/story/choices/end, pause, settings, extras jukebox, help, F5/F9, H, Alt+Enter)");
+    await runSavePicturesSmoke(browser, consoleErrors, 1);
+    await runSavePicturesSmoke(browser, consoleErrors, 2);
+    console.log("ok: slot pictures (F5, save menu, auto-save) and the S screenshot show the game, also on a dense screen");
     await runAdv(browser, consoleErrors);
     console.log("ok: ADV drawer path (Q open/close, H)");
     await runExportNoVisualAnswer(browser);
