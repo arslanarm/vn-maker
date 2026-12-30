@@ -79,8 +79,9 @@ interface StageSession {
    * author may rename is a function, read each time the note is drawn. */
   note: { text: string | (() => string); title?: string; action?: { label: string; run: () => void } } | null;
   /** Answers of the choice on the stage whose words spill over their button,
-   * as the player measured them (`choiceKey`). Null: nothing measured. */
-  unfit: { choice: string; answers: number[] } | null;
+   * as the player measured them (`choiceKey`), and whether all of them together
+   * are too long for the screen (`crowded`). Null: nothing measured. */
+  unfit: { choice: string; answers: number[]; crowded: boolean } | null;
   /** The line (step id) whose words are open as text in the panel: the stage
    * can't type it, or the author asked for it. */
   lineText: string | null;

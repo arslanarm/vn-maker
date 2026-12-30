@@ -19,7 +19,7 @@ import {
   type ChoiceHome,
   type Destination,
 } from "./stageChoices";
-import { answerFits, choiceKey } from "./answerFit";
+import { answerFits, choiceKey, inParts } from "./answerFit";
 import { editorTextWidth, hiddenTag } from "./hiddenTag";
 import { StageFonts } from "./stageFonts";
 import { measureAnswer, type StageClient } from "./stageProtocol";
@@ -38,6 +38,9 @@ const fonts = new StageFonts();
 /** Pause after the last change before the answers are measured again: the
  * warning follows typing without flickering at every letter. */
 const FIT_DEBOUNCE_MS = 400;
+
+/** Answers asked about together; leaves room for the pointer's questions. */
+const MEASURED_AT_ONCE = 4;
 
 /** An answer's button: `index` is the answer's number in the choice, `place`
  * its place among the drawn buttons (the player counts those). They differ
@@ -61,22 +64,27 @@ function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFra
   useEffect(() => {
     if (!client) {
       // A player that can't measure answers: nothing to flag, and nothing to wait for.
-      if (!measures && live) useStage.setState({ unfit: { choice: key, answers: [] } });
+      if (!measures && live) useStage.setState({ unfit: { choice: key, answers: [], crowded: false } });
       return;
     }
     let cancelled = false;
+    let crowded = false;
     const timer = window.setTimeout(() => {
-      void Promise.all(
-        buttons.map(async ({ index, place, rect }) => {
+      void inParts(
+        buttons,
+        MEASURED_AT_ONCE,
+        async ({ index, place, rect }) => {
           const text = texts[index];
           if (text === undefined) return null;
           const metrics = await measureAnswer(client, place, text, undefined);
+          crowded ||= metrics?.crowded === true;
           return answerFits(metrics, (rect.w * frame.width) / frame.scale) ? null : index;
-        }),
+        },
+        () => cancelled,
       ).then((found) => {
         if (cancelled) return;
         const unfit = found.filter((index): index is number => index !== null);
-        useStage.setState({ unfit: { choice: key, answers: unfit } });
+        useStage.setState({ unfit: { choice: key, answers: unfit, crowded } });
       });
     }, FIT_DEBOUNCE_MS);
     return () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerFits, choiceKey } from "./answerFit";
+import { answerFits, choiceKey, inParts } from "./answerFit";
 import type { StageTextMetrics } from "./stageText";
 
 const faces = { regular: "assets/f.ttf", bold: null, italic: null, bold_italic: null };
@@ -32,7 +32,7 @@ describe("answer fit", () => {
   });
 
   it("spills when the rows are taller than the button", () => {
-    // Two rows of 27.5 in 43: the first row's top is 6 px above the button.
+    // 22 px letters and one 27.5 px step on 43.
     expect(answerFits(answer(2), 480)).toBe(false);
   });
 
@@ -43,10 +43,23 @@ describe("answer fit", () => {
     expect(answerFits(answer(1, [492]))).toBe(true);
   });
 
-  it("allows rounding, not a spill", () => {
-    const tight = answer(1);
-    expect(answerFits({ ...tight, font: { ...tight.font, baseline: 21.7 } })).toBe(true);
-    expect(answerFits({ ...tight, font: { ...tight.font, baseline: 21.2 } })).toBe(false);
+  /** Two rows of 26 px letters on a button `height` tall. */
+  function twoRows(height: number): StageTextMetrics {
+    const metrics = answer(2);
+    return { ...metrics, font: { ...metrics.font, size: 26, line_height: 32.5, baseline: (height - 65) / 2 + 26 } };
+  }
+
+  it("counts the letters, not the room between rows, and allows a pixel", () => {
+    // 26 + 32.5 = 58.5: the default letters on the default button.
+    expect(answerFits(twoRows(58))).toBe(true);
+    expect(answerFits(twoRows(57.5))).toBe(true);
+    expect(answerFits(twoRows(57))).toBe(false);
+  });
+
+  it("leaves the height to a player whose buttons grow", () => {
+    expect(answerFits({ ...answer(3), crowded: false }, 480)).toBe(true);
+    expect(answerFits({ ...answer(3), crowded: true }, 480)).toBe(true);
+    expect(answerFits({ ...answer(1, [492]), crowded: false }, 480)).toBe(false);
   });
 
   it("says nothing without a measurement (an old template)", () => {
@@ -57,5 +70,27 @@ describe("answer fit", () => {
   it("keys a step's choice apart from the scene's closing one", () => {
     expect(choiceKey({ kind: "step", sceneId: "a", stepId: "ask" })).toBe("a#ask");
     expect(choiceKey({ kind: "exit", sceneId: "a" })).toBe("a#exit");
+  });
+});
+
+describe("inParts", () => {
+  it("never asks more than a part at once and keeps the order", async () => {
+    let waiting = 0;
+    let most = 0;
+    const results = await inParts([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 4, async (item) => {
+      waiting += 1;
+      most = Math.max(most, waiting);
+      await new Promise((resolve) => setTimeout(resolve, 11 - item));
+      waiting -= 1;
+      return item * 2;
+    });
+    expect(most).toBe(4);
+    expect(results).toEqual([2, 4, 6, 8, 10, 12, 14, 16, 18, 20]);
+  });
+
+  it("stops between parts", async () => {
+    const asked: number[] = [];
+    await inParts([1, 2, 3, 4], 2, async (item) => void asked.push(item), () => asked.length > 0);
+    expect(asked).toEqual([1, 2]);
   });
 });

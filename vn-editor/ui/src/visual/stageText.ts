@@ -44,6 +44,10 @@ export interface StageTextMetrics {
    * `rect`; `center` also centres every row in its width. */
   align?: "left" | "center" | "right";
   choice?: number;
+  /** An answer: the whole choice is too long for the screen, so the player
+   * drew all its letters smaller than the theme's. Missing from players whose
+   * answer buttons don't grow. */
+  crowded?: boolean;
   font: {
     family: string | null;
     color: string;
