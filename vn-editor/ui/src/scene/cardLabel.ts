@@ -48,7 +48,8 @@ export function stepCardLabel(step: Step, variables: Variable[] = [], names: Sum
   const kind = stepCardKind(step);
   if (step.type === "line") {
     const words = cardWords(step.text);
-    if (!words) return { kind, detail: t("card.emptyLine"), text: t("card.emptyLine") };
+    // "Line · Empty" on a step's card: the kind already says what is empty.
+    if (!words) return { kind, detail: t("card.empty"), text: t("card.emptyLine") };
     const caption = step.presentation === "caption";
     const detail = !caption && step.speaker ? t("strip.cardLabel", { kind: who(step.speaker), detail: words }) : words;
     return { kind, detail, text: caption ? t("strip.cardLabel", { kind, detail: words }) : detail };

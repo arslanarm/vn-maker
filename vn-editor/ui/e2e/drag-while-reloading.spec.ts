@@ -165,7 +165,8 @@ for (const lang of ["en", "ru"] as const) {
     await expect(overlay(page)).toHaveAttribute("data-visual-player", "waiting");
     await expect(overlay(page)).toHaveCSS("cursor", "progress");
     await expect(handle(page)).toHaveCount(0);
-    await expect(outline(page)).toHaveCSS("opacity", "0.4");
+    await expect(outline(page)).toHaveCSS("opacity", "0.7");
+    await expect(outline(page)).toHaveCSS("border-top-style", "dashed");
     const dimmed = (await outline(page).boundingBox())!;
     expect(Math.abs(dimmed.x - old.x)).toBeLessThan(1);
     await expect(page.getByTestId("visual-updating")).toHaveText(TEXT[lang].updating);
@@ -181,6 +182,7 @@ for (const lang of ["en", "ru"] as const) {
     await ready(page);
     await expect(page.getByTestId("visual-updating")).toHaveCount(0);
     await expect(outline(page)).toHaveCSS("opacity", "1");
+    await expect(outline(page)).toHaveCSS("border-top-style", "solid");
     await page.mouse.move(at.x + 50, at.y + 50, { steps: 3 });
     await page.mouse.up();
     expect(await place(page)).toEqual(first);

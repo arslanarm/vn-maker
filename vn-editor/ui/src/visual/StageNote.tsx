@@ -1,13 +1,36 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useEditor } from "../store";
 import { useSceneStepIndex } from "../v2/stage";
 import { noteActionHappened, noteGone } from "./noteLife";
 
 export type NoteAction = { label: string; run: () => void };
 
+/** "Changed in every scene": in the row under the preview, off the dialogue box
+ * and the quick buttons it speaks of; without room there, at the top of the
+ * stage (#vahqgpkx). */
+export function EverySceneNote({ slot, ...note }: { slot: HTMLElement | null; text: string; action: NoteAction; onGone: () => void }) {
+  const [fits, setFits] = useState(true);
+  useLayoutEffect(() => {
+    if (!slot) return;
+    const measure = () => {
+      // The words never wrap, so the note is as wide in either place.
+      const shown = document.querySelector<HTMLElement>(".stage-note-all");
+      if (shown) setFits(shown.offsetWidth <= slot.clientWidth);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(slot);
+    return () => observer.disconnect();
+  }, [slot]);
+  if (slot && fits) return createPortal(<StageNote {...note} everyScene place="row" />, slot);
+  return <StageNote {...note} everyScene place="top" />;
+}
+
 /** The one note on the stage. It stays long enough to reach its button: see
  * noteLife. Remount it (key) for a new note so its time starts again. */
-export function StageNote({ text, title, action, onGone, everyScene = false }: {
+export function StageNote({ text, title, action, onGone, everyScene = false, place = "stage" }: {
   text: string;
   /** Tooltip: what the text had to cut. */
   title?: string;
@@ -15,6 +38,9 @@ export function StageNote({ text, title, action, onGone, everyScene = false }: {
   onGone: () => void;
   /** A change to every scene: the violet "for all" look. Otherwise neutral. */
   everyScene?: boolean;
+  /** On the stage's bottom edge, at the middle of its top edge, or in the row
+   * under the preview. */
+  place?: "stage" | "top" | "row";
 }) {
   const shownAt = useRef(Date.now());
   const acted = useRef(false);
@@ -56,7 +82,7 @@ export function StageNote({ text, title, action, onGone, everyScene = false }: {
   if (gone) return null;
   return (
     <p
-      className={everyScene ? "stage-note stage-note-all" : "stage-note"}
+      className={`stage-note${everyScene ? " stage-note-all" : ""}${place === "stage" ? "" : ` stage-note-${place}`}`}
       role="status"
       title={title}
       data-testid="stage-note"

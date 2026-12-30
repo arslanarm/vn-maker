@@ -210,15 +210,21 @@ name if you like, and press **Add** (Добавить). You can also do this in 
 
 You can also drop files from a folder onto the stage. They are copied into the
 project first. One picture or sound goes on this moment, like one from the
-panel, and **Shift** works the same. A new character takes a free place. Two or more files only go to the shelf (in
-the panel) and the Library, and nothing changes on the stage. Files dropped
-anywhere else in **Scenes** (beside the stage) go to the shelf the same way. After a sound is
-added, a note says which moment it is in, and the moment's card shows ♪ (♪2 when
-there are two sounds).
+panel, and **Shift** works the same. A character stands where you let go, and
+snaps like one from the panel. When you drop two or more files, they all go to
+the shelf (in the panel) and the Library, and the characters among them also
+come onto the stage: the first where you let go, the others at free places. Of
+several pictures of one character one comes, and the panel offers the rest. One
+**Undo** takes them all off the stage. Backgrounds and sounds from such a group
+stay on the shelf. Files dropped anywhere else in **Scenes** (beside the stage)
+only go to the shelf. After a sound is added, a note says which moment it is in,
+and the moment's card shows ♪ (♪2 when there are two sounds).
 
 When an action has something to report — a picture or sound dropped, a character
-made, a line or answer removed, a change in every scene — a short note appears at
-the bottom of the stage, usually with **Undo** (Отменить). The note stays at
+made, a line or answer removed — a short note appears at the bottom of the
+stage, usually with **Undo** (Отменить). The note about a change in every scene is
+in the row under the stage, or at the top of the stage when that row has no room,
+so it does not cover the dialogue box. A note stays at
 least 8 seconds and while the pointer or keyboard focus is on it; after that,
 doing something else closes it, and it goes by itself after about 20 seconds.
 Undoing the change closes its note too.
@@ -517,7 +523,7 @@ other words at the end of the strip: the panel shows **How it ends** (Как з�
 
 The row above the cards belongs to the stage. **Aspect** (Соотношение) shows the
 moment in another window shape: **Project ratio** (Формат проекта), **16:9**,
-**4:3** or **21:9**. If the step has a transition or an animation, a ▶ button
+**4:3** or **21:9**; in a narrow window these are one list. If the step has a transition or an animation, a ▶ button
 plays it.
 
 When the stage had to guess how the story got to this moment, a line above it

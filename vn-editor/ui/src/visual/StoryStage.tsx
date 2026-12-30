@@ -33,7 +33,7 @@ import { keepsTyping, STAGE_LEAVE_EVENT, startsElsewhere, waitPlace, type Typing
 import { askAction } from "./stageAsk";
 import { answerHits, answerId, cycleHit, hitsAt, outlineRect, reachOf, remapLineSelection, storyTarget, type Reach } from "./storyElements";
 import { stageTab } from "./keyboardRegions";
-import { StageNote } from "./StageNote";
+import { EverySceneNote, StageNote } from "./StageNote";
 import { planFileDrop, type DraggedFile } from "./fileDrop";
 import { chosenUse } from "./pictureUse";
 import { focusPanel } from "./regionFocus";
@@ -110,6 +110,7 @@ export function StoryStage({
   iframeRef,
   frameUrl,
   drawnTheme,
+  noteSlot,
 }: {
   sceneId: string;
   stepIndex: number;
@@ -120,6 +121,8 @@ export function StoryStage({
   frameUrl: string;
   /** The theme the player was last given, as JSON. */
   drawnTheme: string;
+  /** In the row under the preview, for the note about every scene. */
+  noteSlot: HTMLElement | null;
 }) {
   useI18n();
   const snapshot = useEditor((state) => state.snapshot);
@@ -865,17 +868,26 @@ export function StoryStage({
     if (!hasFiles(event)) return;
     event.preventDefault();
     event.stopPropagation();
-    dropFiles(Array.from(event.dataTransfer.files), event.shiftKey);
+    const { clientX, clientY, shiftKey: shift, altKey: alt } = event;
+    dropFiles(Array.from(event.dataTransfer.files), { clientX, clientY }, { shift, alt });
   }
-  function dropFiles(dropped: Array<File | string>, shift: boolean) {
+  /** Let go at `at`: a character stands there, as a tile from the shelf would. */
+  function dropFiles(dropped: Array<File | string>, at: { clientX: number; clientY: number }, keys: { shift: boolean; alt: boolean }) {
     setFiles(false);
     setImportError(null);
-    void importOntoStage(dropped, null, shift).catch((cause) => setImportError(errorMessage(cause)));
+    const point = pointOf(at);
+    const place = point && dropPlacement(point, cameraRef.current, { stage: size(), off: keys.alt });
+    void importOntoStage(dropped, place, keys.shift).catch((cause) => setImportError(errorMessage(cause)));
   }
-  // The desktop app's drag carries no keys: listen for Shift while files are over the stage.
+  // The desktop app's drag is listened to once: it reads the camera of now here.
+  const cameraRef = useRef(camera);
+  cameraRef.current = camera;
+  // The desktop app's drag carries no keys: listen for Shift and Alt while files are over the stage.
   const shiftHeld = useRef(false);
+  const altHeld = useRef(false);
   useEffect(() => {
     const key = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Alt") altHeld.current = event.type === "keydown";
       if (event.key !== "Shift") return;
       shiftHeld.current = event.type === "keydown";
       setFileDrag((before) => (before ? { ...before, shift: shiftHeld.current } : before));
@@ -893,9 +905,9 @@ export function StoryStage({
     const over = point !== null && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1;
     if (event.type === "over" && event.paths) nativeFiles.current = event.paths.map((name) => ({ name }));
     if (event.type !== "drop") setFiles(over && { files: nativeFiles.current, shift: shiftHeld.current });
-    else if (over) dropFiles(event.paths, shiftHeld.current);
+    else if (over) dropFiles(event.paths, { clientX: event.x, clientY: event.y }, { shift: shiftHeld.current, alt: altHeld.current });
     else setFiles(false);
-    // `dropFiles` only touches refs, setters and the store.
+    // `dropFiles` and what it calls only touch refs, setters and the store.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [api]);
 
@@ -905,7 +917,7 @@ export function StoryStage({
   const pictureUse = shelfDrag?.item.kind === "picture" ? chosenUse(shelfDrag.guess ?? "background", shelfDrag.shift) : null;
   if (filePlan) {
     dropLabel =
-      filePlan.kind === "import" ? tp("stage.drop.importFiles", filePlan.count)
+      filePlan.kind === "import" ? tp("stage.drop.importFiles", filePlan.count) + (filePlan.pictures ? t("stage.drop.importCharacters") : "")
       : filePlan.kind === "picture" ? t("stage.drop.filePicture")
       : filePlan.kind === "sound" ? (filePlan.name ? t("stage.drop.sound", { name: filePlan.name }) : t("stage.drop.fileSound"))
       : t("stage.drop.fileNone");
@@ -1086,7 +1098,8 @@ export function StoryStage({
           <span>{t(guide.axis === "y" ? "stage.guide.height" : (["stage.guide.left", "stage.guide.centre", "stage.guide.right"] as const)[index])}</span>
         </div>
       ))}
-      {hovered && hovered.id !== selected?.id && !draft && outline(hovered, "hover")}
+      {/* While words are typed, a pointer left on a character frames nothing over them. */}
+      {hovered && hovered.id !== selected?.id && !draft && !typing && answerTyping === null && outline(hovered, "hover")}
       {selected && outline(selected, "selected")}
       {draft?.kind === "character" && draft.resizing && draftRect && feet && (
         <>
@@ -1226,10 +1239,10 @@ export function StoryStage({
         />
       )}
       {note > 0 && (
-        <StageNote
+        <EverySceneNote
           key={`everywhere:${note}`}
+          slot={noteSlot}
           text={t("stage.changedEverywhere")}
-          everyScene
           action={{ label: t("shell.undo"), run: () => useEditor.getState().undo() }}
           onGone={closeEverywhereNote}
         />

@@ -152,6 +152,7 @@ export function RichTextField({
     "aria-label": ariaLabel,
     "data-issue-field": dataIssueField,
     "data-testid": testId,
+    "data-history": "project",
     value: plain,
     spellCheck: false,
     onFocus: () => { readSelection(); onActive?.(); },

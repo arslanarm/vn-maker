@@ -426,6 +426,7 @@ function AnswerField({
       aria-label={t("stage.answer", { n: "" }).trim()}
       aria-description={t("stage.answerKeys")}
       data-testid="stage-answer-field"
+      data-history="project"
       spellCheck={false}
       onChange={(event) => {
         const next = retype(doc.current!, event.target.value, event.target.selectionStart ?? undefined);

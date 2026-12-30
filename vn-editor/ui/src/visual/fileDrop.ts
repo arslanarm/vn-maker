@@ -1,5 +1,6 @@
 /** What files dropped from the computer onto the stage become. One file works
- * like a drop from the shelf; several are only imported to the shelf. */
+ * like a drop from the shelf; several go to the shelf, and those that look like
+ * characters also onto the stage. */
 
 export type FileKind = "image" | "audio" | "other";
 
@@ -34,13 +35,14 @@ export type FilePlan =
   | { kind: "picture" }
   /** One sound: plays in this moment. */
   | { kind: "sound"; name: string | null }
-  /** Several files: they go to the shelf and nothing changes on the stage. */
-  | { kind: "import"; count: number };
+  /** Several files: they go to the shelf. `pictures`: there are pictures, and
+   * those of characters come onto the stage as well. */
+  | { kind: "import"; count: number; pictures: boolean };
 
 export function planFileDrop(files: DraggedFile[]): FilePlan {
   const usable = files.filter((file) => fileKind(file) !== "other");
   if (usable.length === 0) return { kind: "none" };
-  if (usable.length > 1) return { kind: "import", count: usable.length };
+  if (usable.length > 1) return { kind: "import", count: usable.length, pictures: usable.some((file) => fileKind(file) === "image") };
   const [file] = usable;
   if (fileKind(file) === "image") return { kind: "picture" };
   return { kind: "sound", name: file.name ? baseName(file.name) : null };

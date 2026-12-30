@@ -37,7 +37,7 @@ const TEXT = {
     madeNote: "New character Kai wave is in moment 1.",
     soundsBadge: "Sounds: door_close, chime",
     filePicture: "Show the picture as the background or a character, by its look · Shift — the other one",
-    importTwo: "Import to the shelf: 2 files",
+    importTwo: "Import to the shelf: 2 files · characters also go on the stage",
     imported: "Added 2 files — they're on the shelf",
     background: "Background changed.",
     undo: "Undo",
@@ -56,7 +56,7 @@ const TEXT = {
     madeNote: "Новый персонаж Kai wave — в моменте 1.",
     soundsBadge: "Звуки: door_close, chime",
     filePicture: "Показать картинку фоном или персонажем — по её виду · Shift — наоборот",
-    importTwo: "Импортировать на полку: 2 файла",
+    importTwo: "Импортировать на полку: 2 файла · персонажи встанут и на сцену",
     imported: "Добавлено 2 файла — они на полке",
     background: "Фон сменён.",
     undo: "Отменить",
@@ -238,12 +238,13 @@ for (const locale of ["en", "ru"] as const) {
     expect((await project(page)).characters).toEqual({});
   });
 
-  test(`files from the computer: one goes on the moment, several only to the shelf (F12, ${locale})`, async ({ page }) => {
+  test(`files from the computer: one goes on the moment, a background and a sound only to the shelf (F12, ${locale})`, async ({ page }) => {
     const stage = await openStage(page, locale);
     const label = page.getByTestId("stage-drop");
     const before = await steps(page);
 
-    // Two files: imported, nothing on the stage, a note without Undo.
+    // A background and a sound: imported, nothing on the stage, a note without Undo.
+    // (Several characters do go on the stage: native-walk-polish.spec.ts.)
     const two = [
       { name: "bg_new.png", type: "image/png", bytes: BACKGROUND_BYTES },
       { name: "knock.ogg", type: "audio/ogg", bytes: SOUND_BYTES },

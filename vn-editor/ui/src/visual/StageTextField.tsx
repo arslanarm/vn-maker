@@ -467,6 +467,7 @@ export function StageTextField({
       <div
         ref={field}
         className="stage-text-field"
+        data-history="project"
         style={style}
         contentEditable
         suppressContentEditableWarning
