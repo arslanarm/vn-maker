@@ -1432,9 +1432,13 @@
         }
         // Save/Load: the grid of the first page's slots (each with its
         // thumbnail) and the page row (`save_pages_geometry`). The grid is
-        // placed by `placeGameParts` (its positioning).
+        // placed by `placeGameParts` (its positioning). Without pages there is
+        // no page row, and a list is rows drawn as menu buttons that nothing
+        // places (`slot_rects`).
         function saveHtml(c, which) {
           const slots = c.theme.save_slots || {};
+          const headings = c.strings.headings || {};
+          const hints = c.strings.hints || {};
           const grid = slots.grid || {};
           const columns = Math.max(1, Number(grid.columns || slots.columns) || 2);
           const rows = Math.max(1, Number(grid.rows || slots.rows) || 3);
@@ -1443,14 +1447,18 @@
           const card = slots.card || {};
           const border = card.border || {};
           const empty = c.menu.empty_slot || "— empty —";
-          const cards = Array.from({ length: columns * rows }, (_, i) => `<div data-mock-item data-mock-el="save.slot.${i}" data-mock-child-of="save.slots" data-mock-extra='{"kind":"slot"}' style="display:flex;gap:${u(12)};align-items:center;padding:${u(10)};box-sizing:border-box;background:${color(card.background, "#1b2740")};border:${u(Number(border.width) || 1)} solid ${color(border.color, "#36507d")};border-radius:${u(8)};overflow:hidden;font-size:${u(18)}"><div data-mock-el="save.thumbnail" data-mock-child-of="save.slot.${i}" style="flex:0 0 ${u(128)};height:${u(72)};background:linear-gradient(#405a86,#1c2942);border-radius:${u(4)}"></div><div>${i + 1}. ${esc(empty)}</div></div>`).join("");
+          const paged = Boolean((slots.pages || {}).enabled);
+          const frame = (inner) => menuFrame(c, which === "load" ? headings.load_game || "Load" : headings.save_game || "Save", (which === "load" ? hints.load : hints.save) || "", inner);
+          if (!paged && slots.layout !== "grid") {
+            const list = Array.from({ length: 9 }, (_, i) => buttonHtml(`save.slot.${i}`, `${i + 1}. ${empty}`, 230, 95.4 + i * 64, 820, 52, c.theme, ` data-mock-item data-mock-child-of="save.slots" data-mock-extra='{"kind":"slot"}'`)).join("");
+            return frame(`<div data-mock-el="save.slots" data-mock-union style="position:absolute;inset:0">${list}</div>`);
+          }
+          const cards = Array.from({ length: paged ? columns * rows : Math.min(9, columns * rows) }, (_, i) => `<div data-mock-item data-mock-el="save.slot.${i}" data-mock-child-of="save.slots" data-mock-extra='{"kind":"slot"}' style="display:flex;gap:${u(12)};align-items:center;padding:${u(10)};box-sizing:border-box;background:${color(card.background, "#1b2740")};border:${u(Number(border.width) || 1)} solid ${color(border.color, "#36507d")};border-radius:${u(8)};overflow:hidden;font-size:${u(18)}"><div data-mock-el="save.thumbnail" data-mock-child-of="save.slot.${i}" style="flex:0 0 ${u(128)};height:${u(72)};background:linear-gradient(#405a86,#1c2942);border-radius:${u(4)}"></div><div>${i + 1}. ${esc(empty)}</div></div>`).join("");
           const pages = slots.pages || {};
           const labels = ["‹"].concat((pages.include || ["manual"]).includes("auto") ? ["A"] : [], (pages.include || ["manual"]).includes("quick") ? ["Q"] : [], Array.from({ length: Math.min(Number(pages.manual_pages) || 1, 10) }, (_, i) => String(i + 1)), ["›"]);
           const pageRow = `<div data-mock-el="save.pages" data-mock-union style="${at(1280 * 0.1, 720 * 0.82, 1280 * 0.8, 40)};display:flex;justify-content:center;gap:${u(10)}">${labels.map((label, i) => `<div data-mock-item style="min-width:${u(34)};height:${u(34)};display:flex;align-items:center;justify-content:center;border:1px solid #6f8fc9;border-radius:${u(6)};${i === 1 ? "background:#33507f;" : ""}font-size:${u(18)}">${esc(label)}</div>`).join("")}</div>`;
-          const inner = `<div data-mock-place="save.slots" data-mock-el="save.slots" data-mock-union style="position:absolute;left:10%;top:20%;width:80%;height:58%;display:grid;grid-template-columns:repeat(${columns},1fr);grid-template-rows:repeat(${rows},1fr);column-gap:${u(gapX)};row-gap:${u(gapY)}">${cards}</div>` + pageRow;
-          const headings = c.strings.headings || {};
-          const hints = c.strings.hints || {};
-          return menuFrame(c, which === "load" ? headings.load_game || "Load" : headings.save_game || "Save", (which === "load" ? hints.load : hints.save) || "", inner);
+          const inner = `<div data-mock-place="save.slots" data-mock-el="save.slots" data-mock-union style="position:absolute;left:10%;top:20%;width:80%;height:58%;display:grid;grid-template-columns:repeat(${columns},1fr);grid-template-rows:repeat(${rows},1fr);column-gap:${u(gapX)};row-gap:${u(gapY)}">${cards}</div>` + (paged ? pageRow : "");
+          return frame(inner);
         }
         // Extras as `extras_screen` (#ibs4n4b7: only the shown tab's items):
         // heading, tabs, divider, the shown collection, Back. Geometry as

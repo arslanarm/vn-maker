@@ -1,4 +1,4 @@
-use vn_core::theme::{validate, Theme, Thumbnail};
+use vn_core::theme::{validate, SaveLayout, Theme, Thumbnail};
 use vn_core::validate::{AssetIndex, IssueKind, Severity};
 
 fn paged(columns: u32, rows: u32, pages: u32, thumbnail: Thumbnail) -> Theme {
@@ -67,4 +67,36 @@ fn thumbnail_limits_follow_the_manual_slot_caps_and_quota_warns() {
         }),
         "{issues:?}"
     );
+}
+
+/// A list does not use the grid's free place, but an old project may hold one:
+/// it stays in the file through other edits and acts again on cards (#d3eya88g).
+#[test]
+fn a_list_keeps_the_saved_place_of_the_grid() {
+    let text = r##"{
+      "theme_version": 4,
+      "save_slots": {
+        "layout": "list",
+        "grid_positioning": { "anchor": "top_left", "offset": { "x": 30.0, "y": 20.0 } }
+      }
+    }"##;
+    let mut theme = Theme::from_json(text).unwrap();
+    let place = theme.save_slots.grid_positioning.clone();
+    assert!(place.is_some());
+    assert!(theme.save_slots.shows_list());
+
+    // Opened and saved: the same file, however often.
+    let saved = theme.to_json().unwrap();
+    let again = Theme::from_json(&saved).unwrap();
+    assert_eq!(again, theme);
+    assert_eq!(again.to_json().unwrap(), saved);
+
+    theme.save_slots.thumbnail = Thumbnail::Small;
+    let mut theme = Theme::from_json(&theme.to_json().unwrap()).unwrap();
+    assert_eq!(theme.save_slots.grid_positioning, place);
+
+    theme.save_slots.layout = SaveLayout::Grid;
+    assert!(!theme.save_slots.shows_list());
+    let theme = Theme::from_json(&theme.to_json().unwrap()).unwrap();
+    assert_eq!(theme.save_slots.grid_positioning, place);
 }

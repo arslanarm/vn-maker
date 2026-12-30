@@ -957,11 +957,17 @@ mod tests {
             json!({"title": {"logo_positioning": place}}),
             json!({"title": {"title_positioning": place}}),
             json!({"title": {"subtitle_positioning": place}}),
-            json!({"save_slots": {"grid_positioning": place}}),
             json!({"dialogue": {"continue_indicator": {"positioning": place}}}),
         ] {
             patch(json!({ "theme": ok })).unwrap_or_else(|error| panic!("{ok}: {error}"));
         }
+        // Cards of saved games have a place, the rows of a list do not.
+        let slots = json!({"theme": {"save_slots": {"grid_positioning": place}}});
+        assert!(patch(slots.clone()).is_err());
+        let mut cards = Theme::default();
+        cards.save_slots.layout = vn_core::theme::SaveLayout::Grid;
+        let visual = VisualState::default();
+        apply_patch(&cards, &visual, &AssetIndex::default(), &slots).unwrap();
         // `null` returns a field to its default (undoing a drag).
         let moved = patch(json!({"theme": {"dialogue": {"box": {"positioning": place}}}}))
             .unwrap()

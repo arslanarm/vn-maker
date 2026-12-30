@@ -3625,8 +3625,14 @@ fn slot_grid_columns(theme: &Theme) -> usize {
 }
 
 /// The slots on the screen without pages, list or grid; the rest of `count`
-/// scroll. Drawing, hit-test, focus and hover sounds all use these.
-fn slot_rects(theme: &Theme, layout: &UiLayout, count: usize, room: &MenuRoom) -> Vec<Rect> {
+/// scroll. Drawing, hit-test, focus, hover sounds and the editor's frames all
+/// use these.
+pub(crate) fn slot_rects(
+    theme: &Theme,
+    layout: &UiLayout,
+    count: usize,
+    room: &MenuRoom,
+) -> Vec<Rect> {
     if theme.save_slots.layout == SaveLayout::Grid {
         let grid = &theme.save_slots.grid;
         let columns = if grid.columns > 0 {
@@ -3672,7 +3678,9 @@ fn slot_rects(theme: &Theme, layout: &UiLayout, count: usize, room: &MenuRoom) -
         .collect()
 }
 
-pub(crate) fn slot_grid_rects(theme: &Theme, layout: &UiLayout, visible: usize) -> Vec<Rect> {
+/// The box of the slot grid that `save_slots.grid_positioning` places: all its
+/// rows, also those with no slots left for them.
+pub(crate) fn slot_grid_area(theme: &Theme, layout: &UiLayout, visible: usize) -> Area {
     let spec = &theme.save_slots.grid;
     let columns = if spec.columns > 0 {
         spec.columns
@@ -3682,8 +3690,6 @@ pub(crate) fn slot_grid_rects(theme: &Theme, layout: &UiLayout, visible: usize) 
     let card_h = slot_card_height(theme, layout);
     let area = layout.area;
     let grid_w = (area.w * 0.78).min(layout.w(920.0));
-    let x0 = area.x + (area.w - grid_w) * 0.5;
-    let y0 = area.y + area.h * 0.16;
     let rows = if spec.rows > 0 {
         spec.rows as usize
     } else {
@@ -3691,16 +3697,20 @@ pub(crate) fn slot_grid_rects(theme: &Theme, layout: &UiLayout, visible: usize) 
     };
     let gy = layout.h(spec.gap_y);
     let grid_h = rows as f32 * card_h + rows.saturating_sub(1) as f32 * gy;
-    let grid_area = if let Some(positioning) = &theme.save_slots.grid_positioning {
-        crate::layout::placed_rect(layout, positioning, grid_w, grid_h)
-    } else {
-        Area {
-            x: x0,
-            y: y0,
-            w: grid_w,
-            h: grid_h,
-        }
-    };
+    if let Some(positioning) = &theme.save_slots.grid_positioning {
+        return crate::layout::placed_rect(layout, positioning, grid_w, grid_h);
+    }
+    Area {
+        x: area.x + (area.w - grid_w) * 0.5,
+        y: area.y + area.h * 0.16,
+        w: grid_w,
+        h: grid_h,
+    }
+}
+
+pub(crate) fn slot_grid_rects(theme: &Theme, layout: &UiLayout, visible: usize) -> Vec<Rect> {
+    let spec = &theme.save_slots.grid;
+    let grid_area = slot_grid_area(theme, layout, visible);
     crate::ui_blocks::grid_rects(grid_area, spec, visible, layout)
         .into_iter()
         .map(to_mq_rect)

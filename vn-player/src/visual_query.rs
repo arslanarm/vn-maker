@@ -1781,6 +1781,7 @@ fn save_screen(
     screens: Option<&Screens>,
     layout: &UiLayout,
     screen: &str,
+    measure: Option<&dyn Fn(TitleText, &str) -> NameMetrics>,
 ) {
     let state = screen;
     push(
@@ -1811,6 +1812,10 @@ fn save_screen(
         None,
     );
     push(out, "menus.hint", hint, theme, screens, screen, state, None);
+    if !theme.save_slots.pages.enabled {
+        slots_without_pages(out, theme, screens, layout, screen, measure);
+        return;
+    }
     let pages = crate::runtime::save_pages(theme);
     let page = crate::runtime::default_save_page(theme);
     let page_kind = pages.get(page.min(pages.len().saturating_sub(1))).copied();
@@ -1830,41 +1835,7 @@ fn save_screen(
         slot_count,
         theme.save_slots.grid_positioning.as_ref(),
     );
-    if !geom.cards.is_empty() {
-        push(
-            out,
-            "save.slots",
-            union(&geom.cards),
-            theme,
-            screens,
-            screen,
-            state,
-            None,
-        );
-        for (i, card) in geom.cards.iter().enumerate() {
-            push(
-                out,
-                &format!("save.slot.{i}"),
-                *card,
-                theme,
-                screens,
-                screen,
-                state,
-                Some("save.slots"),
-            );
-            let inner = crate::ui_blocks::card_layout(*card, &theme.save_slots.card, layout);
-            push(
-                out,
-                "save.thumbnail",
-                inner.thumb,
-                theme,
-                screens,
-                screen,
-                state,
-                Some(&format!("save.slot.{i}")),
-            );
-        }
-    }
+    push_slots(out, &geom.cards, true, theme, screens, layout, screen);
     let mut page_areas = geom.tabs.clone();
     page_areas.push(geom.prev_arrow);
     page_areas.push(geom.next_arrow);
@@ -1879,6 +1850,64 @@ fn save_screen(
             state,
             None,
         );
+    }
+}
+
+/// The slots of a screen without pages, on the places they are drawn on: the
+/// cards of the grid, or the rows of the list the screen has room for. Scrolling
+/// changes what a place shows, not where it is.
+fn slots_without_pages(
+    out: &mut Vec<VisualElementRect>,
+    theme: &Theme,
+    screens: Option<&Screens>,
+    layout: &UiLayout,
+    screen: &str,
+    measure: Option<&dyn Fn(TitleText, &str) -> NameMetrics>,
+) {
+    let room = slots_room(theme, layout, screen == "load", measure);
+    let count = crate::runtime::manual_slot_count(theme);
+    let slots: Vec<Area> = crate::runtime::slot_rects(theme, layout, count, &room)
+        .into_iter()
+        .map(rect_from_mq)
+        .collect();
+    if theme.save_slots.shows_list() {
+        push_slots(out, &slots, false, theme, screens, layout, screen);
+        return;
+    }
+    let first = out.len();
+    push_slots(out, &slots, true, theme, screens, layout, screen);
+    // Rows left empty still belong to the grid the artist places.
+    let grid = crate::runtime::slot_grid_area(theme, layout, slots.len());
+    if let Some(frame) = out.get_mut(first).filter(|frame| frame.rect != grid) {
+        frame.place_rect = Some(grid);
+    }
+}
+
+/// The frames of the slots: all together, then each one, with its picture when
+/// it is a card.
+fn push_slots(
+    out: &mut Vec<VisualElementRect>,
+    slots: &[Area],
+    cards: bool,
+    theme: &Theme,
+    screens: Option<&Screens>,
+    layout: &UiLayout,
+    screen: &str,
+) {
+    if slots.is_empty() {
+        return;
+    }
+    let mut frame = |id: &str, area: Area, parent: Option<&str>| {
+        push(out, id, area, theme, screens, screen, screen, parent);
+    };
+    frame("save.slots", union(slots), None);
+    for (i, slot) in slots.iter().enumerate() {
+        let id = format!("save.slot.{i}");
+        frame(&id, *slot, Some("save.slots"));
+        if cards {
+            let inner = crate::ui_blocks::card_layout(*slot, &theme.save_slots.card, layout);
+            frame("save.thumbnail", inner.thumb, Some(&id));
+        }
     }
 }
 
@@ -2330,7 +2359,14 @@ pub fn visual_query_with_env(
             );
         }
         "settings" => settings_screen(&mut elements, theme, screens, &layout),
-        "save" | "load" => save_screen(&mut elements, theme, screens, &layout, normalized_screen),
+        "save" | "load" => save_screen(
+            &mut elements,
+            theme,
+            screens,
+            &layout,
+            normalized_screen,
+            env.measure_title_text,
+        ),
         "help" => help_screen(
             &mut elements,
             theme,
@@ -5913,31 +5949,171 @@ mod tests {
         }
     }
 
-    /// Without pages the editor frames no slots, so no frame can stand apart
-    /// from the slots the player draws (#rrfjbpt9).
+    const SAVE_SIZES: [(f32, f32); 5] = [
+        (1280.0, 720.0),
+        (1920.0, 1080.0),
+        (1280.0, 676.0),
+        (1280.0, 600.0),
+        (1024.0, 768.0),
+    ];
+
+    fn save_query(
+        theme: &Theme,
+        screen: &str,
+        size: (f32, f32),
+        at: Option<(f32, f32)>,
+        measure: &dyn Fn(TitleText, &str) -> NameMetrics,
+    ) -> VisualSnapshot {
+        visual_query_with_env(
+            theme,
+            &demo_project(),
+            None,
+            screen,
+            screen,
+            size,
+            at.map_or(VisualOp::Rects, |_| VisualOp::ElementAt),
+            at.map(|at| at.0),
+            at.map(|at| at.1),
+            None,
+            QueryEnv {
+                measure_title_text: Some(measure),
+                ..Default::default()
+            },
+        )
+    }
+
+    /// Without pages every frame stands where its slot is drawn, also when the
+    /// heading pushed the list down, squeezed its gaps or left fewer rows, and a
+    /// click there picks that very row (#d3eya88g). The places do not depend on
+    /// how far the list is scrolled.
     #[test]
-    fn without_pages_there_are_no_slot_frames_to_drift() {
-        let project = demo_project();
-        for layout in [
-            vn_core::theme::SaveLayout::List,
-            vn_core::theme::SaveLayout::Grid,
-        ] {
-            let mut theme = Theme::default();
-            theme.save_slots.layout = layout;
+    fn without_pages_the_slot_frames_are_the_drawn_slots() {
+        use crate::runtime::{manual_slot_count, slot_rects};
+        for list in [true, false] {
+            for size in [26.0, 120.0, 400.0] {
+                let mut theme = Theme::default();
+                theme.menus.heading.size = size;
+                if !list {
+                    theme.save_slots.layout = vn_core::theme::SaveLayout::Grid;
+                }
+                // Letters unlike the estimate: the frames must follow the player's.
+                let measure = |kind: TitleText, text: &str| NameMetrics {
+                    width: text.chars().count() as f32 * 9.0,
+                    ascent: 20.0,
+                    descent: match kind {
+                        TitleText::MenuHeading => size as f32 * 0.4,
+                        _ => 6.0,
+                    },
+                };
+                for (w, h) in SAVE_SIZES {
+                    for screen in ["save", "load"] {
+                        let case = format!("list {list}, heading {size}, {screen} at {w}x{h}");
+                        let layout = UiLayout::new(&theme, w, h);
+                        let room = slots_room(&theme, &layout, screen == "load", Some(&measure));
+                        let count = manual_slot_count(&theme);
+                        let drawn: Vec<Area> = slot_rects(&theme, &layout, count, &room)
+                            .into_iter()
+                            .map(rect_from_mq)
+                            .collect();
+                        assert!(!drawn.is_empty(), "{case}");
+                        assert!(drawn.len() <= vn_core::visual_elements::MAX_LIST_SLOTS);
+
+                        let snap = save_query(&theme, screen, (w, h), None, &measure);
+                        let rects = |test: &dyn Fn(&str) -> bool| -> Vec<Area> {
+                            let found = snap.elements.iter().filter(|e| test(&e.id));
+                            found.map(|e| e.rect).collect()
+                        };
+                        assert_eq!(rects(&|id| id.starts_with("save.slot.")), drawn, "{case}");
+                        assert_eq!(rects(&|id| id == "save.slots"), [union(&drawn)], "{case}");
+                        assert_eq!(rects(&|id| id == "save.pages").len(), 0, "{case}");
+                        let pictures = rects(&|id| id == "save.thumbnail").len();
+                        assert_eq!(pictures, if list { 0 } else { drawn.len() }, "{case}");
+                        let kind = if list { "none" } else { "theme" };
+                        let slots = snap.elements.iter().find(|e| e.id == "save.slots");
+                        let slots = slots.expect("the slots have a frame");
+                        assert_eq!((slots.move_kind, slots.resize_kind), (kind, kind));
+
+                        for (index, slot) in drawn.iter().enumerate() {
+                            // Right of a card's picture, where only the slot is.
+                            let at = (slot.x + slot.w - 3.0, slot.y + slot.h * 0.5);
+                            let hit = save_query(&theme, screen, (w, h), Some(at), &measure);
+                            let hit = hit.at.expect("a slot under the click");
+                            assert_eq!(hit.id, format!("save.slot.{index}"), "{case}");
+                            assert_eq!(hit.rect, *slot, "{case}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A scrolled list shows other slots on the same places: the frame a click
+    /// picks is the one around the very slot the game would open there.
+    #[test]
+    fn a_click_on_a_scrolled_list_picks_the_row_the_game_would_open() {
+        use crate::slot_list::{step, Position, SlotInput};
+        let theme = Theme::default();
+        for (size, descent) in [((1280.0, 720.0), 300.0), ((1920.0, 1080.0), 600.0)] {
+            let measure = |kind: TitleText, _: &str| NameMetrics {
+                width: 300.0,
+                ascent: 20.0,
+                // Letters far below the line leave the list less room than it needs.
+                descent: match kind {
+                    TitleText::MenuHeading => descent,
+                    _ => 6.0,
+                },
+            };
             for screen in ["save", "load"] {
-                let snap = visual_query(
-                    &theme,
-                    &project,
-                    None,
-                    screen,
-                    screen,
-                    (1280.0, 720.0),
-                    VisualOp::Rects,
-                    None,
-                    None,
-                    None,
-                );
-                assert!(!snap.elements.iter().any(|e| e.id.starts_with("save.")));
+                let layout = UiLayout::new(&theme, size.0, size.1);
+                let room = slots_room(&theme, &layout, screen == "load", Some(&measure));
+                let count = crate::runtime::manual_slot_count(&theme);
+                let drawn = crate::runtime::slot_rects(&theme, &layout, count, &room);
+                assert!((2..count).contains(&drawn.len()), "{screen} at {size:?}");
+                for scroll in 1..=count - drawn.len() {
+                    for (place, row) in drawn.iter().enumerate() {
+                        let at = (row.x + row.w * 0.5, row.y + row.h * 0.5);
+                        let input = SlotInput {
+                            hovered: drawn.iter().position(|r| r.contains(at.into())),
+                            ..Default::default()
+                        };
+                        let start = Position {
+                            selected: 0,
+                            scroll,
+                        };
+                        let game = step(start, input, drawn.len(), &vec![true; count]);
+                        assert_eq!((game.selected, game.scroll), (scroll + place, scroll));
+                        let hit = save_query(&theme, screen, size, Some(at), &measure);
+                        let hit = hit.at.expect("a row under the click");
+                        assert_eq!(hit.id, format!("save.slot.{}", game.selected - scroll));
+                        assert_eq!(hit.rect, rect_from_mq(*row));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Nine slots leave rows of a tall grid empty: the place written by a drag is
+    /// that of the whole grid, not of the cards on it.
+    #[test]
+    fn a_slot_grid_with_empty_rows_is_placed_by_its_whole_box() {
+        let measure = |_: TitleText, _: &str| NameMetrics {
+            width: 100.0,
+            ascent: 20.0,
+            descent: 6.0,
+        };
+        let mut theme = Theme::default();
+        theme.save_slots.layout = vn_core::theme::SaveLayout::Grid;
+        for (columns, rows, whole) in [(2, 3, true), (3, 3, true), (3, 5, false)] {
+            theme.save_slots.grid.columns = columns;
+            theme.save_slots.grid.rows = rows;
+            let layout = UiLayout::new(&theme, 1280.0, 720.0);
+            let snap = save_query(&theme, "save", (1280.0, 720.0), None, &measure);
+            let slots = snap.elements.iter().find(|e| e.id == "save.slots").unwrap();
+            assert_eq!(slots.place_rect.is_none(), whole, "{columns}x{rows}");
+            if let Some(place) = slots.place_rect {
+                let grid = crate::runtime::slot_grid_area(&theme, &layout, 9);
+                assert_eq!(place, grid);
+                assert!(place.h > slots.rect.h);
             }
         }
     }
