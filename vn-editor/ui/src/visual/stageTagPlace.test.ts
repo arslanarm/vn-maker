@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Box } from "./stageMenuPlace";
-import { answersInRow, cutWords, destinationsUnder, freeSpot, hintPlace, namePlace } from "./stageTagPlace";
+import { answersInRow, columnRoom, columnSide, columnTagHeight, cutWords, destinationsUnder, freeSpot, hintPlace, leastName, namePlace } from "./stageTagPlace";
 
 const stage = { width: 750, height: 422 };
 const tag = { width: 60, height: 19 };
@@ -81,6 +81,51 @@ describe("a row of answers", () => {
   it("has its destination tags under it, over it at the bottom of the stage", () => {
     expect(destinationsUnder([at(0, 0.4), at(0.5, 0.4)], stage)).toBe(true);
     expect(destinationsUnder([at(0, 0.88), at(0.5, 0.88)], stage)).toBe(false);
+  });
+});
+
+describe("tags of a column", () => {
+  const least = [100, 100, 100];
+
+  it("are on the right of the buttons, on the left when the column stands at the right", () => {
+    expect(columnSide(stage, column(100, 3), least)).toBe("right");
+    expect(columnSide(stage, column(100, 3, 290), least)).toBe("left");
+    expect(columnSide(stage, column(100, 3, 10), least)).toBe("right");
+  });
+
+  it("are all on the other side when one of them has too little room", () => {
+    expect(columnSide(stage, column(100, 3, 145), [100, 145, 100])).toBe("inside");
+    expect(columnSide(stage, column(100, 3, 154), [100, 137, 100])).toBe("left");
+  });
+
+  it("are on the buttons when no side has room", () => {
+    expect(columnSide(stage, column(100, 3, 0, 750), least)).toBe("inside");
+    expect(columnSide(stage, column(100, 3, 100, 550), least)).toBe("inside");
+  });
+
+  it("have the room up to the stage's edge, or right of the words", () => {
+    const wide = box(0, 100, 750, 40);
+    expect(columnRoom(stage, box(152, 100, 445, 40), "right", null)).toBe(137);
+    expect(columnRoom(stage, box(152, 100, 445, 40), "left", null)).toBe(136);
+    expect(columnRoom(stage, wide, "inside", 150)).toBe(284);
+    // Several rows: the caller gives the longest.
+    expect(columnRoom(stage, wide, "inside", 700)).toBe(9);
+  });
+
+  it("have no room on a button whose words are not measured", () => {
+    expect(columnRoom(stage, box(0, 100, 750, 40), "inside", null)).toBe(0);
+  });
+
+  it("are no higher than the lowest button", () => {
+    expect(columnTagHeight(column(0, 3))).toBe(22);
+    expect(columnTagHeight([box(0, 0, 750, 40), box(0, 44, 750, 18)])).toBe(18);
+  });
+
+  it("show at least six letters of a longer name", () => {
+    expect(leastName("Долгая ночь")).toBe("Долгая…");
+    expect(leastName("Roof, before dawn")).toBe("Roof, b…");
+    expect(leastName("Финал")).toBe("Финал");
+    expect(leastName("Rooftop")).toBe("Rooftop");
   });
 });
 

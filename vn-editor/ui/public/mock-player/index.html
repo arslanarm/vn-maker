@@ -2279,6 +2279,10 @@
           const baseline = probe.getBoundingClientRect().bottom - box.top;
           probe.remove();
           const plain = label.textContent;
+          // The rows are centred, so all of them together are as wide as the widest.
+          const inked = document.createRange();
+          inked.selectNodeContents(label);
+          const widest = Math.min(labelBox.width, inked.getBoundingClientRect().width);
           const faces = { regular: FONT_FILE, bold: null, italic: null, bold_italic: null };
           return {
             rect: screenRect(item),
@@ -2294,7 +2298,7 @@
             font: { family: null, color: "#ffe3b0", size: letters, line_height: letters * 1.25, ascent: letters * 15 / 16, descent: letters / 4, baseline, name_size: letters, name_line_height: letters * 1.25 },
             font_file: FONT_FILE,
             font_faces: { dialogue: faces, name: faces, ui: faces },
-            lines: Array.from({ length: Math.max(1, Math.round(labelBox.height / (letters * 1.25))) }, () => ({ start: 0, end: plain.length, width: labelBox.width })),
+            lines: Array.from({ length: Math.max(1, Math.round(labelBox.height / (letters * 1.25))) }, () => ({ start: 0, end: plain.length, width: widest })),
             spans: [],
           };
         }

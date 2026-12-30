@@ -157,12 +157,107 @@ for (const lang of ["en", "ru"] as const) {
     await frame(page, 0);
     await expect(name(page)).toHaveAttribute("data-place", "none");
     await expect(name(page)).toBeHidden();
+    // Nor is there room for where the answers lead.
+    await expect(page.locator(".stage-destination-button")).toHaveCount(0);
     // The frame still says which answer it is.
     await expect(page.getByTestId("stage-selected")).toBeVisible();
     // The moment without answers has its names as before.
     await page.getByTestId("moment-0").click();
     await page.locator('[data-stage-item="game.dialogue.text"]').focus();
     await expect(name(page)).toBeVisible();
+  });
+
+  /** How wide the words of an answer are, by the player's own letters. */
+  const inked = (page: Page, index: number) => page.evaluate((at) => {
+    const frame = Array.from(document.querySelectorAll("iframe")).find((one) => one.contentDocument?.querySelector("#still-choices > div"))!;
+    const range = frame.contentDocument!.createRange();
+    range.selectNodeContents(frame.contentDocument!.querySelectorAll("#still-choices > div .choice-label")[at]!);
+    const words = range.getBoundingClientRect();
+    return { right: frame.getBoundingClientRect().left + words.right * (frame.getBoundingClientRect().width / frame.contentWindow!.innerWidth) };
+  }, index);
+
+  for (const [side, css] of [["right", column("14%", "26%", "30%")], ["left", column("36%", "4%", "30%")]] as const) {
+    test(`${lang}: beside a column all tags are on the ${side}, cut as in a row`, async ({ page }) => {
+      await open(page, lang, { css, answers: 3, condition: true });
+      await openChoice(page, 3);
+      const tags = [0, 1, 2].map((at) => destination(page, at));
+      const { answers, placed } = await expectClear(page, 3, tags);
+      for (const [at, tag] of tags.entries()) {
+        if (side === "right") expect(placed[at].x - answers[at].x - answers[at].width).toBeCloseTo(8, 0);
+        else expect(answers[at].x - placed[at].x - placed[at].width).toBeCloseTo(8, 0);
+        const shown = (await tag.locator("span").last().textContent())!;
+        // A hidden answer's tag may be wider: its name can be whole.
+        if (at !== 1 || shown.endsWith("…")) expect(shown).toMatch(/^→ .*[^\s,—–]…$/u);
+        expect(await tag.locator("span").last().evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+        await expect(tag).toHaveAttribute("title", new RegExp(`→ ${w.scene}$`));
+      }
+      await expect(page.getByTestId("stage-answer-hidden-if-1")).toContainText(w.hidden);
+    });
+  }
+
+  test(`${lang}: on a full-width column the tag is on its button, right of the words, and its menu works`, async ({ page }) => {
+    await open(page, lang, { css: column("0%", "0%", "20%"), answers: 3, condition: true });
+    await openChoice(page, 3);
+    for (const at of [0, 1, 2]) {
+      const tag = destination(page, at);
+      await expect(tag).toContainText(`→ ${w.scene}`);
+      const [answer, placed, words] = [await box(button(page, at)), await box(tag), await inked(page, at)];
+      expect(answer.x + answer.width - placed.x - placed.width).toBeCloseTo(8, 0);
+      expect(placed.x).toBeGreaterThanOrEqual(words.right + 7);
+      expect(placed.y).toBeGreaterThanOrEqual(answer.y - 0.6);
+      expect(placed.y + placed.height).toBeLessThanOrEqual(answer.y + answer.height + 0.6);
+    }
+    await destination(page, 0).click();
+    const menu = page.getByTestId("stage-destination-menu");
+    await expect(menu).toBeVisible();
+    const stage = await box(page.getByTestId("story-stage"));
+    const list = await box(menu);
+    expect(list.x).toBeGreaterThanOrEqual(stage.x);
+    expect(list.x + list.width).toBeLessThanOrEqual(stage.x + stage.width);
+    await menu.getByRole("menuitemradio").first().click();
+    await expect(destination(page, 0)).not.toContainText(w.scene);
+  });
+
+  test(`${lang}: a tag on its button gets shorter, then only an arrow, then goes, as the words get longer`, async ({ page }) => {
+    // By what is free right of the words: a name, an arrow, nothing.
+    await open(page, lang, { css: column("0%", "0%", "20%"), answers: 1, label: "x" });
+    await openChoice(page, 1);
+    await expect(destination(page, 0)).toBeVisible();
+    const wide = (await box(button(page, 0))).width;
+    const say = (label: string) => page.evaluate((label) => {
+      (window as unknown as Win).__VN_EDITOR_STORE__.getState().mutateProject((project: any) => ({
+        ...project,
+        scenes: { ...project.scenes, rooftop: { ...project.scenes.rooftop, steps: project.scenes.rooftop.steps.map((step: any) => (step.type === "choice" ? { ...step, options: [{ ...step.options[0], label }] } : step)) } },
+      }));
+    }, label);
+    /** One row of words with about `free` pixels right of it. */
+    const fill = async (free: number) => {
+      const letters = await page.evaluate((width) => {
+        const label = Array.from(document.querySelectorAll("iframe")).map((one) => one.contentDocument?.querySelector("#still-choices .choice-label")).find(Boolean)!;
+        const probe = label.ownerDocument.createElement("canvas").getContext("2d")!;
+        const style = label.ownerDocument.defaultView!.getComputedStyle(label);
+        probe.font = `${style.fontSize} ${style.fontFamily}`;
+        return Math.floor(width / probe.measureText("n").width);
+      }, wide - 2 * free);
+      await say("n".repeat(letters));
+    };
+    const words = destination(page, 0).locator("span").last();
+    await fill(140);
+    await expect(words).toHaveText(/^→ .{6,}[^\s,]…$/u);
+    await fill(55);
+    await expect(words).toHaveText("→");
+    await expect(destination(page, 0)).toHaveAttribute("title", `→ ${w.scene}`);
+    const small = await box(destination(page, 0));
+    expect(small.x).toBeGreaterThanOrEqual((await inked(page, 0)).right + 7);
+    // The target is 24 px high, more than the tag.
+    await page.mouse.click(small.x + small.width / 2, small.y - 0.5);
+    await expect(page.getByTestId("stage-destination-menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await fill(28);
+    await expect(destination(page, 0)).toHaveCount(0);
+    // The scene is still chosen in the panel.
+    await frame(page, 0);
+    await expect(page.getByLabel(lang === "ru" ? "Ведёт" : "Leads to").first()).toBeVisible();
   });
 
   test(`${lang}: the hint of an empty stage keeps clear of the answers, and a picture can be dropped on one`, async ({ page }) => {
