@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { STILL_REFRESH_MS } from "../src/visual/stillRules";
 
 type LogEntry = { name: string; screen?: string; step?: string; exit?: boolean; title?: string; unchanged: boolean };
 
@@ -265,6 +266,70 @@ test("moment cards show stills and an edited line redraws only its own card", as
   expect(await pictures.first().locator("img").getAttribute("src")).toBe(first);
   const steps = (await log(page)).slice(before).filter((entry) => !entry.unchanged).map((entry) => entry.step);
   expect(steps.filter((step) => step === edited)).toHaveLength(1);
+});
+
+/** An edit shown in place, then a new file and a line that uses it: the stage
+ * needs a new page while the cards already wait to ask for the first edit. */
+async function editThenReload(page: Page, last: string) {
+  for (let i = 0; i < 5; i += 1) await setTitleColour(page, `#10203${i}`);
+  await expect(page.getByTestId("preview-frame")).toHaveAttribute("data-still-settled", "1");
+  await page.evaluate(async (text) => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    const state = store.getState();
+    await state.api.assetsImport({ kind: "image", sources: [{ kind: "bytes", name: "new.png", bytes: [137, 80, 78, 71] }] });
+    await state.refreshAssets();
+    for (const words of ["One", "Two", text]) {
+      state.mutateProject((project: any) => {
+        const scene = project.scenes.rooftop;
+        const steps = scene.steps.map((step: any) => (step.id === "s4" ? { ...step, text: words } : step));
+        return { ...project, scenes: { ...project.scenes, rooftop: { ...scene, steps } } };
+      });
+    }
+  }, last);
+}
+const momentPictures = (page: Page) => page.locator(".v2-moment-still img").evaluateAll((images) => images.map((image) => image.getAttribute("src")));
+const ANY_PAGE = /mock-player\/index\.html/;
+
+for (const rate of [1, 6]) test(`moment cards wait for a new page that loads slowly and are drawn once (processor ${rate}x slower)`, async ({ page }) => {
+  await page.setViewportSize(wide);
+  await openDemo(page);
+  await expect(page.locator('.v2-moment-still[data-still="1"]')).toHaveCount(3);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate });
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => { arrive = resolve; });
+  let coming = 0;
+  await page.route(ANY_PAGE, async (route) => {
+    coming += 1;
+    await held;
+    await route.continue().catch(() => undefined);
+  });
+  const old = await momentPictures(page);
+  const before = (await log(page)).length;
+  await editThenReload(page, "Last words");
+  await expect.poll(() => coming).toBe(1);
+  // Longer than the cards wait after an edit: their timers were set before this one.
+  await page.evaluate((ms) => new Promise<void>((resolve) => { window.setTimeout(resolve, ms); }), STILL_REFRESH_MS);
+  expect((await log(page)).slice(before)).toEqual([]);
+  arrive();
+  await expect.poll(async () => (await momentPictures(page)).filter((src) => !old.includes(src)).length).toBe(3);
+  const asked = (await log(page)).slice(before);
+  expect(asked.map((entry) => entry.step ?? "exit")).toEqual(["s4", "s5", "exit"]);
+  expect(asked.map((entry) => entry.title)).toEqual(Array(3).fill("#102034"));
+  expect(asked[0].name).toBe("Last words");
+});
+
+test("moment cards are drawn by the page that stays when the new one never answers", async ({ page }) => {
+  await page.setViewportSize(wide);
+  await openDemo(page);
+  await expect(page.locator('.v2-moment-still[data-still="1"]')).toHaveCount(3);
+  await page.route(ANY_PAGE, (route) => route.fulfill({ contentType: "text/html", body: SILENT }));
+  const old = await momentPictures(page);
+  await editThenReload(page, "Last words");
+  await expect
+    .poll(async () => (await momentPictures(page)).filter((src) => !old.includes(src)).length, { timeout: 20_000 })
+    .toBe(3);
+  expect((await log(page)).at(-1)?.title).toBe("#102034");
 });
 
 test("the music label stays in view when the strip is scrolled to its end at 1440", async ({ page }) => {

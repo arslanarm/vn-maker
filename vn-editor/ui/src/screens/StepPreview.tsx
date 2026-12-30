@@ -47,6 +47,11 @@ function withVisualEdit(url: string): string {
   return `${url}${url.includes("?") ? "&" : "?"}visual_edit=1`;
 }
 
+/** How long the moment cards wait for a page on its way in. Less than a page
+ * that loads but never draws is given (`firstPicture`): the page before it is
+ * still there to draw them. */
+const CARDS_WAIT_MS = 8_000;
+
 let generationCounter = 0;
 function nextGeneration(): string {
   generationCounter += 1;
@@ -214,6 +219,33 @@ export function StepPreview({
     setSlotThemes(slotThemesRef.current);
   }
 
+  // What the stage should show now, for a page that comes in after its render.
+  const latestKey = useRef("");
+  latestKey.current = `${projectJson}\n${themeJson}\n${screensJson}`;
+  const cardsWait = useRef<{ timer: number; over: boolean }>({ timer: 0, over: false });
+
+  /** The page on the stage will be replaced: its pictures of the moments would
+   * be of the look before, and drawn again by the next one (#z38hucpw). */
+  function holdCards() {
+    const wait = cardsWait.current;
+    // After a page that never came they do not wait again, until one does.
+    if (wait.over) return;
+    stills.hold();
+    if (wait.timer) return;
+    wait.timer = window.setTimeout(() => {
+      cardsWait.current = { timer: 0, over: true };
+      stills.release();
+    }, CARDS_WAIT_MS);
+  }
+
+  /** The page on the stage stays, unless another one is still loading. */
+  function releaseCards() {
+    if (slotUrlsRef.current[visibleSlotRef.current === "a" ? "b" : "a"]) return;
+    window.clearTimeout(cardsWait.current.timer);
+    cardsWait.current.timer = 0;
+    stills.release();
+  }
+
   /** Whether the player on the stage takes the project as it is now in place:
    * no reload, no new slot. */
   function swaps(): boolean {
@@ -276,6 +308,11 @@ export function StepPreview({
       setError(null);
       // Drop the old frame (and its generation) once the preloaded one is shown.
       setSlotUrl(previous, "");
+      // The cards ask this page once it says what it can do; not the one gone.
+      disconnectStills(frameA);
+      cardsWait.current.over = false;
+      // Out of date already: they go on waiting for what the next run decides.
+      if (contentKey.current === latestKey.current) releaseCards();
       const gen = generationFromUrl(url);
       if (gen) void api.previewStillCleanup({ keep: [gen] });
     }
@@ -284,7 +321,11 @@ export function StepPreview({
     frameFor(slot)?.contentWindow?.postMessage({ type: "preview_capabilities_request" }, "*");
   }
 
-  useEffect(() => () => disconnectStills(frameA), []);
+  useEffect(() => () => {
+    disconnectStills(frameA);
+    window.clearTimeout(cardsWait.current.timer);
+    stills.release();
+  }, []);
 
   useEffect(() => {
     setHotspotViewIndex(0);
@@ -384,8 +425,13 @@ export function StepPreview({
   // the displayed player; content/theme changes prepare one new bundle into the
   // hidden A/B slot and swap on load (no remount, no black frame).
   useEffect(() => {
-    if (!previewProject?.scenes) return;
+    if (!previewProject?.scenes) {
+      releaseCards();
+      return;
+    }
     const project = previewProject;
+    // From the edit on, not from the build below: edits in a row put that off.
+    if (slotUrlsRef.current[visibleSlotRef.current] && contentKey.current !== latestKey.current && !swaps()) holdCards();
     const seq = generation.current + 1;
     generation.current = seq;
     const wanted = wantedStill;
@@ -518,6 +564,7 @@ export function StepPreview({
           let preloadSlot: SlotId | null = null;
           if (contentChanged && swaps()) {
             swapStage();
+            releaseCards();
             stills.refresh();
           } else if (contentChanged) {
             const info = await api.previewStill({
@@ -546,6 +593,7 @@ export function StepPreview({
               setSlotUrl(preloadSlot, nextUrl);
             }
           }
+          if (!contentChanged) releaseCards();
           if (!contentChanged && cardsBehind.current) stills.refresh();
           cardsBehind.current = false;
           stateAtRef.current = next;
@@ -562,6 +610,7 @@ export function StepPreview({
         } catch (cause) {
           if (cancelled || generation.current !== seq) return;
           contentKey.current = key;
+          releaseCards();
           setError(cause);
         }
       })();
