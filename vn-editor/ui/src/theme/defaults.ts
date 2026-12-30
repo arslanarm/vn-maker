@@ -49,6 +49,38 @@ export function themeForEditing(theme: Theme | null): Theme {
   return theme ? deepMerge(DEFAULT_THEME, theme) : clone(DEFAULT_THEME);
 }
 
+/** What a reset of the game's look leaves alone: the game's words (its strings,
+ * the window title, a button's own label, the text of a locked achievement and
+ * of the progress counter) and what `screen` says about the game rather than
+ * its look. Styles leave the same things alone (`vn-core/src/style.rs`). */
+const KEPT_ON_RESET = [
+  "strings",
+  "screen.base_width",
+  "screen.base_height",
+  "screen.scaling",
+  "screen.window_title",
+  "screen.icon",
+  "extras.achievements.locked_text",
+  "hotspots.progress.format",
+];
+
+/** The original look with this game's own words and screen size. */
+export function resetLook(theme: Theme): Theme {
+  let next = clone(DEFAULT_THEME);
+  for (const path of KEPT_ON_RESET) {
+    const value = getPath(theme, path);
+    if (value !== undefined) next = setPath(next, path, clone(value));
+  }
+  for (const path of ["title.buttons", "quick_bar.buttons"]) {
+    const own = (getPath(theme, path) ?? []) as Array<{ action: string; label?: string | null }>;
+    for (const button of getPath(next, path) as Array<{ action: string; label?: string | null }>) {
+      const label = own.find((item) => item.action === button.action)?.label;
+      if (label) button.label = label;
+    }
+  }
+  return next;
+}
+
 export function isDefault(path: string, value: any): boolean {
   return structuredClone(value) === structuredClone(defaultAt(path));
 }

@@ -81,8 +81,11 @@ const PLACES: Place[] = [
     },
     opener: (page) => page.getByTestId("reset-all-theme"),
     title: { en: "Reset the look of the whole game?", ru: "Сбросить вид всей игры?" },
-    message: { en: "Undo brings your look back.", ru: "Кнопка «Отменить» вернёт ваш вид." },
-    action: { en: "Reset all", ru: "Сбросить всё" },
+    message: {
+      en: "The game's texts stay as they are. Undo brings your look back.",
+      ru: "Тексты игры не изменятся. Кнопка «Отменить» вернёт ваш вид.",
+    },
+    action: { en: "Reset the game's look", ru: "Сбросить вид игры" },
   },
 ];
 

@@ -317,9 +317,10 @@ The panel shows only the main settings of an element. **All settings…** (Вс�
   to. The English words in these guides are found in the Russian editor too.
 - A faded setting is one the game does not use in this place. The line under it
   says why.
-- **Reset all** (Сбросить всё) returns the look of the whole game to the
-  original, not only the selected element. It asks first, and **Undo** brings
-  your look back.
+- **Reset the game's look** (Сбросить вид игры) returns the look of the whole
+  game to the original, not only the selected element. The game's texts and its
+  screen size stay as they are. It asks first, and **Undo** brings your look
+  back.
 - Tabs, the close button, the side tab, page arrows, the jukebox buttons and
   the drawer handle can have their own hover and click sounds. Choosing one
   turns on **Sounds on tabs and small buttons** (Звуки на вкладках и малых
