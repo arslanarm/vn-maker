@@ -14,6 +14,7 @@ use tauri::{AppHandle, Manager, State, Url, WebviewWindow};
 
 use crate::commands::{data_dir, AppState};
 use crate::recovery::{now_ms, recovery_path};
+use crate::window_close::WindowClose;
 
 /// Crashes this close together are a row.
 pub const ROW_MS: u64 = 2 * 60 * 1000;
@@ -83,6 +84,7 @@ pub struct WindowRestart {
 }
 
 fn load(window: &WebviewWindow, page: &str, query: Option<&str>) -> tauri::Result<()> {
+    window.state::<WindowClose>().page_gone();
     let known = window.state::<PageCrash>().page.lock().unwrap().clone();
     let mut url = match known {
         Some(url) => url,
@@ -102,6 +104,12 @@ fn edits_kept(app: &AppHandle) -> bool {
 }
 
 fn page_died(app: &AppHandle, reason: &str) {
+    if app.state::<WindowClose>().page_gone() {
+        eprintln!(
+            "[vn-editor] the editor page's process ended ({reason}) as the window was closed"
+        );
+        return app.exit(0);
+    }
     let step = app
         .state::<PageCrash>()
         .log

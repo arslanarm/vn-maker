@@ -198,6 +198,8 @@ export interface EditorState {
   /** Leave the project for the start screen; asks about unsaved edits first.
    * Whether it was left. */
   leaveToStart(newProject?: boolean): Promise<boolean>;
+  /** The window is being closed: unsaved edits are asked about. True: close it. */
+  closeWindow(): Promise<boolean>;
   create(req: NewProjectRequest): Promise<void>;
   save(): Promise<boolean>;
   saveIfDirty(): Promise<boolean>;
@@ -460,7 +462,7 @@ export function createEditorStore(api: EditorApi) {
     };
     async function performRecoveryWrite(): Promise<void> {
       const state = get();
-      if (!state.snapshot || !state.dirty || state.recoveryPrompt || state.saving) return;
+      if (closing || !state.snapshot || !state.dirty || state.recoveryPrompt || state.saving) return;
       if (recoveryInFlight) {
         await recoveryInFlight;
         return;
@@ -620,6 +622,30 @@ export function createEditorStore(api: EditorApi) {
       return async () => {
         if (left) await api.recoveryClear(left).catch(() => undefined);
       };
+    };
+    /** The window closes: no recovery copy may be written after the answer. */
+    let closing = false;
+    let closeAsked: Promise<boolean> | null = null;
+    const mayClose = async (): Promise<boolean> => {
+      // Some fields hand their text over only when they are left.
+      const field = document.activeElement as HTMLElement | null;
+      field?.blur?.();
+      for (;;) {
+        while (get().saving) await new Promise((resolve) => setTimeout(resolve, 50));
+        // Edits waiting in "Restore?" stay in their copy.
+        if (!get().dirty || isEditingBlocked()) return true;
+        const generation = projectGeneration;
+        void api.windowShow?.().catch(() => undefined);
+        if (await mayLeave()) {
+          closing = true;
+          await droppedEdits()();
+          return true;
+        }
+        // Another project came up meanwhile: the answer was not about it.
+        if (generation === projectGeneration) break;
+      }
+      if (field?.isConnected) field.focus?.();
+      return false;
     };
     const isOpen = (path: string | null | undefined) => {
       const norm = (value: string) => value.replace(/[\\/]+$/, "");
@@ -928,6 +954,15 @@ export function createEditorStore(api: EditorApi) {
       await dropEdits();
       await get().loadRecent();
       return true;
+    },
+    closeWindow() {
+      // Closing it again while the question is open or a save runs asks nothing new.
+      if (closeAsked) {
+        if (get().dirty) void api.windowShow?.().catch(() => undefined);
+        return closeAsked;
+      }
+      closeAsked = mayClose().finally(() => { closeAsked = null; });
+      return closeAsked;
     },
     async save() {
       const { snapshot, api } = get();

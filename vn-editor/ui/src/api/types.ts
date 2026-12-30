@@ -300,6 +300,12 @@ export interface EditorApi {
   /** Asked once as the page starts: is it here again after a crash, and with
    * which project? */
   windowRestarted(): Promise<{ project_path: string | null } | null>;
+  /** The artist closes the editor's window: `mayClose` decides, and the editor
+   * ends after a true. Returns the unsubscribe function; without a subscriber
+   * the window closes at once. */
+  onWindowClose?(mayClose: () => Promise<boolean>): () => void;
+  /** Bring the editor's window up, desktop only: a question waits in it. */
+  windowShow?(): Promise<void>;
   assetsList(): Promise<AssetEntry[]>;
   /** Files dragged in from outside, desktop only: the web view keeps them from
    * the page. Positions are client pixels. Returns the unsubscribe function. */

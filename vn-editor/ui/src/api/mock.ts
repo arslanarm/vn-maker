@@ -907,6 +907,14 @@ export const mockApi: EditorApi = {
     afterRestart = true;
     return { project_path: path || null };
   },
+  onWindowClose(mayClose) {
+    // Tests send the event; the attribute stands for the closed window.
+    const onClose = () => void mayClose().catch(() => true).then((close) => {
+      if (close) document.documentElement.dataset.mockWindow = "closed";
+    });
+    window.addEventListener("mock-window-close", onClose);
+    return () => window.removeEventListener("mock-window-close", onClose);
+  },
   async projectReveal() {
     /* no filesystem in the browser mock */
   },

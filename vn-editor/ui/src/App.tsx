@@ -66,6 +66,11 @@ function AppInner() {
   }, []);
 
   useEffect(() => {
+    const { api, closeWindow } = useEditor.getState();
+    return api.onWindowClose?.(closeWindow);
+  }, []);
+
+  useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return;
     let unlistenStuck: (() => void) | undefined;
     let unlistenError: (() => void) | undefined;

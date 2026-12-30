@@ -42,7 +42,9 @@ async function openTitle(page: Page, lang: "en" | "ru" = "en") {
 
 /** Takes the title by its middle, without snapping. */
 async function take(page: Page) {
-  const box = (await handle(page).boundingBox())!;
+  // On a slow machine the handle of the last drag may just be giving way to the next one.
+  let box!: { x: number; y: number; width: number; height: number };
+  await expect(async () => { box = (await handle(page).boundingBox())!; expect(box).not.toBeNull(); }).toPass();
   const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await page.keyboard.down("Alt");
   await page.mouse.move(at.x, at.y);
