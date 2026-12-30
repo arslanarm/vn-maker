@@ -104,7 +104,12 @@ fn edits_kept(app: &AppHandle) -> bool {
 }
 
 fn page_died(app: &AppHandle, reason: &str) {
-    app.state::<WindowClose>().page_gone();
+    if app.state::<WindowClose>().page_gone() {
+        eprintln!(
+            "[vn-editor] the editor page's process ended ({reason}) as the window was closed"
+        );
+        return app.exit(0);
+    }
     let step = app
         .state::<PageCrash>()
         .log

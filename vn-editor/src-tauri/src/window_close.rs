@@ -40,15 +40,23 @@ impl Requests {
     fn unheard(&self, request: u64) -> bool {
         self.heard < request
     }
+
+    /// True: the artist was closing the window as the page went.
+    fn page_gone(&mut self) -> bool {
+        self.listening = false;
+        self.unheard(self.asked)
+    }
 }
 
 #[derive(Default)]
 pub struct WindowClose(Mutex<Requests>);
 
 impl WindowClose {
-    /// The page is gone or about to be: nobody to ask until the next one says so.
-    pub fn page_gone(&self) {
-        self.0.lock().unwrap().listening = false;
+    /// The page is gone or about to be: nobody to ask until the next one says
+    /// so. True: it had not heard yet that the window is being closed, so there
+    /// is no point in loading it again.
+    pub fn page_gone(&self) -> bool {
+        self.0.lock().unwrap().page_gone()
     }
 }
 
@@ -81,6 +89,11 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             .unheard(request);
         if unheard {
             eprintln!("[vn-editor] the page does not answer: closing without it");
+            // Unlike `exit`, this ends the process of a frozen page as well.
+            for window in app.webview_windows().into_values() {
+                let _ = window.destroy();
+            }
+            std::thread::sleep(Duration::from_secs(1));
             app.exit(0);
         }
     });
@@ -121,6 +134,20 @@ mod tests {
         assert_eq!(close.0.lock().unwrap().requested(), Some(1));
         close.page_gone();
         assert_eq!(close.0.lock().unwrap().requested(), None);
+    }
+
+    #[test]
+    fn a_page_that_dies_before_it_hears_the_request_is_not_loaded_again() {
+        let mut requests = Requests {
+            listening: true,
+            ..Requests::default()
+        };
+        assert!(!requests.page_gone());
+        requests.listening = true;
+        let request = requests.requested().unwrap();
+        assert!(requests.page_gone());
+        requests.heard(request);
+        assert!(!requests.page_gone());
     }
 
     #[test]
