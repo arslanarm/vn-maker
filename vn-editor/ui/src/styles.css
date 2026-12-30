@@ -830,15 +830,6 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
   .v2-shell .v2-center { padding: 8px; }
   .v2-shell .v2-stage { max-width: calc((100vh - 196px) * 16 / 9); }
 }
-@media (max-width: 900px) {
-  .v2-shell { height: auto; min-height: 100vh; overflow: visible; }
-  .v2-shell .body { grid-template-columns: 1fr; height: auto; }
-  .v2-shell .rail { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid #000; padding: 4px; }
-  .v2-shell .rail button { min-width: 56px; width: auto; }
-  .v2-shell .v2-panel { border-left: 0; border-top: 1px solid #000; }
-  .v2-shell .v2-panel .content { overflow: visible; }
-  .v2-shell .v2-stage { max-width: none; }
-}
 .v2-shell .v2-stage .theme-preview-column { overflow: hidden; padding: 0; gap: 0; position: relative; }
 .v2-shell .v2-stage .theme-preview { flex: 1; min-height: 0; overflow: hidden; position: relative; height: 100%; gap: 0; }
 .v2-shell .v2-stage .theme-preview > .row { position: absolute; top: 6px; right: 6px; z-index: 8; width: auto; max-width: calc(100% - 220px); margin: 0; padding: 3px 5px; border-radius: 6px; background: #1f1f21e8; }
@@ -2777,3 +2768,16 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .stage-note.stage-note-top { top: 8px; bottom: auto; }
 /* Narrow: below «Reset position» and "Preview is updating…". */
 @container (max-width: 640px) { .stage-note.stage-note-top { top: 42px; } }
+
+/* Windows up to 900 px wide: one column under a row of sections, the same in
+   every section (#b62xj78i). Last in the file: the rules above for wider
+   windows set the same properties. */
+@media (max-width: 900px) {
+  .v2-shell .body, .v2-shell .body.v2-body-full { display: flex; flex-direction: column; }
+  .v2-shell .rail { flex: none; flex-direction: row; overflow-x: auto; padding: 4px; border-right: 0; border-bottom: 1px solid #000; }
+  .v2-shell .rail button { flex: none; width: auto; min-width: 56px; }
+  .v2-shell .v2-full-surface { flex: 1; }
+  .v2-shell .v2-panel { flex: 1; border-left: 0; border-top: 1px solid #000; }
+  .v2-shell .v2-center { flex: none; max-height: 60%; }
+  .v2-shell .v2-stage { max-width: none; }
+}
