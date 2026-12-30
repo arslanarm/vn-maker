@@ -5,6 +5,8 @@ import { getLocale, t } from "./i18n";
 import "./v2/tokens.css";
 import "./styles.css";
 
+// The host says so in the address when a recovery copy is there.
+const kept = new URLSearchParams(location.search).get("edits") === "kept";
 const inTauri = "__TAURI_INTERNALS__" in window;
 
 async function call(command: string, otherwise: () => void) {
@@ -36,7 +38,7 @@ const panel = element(
   "div",
   { className: "panel confirm-dialog" },
   element("h3", { id: "crashed-title", textContent: t("crashed.title") }),
-  element("p", { id: "crashed-text", textContent: t("crashed.text") }),
+  element("p", { id: "crashed-text", textContent: t(kept ? "crashed.text.kept" : "crashed.text") }),
   element("div", { className: "confirm-actions" }, restart, close),
 );
 panel.setAttribute("role", "alertdialog");

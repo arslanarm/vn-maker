@@ -586,7 +586,7 @@ pub fn project_reveal(state: State<'_, AppState>) -> CommandResult<()> {
     #[cfg(target_os = "macos")]
     let mut command = std::process::Command::new("open");
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
-    let mut command = std::process::Command::new("xdg-open");
+    let mut command = crate::page_crash::outside_command("xdg-open");
     command.arg(&root).spawn().map(|_| ()).map_err(|error| {
         CommandError::from(io_app_error(
             "io.reveal",
@@ -1063,7 +1063,7 @@ pub fn build_templates(
         );
     };
     progress(&format!("Building templates: {}", targets.join(", ")));
-    let mut child = std::process::Command::new(root.join("scripts/build-player.sh"))
+    let mut child = crate::page_crash::outside_command(root.join("scripts/build-player.sh"))
         .args(&targets)
         .current_dir(&root)
         .stdout(std::process::Stdio::piped())
@@ -1214,7 +1214,7 @@ pub fn export_reveal(state: State<'_, AppState>) -> CommandResult<()> {
     #[cfg(target_os = "macos")]
     let mut command = std::process::Command::new("open");
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
-    let mut command = std::process::Command::new("xdg-open");
+    let mut command = crate::page_crash::outside_command("xdg-open");
     command.arg(&target).spawn().map(|_| ()).map_err(|error| {
         structured_command_error(
             "export.open_failed",

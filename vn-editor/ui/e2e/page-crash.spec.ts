@@ -4,8 +4,8 @@ import { expect, test, type Page } from "@playwright/test";
 // stands for the crash; the host's side is src-tauri/src/page_crash.rs.
 
 const TEXT = {
-  en: { open: "Open demo project", restarted: "The editor window stopped responding, so it was restarted.", kept: "Your unsaved changes are still here.", close: "Close", title: "The editor window stopped responding again", restart: "Restart the window", quit: "Close the editor" },
-  ru: { open: "Открыть демо-проект", restarted: "Окно редактора перестало отвечать, поэтому оно перезапущено.", kept: "Несохранённые правки на месте.", close: "Закрыть", title: "Окно редактора снова перестало отвечать", restart: "Перезапустить окно", quit: "Закрыть редактор" },
+  en: { open: "Open demo project", restarted: "The editor window stopped responding, so it was restarted.", kept: "Your unsaved changes are still here.", close: "Close", title: "The editor window stopped responding again", restart: "Restart the window", quit: "Close the editor", again: "If this keeps happening, close the editor and open it again.", copy: "Your unsaved changes are kept for recovery." },
+  ru: { open: "Открыть демо-проект", restarted: "Окно редактора перестало отвечать, поэтому оно перезапущено.", kept: "Несохранённые правки на месте.", close: "Закрыть", title: "Окно редактора снова перестало отвечать", restart: "Перезапустить окно", quit: "Закрыть редактор", again: "Если это повторяется, закройте и снова откройте редактор.", copy: "Несохранённые правки сохранены для восстановления." },
 } as const;
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };
 
@@ -55,6 +55,10 @@ for (const locale of ["en", "ru"] as const) {
     await page.goto("/crashed.html");
     const dialog = page.getByRole("alertdialog", { name: text.title });
     await expect(dialog).toBeVisible();
+    // The edits are named only when the host has a copy of them.
+    await expect(dialog.locator("#crashed-text")).toHaveText(text.again);
+    await page.goto("/crashed.html?edits=kept");
+    await expect(dialog.locator("#crashed-text")).toHaveText(`${text.copy} ${text.again}`);
     await expect(dialog.getByRole("button", { name: text.quit })).toBeVisible();
     const restart = dialog.getByRole("button", { name: text.restart });
     await expect(restart).toBeFocused();

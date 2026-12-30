@@ -5,19 +5,23 @@
 //! again and lets it open the project it had. After several crashes in a row
 //! it loads a light page that asks instead (`ui/crashed.html`).
 
+use std::ffi::OsStr;
+use std::process::Command;
 use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State, Url, WebviewWindow};
 
-use crate::commands::AppState;
-use crate::recovery::now_ms;
+use crate::commands::{data_dir, AppState};
+use crate::recovery::{now_ms, recovery_path};
 
 /// Crashes this close together are a row.
 pub const ROW_MS: u64 = 2 * 60 * 1000;
 /// So many times in a row the page is loaded again without asking.
 pub const RELOADS_IN_A_ROW: usize = 2;
 const ASK_PAGE: &str = "/crashed.html";
+/// Told to the page that asks when unsaved edits wait in a recovery copy.
+const EDITS_KEPT: &str = "edits=kept";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NextStep {
@@ -78,16 +82,23 @@ pub struct WindowRestart {
     project_path: Option<String>,
 }
 
-fn load(window: &WebviewWindow, page: &str) -> tauri::Result<()> {
+fn load(window: &WebviewWindow, page: &str, query: Option<&str>) -> tauri::Result<()> {
     let known = window.state::<PageCrash>().page.lock().unwrap().clone();
     let mut url = match known {
         Some(url) => url,
         None => window.url()?,
     };
     url.set_path(page);
-    url.set_query(None);
+    url.set_query(query);
     url.set_fragment(None);
     window.navigate(url)
+}
+
+/// Saving and declining remove the copy, so one that is there holds edits.
+fn edits_kept(app: &AppHandle) -> bool {
+    app.state::<AppState>()
+        .active_project_root()
+        .is_some_and(|root| recovery_path(&data_dir(), &root).exists())
 }
 
 fn page_died(app: &AppHandle, reason: &str) {
@@ -105,8 +116,8 @@ fn page_died(app: &AppHandle, reason: &str) {
             return;
         };
         let loaded = match step {
-            NextStep::Reload => load(&window, "/"),
-            NextStep::Ask => load(&window, ASK_PAGE),
+            NextStep::Reload => load(&window, "/", None),
+            NextStep::Ask => load(&window, ASK_PAGE, edits_kept(&app).then_some(EDITS_KEPT)),
             NextStep::Nothing => Ok(()),
         };
         if let Err(error) = loaded {
@@ -120,7 +131,8 @@ fn page_died(app: &AppHandle, reason: &str) {
 /// that is a minute of a frozen window before anybody hears of the crash. The
 /// page's process inherits this limit: 1 is the kernel's sign to skip a report
 /// that goes to a program (0 only means no file). `VN_EDITOR_CORE_DUMPS=1`
-/// keeps the reports.
+/// keeps the reports. Programs the editor opens get the old limit back, see
+/// [`outside_command`].
 pub fn skip_core_dumps() {
     #[cfg(target_os = "linux")]
     {
@@ -134,11 +146,42 @@ pub fn skip_core_dumps() {
         // SAFETY: plain calls on a local struct; a failure leaves things as they were.
         unsafe {
             if libc::getrlimit(libc::RLIMIT_CORE, &mut limit) == 0 && limit.rlim_max >= 1 {
+                CORE_LIMIT_BEFORE.get_or_init(|| limit.rlim_cur);
                 limit.rlim_cur = 1;
                 libc::setrlimit(libc::RLIMIT_CORE, &limit);
             }
         }
     }
+}
+
+/// The limit on crash reports the editor was started with.
+#[cfg(target_os = "linux")]
+static CORE_LIMIT_BEFORE: std::sync::OnceLock<libc::rlim_t> = std::sync::OnceLock::new();
+
+/// A command for a program that is not the editor's own (the file manager, a
+/// build): its crashes are reported the way the system does it.
+pub fn outside_command(program: impl AsRef<OsStr>) -> Command {
+    #[allow(unused_mut)]
+    let mut command = Command::new(program);
+    #[cfg(target_os = "linux")]
+    if let Some(before) = CORE_LIMIT_BEFORE.get().copied() {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: only async-signal-safe calls on a local struct.
+        unsafe {
+            command.pre_exec(move || {
+                let mut limit = libc::rlimit {
+                    rlim_cur: 0,
+                    rlim_max: 0,
+                };
+                if libc::getrlimit(libc::RLIMIT_CORE, &mut limit) == 0 {
+                    limit.rlim_cur = before;
+                    libc::setrlimit(libc::RLIMIT_CORE, &limit);
+                }
+                Ok(())
+            });
+        }
+    }
+    command
 }
 
 /// Hear of the death of the main window's page.
@@ -174,7 +217,7 @@ mod platform {
 #[cfg(windows)]
 mod platform {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        COREWEBVIEW2_PROCESS_FAILED_KIND,
+        COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
         COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED,
         COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
     };
@@ -193,6 +236,8 @@ mod platform {
                 || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED
             {
                 super::page_died(&app, &format!("kind {}", kind.0));
+            } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
+                eprintln!("[vn-editor] WebView2 itself has ended: the window cannot be reloaded");
             }
             Ok(())
         }));
@@ -236,7 +281,7 @@ pub fn window_restarted(
 pub fn window_restart(app: AppHandle, crash: State<'_, PageCrash>) -> Result<(), String> {
     crash.log.lock().unwrap().restart();
     let window = app.get_webview_window("main").ok_or("no main window")?;
-    load(&window, "/").map_err(|error| error.to_string())
+    load(&window, "/", None).map_err(|error| error.to_string())
 }
 
 /// "Close the editor" on the page that asks.
@@ -248,6 +293,28 @@ pub fn editor_close(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn programs_the_editor_opens_keep_their_crash_reports() {
+        fn core_limit(mut command: Command) -> String {
+            let output = command.arg("/proc/self/limits").output().unwrap();
+            String::from_utf8(output.stdout)
+                .unwrap()
+                .lines()
+                .find(|line| line.starts_with("Max core file size"))
+                .unwrap()
+                .to_string()
+        }
+        let before = core_limit(Command::new("cat"));
+        skip_core_dumps();
+        let own = core_limit(Command::new("cat"));
+        assert_eq!(core_limit(outside_command("cat")), before);
+        // A system whose hard limit is 0 has nothing to skip.
+        if CORE_LIMIT_BEFORE.get().is_some() {
+            assert_eq!(own.split_whitespace().nth(4), Some("1"), "{own}");
+        }
+    }
 
     #[test]
     fn two_crashes_in_a_row_reload_and_the_third_asks() {
