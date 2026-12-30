@@ -72,6 +72,9 @@ for (const lang of ["en", "ru"] as const) {
     const after = page.getByTestId("export-result-warnings").getByTestId("export-warning");
     await expect(after).toHaveCount(1);
     await expect(after).toContainText(l.message);
+    // The list stands flush with its box, without a browser's own indent.
+    const [box, item] = await Promise.all([page.getByTestId("export-result-warnings").boundingBox(), after.boundingBox()]);
+    expect(item!.x - box!.x).toBeLessThan(16);
     // Said once in Problems, not twice.
     expect((await letters(page)).length).toBe(1);
   });

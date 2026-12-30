@@ -18,12 +18,12 @@ const LABELS: Record<TargetInfo["target"], Parameters<typeof t>[0]> = {
 };
 
 /** Warnings in the words of «Problems», each with its button to the place. */
-function ExportWarningList({ issues, testId }: { issues: Issue[]; testId: string }) {
+function ExportWarningList({ issues, testId, title }: { issues: Issue[]; testId: string; title?: string }) {
   const { locale } = useI18n();
   const snapshot = useEditor((state) => state.snapshot);
   return (
     <div className="v2-export-warning" role="note" data-testid={testId}>
-      <strong>{tp("export.warnings", issues.length)}</strong>
+      {title && <strong>{title}</strong>}
       <ul>
         {issues.map((issue, index) => {
           const presented = presentIssue(issue, locale);
@@ -151,7 +151,7 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
             <section className="v2-export-checks" aria-label={t("export.checks")}>
               <h3>{t("export.checks")}</h3>
               {warnings.length > 0 && (
-                <ExportWarningList issues={warnings} testId="export-warnings" />
+                <ExportWarningList issues={warnings} testId="export-warnings" title={tp("export.warnings", warnings.length)} />
               )}
               <ul>
                 <li className={checkAssets ? "ok" : "bad"}>{checkAssets ? "✓" : "✕"} {checkAssets ? t("export.check.assets") : t("export.check.assetsMissing")}</li>
