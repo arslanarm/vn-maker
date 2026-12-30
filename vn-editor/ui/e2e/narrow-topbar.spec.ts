@@ -141,4 +141,37 @@ for (const locale of ["en", "ru"] as const) {
       await expect(page.getByTestId(id).locator("img")).toBeHidden();
     }
   });
+
+  for (const width of [901, 1280, 1920]) {
+    test(`the novel's name takes the free room of the bar at ${width} px, and only that (${locale})`, async ({ page }) => {
+      await openDemo(page, locale, { width, height: 800 });
+      const bar = () => page.evaluate(() => {
+        const box = (selector: string) => document.querySelector(`.v2-shell .topbar ${selector}`)!.getBoundingClientRect();
+        const name = document.querySelector(".v2-shell .topbar strong")!;
+        const buttons = [...document.querySelectorAll(".v2-shell .topbar .actions > *")].map((part) => part.getBoundingClientRect());
+        const [title, arrow, menu, scene] = [box("strong"), box(".project-menu-button svg"), box(".project-menu-button"), box(".v2-scene-switch")];
+        return {
+          cut: name.scrollWidth > name.clientWidth, title: title.width, scene: scene.width, room: buttons[0].left - scene.right,
+          arrowWhole: arrow.width >= 8 && arrow.left >= title.right && arrow.right <= menu.right,
+          inOrder: menu.right <= scene.left && scene.right <= buttons[0].left && buttons.every((button, index) => index === 0 || buttons[index - 1].right <= button.left),
+          right: Math.max(...buttons.map((button) => button.right)),
+        };
+      });
+      await longNames(page, ["Start", "Ваша первая новелла"]);
+      await expect(page.locator(".topbar .dirty")).toBeVisible();
+      const short = await bar();
+      expect(short).toMatchObject({ arrowWhole: true, inOrder: true });
+      if (width >= 1280) expect(short.cut).toBe(false);
+      await longNames(page, ["Start", `${LONG_PROJECT}, `.repeat(4)]);
+      await expect.poll(async () => (await bar()).cut).toBe(true);
+      const long = await bar();
+      expect(long).toMatchObject({ arrowWhole: true, inOrder: true, right: short.right });
+      expect(long.room).toBeLessThanOrEqual(7);
+      expect(long.title).toBeGreaterThanOrEqual(90);
+      // The scene's list gives way only after the name.
+      expect(long.scene).toBeCloseTo(short.scene, 0);
+      await expect(page.locator(".topbar button.primary")).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(".topbar .actions > button").last()).toBeInViewport({ ratio: 1 });
+    });
+  }
 }
