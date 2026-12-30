@@ -29,6 +29,7 @@ import type { StageTextMetrics } from "./stageText";
 import type { StageFrame } from "./gameFrame";
 import { StageTextField, type FieldSelection, type TextFieldApi } from "./StageTextField";
 import { StageFormatBar } from "./StageFormat";
+import { StageMenu } from "./StageMenu";
 import { physicalLetter } from "./formatKeys";
 import type { VisualElementHit, VisualRect } from "./types";
 
@@ -244,7 +245,7 @@ export function StageAnswers({
             )}
             {hidden && <div className="stage-answer-hidden" style={percent(rect)} data-testid={`stage-answer-hidden-${index}`} />}
             <div
-              className={`stage-destination${right ? "" : " left"}`}
+              className="stage-destination"
               style={{ top: `${(rect.y + rect.h / 2) * 100}%`, ...(right ? { left: `calc(${(rect.x + rect.w) * 100}% + ${TAG_GAP}px)` } : { right: `calc(${(1 - rect.x) * 100}% + ${TAG_GAP}px)` }) }}
               data-testid={`stage-destination-${index}`}
             >
@@ -267,7 +268,7 @@ export function StageAnswers({
                 <span>{leadText(tag?.arrow ?? true)}</span>
               </button>
               {menu === index && (
-                <ul className="stage-menu" role="menu" aria-label={t("stage.leadsTo")} data-testid="stage-destination-menu">
+                <StageMenu role="menu" label={t("stage.leadsTo")} testId="stage-destination-menu" end={!right} onClose={() => setMenu(null)}>
                   {home.kind === "step" && (
                     <li><button type="button" role="menuitemradio" aria-checked={answer.to === "continue"} onClick={() => lead(index, "continue")}>{t("stage.goesOn")}</button></li>
                   )}
@@ -279,7 +280,7 @@ export function StageAnswers({
                     </li>
                   ))}
                   <li className="separated"><button type="button" role="menuitem" onClick={() => lead(index, "new")} data-testid="stage-new-scene">+ {t("stage.newScene")}</button></li>
-                </ul>
+                </StageMenu>
               )}
             </div>
           </div>
