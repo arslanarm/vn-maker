@@ -754,6 +754,14 @@
           notifyError("Preview swap rejected: payload is larger than 8 MB; reloading.");
           return false;
         }
+        // The real player takes 24 swaps, then asks for a reload; tests set a
+        // smaller number in `vn-mock-swap-limit`.
+        const swapLimit = Number(localStorage.getItem("vn-mock-swap-limit") || 0);
+        window.__mockSwapsTaken = (window.__mockSwapsTaken || 0) + 1;
+        if (swapLimit && window.__mockSwapsTaken > swapLimit) {
+          notifyError("Preview swap limit reached; reloading.");
+          return false;
+        }
         let project;
         let theme;
         try {
