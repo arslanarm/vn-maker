@@ -2594,6 +2594,8 @@ pub struct TextOverlay {
     /// Regular/bold/italic/bold-italic font files of the dialogue, name and ui
     /// roles (a run can switch role with `{font=…}`).
     pub faces: [[Option<String>; 4]; 3],
+    /// Font files asked, in order, for a letter a face lacks.
+    pub fallbacks: Vec<String>,
     pub spans: Vec<serde_json::Value>,
 }
 
@@ -2638,15 +2640,7 @@ pub fn text_response(
     let (Some(overlay), Some(text)) = (overlay, text) else {
         return value;
     };
-    let faces = |role: usize| {
-        let [regular, bold, italic, bold_italic] = &overlay.faces[role];
-        serde_json::json!({
-            "regular": regular,
-            "bold": bold,
-            "italic": italic,
-            "bold_italic": bold_italic,
-        })
-    };
+    let faces = |role: usize| faces_json(overlay, role);
     let role_index = match overlay.font_role {
         vn_core::theme::FontRole::Dialogue => 0,
         vn_core::theme::FontRole::Name => 1,
@@ -2704,6 +2698,23 @@ pub fn text_response(
     value
 }
 
+/// The font files of one role for the editor's text field.
+fn faces_json(overlay: &TextOverlay, role: usize) -> serde_json::Value {
+    let [regular, bold, italic, bold_italic] = &overlay.faces[role];
+    let fallbacks: Vec<&String> = overlay
+        .fallbacks
+        .iter()
+        .filter(|file| Some(*file) != regular.as_ref())
+        .collect();
+    serde_json::json!({
+        "regular": regular,
+        "bold": bold,
+        "italic": italic,
+        "bold_italic": bold_italic,
+        "fallbacks": fallbacks,
+    })
+}
+
 /// `text` part of the `op: "choice_text"` answer: the words of answer `index`
 /// as its button draws them, in the same shape as `text_response` so the
 /// editor's field types them in place. The words are centred on each line
@@ -2733,15 +2744,7 @@ pub fn choice_text_response(
         return value;
     };
     let style = &theme.choices.button.text;
-    let faces = |role: usize| {
-        let [regular, bold, italic, bold_italic] = &overlay.faces[role];
-        serde_json::json!({
-            "regular": regular,
-            "bold": bold,
-            "italic": italic,
-            "bold_italic": bold_italic,
-        })
-    };
+    let faces = |role: usize| faces_json(overlay, role);
     value["source"] = serde_json::json!(overlay.text);
     value["crowded"] = serde_json::json!(overlay.crowded);
     value["quote_open"] = serde_json::json!("");
@@ -5167,6 +5170,10 @@ mod tests {
             ascent: 32.0,
             descent: 8.0,
             lines: vec![(0, 3, 60.0)],
+            fallbacks: vec![
+                "assets/d.ttf".into(),
+                "assets/fonts/game-letters.ttf".into(),
+            ],
             faces: [
                 [Some("assets/f.ttf".into()), None, None, None],
                 [Some("assets/n.ttf".into()), None, None, None],
@@ -5291,6 +5298,10 @@ mod tests {
             ascent: 26.0,
             descent: 7.0,
             lines: vec![(0, 2, 31.5)],
+            fallbacks: vec![
+                "assets/d.ttf".into(),
+                "assets/fonts/game-letters.ttf".into(),
+            ],
             faces: [
                 [Some("assets/f.ttf".into()), None, None, None],
                 [Some("assets/n.ttf".into()), None, None, None],
@@ -5335,6 +5346,10 @@ mod tests {
             ascent: 26.0,
             descent: 7.0,
             lines: vec![(0, 4, 50.0)],
+            fallbacks: vec![
+                "assets/d.ttf".into(),
+                "assets/fonts/game-letters.ttf".into(),
+            ],
             faces: [
                 [Some("assets/f.ttf".into()), None, None, None],
                 [None, None, None, None],
@@ -5496,6 +5511,10 @@ mod tests {
             ascent: 20.0,
             descent: 6.0,
             lines: vec![(0, 8, 90.0)],
+            fallbacks: vec![
+                "assets/d.ttf".into(),
+                "assets/fonts/game-letters.ttf".into(),
+            ],
             faces: [
                 [Some("assets/b.ttf".into()), None, None, None],
                 [Some("assets/b.ttf".into()), None, None, None],

@@ -6,6 +6,7 @@ pub mod assets;
 pub mod audio_probe;
 pub mod commands;
 pub mod export;
+pub mod fonts;
 pub mod preview;
 pub mod project;
 pub mod recovery;
@@ -49,10 +50,13 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("vnasset", |app, request, responder| {
             asset_protocol::spawn_response(app.app_handle(), request, responder)
         })
-        .setup(|_app| {
+        .setup(|app| {
+            if let Ok(resources) = tauri::Manager::path(app).resource_dir() {
+                fonts::set_resource_dir(&resources);
+            }
             #[cfg(debug_assertions)]
             {
-                let result = templates::for_app(_app.handle());
+                let result = templates::for_app(app.handle());
                 match &result.path {
                     Some(path) => eprintln!("[vn-editor] player templates: {}", path.display()),
                     None => eprintln!(

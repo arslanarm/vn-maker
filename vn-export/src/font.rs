@@ -27,7 +27,7 @@ pub const UI_TEXT: &str = concat!(
 );
 
 /// Every Unicode code point the font maps to a glyph (its best cmap subtable).
-/// Used to feed `vn_core::validate_with_coverage`; an unreadable font is an error.
+/// Used to feed `vn_core::letters`; an unreadable font is an error.
 pub fn coverable_codepoints(font: &[u8]) -> Result<BTreeSet<u32>, String> {
     let font_ref = FontRef::new(font).map_err(|error| error.to_string())?;
     let cmap = font_ref.cmap().map_err(|error| error.to_string())?;
@@ -39,10 +39,18 @@ pub fn coverable_codepoints(font: &[u8]) -> Result<BTreeSet<u32>, String> {
 
 /// Subset `font` to the characters in `text` (and [`UI_TEXT`]).
 pub fn subset_font_for_text(font: &[u8], text: &str) -> Result<Vec<u8>, String> {
+    subset_font_to(font, text.chars().chain(UI_TEXT.chars()))
+}
+
+/// Subset `font` to `letters` only.
+pub fn subset_font_to(
+    font: &[u8],
+    letters: impl IntoIterator<Item = char>,
+) -> Result<Vec<u8>, String> {
     let font_ref = FontRef::new(font).map_err(|error| error.to_string())?;
 
     let mut unicodes = IntSet::<u32>::empty();
-    for character in text.chars().chain(UI_TEXT.chars()) {
+    for character in letters {
         unicodes.insert(character as u32);
     }
 

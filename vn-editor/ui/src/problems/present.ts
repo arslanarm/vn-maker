@@ -111,7 +111,7 @@ addFamily("type_mismatch", "A value has the wrong type for its variable. Choose 
   ["shake_strength", "Camera shake strength {actual} is outside 0–1. Choose a value between 0 and 1.", "Сила тряски камеры {actual} вне диапазона 0–1. Выберите значение от 0 до 1."],
   ["shake_duration", "Camera shake duration is {actual} ms, so it won’t be visible. Increase the duration.", "Длительность тряски камеры {actual} мс, поэтому её не будет видно. Увеличьте длительность."],
 ]);
-add("unrenderable_characters", "The font can’t show characters {chars} in this text. Choose a font that covers them or remove those characters.", "Шрифт не может показать символы {chars} в этом тексте. Выберите шрифт с их поддержкой или уберите эти символы.");
+add("unrenderable_characters", "{font_name} can’t show {letters}{place}. Replace the {sign} or choose another font.", "{font_name} не может показать {letters}{place}. Замените {sign} или выберите другой шрифт.");
 // The validator no longer emits the base missing_credits (#34vvptaa:
 // asset_missing_licence names the used files). The base text stays because
 // the code stays in ISSUE_CODE_MANIFEST for its reasons.
@@ -270,7 +270,7 @@ addFamily("rich_text_bad_value", "A rich text tag has an invalid value. Check it
 ]);
 addMany(["text_control_in_choice", "text_control_in_choice.control_in_choice"], "Choice labels can’t contain timing tags. Remove the timing tag from the answer.", "В подписях ответов нельзя использовать теги задержки. Уберите тег задержки из ответа.");
 addFamily("font_fallback", "A font doesn’t cover all the text, so a fallback may be used. Choose a font that covers your text.", "Шрифт покрывает не весь текст, поэтому может использоваться запасной. Выберите шрифт, который покрывает ваш текст.", [
-  ["detail", "The full font isn’t available for export, so some characters may not display. Use a font that covers your text.", "Полный шрифт недоступен для экспорта, поэтому часть символов может не отобразиться. Используйте шрифт, который покрывает ваш текст."],
+  ["detail", "The full game font wasn’t found, so the game got a small one with fewer letters. Reinstall VN-Maker, then export again.", "Полный шрифт игры не найден, поэтому в игру попал малый, в нём меньше букв. Переустановите VN-Maker и экспортируйте игру ещё раз."],
   ["faux", "A custom font is missing the {style} style, so a simulated style will be used. Choose a font with that style if it matters.", "У пользовательского шрифта нет начертания «{style}», поэтому оно будет сымитировано. Выберите шрифт с таким начертанием, если это важно."],
   ["faux_builtin", "The built-in font is missing the {style} style, so a simulated style will be used. Choose a custom font with that style if it matters.", "У встроенного шрифта нет начертания «{style}», поэтому оно будет сымитировано. Выберите пользовательский шрифт с таким начертанием, если это важно."],
 ]);
@@ -432,11 +432,51 @@ function localizedValue(template: Template, locale: PlainLocale, params: Record<
   return interpolate(locale === "ru" ? template.ru : template.en, params);
 }
 
+/** Where a text with a missing letter stands, for the artist. */
+function letterPlace(raw: Record<string, string>, ru: boolean): string {
+  const field = raw.field ?? "";
+  const scene = raw.scene_title ?? raw.scene;
+  const answer = /(?:^|\.)options\[(\d+)\]\.(?:text|label)$/.exec(field);
+  if (scene !== undefined) {
+    if (field === "title") return ru ? ` (название сцены «${scene}»)` : ` (the name of scene “${scene}”)`;
+    const at = raw.line_number
+      ? ru ? `, реплика ${raw.line_number}` : `, line ${raw.line_number}`
+      : answer
+        ? ru ? `, ответ ${Number(answer[1]) + 1}` : `, answer ${Number(answer[1]) + 1}`
+        : field.endsWith(".tooltip")
+          ? ru ? ", подсказка" : ", hotspot tooltip"
+          : "";
+    return ru ? ` (сцена «${scene}»${at})` : ` (scene “${scene}”${at})`;
+  }
+  if (raw.character !== undefined) {
+    const name = raw.character_name || raw.character;
+    return ru ? ` (имя персонажа «${name}»)` : ` (the character name “${name}”)`;
+  }
+  if (field === "title") return ru ? " (название игры)" : " (the game title)";
+  return ru ? " (надписи в игре)" : " (texts of the game’s screens)";
+}
+
+/** «Шрифт реплик» / «Шрифт «Lora»», the missing letters and their place. */
+function letterParams(raw: Record<string, string>, ru: boolean): Record<string, string> {
+  const role =
+    raw.role === "name" ? (ru ? "имён" : "names") : raw.role === "ui" ? (ru ? "меню" : "menus") : ru ? "реплик" : "lines";
+  const named = ru ? `Шрифт «${raw.font}»` : `The font “${raw.font}”`;
+  const sign = raw.chars?.includes(" ") ? (ru ? "знаки" : "characters") : ru ? "знак" : "character";
+  const more = raw.more ? (ru ? ` и ещё ${raw.more}` : ` and ${raw.more} more`) : "";
+  return {
+    font_name: raw.font ? named : ru ? `Шрифт ${role}` : `The font for ${role}`,
+    letters: `${ru ? `${sign} ` : ""}${raw.chars ?? ""}${more}`,
+    sign,
+    place: letterPlace(raw, ru),
+  };
+}
+
 function paramsFor(issue: Issue, locale: PlainLocale): Record<string, string> {
   const raw = issue.params ?? {};
   const actualNumber = Number(raw.actual);
   return {
     ...raw,
+    ...(issue.kind === "unrenderable_characters" ? letterParams(raw, locale === "ru") : {}),
     scene: raw.scene_title ?? raw.scene ?? "",
     step: raw.step ?? "",
     id: raw.id ?? "",

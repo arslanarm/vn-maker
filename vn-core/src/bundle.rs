@@ -37,6 +37,11 @@ pub const MANIFEST_PATH: &str = "manifest.json";
 pub const FONT_PATH: &str = "assets/fonts/game.otf";
 /// The OFL licence text shipped next to [`FONT_PATH`].
 pub const FONT_LICENSE_PATH: &str = "assets/fonts/OFL.txt";
+/// Letters the game's other fonts lack (Noto Sans, subset). Only in games that
+/// have such letters; the player takes a letter from here one by one.
+pub const SECOND_FONT_PATH: &str = "assets/fonts/game-letters.ttf";
+/// The OFL licence text shipped next to [`SECOND_FONT_PATH`].
+pub const SECOND_FONT_LICENSE_PATH: &str = "assets/fonts/game-letters-OFL.txt";
 /// Upper bound for one unpacked entry. A crafted/broken header cannot make us
 /// allocate absurd amounts on wasm32 (where `usize` is 32 bits).
 pub const MAX_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
@@ -380,7 +385,6 @@ fn pack_with_preview(
     let mut blocking: Vec<Issue> = crate::validate::validate_with_context(
         &project,
         &assets,
-        None,
         None,
         Some(&extra_fonts),
         Some(&insert_styles),

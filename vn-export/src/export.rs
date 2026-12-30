@@ -24,8 +24,8 @@ use vn_core::issues::FixTarget;
 use vn_core::validate::{AssetIndex, Issue, IssueKind, Severity};
 
 use crate::{
-    collect_files, discover_font_paths, load_project, player_format_version, FontSource,
-    PackOptions,
+    check_letters, collect_files, discover_fonts, load_project, packed_letters,
+    player_format_version, FontSource, PackOptions,
 };
 
 include!("../../vn-player/src/supported_versions.rs");
@@ -98,6 +98,9 @@ pub struct TemplateMeta {
     /// Narrow gate for the left edge of a save list's empty slots.
     #[serde(default)]
     pub empty_slot_align_version: u32,
+    /// Narrow gate for letters drawn from another font than the text's own.
+    #[serde(default)]
+    pub letter_fallback_version: u32,
     /// Preview-only gate for the editor's scrub bar (effects part-way).
     /// Export never refuses a template for it.
     #[serde(default)]
@@ -148,6 +151,7 @@ impl TemplateMeta {
             asset_credits_screen_version: SUPPORTED_ASSET_CREDITS_SCREEN_VERSION,
             quick_tooltip_strings_version: SUPPORTED_QUICK_TOOLTIP_STRINGS_VERSION,
             empty_slot_align_version: SUPPORTED_EMPTY_SLOT_ALIGN_VERSION,
+            letter_fallback_version: SUPPORTED_LETTER_FALLBACK_VERSION,
             effect_scrub_version: SUPPORTED_EFFECT_SCRUB_VERSION,
             scene_transition_scrub_version: SUPPORTED_SCENE_TRANSITION_SCRUB_VERSION,
             still_lead_in_version: SUPPORTED_STILL_LEAD_IN_VERSION,
@@ -239,6 +243,11 @@ pub struct ExportOptions<'a> {
     pub font: Option<&'a [u8]>,
     /// OFL licence text; required when `font` is set.
     pub font_license: Option<&'a [u8]>,
+    /// Full second font, for letters the others lack (see
+    /// [`PackOptions::second_font`]).
+    pub second_font: Option<&'a [u8]>,
+    /// Its OFL licence text; required when `second_font` is set.
+    pub second_font_license: Option<&'a [u8]>,
     /// Progress callback for UI/log output (called with short messages).
     pub progress: Option<&'a dyn Fn(&str)>,
 }
@@ -469,33 +478,29 @@ pub fn export(
         None => None,
     };
 
-    // Resolve the font the same way the pack CLI does: explicit options win,
-    // otherwise the fetched full font, then the committed placeholder.
-    let mut owned_font: Option<Vec<u8>> = None;
-    let mut owned_license: Option<Vec<u8>> = None;
-    let mut font_warning: Option<Issue> = None;
-    if options.font.is_none() {
-        match discover_font_paths(crate::export_root()) {
-            Some((FontSource::Full, font, licence)) => {
-                owned_font = Some(read_font_file(&font)?);
-                owned_license = Some(read_font_file(&licence)?);
-            }
-            Some((FontSource::Placeholder, font, licence)) => {
-                owned_font = Some(read_font_file(&font)?);
-                owned_license = Some(read_font_file(&licence)?);
-                font_warning = Some(font_fallback(
-                    "The full Noto CJK font is not available; this export uses the small placeholder subset and cannot show arbitrary CJK text. Run scripts/fetch-font.sh before exporting.",
-                ));
-            }
-            None => {
-                font_warning = Some(font_fallback(
-                    "No font is available for this export; the game will use the player's built-in placeholder and cannot show arbitrary CJK text. Run scripts/fetch-font.sh before exporting.",
-                ));
-            }
-        }
-    }
-    let font = options.font.or(owned_font.as_deref());
-    let font_license = options.font_license.or(owned_license.as_deref());
+    // Resolve the fonts the same way the pack CLI does: explicit options win,
+    // otherwise the fetched full fonts, then the committed placeholder.
+    let found = match options.font {
+        Some(_) => None,
+        None => discover_fonts(crate::export_root()),
+    };
+    let full_font = options.font.is_some()
+        || found
+            .as_ref()
+            .is_some_and(|files| files.source == FontSource::Full);
+    let owned = match &found {
+        Some(files) => files.read().map_err(|(path, error)| ExportError::Io {
+            path,
+            message: error.to_string(),
+        })?,
+        None => crate::FontBytes::default(),
+    };
+    let font = options.font.or(owned.font.as_deref());
+    let font_license = options.font_license.or(owned.license.as_deref());
+    let second_font = options.second_font.or(owned.second.as_deref());
+    let second_font_license = options
+        .second_font_license
+        .or(owned.second_license.as_deref());
 
     say("Checking the story");
     let mut assets = AssetIndex::from_paths(
@@ -544,7 +549,6 @@ pub fn export(
         texts: anim_texts,
         dims: anim_dims,
     };
-    let coverable = font.and_then(|bytes| crate::coverable_codepoints(bytes).ok());
     let extra_fonts: std::collections::BTreeSet<String> = theme
         .as_ref()
         .map(|theme| {
@@ -567,7 +571,6 @@ pub fn export(
     let mut issues = vn_core::validate::validate_with_context(
         &project,
         &assets,
-        coverable.as_ref(),
         Some(&anim_sources),
         Some(&extra_fonts),
         Some(&insert_styles),
@@ -592,11 +595,22 @@ pub fn export(
         .into_iter()
         .filter(|issue| issue.severity == Severity::Warning)
         .collect();
-    if let Some(warning) = font_warning {
-        warnings.push(warning);
+    let letters = packed_letters(&files, theme.as_ref(), font, second_font);
+    let letters = check_letters(&project, theme.as_ref(), screens.as_ref(), &letters);
+    // Without the full font the letters below may be missing only because of
+    // that, and the artist can put the font back. Nothing missing: no warning.
+    if !full_font && !letters.issues.is_empty() {
+        warnings.push(font_fallback());
     }
+    warnings.extend(letters.issues);
+    let letter_fallback_version = if letters.needs_other_font {
+        SUPPORTED_LETTER_FALLBACK_VERSION
+    } else {
+        0
+    };
     if let Some(theme) = &theme {
-        warnings.extend(subset_theme_fonts(&mut files, theme, &project)?);
+        let text = subset_theme_fonts(&mut files, theme, &project, screens.as_ref())?;
+        warnings.extend(text);
     }
 
     say("Packing animations");
@@ -731,6 +745,7 @@ pub fn export(
         asset_credits_screen_version,
         quick_tooltip_strings_version,
         empty_slot_align_version,
+        letter_fallback_version,
     )?;
 
     say("Packing the game bundle");
@@ -757,6 +772,8 @@ pub fn export(
         PackOptions {
             font,
             font_license,
+            second_font,
+            second_font_license,
             preview: false,
         },
     )?;
@@ -880,14 +897,9 @@ pub fn export(
     })
 }
 
-fn read_font_file(path: &Path) -> Result<Vec<u8>, ExportError> {
-    std::fs::read(path).map_err(|error| ExportError::Io {
-        path: path.to_path_buf(),
-        message: error.to_string(),
-    })
-}
-
-fn font_fallback(message: &str) -> Issue {
+/// The full game font is not there (a broken installation or a checkout that
+/// has not fetched it) and the game has letters the small one lacks.
+fn font_fallback() -> Issue {
     Issue {
         severity: Severity::Warning,
         kind: IssueKind::FontFallback,
@@ -895,7 +907,7 @@ fn font_fallback(message: &str) -> Issue {
         scene: None,
         step: None,
         field: "font".into(),
-        message: message.into(),
+        message: "The full game font was not found, so the game gets a small one with fewer letters. Install the editor again (in a source checkout, run scripts/fetch-font.sh) and export once more.".into(),
         params: [("field".to_string(), "font".to_string())].into(),
         target: FixTarget::theme_field("fonts"),
     }
@@ -1159,7 +1171,8 @@ fn add_zip_entry(
 /// built-in placeholder and the project's subset), so each gets its own licence
 /// file with its own copyright line:
 /// - `OFL-player-font.txt` from the template (the built-in font);
-/// - `OFL-game-font.txt` from the bundle, when the project supplied a font.
+/// - `OFL-game-font.txt` from the bundle, when the project supplied a font;
+/// - `OFL-game-letters-font.txt`, when the game took letters from Noto Sans.
 ///
 /// Plus the player `THIRD_PARTY.txt` notices generated at template build time.
 fn license_files(
@@ -1178,6 +1191,9 @@ fn license_files(
     }
     if let Some(bytes) = opened.read(vn_core::bundle::FONT_LICENSE_PATH)? {
         files.push(("OFL-game-font.txt".to_string(), bytes));
+    }
+    if let Some(bytes) = opened.read(vn_core::bundle::SECOND_FONT_LICENSE_PATH)? {
+        files.push(("OFL-game-letters-font.txt".to_string(), bytes));
     }
 
     // One licence per distinct custom theme font, named from the font stem.
@@ -1320,6 +1336,7 @@ pub fn check_template(
     project_asset_credits_screen: u32,
     project_quick_tooltip_strings: u32,
     project_empty_slot_align: u32,
+    project_letter_fallback: u32,
 ) -> Result<(), ExportError> {
     let template_dir = templates_dir.join(target.as_str());
     let path = template_dir.join(TEMPLATE_META_FILE);
@@ -1420,6 +1437,12 @@ pub fn check_template(
             Ok(meta) if meta.empty_slot_align_version < project_empty_slot_align => {
                 Some(format!(
                     "it cannot line up the empty save slots on the left (the project sets \"Empty slot label\" to Left); player {}",
+                    meta.player_version
+                ))
+            }
+            Ok(meta) if meta.letter_fallback_version < project_letter_fallback => {
+                Some(format!(
+                    "it leaves a blank spot where the text's font has no letter (the project has such letters); player {}",
                     meta.player_version
                 ))
             }
@@ -1720,184 +1743,6 @@ fn escape_html(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
-fn screens_role(
-    font: &Option<vn_core::theme::FontRole>,
-    default: vn_core::theme::FontRole,
-) -> vn_core::theme::FontRole {
-    font.unwrap_or(default)
-}
-
-/// Text that is actually rendered with each font role (dialogue/name/ui),
-/// derived from the theme's effective `TextStyle.font` per category.
-fn rendered_role_text(project: &vn_core::Project, theme: &vn_core::theme::Theme) -> [String; 3] {
-    use vn_core::theme::FontRole;
-    fn role_index(role: FontRole) -> usize {
-        match role {
-            FontRole::Dialogue => 0,
-            FontRole::Name => 1,
-            FontRole::Ui => 2,
-        }
-    }
-    fn style_role(style: &vn_core::theme::TextStyle, default: FontRole) -> FontRole {
-        style.font.unwrap_or(default)
-    }
-    fn add(out: &mut [String; 3], role: FontRole, text: &str) {
-        if !text.is_empty() {
-            out[role_index(role)].push_str(text);
-            out[role_index(role)].push('\n');
-        }
-    }
-
-    let mut out: [String; 3] = Default::default();
-    let menu_style = &theme.menus.button.text;
-    let heading_style = &theme.menus.heading;
-    let hint_style = &theme.menus.hint;
-    let quick_style = &theme.quick_bar.button.text;
-
-    // Title screen: project title, subtitle, title button labels.
-    add(
-        &mut out,
-        style_role(&theme.title.title_text, FontRole::Ui),
-        &project.meta.title,
-    );
-    add(
-        &mut out,
-        style_role(&theme.title.subtitle_text, FontRole::Ui),
-        &theme.strings.title.subtitle,
-    );
-    for button in &theme.title.buttons {
-        let label = button.label.clone().unwrap_or_else(|| match button.action {
-            vn_core::theme::TitleAction::NewGame => theme.strings.menu.new_game.clone(),
-            vn_core::theme::TitleAction::Continue => theme.strings.menu.r#continue.clone(),
-            vn_core::theme::TitleAction::Load => theme.strings.menu.load.clone(),
-            vn_core::theme::TitleAction::Settings => theme.strings.menu.settings.clone(),
-            vn_core::theme::TitleAction::Extras => theme.strings.menu.extras.clone(),
-            vn_core::theme::TitleAction::Help => theme.strings.menu.help.clone(),
-            vn_core::theme::TitleAction::Credits => theme.strings.menu.credits.clone(),
-            vn_core::theme::TitleAction::Quit => theme.strings.menu.quit.clone(),
-        });
-        add(
-            &mut out,
-            style_role(&theme.title.button.text, FontRole::Ui),
-            &label,
-        );
-    }
-
-    // Names: all character display names and every speaker name on a line.
-    let name_style = &theme.dialogue.name.text;
-    for character in project.characters.values() {
-        add(
-            &mut out,
-            style_role(name_style, FontRole::Name),
-            &character.display_name,
-        );
-    }
-
-    // Scene titles appear in save-slot UI; lines/backlog use the dialogue font,
-    // choice options their own button style.
-    for scene in project.scenes.values() {
-        add(&mut out, style_role(menu_style, FontRole::Ui), &scene.title);
-    }
-
-    let strings = &theme.strings;
-    let menu_role = style_role(menu_style, FontRole::Ui);
-    for text in [
-        &strings.menu.load,
-        &strings.menu.settings,
-        &strings.menu.resume,
-        &strings.menu.save,
-        &strings.menu.backlog,
-        &strings.menu.title,
-        &strings.menu.back,
-        &strings.menu.empty_slot,
-        &strings.menu.achievements,
-        &strings.menu.jukebox,
-        &strings.menu.jukebox_now_playing,
-        &strings.menu.jukebox_play,
-        &strings.menu.jukebox_stop,
-        &strings.menu.jukebox_prev,
-        &strings.menu.jukebox_next,
-        &strings.menu.jukebox_loop,
-        &strings.settings.text_speed,
-        &strings.settings.auto_advance,
-        &strings.settings.auto_delay,
-        &strings.settings.skip_unread,
-        &strings.settings.music_volume,
-        &strings.settings.sound_volume,
-        &strings.toasts.quick_saved,
-        &strings.toasts.nothing_to_load,
-        &strings.toasts.loaded_quick_save,
-        &strings.toasts.no_saved_game,
-        &strings.toasts.saved_slot,
-        &strings.toasts.empty_slot,
-        &strings.toasts.screenshot_saved,
-        &strings.toasts.screenshot_downloaded,
-        &strings.toasts.screenshot_failed,
-        &strings.toasts.fullscreen,
-        &strings.toasts.windowed,
-    ] {
-        add(&mut out, menu_role, text);
-    }
-    for text in [
-        &strings.headings.pause,
-        &strings.headings.save_game,
-        &strings.headings.load_game,
-        &strings.headings.settings,
-        &strings.headings.backlog,
-    ] {
-        add(&mut out, style_role(heading_style, FontRole::Ui), text);
-    }
-    add(&mut out, FontRole::Dialogue, &strings.headings.the_end);
-    for text in [
-        &strings.hints.backlog,
-        &strings.hints.save,
-        &strings.hints.load,
-        &strings.hints.settings,
-    ] {
-        add(&mut out, style_role(hint_style, FontRole::Ui), text);
-    }
-    add(&mut out, FontRole::Dialogue, &strings.hints.end);
-
-    for text in [
-        &strings.quick.backlog,
-        &strings.quick.skip,
-        &strings.quick.auto,
-        &strings.quick.save,
-        &strings.quick.load,
-        &strings.quick.quicksave,
-        &strings.quick.quickload,
-        &strings.quick.settings,
-        &strings.quick.menu,
-    ] {
-        add(&mut out, style_role(quick_style, FontRole::Ui), text);
-    }
-    if theme.dialogue.mode == vn_core::theme::DialogueMode::Adv {
-        let adv = &theme.dialogue.adv;
-        let adv_role = style_role(&adv.text_style, FontRole::Dialogue);
-        add(&mut out, adv_role, &adv.quote_open);
-        add(&mut out, adv_role, &adv.quote_close);
-        add(&mut out, adv_role, &adv.continue_indicator.glyph);
-    }
-    for button in &theme.quick_bar.buttons {
-        if let Some(label) = &button.label {
-            add(&mut out, style_role(quick_style, FontRole::Ui), label);
-        }
-    }
-
-    out
-}
-
-/// Subset every custom theme font in `files` to all rendered text.
-/// Coverage warnings use only the text actually drawn with that font's roles.
-#[derive(Clone, Debug)]
-struct FontChunk {
-    role: String,
-    font_override: Option<String>,
-    bold: bool,
-    italic: bool,
-    text: String,
-}
-
 fn style_label(style: &str) -> &'static str {
     match style {
         "bold" => "bold",
@@ -1907,333 +1752,61 @@ fn style_label(style: &str) -> &'static str {
     }
 }
 
-fn role_name(role: vn_core::theme::FontRole) -> String {
-    match role {
-        vn_core::theme::FontRole::Dialogue => "dialogue".into(),
-        vn_core::theme::FontRole::Name => "name".into(),
-        vn_core::theme::FontRole::Ui => "ui".into(),
-    }
-}
-
-fn rich_font_chunks(project: &vn_core::Project, theme: &vn_core::theme::Theme) -> Vec<FontChunk> {
-    use vn_core::theme::FontRole;
-    let dialogue_role = role_name(theme.dialogue.text.font.unwrap_or(FontRole::Dialogue));
-    let name_role = role_name(theme.dialogue.name.text.font.unwrap_or(FontRole::Name));
-    let choice_role = role_name(theme.choices.button.text.font.unwrap_or(FontRole::Dialogue));
-    let mut chunks = Vec::new();
-    fn add_rich(chunks: &mut Vec<FontChunk>, base: &str, text: &str) {
-        for run in vn_core::rich::parse(text).runs {
-            if run.text.is_empty() {
-                continue;
-            }
-            chunks.push(FontChunk {
-                role: base.to_string(),
-                font_override: run.font.clone(),
-                bold: run.bold,
-                italic: run.italic,
-                text: run.text,
-            });
-        }
-    }
-    for scene in project.scenes.values() {
-        for step in &scene.steps {
-            match step {
-                vn_core::Step::Line {
-                    speaker,
-                    text,
-                    presentation,
-                    caption_style,
-                    ..
-                } => {
-                    let base_role = if *presentation == vn_core::model::LinePresentation::Caption {
-                        let style_id = caption_style.as_deref().unwrap_or("default");
-                        theme
-                            .captions
-                            .styles
-                            .get(style_id)
-                            .and_then(|style| style.font)
-                            .map(role_name)
-                            .unwrap_or_else(|| dialogue_role.clone())
-                    } else {
-                        dialogue_role.clone()
-                    };
-                    add_rich(&mut chunks, &base_role, text);
-                    if let Some(speaker) = speaker {
-                        let resolved = project
-                            .character(speaker)
-                            .map(|character| character.display_name.as_str())
-                            .unwrap_or(speaker);
-                        chunks.push(FontChunk {
-                            role: name_role.clone(),
-                            font_override: None,
-                            bold: false,
-                            italic: false,
-                            text: resolved.to_string(),
-                        });
-                    }
-                }
-                vn_core::Step::Choice { options, .. } => {
-                    for option in options {
-                        add_rich(&mut chunks, &choice_role, &option.label);
-                    }
-                }
-                _ => {}
-            }
-        }
-        if let vn_core::Exit::Choice { options } = &scene.exit {
-            for option in options {
-                add_rich(&mut chunks, &choice_role, &option.text);
-            }
-        }
-    }
-    chunks
-}
-
-fn font_spec_from_choice(
-    choice: &vn_core::theme::PlayerFontChoice,
-) -> Option<vn_core::theme::FontSpec> {
-    let path = choice.path.as_ref()?;
-    Some(vn_core::theme::FontSpec {
-        path: path.clone(),
-        license: choice.license.clone().unwrap_or_default(),
-        bold: choice.bold.clone(),
-        italic: choice.italic.clone(),
-        bold_italic: choice.bold_italic.clone(),
-    })
-}
-
-fn collect_all_theme_font_paths(
-    theme: &vn_core::theme::Theme,
-) -> std::collections::BTreeSet<String> {
-    let mut paths = std::collections::BTreeSet::new();
-    let mut add_spec = |spec: &vn_core::theme::FontSpec| {
-        paths.insert(spec.path.clone());
-        for face in [&spec.bold, &spec.italic, &spec.bold_italic]
-            .into_iter()
-            .flatten()
-        {
-            paths.insert(face.path.clone());
-        }
-    };
-    for spec in [&theme.fonts.dialogue, &theme.fonts.name, &theme.fonts.ui]
-        .into_iter()
-        .flatten()
-    {
-        add_spec(spec);
-    }
-    for choice in &theme.fonts.player_choices {
-        if let Some(spec) = font_spec_from_choice(choice) {
-            add_spec(&spec);
-        }
-    }
-    paths
-}
-
 /// Subset every custom theme font/face/player-choice to all rendered text.
-/// Coverage is per font/face; missing bold/italic faces produce faux warnings.
+/// Missing bold/italic faces produce faux warnings; letters a font lacks are
+/// `vn_core::letters`' business.
 fn subset_theme_fonts(
     files: &mut BTreeMap<String, Vec<u8>>,
     theme: &vn_core::theme::Theme,
     project: &vn_core::Project,
+    screens: Option<&vn_core::screens::Screens>,
 ) -> Result<Vec<Issue>, ExportError> {
     use std::collections::BTreeSet;
-
-    let dialogue = theme.fonts.dialogue.as_ref();
-    let name = theme.fonts.name.as_ref().or(dialogue);
-    let ui = theme.fonts.ui.as_ref().or(dialogue);
-    let role_spec = |role: &str| -> Option<vn_core::theme::FontSpec> {
-        match role {
-            "dialogue" => dialogue.cloned(),
-            "name" => name.cloned(),
-            "ui" => ui.cloned(),
-            other => theme
-                .fonts
-                .player_choices
-                .iter()
-                .find(|choice| choice.id == other)
-                .and_then(font_spec_from_choice),
-        }
-    };
+    use vn_core::letters::{choice_font, drawn_texts, font_files, font_named, role_name};
 
     // Subsetting covers every rendered character with rich tags stripped.
-    let parsed_screens = files
-        .get(vn_core::screens::SCREENS_FILE)
-        .and_then(|bytes| std::str::from_utf8(bytes).ok())
-        .and_then(|text| vn_core::screens::Screens::from_json(text).ok());
     let mut full_text = crate::collect_font_text_with_theme(project, Some(theme));
-    if let Some(screens) = &parsed_screens {
+    if let Some(screens) = screens {
         full_text.push_str(&screens.collect_text());
     }
     full_text.push_str(crate::UI_TEXT);
     let chars: BTreeSet<char> = full_text.chars().filter(|c| !c.is_control()).collect();
     let subset_text: String = chars.iter().collect();
 
-    // Role-driven UI/plain text plus rich runs for lines/choices.
-    let rendered = rendered_role_text(project, theme);
-    let mut chunks: Vec<FontChunk> = Vec::new();
-    for (index, role) in ["dialogue", "name", "ui"].into_iter().enumerate() {
-        if !rendered[index].is_empty() {
-            chunks.push(FontChunk {
-                role: role.to_string(),
-                font_override: None,
-                bold: false,
-                italic: false,
-                text: rendered[index].clone(),
-            });
-        }
-    }
-    if let Some(screens) = &parsed_screens {
-        use vn_core::theme::FontRole;
-        let add = |chunks: &mut Vec<FontChunk>, role: FontRole, text: &str| {
-            chunks.push(FontChunk {
-                role: role_name(role),
-                font_override: None,
-                bold: false,
-                italic: false,
-                text: text.to_string(),
-            });
-        };
-        let splash_role = screens_role(&theme.splash.text.font, FontRole::Ui);
-        for entry in &screens.splash {
-            add(&mut chunks, splash_role, &entry.text);
-        }
-        for section in &screens.help {
-            add(
-                &mut chunks,
-                screens_role(&theme.help.row.key_style.font, FontRole::Ui),
-                &section.title,
-            );
-            for row in &section.rows {
-                add(
-                    &mut chunks,
-                    screens_role(&theme.help.row.key_style.font, FontRole::Ui),
-                    &row.keys,
-                );
-                add(
-                    &mut chunks,
-                    screens_role(&theme.help.row.action_style.font, FontRole::Ui),
-                    &row.action,
-                );
-            }
-        }
-        for section in &screens.credits {
-            add(
-                &mut chunks,
-                screens_role(&theme.extras.credits.heading_style.font, FontRole::Ui),
-                &section.title,
-            );
-            for block in &section.sections {
-                add(
-                    &mut chunks,
-                    screens_role(&theme.extras.credits.heading_style.font, FontRole::Ui),
-                    &block.heading,
-                );
-                add(
-                    &mut chunks,
-                    screens_role(&theme.extras.credits.body_style.font, FontRole::Ui),
-                    &block.body,
-                );
-            }
-        }
-        for track in &screens.jukebox.tracks {
-            add(
-                &mut chunks,
-                screens_role(&theme.extras.jukebox.now_playing_style.font, FontRole::Ui),
-                &track.title,
-            );
-        }
-        for achievement in &screens.achievements {
-            add(
-                &mut chunks,
-                screens_role(
-                    &theme.extras.achievements.card.title_style.font,
-                    FontRole::Ui,
-                ),
-                &achievement.title,
-            );
-            add(
-                &mut chunks,
-                screens_role(
-                    &theme.extras.achievements.card.preview_style.font,
-                    FontRole::Ui,
-                ),
-                &achievement.description,
-            );
-        }
-        add(
-            &mut chunks,
-            screens_role(
-                &theme.extras.achievements.card.title_style.font,
-                FontRole::Ui,
-            ),
-            &theme.extras.achievements.locked_text,
-        );
-    }
-    chunks.extend(rich_font_chunks(project, theme));
-
-    // Per font/face coverage: route each run by {font=...} and bold/italic.
-    let mut coverage: BTreeMap<String, (BTreeSet<String>, String)> = BTreeMap::new();
+    // Bold and italic runs whose font has no such face.
     let mut faux: BTreeSet<(String, String)> = BTreeSet::new();
     let mut builtin_faux: BTreeSet<(String, String)> = BTreeSet::new();
-    for chunk in &chunks {
-        if chunk.text.is_empty() {
-            continue;
+    for text in drawn_texts(project, theme, screens) {
+        let style = match (text.bold, text.italic) {
+            (true, true) => "bold_italic",
+            (true, false) => "bold",
+            (false, true) => "italic",
+            (false, false) => continue,
+        };
+        let name = text.font.as_deref().unwrap_or(role_name(text.role));
+        let is_role = matches!(name, "dialogue" | "name" | "ui");
+        let mut specs: Vec<vn_core::theme::FontSpec> = Vec::new();
+        match font_named(theme, name) {
+            Some(spec) => specs.push(spec),
+            None if is_role => {
+                builtin_faux.insert((name.to_string(), style.to_string()));
+            }
+            None => {}
         }
-        let requested = chunk
-            .font_override
-            .as_deref()
-            .unwrap_or(chunk.role.as_str());
-        let mut targets: Vec<(vn_core::theme::FontSpec, String)> = Vec::new();
-        if let Some(spec) = role_spec(requested) {
-            targets.push((spec, requested.to_string()));
-        } else if matches!(requested, "dialogue" | "name" | "ui") {
-            let style_key = match (chunk.bold, chunk.italic) {
-                (true, true) => Some("bold_italic"),
-                (true, false) => Some("bold"),
-                (false, true) => Some("italic"),
-                (false, false) => None,
-            };
-            if let Some(style_key) = style_key {
-                builtin_faux.insert((requested.to_string(), style_key.to_string()));
+        for choice in &theme.fonts.player_choices {
+            if choice.roles.iter().any(|role| role_name(*role) == name) {
+                specs.extend(choice_font(choice));
             }
         }
-        if matches!(requested, "dialogue" | "name" | "ui") {
-            for choice in &theme.fonts.player_choices {
-                if choice
-                    .roles
-                    .iter()
-                    .any(|role| role_name(*role) == requested)
-                {
-                    if let Some(spec) = font_spec_from_choice(choice) {
-                        targets.push((spec, format!("font choice {}", choice.id)));
-                    }
-                }
+        for spec in specs {
+            let face = match style {
+                "bold_italic" => &spec.bold_italic,
+                "bold" => &spec.bold,
+                _ => &spec.italic,
+            };
+            if face.is_none() {
+                faux.insert((spec.path.clone(), style.to_string()));
             }
-        }
-        for (spec, label) in targets {
-            let style = match (chunk.bold, chunk.italic) {
-                (true, true) => Some(("bold_italic", spec.bold_italic.as_ref())),
-                (true, false) => Some(("bold", spec.bold.as_ref())),
-                (false, true) => Some(("italic", spec.italic.as_ref())),
-                (false, false) => None,
-            };
-            let (path, label) = if let Some((style, face)) = style {
-                if let Some(face) = face {
-                    (face.path.clone(), format!("{label} {}", style_label(style)))
-                } else {
-                    faux.insert((spec.path.clone(), style.to_string()));
-                    (
-                        spec.path.clone(),
-                        format!("{label} (faux {})", style_label(style)),
-                    )
-                }
-            } else {
-                (spec.path.clone(), label)
-            };
-            let entry = coverage.entry(path).or_default();
-            entry.0.insert(label);
-            entry.1.push_str(&chunk.text);
-            entry.1.push('\n');
         }
     }
 
@@ -2283,48 +1856,7 @@ fn subset_theme_fonts(
             target: FixTarget::theme_field("fonts"),
         });
     }
-    for (path, (labels, text)) in &coverage {
-        let bytes = files.get(path).ok_or_else(|| ExportError::Font {
-            path: path.clone(),
-            message: "theme references a font that is not in the project assets".into(),
-        })?;
-        let coverable =
-            crate::coverable_codepoints(bytes).map_err(|message| ExportError::Font {
-                path: path.clone(),
-                message,
-            })?;
-        let mut missing: Vec<char> = text
-            .chars()
-            .filter(|c| !c.is_control() && !coverable.contains(&(*c as u32)))
-            .collect();
-        missing.sort_unstable();
-        missing.dedup();
-        if !missing.is_empty() {
-            let roles = labels.iter().cloned().collect::<Vec<_>>().join(", ");
-            let list: Vec<String> = missing.iter().take(8).map(|c| format!("\"{c}\"")).collect();
-            warnings.push(Issue {
-                severity: Severity::Warning,
-                kind: IssueKind::UnrenderableCharacters,
-                reason: None,
-                scene: None,
-                step: None,
-                field: "fonts".into(),
-                params: [
-                    ("field".to_string(), "fonts".to_string()),
-                    ("value".to_string(), path.clone()),
-                ]
-                .into(),
-                message: format!(
-                    "Custom font \"{path}\" (roles: {roles}) cannot render: {}{}",
-                    list.join(", "),
-                    if missing.len() > 8 { "…" } else { "" }
-                ),
-                target: FixTarget::theme_field("fonts"),
-            });
-        }
-    }
-
-    for path in collect_all_theme_font_paths(theme) {
+    for path in font_files(theme) {
         let bytes = files.get(&path).ok_or_else(|| ExportError::Font {
             path: path.clone(),
             message: "theme references a font that is not in the project assets".into(),
@@ -2340,7 +1872,7 @@ fn subset_theme_fonts(
     // Warn when custom player typefaces add more than ~2 MB to the bundle.
     let mut choice_paths = std::collections::BTreeSet::new();
     for choice in &theme.fonts.player_choices {
-        if let Some(spec) = font_spec_from_choice(choice) {
+        if let Some(spec) = choice_font(choice) {
             choice_paths.insert(spec.path);
             for face in [spec.bold, spec.italic, spec.bold_italic]
                 .into_iter()

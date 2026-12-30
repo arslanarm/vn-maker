@@ -326,39 +326,26 @@ impl AssetIndex {
 /// Validate a project. Returns issues sorted by location, so the editor panel is
 /// stable across runs.
 pub fn validate(project: &Project, assets: &AssetIndex) -> Vec<Issue> {
-    validate_with_coverage(project, assets, None)
+    validate_with_animation_sources(project, assets, None)
 }
 
-/// Like [`validate`], but also checks dialogue text against the code points the
-/// game font can render. The caller provides the set (e.g. from the font's cmap);
-/// `None` skips the check. Unrenderable characters are a **warning**, one issue
-/// per line, because the game still runs (with tofu/blank glyphs).
-pub fn validate_with_coverage(
-    project: &Project,
-    assets: &AssetIndex,
-    coverable: Option<&BTreeSet<u32>>,
-) -> Vec<Issue> {
-    validate_with_animation_sources(project, assets, coverable, None)
-}
-
-/// Like [`validate_with_coverage`], and also validates `.anim.json` references
-/// and sidecars using caller-supplied texts/dimensions.
+/// Like [`validate`], and also validates `.anim.json` references and sidecars
+/// using caller-supplied texts/dimensions. Letters the fonts lack are checked
+/// by [`crate::letters::check`].
 pub fn validate_with_animations(
     project: &Project,
     assets: &AssetIndex,
-    coverable: Option<&BTreeSet<u32>>,
     sources: &crate::animation::AnimationSources,
 ) -> Vec<Issue> {
-    validate_with_animation_sources(project, assets, coverable, Some(sources))
+    validate_with_animation_sources(project, assets, Some(sources))
 }
 
 fn validate_with_animation_sources(
     project: &Project,
     assets: &AssetIndex,
-    coverable: Option<&BTreeSet<u32>>,
     sources: Option<&crate::animation::AnimationSources>,
 ) -> Vec<Issue> {
-    validate_with_fonts(project, assets, coverable, sources, None)
+    validate_with_fonts(project, assets, sources, None)
 }
 
 /// Like [`validate_with_animations`], with extra `{font=<id>}` choices from the
@@ -366,11 +353,10 @@ fn validate_with_animation_sources(
 pub fn validate_with_fonts(
     project: &Project,
     assets: &AssetIndex,
-    coverable: Option<&BTreeSet<u32>>,
     sources: Option<&crate::animation::AnimationSources>,
     extra_fonts: Option<&BTreeSet<String>>,
 ) -> Vec<Issue> {
-    validate_with_context(project, assets, coverable, sources, extra_fonts, None, None)
+    validate_with_context(project, assets, sources, extra_fonts, None, None)
 }
 
 /// Full validator context: extra rich-text font choices plus theme insert and
@@ -378,20 +364,12 @@ pub fn validate_with_fonts(
 pub fn validate_with_context(
     project: &Project,
     assets: &AssetIndex,
-    coverable: Option<&BTreeSet<u32>>,
     sources: Option<&crate::animation::AnimationSources>,
     extra_fonts: Option<&BTreeSet<String>>,
     insert_styles: Option<&BTreeSet<String>>,
     caption_styles: Option<&BTreeSet<String>>,
 ) -> Vec<Issue> {
-    let mut validator = Validator::new(
-        project,
-        assets,
-        coverable,
-        extra_fonts,
-        insert_styles,
-        caption_styles,
-    );
+    let mut validator = Validator::new(project, assets, extra_fonts, insert_styles, caption_styles);
     validator.run();
     let mut issues = validator.issues;
     if let Some(sources) = sources {
@@ -599,7 +577,6 @@ pub fn project_asset_uses(project: &Project) -> BTreeSet<String> {
 struct Validator<'a> {
     project: &'a Project,
     assets: &'a AssetIndex,
-    coverable: Option<&'a BTreeSet<u32>>,
     variables: BTreeMap<&'a str, VariableKind>,
     rich_fonts: BTreeSet<String>,
     insert_styles: BTreeSet<String>,
@@ -611,7 +588,6 @@ impl<'a> Validator<'a> {
     fn new(
         project: &'a Project,
         assets: &'a AssetIndex,
-        coverable: Option<&'a BTreeSet<u32>>,
         extra_fonts: Option<&BTreeSet<String>>,
         insert_styles: Option<&BTreeSet<String>>,
         caption_styles: Option<&BTreeSet<String>>,
@@ -634,7 +610,6 @@ impl<'a> Validator<'a> {
         Validator {
             project,
             assets,
-            coverable,
             variables: BTreeMap::new(),
             rich_fonts,
             insert_styles: styles,
@@ -679,7 +654,6 @@ impl<'a> Validator<'a> {
     fn run(&mut self) {
         self.check_ids_and_variables();
         self.check_start_scene();
-        self.check_renderable(None, None, "title", &self.project.meta.title.clone());
         self.check_characters();
         for scene in self.project.scenes.values() {
             self.check_scene(scene);
@@ -1080,8 +1054,6 @@ impl<'a> Validator<'a> {
 
     fn check_characters(&mut self) {
         for (id, character) in &self.project.characters {
-            let field = format!("characters/{id}.display_name");
-            self.check_renderable(None, None, &field, &character.display_name);
             for (expression, path) in &character.talk {
                 let field = format!("characters/{id}.talk.{expression}");
                 if !character.expressions.contains_key(expression) {
@@ -1141,7 +1113,6 @@ impl<'a> Validator<'a> {
 
     fn check_scene(&mut self, scene: &'a Scene) {
         let scene_id = scene.id.as_str();
-        self.check_renderable(Some(scene_id), None, "title", &scene.title);
         // The story ends on arrival: no moments and the exit is `end`. Answers,
         // a jump or a condition carry the player on. A project with no moments
         // anywhere is not written yet and gets no warning.
@@ -1370,7 +1341,6 @@ impl<'a> Validator<'a> {
                     caption_style,
                     ..
                 } => {
-                    self.check_renderable(Some(scene_id), Some(index), "text", text);
                     self.check_rich_text(Some(scene_id), Some(index), "text", text, false);
                     if *presentation == crate::model::LinePresentation::Caption {
                         if let Some(speaker) = speaker {
@@ -1409,11 +1379,6 @@ impl<'a> Validator<'a> {
                             format!("caption_style \"{style}\" is ignored on a box line."),
                             &[("style", style), ("reason", "ignored")],
                         );
-                    }
-                    if let Some(speaker) = speaker {
-                        if self.project.character(speaker).is_none() {
-                            self.check_renderable(Some(scene_id), Some(index), "speaker", speaker);
-                        }
                     }
                 }
                 Step::Music { asset, .. } => {
@@ -2665,54 +2630,6 @@ impl<'a> Validator<'a> {
         }
     }
 
-    fn check_renderable(
-        &mut self,
-        scene: Option<&str>,
-        step: Option<usize>,
-        field: &str,
-        text: &str,
-    ) {
-        let Some(coverable) = self.coverable else {
-            return;
-        };
-        let mut missing: Vec<char> = Vec::new();
-        let mut truncated = false;
-        for character in text.chars() {
-            if character.is_control() {
-                continue;
-            }
-            if !coverable.contains(&(character as u32)) && !missing.contains(&character) {
-                if missing.len() == 8 {
-                    truncated = true;
-                    break;
-                }
-                missing.push(character);
-            }
-        }
-        if missing.is_empty() {
-            return;
-        }
-        let mut list: Vec<String> = missing.iter().map(|c| format!("\"{c}\"")).collect();
-        if truncated {
-            list.push("…".into());
-        }
-        let where_ = match scene {
-            Some(scene) => format!("Scene \"{}\"", self.label(scene)),
-            None => "The project".to_string(),
-        };
-        self.push(
-            Severity::Warning,
-            IssueKind::UnrenderableCharacters,
-            scene,
-            step,
-            field,
-            format!(
-                "{where_} uses characters the game font can't show: {}. Add a different font or change the text.",
-                list.join(", ")
-            ),
-        &[("chars", &list.join(", "))]);
-    }
-
     fn check_asset(&mut self, scene: &str, step: Option<usize>, field: &str, asset: &str) {
         if !is_valid_asset_path(asset) {
             self.push(
@@ -2798,12 +2715,6 @@ impl<'a> Validator<'a> {
                             ),
                         &[("target", &option.target), ("reason", "missing_target")]);
                     }
-                    self.check_renderable(
-                        Some(scene_id),
-                        None,
-                        &format!("options[{index}].text"),
-                        &option.text,
-                    );
                     if let Some(transition) = &option.transition {
                         self.check_transition(
                             scene_id,
@@ -3106,7 +3017,7 @@ fn is_ordering(op: crate::model::CompareOp) -> bool {
     )
 }
 
-fn is_valid_asset_path(path: &str) -> bool {
+pub fn is_valid_asset_path(path: &str) -> bool {
     path.starts_with("assets/") && crate::bundle::validate_entry_path(path).is_ok()
 }
 
@@ -3283,7 +3194,7 @@ mod params_tests {
             scenes: Default::default(),
         };
         let assets = AssetIndex::new();
-        let mut validator = Validator::new(&project, &assets, None, None, None, None);
+        let mut validator = Validator::new(&project, &assets, None, None, None);
         let kinds = [
             IssueKind::MissingStartScene,
             IssueKind::InvalidId,

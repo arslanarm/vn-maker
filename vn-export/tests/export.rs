@@ -50,7 +50,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"player_version":"test"}"#,
+            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"letter_fallback_version":1,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -364,6 +364,7 @@ fn ships_both_font_licenses() {
         font: Some(&font),
         font_license: Some(marker),
         progress: None,
+        ..Default::default()
     };
 
     export(&project, ExportTarget::Linux, &templates, &out, options).expect("export linux");
@@ -587,6 +588,7 @@ fn export_warns_about_choices_the_font_cannot_render() {
             font: Some(&font),
             font_license: Some(&licence),
             progress: None,
+            ..Default::default()
         },
     )
     .expect("export with coverage warnings");
@@ -760,7 +762,7 @@ fn coverage_warning_uses_only_text_drawn_with_the_font_roles() {
     .unwrap();
 
     // CJK only in a dialogue line; the custom font is the UI font, and dialogue
-    // keeps the built-in bundle font. No warning.
+    // keeps the built-in bundle font. No warning about the custom one.
     let dir = temp_dir("coverage-role-line");
     let project = dir.join("project");
     let templates = dir.join("templates");
@@ -781,10 +783,9 @@ fn coverage_warning_uses_only_text_drawn_with_the_font_roles() {
         ExportOptions::default(),
     )
     .expect("export with UI font and CJK dialogue");
-    assert!(!report
-        .warnings
-        .iter()
-        .any(|warning| warning.kind == IssueKind::UnrenderableCharacters));
+    assert!(!report.warnings.iter().any(|warning| {
+        warning.kind == IssueKind::UnrenderableCharacters && warning.message.contains("Ui.otf")
+    }));
     std::fs::remove_dir_all(&dir).ok();
 
     // Same font, but the CJK character is in the project title, which is drawn
@@ -894,10 +895,9 @@ fn coverage_warning_uses_the_title_button_role_for_default_labels() {
         ExportOptions::default(),
     )
     .unwrap();
-    assert!(!report
-        .warnings
-        .iter()
-        .any(|warning| warning.kind == IssueKind::UnrenderableCharacters));
+    assert!(!report.warnings.iter().any(|warning| {
+        warning.kind == IssueKind::UnrenderableCharacters && warning.message.contains("Name.otf")
+    }));
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -2034,7 +2034,7 @@ fn player_choice_roles_add_coverage_and_route_bold_to_faces() {
     assert!(
         report.warnings.iter().any(|w| {
             w.kind == IssueKind::UnrenderableCharacters
-                && w.params.get("value").map(String::as_str) == Some("assets/fonts/Reader.ttf")
+                && w.params["fonts"].contains("assets/fonts/Reader.ttf")
                 && w.message.contains("龍")
         }),
         "{:?}",
@@ -2891,7 +2891,7 @@ fn caption_styling_and_drawn_details_gates_are_narrow() {
     let out = dir.join("out");
     let meta = |caption: u32, drawn: u32| {
         format!(
-            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"player_version":"test"}}"#
+            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"letter_fallback_version":1,"player_version":"test"}}"#
         )
     };
     // A plain v4 theme needs neither narrow gate.
@@ -3774,11 +3774,145 @@ fn title_divider_gate_applies_only_to_a_changed_line() {
     std::fs::remove_dir_all(dir).ok();
 }
 
+/// Letters the default font lacks come from the second font, which travels with
+/// its licence and only with games that need it. Only those games need a player
+/// that can take a letter from another font.
+#[test]
+fn second_font_and_its_gate_come_only_with_letters_that_need_them() {
+    let dir = temp_dir("second-font");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    fake_templates(&templates);
+    // The placeholder has no «№» and «Ґ», this one does.
+    let font = std::fs::read(repo_path(PLACEHOLDER_FONT_PATH)).unwrap();
+    let second = std::fs::read(repo_path(
+        "examples/demo/assets/fonts/LiberationSerif-Regular.ttf",
+    ))
+    .unwrap();
+    let run = || {
+        export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            &out,
+            ExportOptions {
+                font: Some(&font),
+                font_license: Some(b"OFL one"),
+                second_font: Some(&second),
+                second_font_license: Some(b"OFL two"),
+                ..Default::default()
+            },
+        )
+    };
+    let bundle = || {
+        let entries = tar_entries(&out.join("Test_Game-linux.tar.gz"));
+        let (_, _, bytes) = find_entry(&entries, "Test_Game-linux/game.vnb");
+        let licence = entries
+            .iter()
+            .find(|(path, _, _)| path.ends_with("licenses/OFL-game-letters-font.txt"))
+            .map(|(_, _, bytes)| bytes.clone());
+        (vn_export::Bundle::open(bytes).unwrap(), licence)
+    };
+
+    minimal_project(&project, r#"{"type":"line","text":"Дом № 5, Ґанок"}"#);
+    let report = run().unwrap();
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    let (packed, licence) = bundle();
+    assert_eq!(licence.as_deref(), Some(b"OFL two".as_slice()));
+    let subset = packed.asset(vn_export::SECOND_FONT_PATH).unwrap().unwrap();
+    let letters: String = vn_export::coverable_codepoints(&subset)
+        .unwrap()
+        .into_iter()
+        .filter_map(char::from_u32)
+        // The end mark of a letter table.
+        .filter(|letter| *letter != '\u{ffff}')
+        .collect();
+    assert_eq!(letters, "Ґ№");
+
+    let template = templates.join("linux/template.json");
+    let mut old: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&template).unwrap()).unwrap();
+    old.as_object_mut()
+        .unwrap()
+        .remove("letter_fallback_version")
+        .unwrap();
+    std::fs::write(&template, old.to_string()).unwrap();
+    let error = run().unwrap_err();
+    assert!(
+        matches!(error, ExportError::OutdatedTemplate { .. }),
+        "{error:?}"
+    );
+    assert!(error.to_string().contains("blank spot"), "{error}");
+
+    minimal_project(&project, r#"{"type":"line","text":"Дом 5"}"#);
+    run().unwrap();
+    let (packed, licence) = bundle();
+    assert!(licence.is_none());
+    assert!(packed.asset(vn_export::SECOND_FONT_PATH).unwrap().is_none());
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// «Install the editor again» is said only when the full font is not there and
+/// the game lacks letters because of it. The letter is named with its place.
+#[test]
+fn full_font_warning_comes_only_with_missing_letters() {
+    let dir = temp_dir("font-warning");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let run = |options: ExportOptions<'_>| {
+        export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            dir.join("out"),
+            options,
+        )
+        .unwrap()
+        .warnings
+    };
+    let reinstall = |warnings: &[vn_core::validate::Issue]| {
+        warnings
+            .iter()
+            .any(|warning| warning.reason.as_deref() == Some("detail"))
+    };
+
+    minimal_project(&project, r#"{"type":"line","text":"Привет"}"#);
+    assert_eq!(run(ExportOptions::default()), []);
+
+    minimal_project(
+        &project,
+        r#"{"type":"line","text":"Привет"},{"type":"line","text":"Кофе ☕"}"#,
+    );
+    let warnings = run(ExportOptions::default());
+    assert!(reinstall(&warnings));
+    let letter = warnings
+        .iter()
+        .find(|warning| warning.kind == IssueKind::UnrenderableCharacters)
+        .unwrap();
+    assert_eq!(letter.params["chars"], "☕");
+    assert_eq!(letter.params["scene_title"], "S");
+    assert_eq!(letter.params["line_number"], "2");
+    assert_eq!(letter.step, Some(1));
+
+    // With a font given the letter is still named, without the advice.
+    let font = std::fs::read(repo_path(PLACEHOLDER_FONT_PATH)).unwrap();
+    let warnings = run(ExportOptions {
+        font: Some(&font),
+        font_license: Some(b"OFL"),
+        ..Default::default()
+    });
+    assert!(!reinstall(&warnings));
+    assert_eq!(warnings.len(), 1);
+    std::fs::remove_dir_all(dir).ok();
+}
+
 /// A gate of the template is one of the theme's, with the version the fields
 /// came with, or it is listed here: a new one can't be forgotten in the preview.
 #[test]
 fn every_template_gate_is_in_the_theme_table_or_not_about_the_theme() {
-    const NOT_THEME: [&str; 14] = [
+    const NOT_THEME: [&str; 15] = [
         "format",
         "theme",
         "animations",
@@ -3787,6 +3921,7 @@ fn every_template_gate_is_in_the_theme_table_or_not_about_the_theme() {
         "achievements",
         "character_placement",
         "sprite_layer",
+        "letter_fallback",
         "effect_scrub",
         "scene_transition_scrub",
         "still_lead_in",

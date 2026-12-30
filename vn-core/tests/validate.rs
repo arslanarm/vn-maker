@@ -1,11 +1,11 @@
 //! Validation tests: one per issue kind, plus `examples/demo` must be clean.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use vn_core::{
-    validate, validate_with_coverage, AssetIndex, ChoiceOption, CompareOp, Comparison, Condition,
-    Exit, Issue, IssueKind, Project, Severity, Value,
+    validate, AssetIndex, ChoiceOption, CompareOp, Comparison, Condition, Exit, Issue, IssueKind,
+    Project, Severity, Value,
 };
 
 fn base_files() -> BTreeMap<String, String> {
@@ -398,30 +398,6 @@ fn duplicate_and_invalid_ids_are_errors() {
 }
 
 #[test]
-fn unrenderable_characters_are_a_warning_with_coverage() {
-    let project = base_project();
-    let assets = base_assets();
-    assert!(!validate(&project, &assets)
-        .iter()
-        .any(|i| i.kind == IssueKind::UnrenderableCharacters));
-
-    let mut coverable = BTreeSet::new();
-    coverable.insert(u32::from('H'));
-    let issues = validate_with_coverage(&project, &assets, Some(&coverable));
-    let issue = issues
-        .iter()
-        .find(|i| {
-            i.kind == IssueKind::UnrenderableCharacters && i.scene.as_deref() == Some("start")
-        })
-        .expect("warning for the missing 'i'");
-    assert_eq!(issue.severity, Severity::Warning);
-    assert_eq!(issue.scene.as_deref(), Some("start"));
-    assert_eq!(issue.step, Some(2));
-    assert_eq!(issue.field, "text");
-    assert!(issue.message.contains("\"i\""), "{}", issue.message);
-}
-
-#[test]
 fn branch_targets_are_checked() {
     let mut project = base_project();
     project.scenes.get_mut("start").unwrap().exit = Exit::Branch {
@@ -621,38 +597,6 @@ fn invalid_game_id_is_an_error_but_empty_is_fine() {
 }
 
 #[test]
-fn unrenderable_characters_cover_choice_options_and_titles() {
-    let mut project = base_project();
-    project.meta.title = "Крыша".into();
-    project.scenes.get_mut("start").unwrap().exit = Exit::Choice {
-        options: vec![ChoiceOption {
-            text: "龍".into(),
-            target: "end".into(),
-            condition: None,
-            effects: vec![],
-            transition: None,
-        }],
-    };
-    let mut coverable = BTreeSet::new();
-    for c in "КрыаHelloBye".chars() {
-        coverable.insert(u32::from(c));
-    }
-    let issues = validate_with_coverage(&project, &base_assets(), Some(&coverable));
-    assert!(has(
-        &issues,
-        IssueKind::UnrenderableCharacters,
-        None,
-        "title"
-    ));
-    assert!(has(
-        &issues,
-        IssueKind::UnrenderableCharacters,
-        Some("start"),
-        "options[0].text"
-    ));
-}
-
-#[test]
 fn duplicate_or_empty_step_ids_are_errors() {
     let mut project = base_project();
     // ids are s1..; duplicate s2 on the first step.
@@ -838,7 +782,7 @@ fn issue_params_name_the_actual_object_not_the_scene() {
 }
 
 #[test]
-fn issue_params_cover_reasons_theme_and_unrenderable_text() {
+fn issue_params_cover_reasons_and_theme() {
     let mut files = base_files();
     files.insert(
         "project.json".into(),
@@ -859,8 +803,7 @@ fn issue_params_cover_reasons_theme_and_unrenderable_text() {
             .into(),
     );
     let project = Project::from_files(files).unwrap();
-    let no_cover = BTreeSet::new();
-    let issues = validate_with_coverage(&project, &base_assets(), Some(&no_cover));
+    let issues = validate(&project, &base_assets());
 
     let dead = issues
         .iter()
@@ -905,27 +848,6 @@ fn issue_params_cover_reasons_theme_and_unrenderable_text() {
     assert_eq!(
         unknown_var.params.get("variable").map(String::as_str),
         Some("ghost")
-    );
-
-    let unrenderable = issues
-        .iter()
-        .find(|i| {
-            i.kind == IssueKind::UnrenderableCharacters
-                && i.field == "text"
-                && i.scene.as_deref() == Some("start")
-        })
-        .unwrap();
-    assert!(
-        unrenderable
-            .params
-            .get("chars")
-            .is_some_and(|c| c.contains("П")),
-        "{:?}",
-        unrenderable.params
-    );
-    assert_eq!(
-        unrenderable.params.get("field").map(String::as_str),
-        Some("text")
     );
 
     let theme = vn_core::theme::Theme::from_json(
@@ -974,7 +896,7 @@ fn animation_refs_validate_missing_broken_and_spec_layout() {
         texts,
         dims: Default::default(),
     };
-    let issues = vn_core::validate_with_animations(&project, &assets, None, &sources);
+    let issues = vn_core::validate_with_animations(&project, &assets, &sources);
     assert!(!issues
         .iter()
         .any(|i| i.params.get("reason").map(String::as_str) == Some("collision")));
@@ -986,7 +908,7 @@ fn animation_refs_validate_missing_broken_and_spec_layout() {
     broken
         .texts
         .insert("assets/images/hugo.anim.json".into(), "{".into());
-    let issues = vn_core::validate_with_animations(&project, &assets, None, &broken);
+    let issues = vn_core::validate_with_animations(&project, &assets, &broken);
     assert!(issues.iter().any(|i| i.kind == IssueKind::AnimationInvalid
         && i.params.get("reason").map(String::as_str) == Some("parse")));
 }
@@ -1062,8 +984,7 @@ fn rich_text_diagnostics_are_structured_project_issues() {
     );
     files.insert("scenes/start.json".into(), clean.into());
     let project = Project::from_files(files).unwrap();
-    let issues =
-        vn_core::validate::validate_with_fonts(&project, &assets, None, None, Some(&extra));
+    let issues = vn_core::validate::validate_with_fonts(&project, &assets, None, Some(&extra));
     assert!(
         !issues.iter().any(|i| i.kind == IssueKind::RichTextBadValue),
         "{issues:?}"

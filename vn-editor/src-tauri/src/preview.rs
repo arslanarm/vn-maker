@@ -212,13 +212,15 @@ pub fn prepare_from_snapshot(
         }
     }
 
-    let options = font_options();
+    let fonts = crate::fonts::bytes();
     let bundle = vn_export::pack_project_dir_with_overrides(
         project_root,
         &overrides,
         vn_export::PackOptions {
-            font: options.font.as_deref(),
-            font_license: options.font_license.as_deref(),
+            font: fonts.font.as_deref(),
+            font_license: fonts.license.as_deref(),
+            second_font: fonts.second.as_deref(),
+            second_font_license: fonts.second_license.as_deref(),
             preview: true,
         },
     )
@@ -351,26 +353,6 @@ pub fn clean_preview_still(data_dir: &Path, keep: &[String]) -> Result<(), Strin
         }
     }
     Ok(())
-}
-
-struct FontOptions {
-    font: Option<Vec<u8>>,
-    font_license: Option<Vec<u8>>,
-}
-
-fn font_options() -> FontOptions {
-    if let Some((_source, font, licence)) = vn_export::discover_font_paths(vn_export::export_root())
-    {
-        FontOptions {
-            font: std::fs::read(font).ok(),
-            font_license: std::fs::read(licence).ok(),
-        }
-    } else {
-        FontOptions {
-            font: None,
-            font_license: None,
-        }
-    }
 }
 
 /// The URL the preview window loads. On Windows and Android custom protocols
@@ -776,12 +758,14 @@ mod tests {
             assert_eq!(scene.contains("keep_layer"), marks, "{name}");
         }
         // Current templates: what the packer makes of the folder by itself.
-        let options = font_options();
+        let fonts = crate::fonts::bytes();
         let plain = vn_export::pack_project_dir_with(
             &root,
             vn_export::PackOptions {
-                font: options.font.as_deref(),
-                font_license: options.font_license.as_deref(),
+                font: fonts.font.as_deref(),
+                font_license: fonts.license.as_deref(),
+                second_font: fonts.second.as_deref(),
+                second_font_license: fonts.second_license.as_deref(),
                 preview: true,
             },
         )

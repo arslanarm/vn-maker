@@ -9,9 +9,9 @@
 # real pipeline.
 #
 # Linux: unpacks `<Game>-linux.tar.gz`, checks the 0755 mode, runs the player
-# `--headless` for both demo branches and in a window for the save pictures
-# (scripts/smoke-save-pictures.py; on a non-Linux host the binary is only
-# inspected). Windows: unpacks the zip and runs it natively or under Wine when
+# `--headless` for both demo branches and in a window for the save pictures and
+# the letters a font lacks (scripts/smoke-save-pictures.py, smoke-letters.py; on
+# a non-Linux host the binary is only inspected). Windows: unpacks the zip and runs it natively or under Wine when
 # available. macOS: needs a manually built `dist/templates/macos/vn-player.app`
 # (CI no longer builds macOS templates); runs its binary on macOS, otherwise
 # checks the .app layout. web: checks the zip
@@ -174,6 +174,12 @@ if "empty_slot_align_version" not in template:
 if int(template["empty_slot_align_version"]) != 1:
     print(f"template.json declares empty slot align v{template['empty_slot_align_version']}, expected 1")
     sys.exit(1)
+if "letter_fallback_version" not in template:
+    print("template.json has no letter_fallback_version")
+    sys.exit(1)
+if int(template["letter_fallback_version"]) != 1:
+    print(f"template.json declares letter fallback v{template['letter_fallback_version']}, expected 1")
+    sys.exit(1)
 if "effect_scrub_version" not in template:
     print("template.json has no effect_scrub_version")
     sys.exit(1)
@@ -308,8 +314,16 @@ print(*[package for module, package in (("Xlib", "python3-xlib"), ("PIL", "pytho
             echo "==> run linux in a window: save pictures"
             xvfb-run -a --server-args="-screen 0 1280x720x24" \
                 python3 scripts/smoke-save-pictures.py "$GAME_DIR/$BASE"
+            if [ -f assets-cache/fonts/NotoSans-Regular.ttf ]; then
+                echo "==> run linux in a window: letters the font lacks"
+                xvfb-run -a --server-args="-screen 0 1280x720x24" \
+                    python3 scripts/smoke-letters.py "$CLI"
+            else
+                SKIPPED="SKIPPED: the Linux letters check, no fonts: run scripts/fetch-font.sh"
+                echo "$SKIPPED"
+            fi
         else
-            SKIPPED="SKIPPED: the Linux save pictures check, not installed: $missing"
+            SKIPPED="SKIPPED: the Linux save pictures and letters checks, not installed: $missing"
             echo "$SKIPPED"
         fi
     else
@@ -619,6 +633,65 @@ assert theme["save_slots"]["empty_align"] == "left", theme["save_slots"]
 PYEOF
     echo "save list edge: older template refuses it, exports themes without it; built template packs it"
     rm -rf "$SA_DIR"
+fi
+
+# Letters a font lacks (`letter_fallback_version`): needed only when the game
+# has such letters. An older template refuses them in plain words and still
+# exports the demo without them; the built template packs the second font.
+if [ -n "$OLD_TARGET" ] && [ -f assets-cache/fonts/NotoSans-Regular.ttf ]; then
+    echo "==> letters a font lacks with a $OLD_TARGET template from before letter_fallback_version"
+    LF_DIR="$OUT/letter-fallback"
+    rm -rf "$LF_DIR"
+    mkdir -p "$LF_DIR/templates" "$LF_DIR/out-old" "$LF_DIR/out-new" "$LF_DIR/out-default"
+    cp -R examples/demo "$LF_DIR/project"
+    cp -R "dist/templates/$OLD_TARGET" "$LF_DIR/templates/$OLD_TARGET"
+    "$PY" - "$LF_DIR/templates/$OLD_TARGET/template.json" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+meta = json.load(open(path, encoding="utf-8"))
+assert meta.pop("letter_fallback_version", None) == 1, "built template should declare letter_fallback_version 1"
+json.dump(meta, open(path, "w", encoding="utf-8"))
+PYEOF
+    "$CLI" "$LF_DIR/project" --target "$OLD_TARGET" --templates "$LF_DIR/templates" --out "$LF_DIR/out-default"
+    echo "older template without such letters: export ok"
+    "$PY" - "$LF_DIR/project" <<'PYEOF'
+import json, sys
+root = sys.argv[1]
+def edit(name, change):
+    path = f"{root}/{name}"
+    data = json.load(open(path, encoding="utf-8"))
+    change(data)
+    json.dump(data, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+edit("theme.json", lambda theme: theme.update(fonts={}))
+def line(scene):
+    next(step for step in scene["steps"] if step["type"] == "line")["text"] = "\u0490\u0430\u043d\u043e\u043a"
+edit("scenes/rooftop.json", line)
+PYEOF
+    if "$CLI" "$LF_DIR/project" --target "$OLD_TARGET" --templates "$LF_DIR/templates" --out "$LF_DIR/out-old" >"$LF_DIR/old.log" 2>&1; then
+        echo "an older template exported a game with letters it can't draw" >&2; exit 1
+    fi
+    grep -q "leaves a blank spot" "$LF_DIR/old.log" || { echo "older template refused without the plain message:" >&2; cat "$LF_DIR/old.log" >&2; exit 1; }
+    echo "older template refused: $(grep -o 'it leaves a blank spot[^;]*' "$LF_DIR/old.log" | head -n 1)"
+    "$CLI" "$LF_DIR/project" --target "$OLD_TARGET" --templates dist/templates --out "$LF_DIR/out-new"
+    LF_GAME=$(find "$LF_DIR/out-new" -maxdepth 1 \( -name "*-$OLD_TARGET.zip" -o -name "*-$OLD_TARGET.tar.gz" \) | head -n 1)
+    "$PY" - "$LF_GAME" <<'PYEOF'
+import io, sys, tarfile, zipfile
+archive = sys.argv[1]
+if archive.endswith(".zip"):
+    with zipfile.ZipFile(archive) as z:
+        names = z.namelist()
+        bundle = z.read(next(n for n in names if n.endswith("game.vnb")))
+else:
+    with tarfile.open(archive) as t:
+        names = t.getnames()
+        bundle = t.extractfile(next(m for m in t.getmembers() if m.name.endswith("game.vnb"))).read()
+packed = zipfile.ZipFile(io.BytesIO(bundle))
+size = len(packed.read("assets/fonts/game-letters.ttf"))
+assert 0 < size < 20000, size
+assert any(name.endswith("licenses/OFL-game-letters-font.txt") for name in names), names
+print(f"second font in the game: {size} bytes, with its licence")
+PYEOF
+    rm -rf "$LF_DIR"
 fi
 
 echo "==> e2e export passed: ${TARGETS[*]}"

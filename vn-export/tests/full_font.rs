@@ -48,6 +48,7 @@ fn full_font_subsets_the_demo_and_measures() {
             font: Some(&font),
             font_license: Some(&licence),
             preview: false,
+            ..Default::default()
         },
     )
     .unwrap();

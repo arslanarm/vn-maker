@@ -90,6 +90,7 @@ pub fn target_infos(templates: &Path) -> Vec<TargetInfo> {
                 0,
                 0,
                 0,
+                0,
             );
             let missing = !path.is_file();
             let available = !missing && check.is_ok();
@@ -122,14 +123,14 @@ pub fn target_infos(templates: &Path) -> Vec<TargetInfo> {
 
 /// The font the exporter would use: fetched full font, else placeholder.
 pub fn font_status() -> FontStatus {
-    match vn_export::discover_font_paths(vn_export::export_root()) {
-        Some((source, path, _licence)) => FontStatus {
-            source: match source {
+    match crate::fonts::find() {
+        Some(files) => FontStatus {
+            source: match files.source {
                 vn_export::FontSource::Full => "full",
                 vn_export::FontSource::Placeholder => "placeholder",
             }
             .to_string(),
-            path: Some(path.to_string_lossy().to_string()),
+            path: Some(files.font.to_string_lossy().to_string()),
         },
         None => FontStatus {
             source: "missing".to_string(),
@@ -166,8 +167,7 @@ pub fn run_export(
     target: ExportTarget,
     templates: &Path,
     out_dir: &Path,
-    font: Option<&[u8]>,
-    font_license: Option<&[u8]>,
+    fonts: &vn_export::FontBytes,
     progress: Option<&dyn Fn(&str)>,
 ) -> Result<ExportReportDto, ExportError> {
     let report = vn_export::export(
@@ -176,8 +176,10 @@ pub fn run_export(
         templates,
         out_dir,
         ExportOptions {
-            font,
-            font_license,
+            font: fonts.font.as_deref(),
+            font_license: fonts.license.as_deref(),
+            second_font: fonts.second.as_deref(),
+            second_font_license: fonts.second_license.as_deref(),
             progress,
         },
     )?;
@@ -219,7 +221,7 @@ mod tests {
             std::fs::create_dir_all(root.join(target)).unwrap();
             std::fs::write(
                 root.join(target).join("template.json"),
-                br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"player_version":"test"}"#,
+                br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"letter_fallback_version":1,"player_version":"test"}"#,
             )
             .unwrap();
         }
@@ -305,8 +307,7 @@ mod tests {
                 target,
                 &templates,
                 &out,
-                None,
-                None,
+                &vn_export::FontBytes::default(),
                 Some(&|message| messages.borrow_mut().push(message.to_string())),
             )
             .unwrap();

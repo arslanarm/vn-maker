@@ -74,6 +74,11 @@ pub const SUPPORTED_CONTROL_SOUNDS_VERSION: u32 = 1;
 #[allow(dead_code)]
 pub const SUPPORTED_EMPTY_SLOT_ALIGN_VERSION: u32 = 1;
 
+/// Narrow gate for letters a font lacks, drawn from the game's other fonts
+/// (`vn_core::letters`). Required only when the game has such letters.
+#[allow(dead_code)]
+pub const SUPPORTED_LETTER_FALLBACK_VERSION: u32 = 1;
+
 /// Narrow gate for character placement/scale (`show` position `y`, `scale`).
 #[allow(dead_code)]
 pub const SUPPORTED_CHARACTER_PLACEMENT_VERSION: u32 = 1;

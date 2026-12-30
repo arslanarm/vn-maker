@@ -200,7 +200,6 @@ fn v6_new_step_validation_rules() {
         &assets,
         None,
         None,
-        None,
         Some(&insert_styles),
         Some(&caption_styles),
     );
