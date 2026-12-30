@@ -143,6 +143,25 @@ fn without_layer_marks(scene: &[u8]) -> Option<Vec<u8>> {
     dropped.then(|| serde_json::to_vec(&scene).ok()).flatten()
 }
 
+/// The scenes and the theme on disk that the bundle takes because `overrides`
+/// has no project of its own (with one, the packer leaves them out).
+fn add_files_from_disk(project_root: &Path, overrides: &mut BTreeMap<String, Vec<u8>>) {
+    if overrides.contains_key("project.json") {
+        return;
+    }
+    let scenes = std::fs::read_dir(project_root.join("scenes"));
+    let scenes = scenes.into_iter().flatten().flatten().map(|entry| {
+        let name = entry.file_name();
+        format!("scenes/{}", name.to_string_lossy())
+    });
+    let scenes = scenes.filter(|path| path.ends_with(".json"));
+    for path in scenes.chain([vn_core::theme::THEME_FILE.to_string()]) {
+        if let Ok(bytes) = std::fs::read(project_root.join(&path)) {
+            overrides.entry(path).or_insert(bytes);
+        }
+    }
+}
+
 /// Like [`prepare`], but replaces project/theme JSON files with unsaved bytes
 /// from the editor snapshot. Assets stay on disk; the project is not written.
 /// For an older player the preview's copy goes without `keep_layer` and without
@@ -168,7 +187,13 @@ pub fn prepare_from_snapshot(
     std::fs::create_dir_all(&tmp).map_err(|error| start_error(error.to_string()))?;
 
     let mut overrides = overrides.clone();
-    if player_meta(templates_dir).is_none_or(|meta| meta.sprite_layer_version < 1) {
+    let behind = theme_gates_behind(templates_dir);
+    let forgets_layers =
+        player_meta(templates_dir).is_none_or(|meta| meta.sprite_layer_version < 1);
+    if forgets_layers || !behind.is_empty() {
+        add_files_from_disk(project_root, &mut overrides);
+    }
+    if forgets_layers {
         for (path, bytes) in &mut overrides {
             if path.starts_with("scenes/") {
                 if let Some(plain) = without_layer_marks(bytes) {
@@ -177,7 +202,6 @@ pub fn prepare_from_snapshot(
             }
         }
     }
-    let behind = theme_gates_behind(templates_dir);
     if !behind.is_empty() {
         if let Some(theme) = overrides.get_mut(vn_core::theme::THEME_FILE) {
             if let Ok(text) = std::str::from_utf8(theme) {
@@ -671,6 +695,108 @@ mod tests {
         assert_eq!(still_missing.status(), 404);
         let full = response_for(&data_dir, "/player.html");
         assert_eq!(full.status(), 200);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Without a snapshot the bundle is made of the files on disk; they go to
+    /// an older player like the snapshot's, and stay as they are themselves.
+    #[test]
+    fn an_older_player_gets_the_files_on_disk_without_what_it_cannot_read() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("vn-preview-disk-{}-{unique}", std::process::id()));
+        let root = dir.join("project");
+        let templates = dir.join("templates");
+        for folder in ["assets/images", "characters", "scenes"] {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        std::fs::create_dir_all(templates.join("web")).unwrap();
+        for name in TEMPLATE_FILES {
+            std::fs::write(templates.join("web").join(name), b"stub").unwrap();
+        }
+        std::fs::write(templates.join("web/index.html"), "<title>x</title>").unwrap();
+        std::fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../examples/demo/assets/images/anna_neutral.png"),
+            root.join("assets/images/anna.png"),
+        )
+        .unwrap();
+        let scene = r#"{"id":"s","title":"S","graph_pos":{"x":0,"y":0},"steps":[{"type":"show","id":"a","character":"anna","expression":"neutral","position":"center","keep_layer":true}],"exit":{"type":"end"}}"#;
+        let theme = r#"{"theme_version":4,"save_slots":{"empty_align":"left","columns":2}}"#;
+        let files = [
+            (
+                "project.json",
+                r#"{"format_version":11,"title":"P","start_scene":"s"}"#,
+            ),
+            (
+                "characters/anna.json",
+                r#"{"id":"anna","display_name":"Anna","expressions":{"neutral":"assets/images/anna.png"}}"#,
+            ),
+            ("scenes/s.json", scene),
+            ("theme.json", theme),
+        ];
+        for (path, text) in files {
+            std::fs::write(root.join(path), text).unwrap();
+        }
+        let pack = |name: &str, missing: &[&str], overrides: &BTreeMap<String, Vec<u8>>| {
+            let mut meta = serde_json::to_value(vn_export::TemplateMeta::current()).unwrap();
+            for gate in missing {
+                meta.as_object_mut().unwrap().remove(*gate);
+            }
+            std::fs::write(templates.join("web/template.json"), meta.to_string()).unwrap();
+            let cache = dir.join(name);
+            prepare_from_snapshot(&root, &templates, &cache, overrides).unwrap();
+            std::fs::read(cache.join("game.vnb")).unwrap()
+        };
+        let read = |packed: &[u8], path: &str| {
+            let bundle = vn_core::bundle::Bundle::open(packed).unwrap();
+            let bytes = bundle.read(path).unwrap();
+            bytes.map(|bytes| String::from_utf8(bytes).unwrap())
+        };
+        let none = BTreeMap::new();
+        for (name, missing, fields, marks) in [
+            ("theme", &["empty_slot_align_version"][..], false, true),
+            ("layers", &["sprite_layer_version"][..], true, false),
+            (
+                "both",
+                &["empty_slot_align_version", "sprite_layer_version"][..],
+                false,
+                false,
+            ),
+        ] {
+            let packed = pack(name, missing, &none);
+            let theme = read(&packed, "theme.json").unwrap();
+            assert!(theme.contains("columns"), "{name}");
+            assert_eq!(theme.contains("empty_align"), fields, "{name}");
+            let scene = read(&packed, "scenes/s.json").unwrap();
+            assert!(scene.contains("anna"), "{name}");
+            assert_eq!(scene.contains("keep_layer"), marks, "{name}");
+        }
+        // Current templates: what the packer makes of the folder by itself.
+        let options = font_options();
+        let plain = vn_export::pack_project_dir_with(
+            &root,
+            vn_export::PackOptions {
+                font: options.font.as_deref(),
+                font_license: options.font_license.as_deref(),
+                preview: true,
+            },
+        )
+        .unwrap();
+        assert!(pack("current", &[], &none) == plain);
+        assert_eq!(read(&plain, "theme.json").unwrap(), theme);
+        // A snapshot of a project without a theme: the old one on disk stays out.
+        let project = vn_core::files::from_files(files[..3].iter().copied()).unwrap();
+        let overrides = snapshot_overrides(&project, None, None).unwrap();
+        for (name, missing) in [("own", &[][..]), ("own-old", &["empty_slot_align_version"])] {
+            assert_eq!(read(&pack(name, missing, &overrides), "theme.json"), None);
+        }
+        for (path, text) in files {
+            assert_eq!(std::fs::read_to_string(root.join(path)).unwrap(), text);
+        }
         std::fs::remove_dir_all(&dir).ok();
     }
 
