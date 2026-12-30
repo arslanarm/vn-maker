@@ -146,19 +146,16 @@ for (const lang of ["en", "ru"] as const) {
       expect(at.x >= button.x + button.width || at.x + at.width <= button.x, JSON.stringify({ at, button })).toBe(true);
       expect(at.x).toBeGreaterThanOrEqual(stage.x);
       expect(at.x + at.width).toBeLessThanOrEqual(stage.x + stage.width);
-      // A tag that fits is not cut by its own edge; one with no room at all is
-      // cut with "…", as any other answer's.
-      expect(await chip.evaluate((node) => !node.classList.contains("fitted") || Array.from(node.children).every((part) => part.scrollWidth <= part.clientWidth + 1 || getComputedStyle(part).display === "inline"))).toBe(true);
+      // Nothing is cut by the tag's own edge.
+      expect(await chip.evaluate((node) => Array.from(node.children).every((part) => part.scrollWidth <= part.clientWidth + 1 || getComputedStyle(part).display === "inline"))).toBe(true);
     };
     await expect(page.getByTestId("stage-answer-hidden-if-0")).toHaveText(w.hidden);
     await inside();
-    // Little room: the scene's name is whole. In Russian the arrow made way for it.
-    await expect(chip).toHaveClass(/fitted/);
-    await expect(chip.locator("span").last()).toHaveText(lang === "ru" ? "Продолжить здесь" : "→ Continue here");
+    // Little room: "hidden" and the arrow stay, the scene's name is cut (in Russian).
+    await expect(chip.locator("span").last()).toHaveText(lang === "ru" ? /^→ Продол.*[^\s]…$/ : "→ Continue here");
     // More room beside the button: the condition is there, cut with "…".
     await page.setViewportSize({ width: 2700, height: 1600 });
     await expect(page.getByTestId("stage-answer-hidden-if-0")).toHaveText(w.hiddenIf("Нашла ключ от старой ма…"), { timeout: 15_000 });
-    await expect(chip).toHaveClass(/fitted/);
     await inside();
   });
 

@@ -76,10 +76,74 @@ export function destinationsUnder(rects: VisualRect[], stage: Size): boolean {
   return bottom + takes <= stage.height || top < takes;
 }
 
+/** Between a column's button and its "→ …" tag, and between that tag and the
+ * stage's edge, the button's edge or the answer's words. */
+export const TAG_GAP = 8;
+
+/** Where a column's "→ …" tags are: beside the buttons or on them. */
+export type ColumnSide = "right" | "left" | "inside";
+
+/** Height of a column's tags: never more than the lowest button, so that tags
+ * of close answers don't meet. */
+export function columnTagHeight(items: Box[]): number {
+  return Math.min(DESTINATION_HEIGHT, ...items.map((item) => item.height));
+}
+
+/** The one side of a column where every tag has at least `least` pixels: the
+ * right; the left first when the column stands at the right. */
+export function columnSide(stage: Size, items: Box[], least: number[]): ColumnSide {
+  const height = columnTagHeight(items);
+  const fits = (side: "right" | "left") => items.every((item, at) => {
+    // With the gap to the stage's edge.
+    const tag = { width: (least[at] ?? 0) + TAG_GAP, height };
+    const left = side === "right" ? item.left + item.width + TAG_GAP : item.left - TAG_GAP - tag.width;
+    return freeSpot(stage, tag, [{ left, top: item.top + (item.height - height) / 2 }], items) !== null;
+  });
+  const atRight = items.some((item) => item.left + item.width >= 0.8 * stage.width);
+  const sides = atRight ? (["left", "right"] as const) : (["right", "left"] as const);
+  return sides.find(fits) ?? "inside";
+}
+
+/** Pixels for the tag of `item` on that side. On the button it has what is
+ * free right of the words, which are centred and `words` wide: null when
+ * that can't be known. */
+export function columnRoom(stage: Size, item: Box, side: ColumnSide, words: number | null): number | null {
+  if (side === "right") return stage.width - item.left - item.width - 2 * TAG_GAP;
+  if (side === "left") return item.left - 2 * TAG_GAP;
+  return words === null ? null : (item.width - words) / 2 - 2 * TAG_GAP;
+}
+
+/** What a column's tag shows in `room` pixels: the scene's name (the caller
+ * cuts it), only its marks and the arrow, only the arrow, or null for no tag.
+ * `least`, `marked`, `arrow`: how wide these three are. `room` is null where a
+ * player can't tell how wide the words are: only the arrow then, so that the
+ * menu can still be opened on the stage. */
+export function tagShows(room: number | null, { least, marked, arrow }: { least: number; marked: number; arrow: number }): "name" | "marks" | "arrow" | null {
+  if (room === null) return "arrow";
+  if (room >= least) return "name";
+  if (room >= marked) return "marks";
+  return room >= arrow ? "arrow" : null;
+}
+
+/** Fewest letters and digits of a scene's name worth showing. */
+const LEAST_LETTERS = 6;
+
+/** The shortest cut of `name` that a tag shows. */
+export function leastName(name: string): string {
+  const letters = Array.from(name);
+  for (let count = LEAST_LETTERS; count < letters.length - 1; count += 1) {
+    const kept = trimCut(letters.slice(0, count).join(""));
+    if ((kept.match(/[\p{L}\p{N}]/gu)?.length ?? 0) >= LEAST_LETTERS) return `${kept}…`;
+  }
+  return name;
+}
+
 /** The hint of an empty stage while answers are on it: in the middle of the
  * free strip over or under all of `taken`: the taller strip first, the one
- * under them when both are as tall. Null: it fits in neither. */
+ * under them when both are as tall. Null: it fits in neither, or nothing has a
+ * size yet. */
 export function hintPlace(stage: Size, hint: Size, taken: Box[]): Spot | null {
+  if (taken.length === 0) return null;
   const top = Math.min(...taken.map((box) => box.top));
   const bottom = Math.max(...taken.map((box) => box.top + box.height));
   const left = (stage.width - hint.width) / 2;
@@ -93,6 +157,17 @@ export function hintPlace(stage: Size, hint: Size, taken: Box[]): Spot | null {
   return freeSpot(stage, hint, spots, taken);
 }
 
+/** `kept` without the space, comma or dash that would hang before a "…". */
+function trimCut(kept: string): string {
+  for (;;) {
+    let shorter = kept.trimEnd().replace(/[,，、—–]+$/u, "");
+    // A hyphen inside a word stays.
+    if (/(?:^|\s)-$/u.test(shorter)) shorter = shorter.slice(0, -1);
+    if (shorter === kept) return kept;
+    kept = shorter;
+  }
+}
+
 /** `text` in at most `max` pixels, cut with "…" as the player cuts a title in
  * a save slot (`cut_words` in vn-player's `slot_list.rs`): no space, comma or
  * dash hangs before the "…". */
@@ -103,11 +178,5 @@ export function cutWords(text: string, max: number, width: (text: string) => num
     if (width(`${kept}${letter}…`) > max) break;
     kept += letter;
   }
-  for (;;) {
-    let shorter = kept.trimEnd().replace(/[,，、—–]+$/u, "");
-    // A hyphen inside a word stays.
-    if (/(?:^|\s)-$/u.test(shorter)) shorter = shorter.slice(0, -1);
-    if (shorter === kept) return `${kept}…`;
-    kept = shorter;
-  }
+  return `${trimCut(kept)}…`;
 }
