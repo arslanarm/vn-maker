@@ -471,6 +471,18 @@
           "markdownDescription": "Enables the validate_project command without any pre-configured scope."
         },
         {
+          "description": "Enables the window_close_heard command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-window-close-heard",
+          "markdownDescription": "Enables the window_close_heard command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the window_close_watch command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-window-close-watch",
+          "markdownDescription": "Enables the window_close_watch command without any pre-configured scope."
+        },
+        {
           "description": "Enables the window_restart command without any pre-configured scope.",
           "type": "string",
           "const": "allow-window-restart",
@@ -481,6 +493,12 @@
           "type": "string",
           "const": "allow-window-restarted",
           "markdownDescription": "Enables the window_restarted command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the window_show command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-window-show",
+          "markdownDescription": "Enables the window_show command without any pre-configured scope."
         },
         {
           "description": "Denies the animation_frame command without any pre-configured scope.",
@@ -777,6 +795,18 @@
           "markdownDescription": "Denies the validate_project command without any pre-configured scope."
         },
         {
+          "description": "Denies the window_close_heard command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-window-close-heard",
+          "markdownDescription": "Denies the window_close_heard command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the window_close_watch command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-window-close-watch",
+          "markdownDescription": "Denies the window_close_watch command without any pre-configured scope."
+        },
+        {
           "description": "Denies the window_restart command without any pre-configured scope.",
           "type": "string",
           "const": "deny-window-restart",
@@ -787,6 +817,12 @@
           "type": "string",
           "const": "deny-window-restarted",
           "markdownDescription": "Denies the window_restarted command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the window_show command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-window-show",
+          "markdownDescription": "Denies the window_show command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",
