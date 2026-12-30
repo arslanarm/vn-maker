@@ -61,6 +61,42 @@ test("a burst of edits asks for each card once", async ({ page }) => {
   expect((await drawn(page)) - before).toBe(10);
 });
 
+/** A slow machine: the cards' wait after the last edit runs out while the new
+ * preview page is still coming in. The page before it is not asked then: its
+ * pictures would be thrown away and drawn again. */
+test("a burst of edits asks for each card once on a slow machine too", async ({ page }) => {
+  await page.setViewportSize(wide);
+  await openDemo(page, "Screens");
+  await expect(page.locator('.v2-screen-thumb[data-still="1"]')).toHaveCount(10);
+  const cards = await page.locator(".v2-screen-thumb img").evaluateAll((images) => images.map((image) => image.getAttribute("src")));
+  const before = (await log(page)).length;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  for (let i = 0; i < 8; i += 1) await setTitleColour(page, `#10203${i}`);
+  // Every card ends with a new picture, and each was drawn once, with the last edit.
+  await expect
+    .poll(() => page.locator(".v2-screen-thumb img").evaluateAll((images, old) => images.filter((image) => !old.includes(image.getAttribute("src"))).length, cards))
+    .toBe(10);
+  const asked = (await log(page)).slice(before).filter((entry) => !entry.unchanged);
+  expect(asked.map((entry) => entry.title)).toEqual(Array(10).fill("#102037"));
+  expect(new Set(asked.map((entry) => entry.screen)).size).toBe(10);
+});
+
+const PAGE = /mock-player\/index\.html\?.*\bscreen=title\b/;
+const SILENT = "<!doctype html><title>silent</title>";
+
+test("when the new preview page never answers, the one that stays draws the cards", async ({ page }) => {
+  await page.setViewportSize(wide);
+  await openDemo(page, "Screens");
+  await expect(page.locator('.v2-screen-thumb[data-still="1"]')).toHaveCount(10);
+  await page.route(PAGE, (route) => route.fulfill({ contentType: "text/html", body: SILENT }));
+  const old = await picture(page, "title");
+  await setTitleColour(page, "#123456");
+  await expect(page.locator('iframe[title="player-preview-next"]')).toHaveCount(1);
+  await expect.poll(() => picture(page, "title"), { timeout: 20_000 }).not.toBe(old);
+  expect((await log(page)).filter((entry) => entry.screen === "title").at(-1)?.title).toBe("#123456");
+});
+
 test("hover and keyboard focus show the card's own picture larger, never over the card", async ({ page }) => {
   await openDemo(page, "Screens");
   const preview = page.getByTestId("screen-hover-preview");

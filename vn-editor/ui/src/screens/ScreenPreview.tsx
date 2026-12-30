@@ -9,7 +9,7 @@ import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import { useGameFrame } from "../visual/gameFrame";
 import { GAME_WINDOWS, type GameWindowId } from "../visual/gameWindow";
 import { VisualEditOverlay } from "../visual/VisualEditOverlay";
-import { connectStills, disconnectStills } from "../visual/stills";
+import { connectStills, disconnectStills, stills } from "../visual/stills";
 import { buildVisualQuery, VISUAL_QUERY_CAPABILITY } from "../visual/protocol";
 import { creditsEntryCount, creditsPartOfOwner, helpPreviewSection, helpSectionIndex, itemIndex, splashEntryIndex } from "../scene/helpRow";
 import { optionsTabCount, optionsTabIndex } from "../scene/optionsTabs";
@@ -217,6 +217,7 @@ export function ScreenPreview({
     incoming.current = null;
     patience.current = INCOMING_GIVE_UP_MS;
     disconnectStills(frameRef);
+    stills.release();
     loadedUrl.current = next.url;
     built.current = next.built;
     swap.current = next.swap;
@@ -236,7 +237,10 @@ export function ScreenPreview({
     if (next !== incoming.current) return;
     incoming.current = null;
     setNextUrl("");
-    if (lookRef.current || next.base !== latest.current.base) return;
+    if (next.base !== latest.current.base) return;
+    // The one on the stage draws the cards until a page does come in.
+    stills.release();
+    if (lookRef.current) return;
     patience.current *= 2;
     loadedBase.current = null;
     setReloadTick((tick) => tick + 1);
@@ -315,7 +319,10 @@ export function ScreenPreview({
   }, [giveUp, nextUrl]);
 
   useEffect(() => {
-    if (!snapshot || !startScene) return;
+    if (!snapshot || !startScene) {
+      stills.release();
+      return;
+    }
     const plan = screenPreviewPlan({
       loadedBase: loadedBase.current,
       base,
@@ -329,7 +336,14 @@ export function ScreenPreview({
       }),
     });
     // The swap effect below sends the tried style to the same player.
-    if (plan === "swap") return;
+    if (plan === "swap") {
+      // An edit taken back before its page was asked for: the player stays.
+      if (!incoming.current && loadedUrl.current === urlRef.current) stills.release();
+      return;
+    }
+    // The player on the stage will be replaced: the cards wait for the new one.
+    // After a page that never came in they do not, or they might wait for good.
+    if (patience.current === INCOMING_GIVE_UP_MS) stills.hold();
     const seq = generation.current + 1;
     generation.current = seq;
     let cancelled = false;
@@ -376,7 +390,9 @@ export function ScreenPreview({
           setNextUrl("");
           setUrl(address);
         } catch (err) {
-          if (!cancelled) setError(err);
+          if (cancelled) return;
+          setError(err);
+          stills.release();
         }
       })();
     });
@@ -421,7 +437,10 @@ export function ScreenPreview({
     if (loadedUrl.current === url) frameRef.current?.contentWindow?.postMessage({ type: "preview_capabilities_request" }, "*");
     return () => window.removeEventListener("message", onMessage);
   }, [url]);
-  useEffect(() => () => disconnectStills(frameRef), []);
+  useEffect(() => () => {
+    disconnectStills(frameRef);
+    stills.release();
+  }, []);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -544,6 +563,8 @@ export function ScreenPreview({
               loadedUrl.current = url;
               // Whoever the cards were asking is gone with its page.
               disconnectStills(frameRef);
+              // Out of date already: the cards go on waiting for the next one.
+              if (loadedBase.current === base) stills.release();
               // It may have said what it can do before it finished loading.
               frameRef.current?.contentWindow?.postMessage({ type: "preview_capabilities_request" }, "*");
             }}
