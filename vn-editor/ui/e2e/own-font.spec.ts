@@ -75,6 +75,17 @@ test("a font goes in with its licence, in one Undo step, and the next role is no
   await page.keyboard.press("Control+Shift+z");
   await expect.poll(() => fonts(page)).toEqual({ ...before, dialogue: MINE });
 
+  // The font in use is in sight, not under the button at the end of the menu.
+  await page.setViewportSize({ width: 1280, height: 480 });
+  const lines = await linesMenu(page);
+  const used = lines.locator(`[data-font-option="${MINE.path}"]`);
+  await expect(used).toHaveAttribute("aria-pressed", "true");
+  const [entry, end] = [await used.boundingBox(), await lines.getByTestId("font-menu-add").boundingBox()];
+  expect(entry!.y + entry!.height).toBeLessThanOrEqual(end!.y);
+  expect(end!.y + end!.height).toBeLessThanOrEqual(480);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1280, height: 720 });
+
   const names = await namesMenu(page);
   await expect(names.getByTestId("font-menu-for")).toHaveText("For all names");
   await expect(names.locator('[data-font-option="built-in"]')).toContainText("Same as lines");

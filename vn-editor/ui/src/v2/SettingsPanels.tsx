@@ -215,6 +215,13 @@ export function FontPicker({
     return ownPath && !paths.includes(ownPath) ? [ownPath, ...paths] : paths;
   }, [assets, ownPath]);
 
+  // A long list opens at the font in use, not with it under the edge.
+  useEffect(() => {
+    if (!open) return;
+    const used = menuRef.current?.querySelectorAll<HTMLElement>(".v2-font-choice.active");
+    used?.[used.length - 1]?.scrollIntoView({ block: "nearest" });
+  }, [open]);
+
   // Every font the menu shows, by its file, only while the menu is open.
   useEffect(() => {
     if (!open) return;
@@ -301,7 +308,7 @@ export function FontPicker({
     if (rect) {
       setPos({
         left: Math.max(8, (panel?.left ?? rect.left) - 328),
-        top: Math.max(8, Math.min(rect.top - 80, window.innerHeight - 428)),
+        top: Math.max(8, Math.min(rect.top - 80, window.innerHeight - 568)),
       });
     }
     setOpen((current) => !current);
