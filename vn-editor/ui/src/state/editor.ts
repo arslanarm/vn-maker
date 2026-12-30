@@ -74,7 +74,16 @@ export type SceneView = "editor" | "graph";
 export type NoticeTone = "info" | "error";
 
 export const RECOVERY_FIRST_DELAY_MS = 2000;
-export const RECOVERY_INTERVAL_MS = 10000;
+/** A crash takes the edits since the last copy with it, so not much longer. */
+export const RECOVERY_INTERVAL_MS = 2000;
+/** The copy of a big project (hundreds of scenes) takes long enough to feel.
+ * Then copies are rarer, `RECOVERY_REST` times as long as the last one took,
+ * and wait for a pause in the edits. Neither lasts longer than
+ * `RECOVERY_LONGEST_WAIT_MS`. */
+export const RECOVERY_SLOW_MS = 60;
+export const RECOVERY_REST = 30;
+export const RECOVERY_PAUSE_MS = 500;
+export const RECOVERY_LONGEST_WAIT_MS = 10000;
 
 export interface RecoveryPromptState {
   savedAtMs: number;
@@ -122,6 +131,8 @@ export interface EditorState {
   visualSelectedPlace: { fields: string[]; anchor: string } | null;
   /// Non-null while the crash-recovery Restore/Discard prompt blocks editing.
   recoveryPrompt: RecoveryPromptState | null;
+  /// The page is here again after a crash; `restored`: with its unsaved changes.
+  windowRestarted: { restored: boolean } | null;
   saving: boolean;
   /// Set by a blocking modal (e.g. the recovery prompt): disables editing history.
   editingBlocked: boolean;
@@ -198,6 +209,8 @@ export interface EditorState {
   joinNextEdit(): void;
   flushRecovery(): Promise<void>;
   restoreRecovery(): void;
+  /** After a crash of the page: opens the project it had, with its edits. */
+  reopenAfterRestart(): Promise<void>;
   discardRecovery(): Promise<void>;
   selectScene(id: string): void;
   openSceneInEditor(id: string): void;
@@ -405,9 +418,13 @@ export function createEditorStore(api: EditorApi) {
     let recoveryNoticeShown = false;
     let recoveryFailed = false;
     let recoveryNeedsEditAfterFailure = false;
+    let recoveryTook = 0;
+    let lastEditAt = 0;
+    let recoveryDueAt: number | null = null;
     let projectGeneration = 0;
+    let restarting: { restored: boolean } | null = null;
     const refsEqual = (a: SnapshotSlices, b: SnapshotSlices) =>
-      a.project === b.project && a.theme === b.theme && a.screens === b.screens;
+      a.project === b.project && a.theme === b.theme && a.screens === b.screens && a.credits?.text === b.credits?.text;
     const clearRecoveryTimer = () => {
       if (recoveryTimer) {
         clearTimeout(recoveryTimer);
@@ -420,6 +437,8 @@ export function createEditorStore(api: EditorApi) {
       recoveryInFlight = null;
       recoveryFailed = false;
       recoveryNeedsEditAfterFailure = false;
+      recoveryTook = 0;
+      recoveryDueAt = null;
     };
     const scheduleRecovery = (delayMs: number) => {
       clearRecoveryTimer();
@@ -442,10 +461,13 @@ export function createEditorStore(api: EditorApi) {
         project: slices.project,
         theme: slices.theme,
         screens: slices.screens,
+        ...(slices.credits && slices.credits.text !== savedBaseline?.credits?.text ? { credits: slices.credits } : {}),
       };
       const write = (async () => {
         try {
+          const started = Date.now();
           await state.api.recoveryWrite(request);
+          recoveryTook = Date.now() - started;
           recoveryWritten = slices;
           recoveryFailed = false;
           recoveryNeedsEditAfterFailure = false;
@@ -469,10 +491,17 @@ export function createEditorStore(api: EditorApi) {
         scheduleRecovery(1000);
         return;
       }
+      const now = Date.now();
+      recoveryDueAt ??= now;
+      if (recoveryTook > RECOVERY_SLOW_MS && now - lastEditAt < RECOVERY_PAUSE_MS && now - recoveryDueAt < RECOVERY_LONGEST_WAIT_MS) {
+        scheduleRecovery(RECOVERY_PAUSE_MS);
+        return;
+      }
+      recoveryDueAt = null;
       await performRecoveryWrite();
       const after = get();
       if (after.snapshot && after.dirty && !after.recoveryPrompt) {
-        scheduleRecovery(RECOVERY_INTERVAL_MS);
+        scheduleRecovery(Math.min(RECOVERY_LONGEST_WAIT_MS, Math.max(RECOVERY_INTERVAL_MS, recoveryTook * RECOVERY_REST)));
       }
     }
     const syncRecoveryAfterEdit = () => {
@@ -484,6 +513,7 @@ export function createEditorStore(api: EditorApi) {
         return;
       }
       recoveryNeedsEditAfterFailure = false;
+      lastEditAt = Date.now();
       if (!recoveryTimer) scheduleRecovery(RECOVERY_FIRST_DELAY_MS);
     };
     const clearRecoveryCopy = async () => {
@@ -516,6 +546,7 @@ export function createEditorStore(api: EditorApi) {
         project: result.recovery.snapshot.project,
         theme: result.recovery.snapshot.theme,
         screens: result.recovery.snapshot.screens,
+        ...(result.recovery.snapshot.credits ? { credits: result.recovery.snapshot.credits } : {}),
       };
       const disk = sliceOf(state.snapshot);
       if (slicesEqual(disk, recovered)) {
@@ -536,6 +567,11 @@ export function createEditorStore(api: EditorApi) {
           otherPid: result.other_pid ?? null,
         },
       });
+      // Edits this very editor kept a moment ago: nothing to ask about.
+      if (restarting && result.own && !result.disk_changed) {
+        get().restoreRecovery();
+        restarting.restored = true;
+      }
     }
     const tutorialLocale = () => getLocale();
     const tutorialActive = () => {
@@ -611,6 +647,7 @@ export function createEditorStore(api: EditorApi) {
     historyRevision: 0,
     visualEditMode: false,
     visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualOptionsTab: 0, visualSelectedPlace: null,
+    windowRestarted: null,
     recoveryPrompt: null,
     saving: false,
     editingBlocked: false,
@@ -948,6 +985,7 @@ export function createEditorStore(api: EditorApi) {
           project: recovered.project,
           theme: recovered.theme,
           screens: recovered.screens,
+          ...(recovered.credits ? { credits: recovered.credits } : {}),
         },
         screens: recovered.screens,
         sceneId: clampSceneId(recovered.project, state.sceneId),
@@ -968,6 +1006,17 @@ export function createEditorStore(api: EditorApi) {
       });
       scheduleRecovery(RECOVERY_FIRST_DELAY_MS);
       scheduleValidation(get);
+    },
+    async reopenAfterRestart() {
+      const restart = await api.windowRestarted().catch(() => null);
+      if (!restart) return;
+      const mine = { restored: false };
+      if (restart.project_path) {
+        restarting = mine;
+        await get().openPath(restart.project_path);
+        restarting = null;
+      }
+      set({ windowRestarted: mine });
     },
     async discardRecovery() {
       const prompt = get().recoveryPrompt;

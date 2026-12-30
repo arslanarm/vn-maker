@@ -3920,6 +3920,7 @@ name = "vn-editor"
 version = "0.1.0"
 dependencies = [
  "image",
+ "libc",
  "serde",
  "serde_json",
  "tauri",
@@ -3927,6 +3928,8 @@ dependencies = [
  "tauri-plugin-dialog",
  "vn-core",
  "vn-export",
+ "webkit2gtk",
+ "webview2-com",
 ]
 
 [[package]]

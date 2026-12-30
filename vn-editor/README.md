@@ -43,6 +43,15 @@ Wayland display.`, often on NVIDIA) and does nothing on X11. Set your own value
 (e.g. `WEBKIT_DISABLE_DMABUF_RENDERER=0`) to override it. If the window still
 fails on Wayland, run through XWayland with `GDK_BACKEND=x11`.
 
+## When the editor's page crashes
+
+The host loads the page again, opens the project and brings back the unsaved
+edits; the third crash within two minutes asks what to do instead
+(`src-tauri/src/page_crash.rs`). On Linux the editor and its web processes leave
+no crash reports (apport, systemd-coredump) by default, because the window stays
+frozen while the system collects one. To look into a crash, start the editor with
+`VN_EDITOR_CORE_DUMPS=1`. Programs the editor opens keep the system's setting.
+
 Browser mock (QA): see `how-to-run` → Editor (`npm run dev`, `npm run build:mock`,
 `SWARM_PORT_BASE=... npm run e2e`).
 
