@@ -179,7 +179,15 @@ test("the tutorial's Show me takes hold of the quick menu itself (8)", async ({ 
   await page.getByTestId("welcome-start-tutorial").click();
   await page.getByTestId("tutorial-step-move_quick_bar").getByRole("button").first().click();
   await page.getByTestId("tutorial-show-move_quick_bar").click();
-  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.inline");
+  const selected = page.getByTestId("visual-outline-selected");
+  await expect(selected).toHaveAttribute("data-visual-element-id", "game.quick.inline");
+  // A plain click on one of its buttons still chooses that button.
+  const player = page.locator('iframe[title="player-preview"]');
+  await expect(player).toHaveAttribute("src", /screen=game/);
+  await expect(player).toHaveAttribute("data-preview-ready", "1");
+  const box = (await page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-quick-button="auto"]').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(selected).toHaveAttribute("data-visual-element-id", "game.quick.button.auto");
 });
 
 for (const { locale, words } of [

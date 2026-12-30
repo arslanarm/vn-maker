@@ -793,7 +793,8 @@ export function VisualEditOverlay({
         <DragHandles
           active={active}
           paused={paused}
-          clickThrough={selected.element.id === "options.tabs"}
+          // A plain click on the selected quick menu chooses the button under it.
+          clickThrough={selected.element.id === "options.tabs" || selected.element.id === "game.quick.inline"}
           element={selected.element}
           hit={selected.hit}
           layout={layout}
