@@ -92,6 +92,59 @@ export function closeWhenPageMoves(opener: HTMLElement | null, close: () => void
   });
 }
 
+/** How near an edge of the page something carried makes it scroll, in px. */
+const EDGE = 48;
+/** The fastest it scrolls, at the edge itself and past it, in px a second. */
+const EDGE_SPEED = 900;
+
+/** Which edges scroll the page: not the one the drag began at, until it has
+ * been away from it. A tile taken near the bottom goes up, not down. */
+export interface EdgesArmed {
+  top: boolean;
+  bottom: boolean;
+}
+
+export function armEdges(before: EdgesArmed, y: number, span: Span): EdgesArmed {
+  return {
+    top: before.top || y >= span.top + EDGE || y < span.top,
+    bottom: before.bottom || y <= span.bottom - EDGE || y > span.bottom,
+  };
+}
+
+/** How fast something carried at height `y` scrolls the page, in px a second. */
+export function edgeSpeed(y: number, span: Span, armed: EdgesArmed): number {
+  const speed = (into: number) => Math.round(EDGE_SPEED * Math.min(1, into / EDGE));
+  if (armed.top && y < span.top + EDGE) return -speed(span.top + EDGE - y);
+  if (armed.bottom && y > span.bottom - EDGE) return speed(y - (span.bottom - EDGE));
+  return 0;
+}
+
+/** Scroll the page while something is carried at its top or bottom edge, for as
+ * long as it is held there. `at` tells its height in the window, or null when
+ * nothing is carried. Returns how to stop. */
+export function scrollAtEdges(at: () => number | null): () => void {
+  let armed: EdgesArmed = { top: false, bottom: false };
+  let last = performance.now();
+  let rest = 0;
+  let frame = requestAnimationFrame(function step(now) {
+    frame = requestAnimationFrame(step);
+    const y = at();
+    const span = pageSpan();
+    const page = pageElement();
+    const passed = Math.min(50, now - last) / 1000;
+    last = now;
+    if (y === null || !span || !page) return;
+    armed = armEdges(armed, y, span);
+    const speed = edgeSpeed(y, span, armed);
+    // Whole pixels: the page drops the parts of one, and they add up.
+    rest = speed === 0 ? 0 : rest + speed * passed;
+    const by = Math.trunc(rest);
+    rest -= by;
+    if (by !== 0) page.scrollTop += by;
+  });
+  return () => cancelAnimationFrame(frame);
+}
+
 /** While something is dragged and the page scrolls, the pointer rests but what
  * is under it changes: tell the drag, as if the pointer had moved. */
 export function usePageMovesDrags(): void {

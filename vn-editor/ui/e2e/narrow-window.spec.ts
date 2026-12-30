@@ -3,8 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 // Windows up to 900 px wide: one column that scrolls as a whole (#b62xj78i).
 
 const TEXT = {
-  en: { open: "Open demo project", sections: ["Scenes", "Map", "Screens", "Library", "Project", "Problems"] },
-  ru: { open: "Открыть демо-проект", sections: ["Сцены", "Карта", "Экраны", "Библиотека", "Проект", "Проблемы"] },
+  en: { open: "Open demo project", characters: "Characters", sections: ["Scenes", "Map", "Screens", "Library", "Project", "Problems"] },
+  ru: { open: "Открыть демо-проект", characters: "Персонажи", sections: ["Сцены", "Карта", "Экраны", "Библиотека", "Проект", "Проблемы"] },
 } as const;
 type Locale = keyof typeof TEXT;
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };
@@ -295,6 +295,42 @@ for (const locale of LOCALES) {
       await expect.poll(async () => (await moved()).y).not.toBe(before.y);
       expect((await moved()).x).toBeCloseTo(before.x + 40 / stage.width, 2);
       expect((await moved()).y).toBeCloseTo(before.y + (60 - 40) / stage.height, 2);
+    });
+  }
+}
+
+for (const locale of LOCALES) {
+  for (const size of SIZES) {
+    test(`a tile from the shelf scrolls the page to the stage and stands where it was let go at ${size.width}×${size.height} (${locale})`, async ({ page }) => {
+      await openDemo(page, locale, size);
+      await sceneToEdit(page);
+      // The stage is out of view, all but its lower edge.
+      await page.locator(".stage-panel").getByRole("radio", { name: TEXT[locale].characters }).click();
+      await scrollTo(page, 5000);
+      const top = await scrolled(page);
+      const span = await pageSpan(page);
+      const tile = (await page.locator('[data-shelf-item^="character:"]').first().boundingBox())!;
+      expect(tile.y).toBeGreaterThan(span.top);
+      await page.mouse.move(tile.x + tile.width / 2, tile.y + tile.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(tile.x + tile.width / 2 + 10, tile.y + tile.height / 2 + 10);
+      const x = size.width * 0.7;
+      // Held at the top edge, at rest: the page goes on to its beginning.
+      await page.mouse.move(x, span.top + 60, { steps: 4 });
+      await page.mouse.move(x, span.top + 10);
+      await expect.poll(() => scrolled(page), { timeout: 10_000 }).toBe(0);
+      expect(top).toBeGreaterThan(100);
+      // Over the bar the stage is not under the pointer: nothing to let go on.
+      await page.mouse.move(x, span.top - 20);
+      await expect(page.getByTestId("stage-drop-character")).toHaveCount(0);
+      const stage = (await page.getByTestId("story-stage").boundingBox())!;
+      await page.mouse.move(x, stage.y + stage.height / 2);
+      const shown = page.getByTestId("stage-drop-character");
+      await expect(shown).toBeVisible();
+      await page.mouse.up();
+      const stands = async () => (await sceneSteps(page)).find((step) => step.type === "show")?.position;
+      await expect.poll(stands).toBeTruthy();
+      expect((await stands()).x).toBeCloseTo((x - stage.x) / stage.width, 2);
     });
   }
 }
