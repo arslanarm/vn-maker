@@ -1,0 +1,204 @@
+// #e9htg3ve: the editor's own words on the stage never lie over an answer or
+// over each other: the name of the framed answer, where each answer leads, and
+// the hint of a stage without a background.
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+type Lang = "en" | "ru";
+type Win = { __VN_EDITOR_STORE__: { getState: () => any } };
+type Setup = { css: string; answers: number; label?: string; condition?: boolean; empty?: boolean };
+type Rect = { x: number; y: number; width: number; height: number };
+
+const PAGE = /mock-player\/index\.html/;
+const words = {
+  en: { open: "Open demo project", answer: (n: number) => `Answer ${n}`, hidden: "hidden", hint: "Drag a picture here from the shelf", pictures: "Pictures", scene: "The long night on the old roof, before dawn" },
+  ru: { open: "Открыть демо-проект", answer: (n: number) => `Ответ ${n}`, hidden: "скрыт", hint: "Перетащите сюда картинку с полки", pictures: "Картинки", scene: "Долгая ночь на старой крыше, перед рассветом" },
+} as const;
+const LONG = {
+  en: "Tell her everything that happened that night on the old roof and ask her not to say a word about it to anyone",
+  ru: "Рассказать ей всё, что случилось той ночью на старой крыше, и попросить её никому об этом не говорить",
+} as const;
+
+/** Where the player draws the answers, as themes place them. */
+const row = (top: string) => `left: 4% !important; right: 4% !important; top: ${top} !important; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 1vw;`;
+const column = (left: string, right: string, top: string) => `left: ${left} !important; right: ${right} !important; top: ${top} !important;`;
+
+async function open(page: Page, lang: Lang, setup: Setup) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.route(PAGE, async (route) => {
+    const response = await route.fetch();
+    const css = `<style>#still-stage .still-choices { ${setup.css} }</style>`;
+    await route.fulfill({ response, body: (await response.text()).replace("</head>", `${css}</head>`) });
+  });
+  await page.addInitScript((locale) => localStorage.setItem("vn-editor-locale", locale), lang);
+  await page.goto("/");
+  await page.getByRole("button", { name: words[lang].open }).click();
+  await page.waitForFunction(() => Boolean((window as unknown as Win).__VN_EDITOR_STORE__?.getState().sceneId));
+  await page.evaluate(({ setup, scene }) => {
+    const state = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
+    state.selectScene("rooftop");
+    state.mutateProject((project: any) => {
+      const condition = setup.condition ? { condition: { all: [{ variable: "found_key", op: "eq", value: true }] } } : {};
+      const options = Array.from({ length: setup.answers }, (_, at) => ({ label: setup.label ?? `Answer no. ${at + 1}`, then: { goto: "hallway" }, ...(at === 1 ? condition : {}) }));
+      const steps = [
+        ...(setup.empty ? [] : project.scenes.rooftop.steps.filter((step: any) => step.type === "background")),
+        { type: "line", id: "one", text: "One two three" },
+        { type: "choice", id: "pick", options },
+      ];
+      const variables = [...(project.meta.variables ?? []), { id: "found_key", name: "Key", kind: "bool", default: false }];
+      return {
+        ...project,
+        meta: { ...project.meta, variables },
+        scenes: { ...project.scenes, hallway: { ...project.scenes.hallway, title: scene }, rooftop: { ...project.scenes.rooftop, steps, exit: { type: "end" } } },
+      };
+    });
+  }, { setup, scene: words[lang].scene });
+  await expect(page.locator('[data-testid^="moment-col-"]')).toHaveCount(2);
+}
+
+async function openChoice(page: Page, count: number) {
+  await page.getByTestId("moment-1").click();
+  await expect(page.locator('[data-stage-item^="game.choice."]')).toHaveCount(count, { timeout: 15_000 });
+}
+
+const button = (page: Page, index: number) => page.locator(`[data-stage-item="game.choice.${index}"]`);
+const destination = (page: Page, index: number) => page.getByTestId(`stage-destination-${index}`).locator(".stage-destination-button");
+const name = (page: Page) => page.getByTestId("stage-selected").locator(".stage-tag");
+const box = async (it: Locator): Promise<Rect> => (await it.boundingBox())!;
+
+const overlap = (a: Rect, b: Rect) =>
+  a.x + a.width > b.x + 0.6 && b.x + b.width > a.x + 0.6 && a.y + a.height > b.y + 0.6 && b.y + b.height > a.y + 0.6;
+
+/** Frames the answer without opening its words. */
+async function frame(page: Page, index: number) {
+  await button(page, index).focus();
+  await expect(page.getByTestId("stage-selected")).toHaveAttribute("data-stage-id", `game.choice.${index}`);
+}
+
+/** All tags are on the stage, clear of every answer and of each other. */
+async function expectClear(page: Page, count: number, tags: Locator[]) {
+  const stage = await box(page.getByTestId("story-stage"));
+  const answers = await Promise.all(Array.from({ length: count }, (_, at) => box(button(page, at))));
+  const placed = await Promise.all(tags.map(box));
+  placed.forEach((tag, at) => {
+    expect(tag.x, `tag ${at}`).toBeGreaterThanOrEqual(stage.x - 0.6);
+    expect(tag.y, `tag ${at}`).toBeGreaterThanOrEqual(stage.y - 0.6);
+    expect(tag.x + tag.width, `tag ${at}`).toBeLessThanOrEqual(stage.x + stage.width + 0.6);
+    expect(tag.y + tag.height, `tag ${at}`).toBeLessThanOrEqual(stage.y + stage.height + 0.6);
+    answers.forEach((answer, other) => expect(overlap(tag, answer), `tag ${at} over answer ${other}`).toBe(false));
+    placed.slice(at + 1).forEach((other, next) => expect(overlap(tag, other), `tag ${at} over tag ${at + 1 + next}`).toBe(false));
+  });
+  return { answers, placed };
+}
+
+for (const lang of ["en", "ru"] as const) {
+  const w = words[lang];
+
+  for (const count of [2, 3, 4]) {
+    test(`${lang}: in a row of ${count} each tag is under its own button, no wider than it`, async ({ page }) => {
+      await open(page, lang, { css: row("40%"), answers: count, condition: true });
+      await openChoice(page, count);
+      const tags = Array.from({ length: count }, (_, at) => destination(page, at));
+      for (let at = 0; at < count; at += 1) {
+        await frame(page, at);
+        await expect(name(page)).toHaveText(w.answer(at + 1));
+        await expect(name(page)).toBeVisible();
+        const { answers, placed } = await expectClear(page, count, [...tags, name(page)]);
+        expect(placed[at].width).toBeLessThanOrEqual(answers[at].width + 0.6);
+        expect(placed[at].x + placed[at].width / 2).toBeCloseTo(answers[at].x + answers[at].width / 2, 0);
+        expect(placed[at].y - answers[at].y - answers[at].height).toBeCloseTo(4, 0);
+      }
+      // The arrow stays; a name that does not fit is cut, and the tooltip has it all.
+      for (const [at, tag] of tags.entries()) {
+        const shown = (await tag.locator("span").last().textContent())!;
+        expect(shown.startsWith("→ ")).toBe(true);
+        expect(shown === `→ ${w.scene}` || /[^\s,—–]…$/u.test(shown), shown).toBe(true);
+        if (shown.endsWith("…") || at === 1) await expect(tag).toHaveAttribute("title", new RegExp(`→ ${w.scene}$`));
+        expect(await tag.locator("span").last().evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+      }
+      await expect(page.getByTestId("stage-answer-hidden-if-1")).toContainText(w.hidden);
+    });
+  }
+
+  for (const low of [false, true]) {
+    test(`${lang}: in a row at the ${low ? "bottom" : "top"} the name is on the far side of its tag`, async ({ page }) => {
+      await open(page, lang, { css: row(low ? "85%" : "1%"), answers: 3 });
+      await openChoice(page, 3);
+      const tags = [0, 1, 2].map((at) => destination(page, at));
+      await frame(page, 1);
+      const { answers, placed } = await expectClear(page, 3, [...tags, name(page)]);
+      if (low) {
+        expect(placed[1].y).toBeLessThan(answers[1].y);
+        expect(placed[3].y).toBeLessThan(placed[1].y);
+      } else {
+        expect(placed[1].y).toBeGreaterThan(answers[1].y);
+        expect(placed[3].y).toBeGreaterThan(placed[1].y);
+      }
+    });
+  }
+
+  for (const [side, right] of [["right", "20%"], ["left", "26%"]] as const) {
+    test(`${lang}: in a column at the top the name goes to the ${side}, where the tags are not`, async ({ page }) => {
+      await open(page, lang, { css: column("20%", right, "2%"), answers: 3 });
+      await openChoice(page, 3);
+      const tags = [0, 1, 2].map((at) => destination(page, at));
+      for (const at of [0, 1, 2]) {
+        await frame(page, at);
+        await expect(name(page)).toBeVisible();
+        const { answers, placed } = await expectClear(page, 3, [...tags, name(page)]);
+        if (at === 0 && side === "right") expect(placed[3].x).toBeGreaterThan(answers[0].x + answers[0].width);
+        if (at === 0 && side === "left") expect(placed[3].x + placed[3].width).toBeLessThan(answers[0].x);
+      }
+    });
+  }
+
+  test(`${lang}: the name is left out only when a column fills the stage's width at its top`, async ({ page }) => {
+    await open(page, lang, { css: column("0%", "0%", "1%"), answers: 10, label: LONG[lang] });
+    await openChoice(page, 10);
+    await frame(page, 0);
+    await expect(name(page)).toHaveAttribute("data-place", "none");
+    await expect(name(page)).toBeHidden();
+    // The frame still says which answer it is.
+    await expect(page.getByTestId("stage-selected")).toBeVisible();
+    // The moment without answers has its names as before.
+    await page.getByTestId("moment-0").click();
+    await page.locator('[data-stage-item="game.dialogue.text"]').focus();
+    await expect(name(page)).toBeVisible();
+  });
+
+  test(`${lang}: the hint of an empty stage keeps clear of the answers, and a picture can be dropped on one`, async ({ page }) => {
+    await open(page, lang, { css: column("20%", "20%", "12%"), answers: 3, empty: true });
+    const hint = page.getByTestId("stage-empty-hint");
+    // Without answers it is in the middle, as before.
+    await page.getByTestId("moment-0").click();
+    await expect(hint).toHaveText(w.hint);
+    const stage = await box(page.getByTestId("story-stage"));
+    const middle = await box(hint);
+    expect(middle.x + middle.width / 2 - stage.x).toBeCloseTo(stage.width / 2, 0);
+    expect((middle.y + middle.height / 2 - stage.y) / stage.height).toBeCloseTo(0.42, 2);
+    await openChoice(page, 3);
+    await expect(hint).toBeVisible();
+    await expect(hint).toHaveText(w.hint);
+    const { placed, answers } = await expectClear(page, 3, [0, 1, 2].map((at) => destination(page, at)).concat(hint));
+    expect(placed[3].y).toBeGreaterThan(answers[2].y + answers[2].height);
+    expect(placed[3].height).toBeCloseTo(middle.height, 0);
+
+    // Dropped right on an answer.
+    const shelf = page.getByTestId("stage-shelf");
+    await shelf.getByRole("radio", { name: w.pictures }).click();
+    const tile = await box(shelf.getByTestId("shelf-tile").first());
+    await page.mouse.move(tile.x + tile.width / 2, tile.y + tile.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(answers[1].x + 40, answers[1].y + 10, { steps: 6 });
+    await expect(page.getByTestId("stage-drop")).toBeVisible();
+    await page.mouse.up();
+    const backgrounds = () => page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().snapshot.project.scenes.rooftop.steps.filter((step: any) => step.type === "background").length);
+    await expect.poll(backgrounds).toBe(1);
+    await expect(hint).toHaveCount(0);
+  });
+
+  test(`${lang}: the hint is not shown where it does not fit whole`, async ({ page }) => {
+    await open(page, lang, { css: column("20%", "20%", "4%"), answers: 10, label: LONG[lang], empty: true });
+    await openChoice(page, 10);
+    await expect(page.getByTestId("stage-empty-hint")).toBeHidden();
+  });
+}
