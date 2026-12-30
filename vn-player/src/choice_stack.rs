@@ -5,7 +5,8 @@
 //! A button is as tall as its rows need. A column taller than the screen is
 //! brought back in steps, each only when the one before is not enough: the
 //! gaps shrink, then the room around the words, then the letters of all
-//! answers. Nothing is cut and no answer leaves the screen.
+//! answers. Nothing is cut and no answer leaves the screen. Answers that grew
+//! or shrank also keep `EDGE` from its top and bottom.
 use crate::layout::{Area, UiLayout};
 use vn_core::theme::{Choices, LayoutDirection};
 
@@ -15,6 +16,9 @@ pub const ROW_STEP: f32 = 1.25;
 /// of one, in theme pixels (as `MENU_MIN_GAP`).
 const LEAST_GAP: f64 = 6.0;
 const LEAST_PAD: f64 = 6.0;
+/// Room kept above and below the answers, in theme pixels. Not for those that
+/// fit the screen as the theme sizes them: they stay where every game has them.
+const EDGE: f64 = 24.0;
 /// Words this much taller than their button still count as inside it, in theme
 /// pixels: two rows of 26 on 58 take 58.5.
 const SLACK: f64 = 1.0;
@@ -54,6 +58,9 @@ pub fn fit(
         };
     }
     let columns = Columns::new(choices, layout, count);
+    // Decided at the size asked for: smaller letters may fit the usual button
+    // again, but the answers are no longer as the theme sizes them.
+    let mut kept_clear = None;
     loop {
         let rows = rows(size, columns.w);
         let tall = |index: usize| {
@@ -64,9 +71,10 @@ pub fn fit(
         };
         let words: Vec<f32> = (0..count).map(tall).collect();
         let last = size <= 1.0;
-        if let Some((heights, gap)) = columns.heights(choices, layout, &words, last) {
+        let edge = *kept_clear.get_or_insert_with(|| columns.edge(choices, layout, &words));
+        if let Some((heights, gap)) = columns.heights(choices, layout, &words, edge, last) {
             return ChoiceStack {
-                rects: columns.place(choices, layout, &heights, gap),
+                rects: columns.place(choices, layout, &heights, gap, edge),
                 size,
             };
         }
@@ -128,14 +136,33 @@ impl Columns {
         }
     }
 
+    /// Room to keep above and below the answers, in window pixels.
+    fn edge(&self, choices: &Choices, layout: &UiLayout, words: &[f32]) -> f32 {
+        let height = layout.h(choices.height);
+        let gaps = (words.len() as f32 - 1.0) * layout.h(choices.gap);
+        let total = if self.vertical {
+            words.len() as f32 * height + gaps
+        } else {
+            height
+        };
+        let grown = words.iter().any(|words| *words > height + layout.h(SLACK));
+        if !grown && total <= layout.area.h + EPSILON {
+            0.0
+        } else {
+            layout.h(EDGE).min(layout.area.h / 4.0)
+        }
+    }
+
     /// Button heights and the gap between them for words `words` tall, or
-    /// `None` when they don't fit the screen and the letters must be smaller.
+    /// `None` when they don't fit the screen less `edge` at the top and the
+    /// bottom, and the letters must be smaller.
     /// `last`: they can't be, so everything shrinks alike.
     fn heights(
         &self,
         choices: &Choices,
         layout: &UiLayout,
         words: &[f32],
+        edge: f32,
         last: bool,
     ) -> Option<(Vec<f32>, f32)> {
         let height = layout.h(choices.height);
@@ -160,7 +187,7 @@ impl Columns {
             gaps = 0.0;
         }
         let (all, least): (f32, f32) = (full.iter().sum(), tight.iter().sum());
-        let room = layout.area.h;
+        let room = layout.area.h - edge * 2.0;
         let least_gap = gap.min(layout.h(LEAST_GAP));
         let mut heights = full.clone();
         if all + gaps * gap > room + EPSILON {
@@ -186,7 +213,14 @@ impl Columns {
         Some((heights, gap))
     }
 
-    fn place(&self, choices: &Choices, layout: &UiLayout, heights: &[f32], gap: f32) -> Vec<Area> {
+    fn place(
+        &self,
+        choices: &Choices,
+        layout: &UiLayout,
+        heights: &[f32],
+        gap: f32,
+        edge: f32,
+    ) -> Vec<Area> {
         let area = layout.area;
         let total = if self.vertical {
             heights.iter().sum::<f32>() + (heights.len() - 1) as f32 * gap
@@ -194,7 +228,8 @@ impl Columns {
             heights[0]
         };
         let wanted = area.y + area.h * choices.position.y as f32 - total / 2.0;
-        let mut y = wanted.clamp(area.y, (area.y + area.h - total).max(area.y));
+        let top = area.y + edge;
+        let mut y = wanted.clamp(top, (area.y + area.h - edge - total).max(top));
         let mut rects = Vec::with_capacity(heights.len());
         for (x, h) in self.x.iter().zip(heights) {
             rects.push(Area {
@@ -280,6 +315,17 @@ mod tests {
             let beside = pair[1].x + 0.01 >= pair[0].x + pair[0].w;
             assert!(below || beside, "{pair:?}");
         }
+    }
+
+    fn clear_of_the_edges(stack: &ChoiceStack, layout: &UiLayout) {
+        inside(stack, layout);
+        let (first, last) = (stack.rects[0], stack.rects[stack.rects.len() - 1]);
+        let edge = layout.h(24.0) - 0.02;
+        assert!(first.y >= layout.area.y + edge, "{first:?}");
+        assert!(
+            last.y + last.h <= layout.area.y + layout.area.h - edge,
+            "{last:?}"
+        );
     }
 
     #[test]
@@ -384,18 +430,39 @@ mod tests {
             position: vn_core::theme::Point { x: 0.5, y: 0.95 },
             ..choices
         };
-        inside(&fit(&low, &layout, 1.5, 3, |_, _| vec![4; 3]), &layout);
+        let low = fit(&low, &layout, 1.5, 3, |_, _| vec![4; 3]);
+        clear_of_the_edges(&low, &layout);
     }
 
     #[test]
     fn a_tall_column_first_closes_its_gaps() {
         let layout = window(1280.0, 720.0);
-        let stack = fit(&Choices::default(), &layout, 1.0, 11, |_, _| vec![1; 11]);
-        assert!(stack.rects.iter().all(|rect| rect.h == 58.0));
-        let gap = stack.rects[1].y - stack.rects[0].y - 58.0;
+        // Eight buttons of 58 and one of 123 with gaps of 14 are 699 tall.
+        let rows = vec![3, 1, 1, 1, 1, 1, 1, 1, 1];
+        let stack = fit(&Choices::default(), &layout, 1.0, 9, |_, _| rows.clone());
+        assert_eq!(stack.rects[0].h, 123.0);
+        assert!(stack.rects[1..].iter().all(|rect| rect.h == 58.0));
+        let gap = stack.rects[1].y - stack.rects[0].y - 123.0;
         assert!((6.0..14.0).contains(&gap), "{gap}");
         assert!(!is_crowded(&Choices::default(), &stack));
-        inside(&stack, &layout);
+        clear_of_the_edges(&stack, &layout);
+        assert!(
+            (stack.rects[0].y - 24.0).abs() < 0.02,
+            "no more than needed"
+        );
+    }
+
+    #[test]
+    fn a_column_that_fits_as_the_theme_sizes_it_may_reach_the_edges() {
+        let layout = window(1280.0, 720.0);
+        let choices = Choices::default();
+        // Ten buttons are 706 tall: every game shows them so, at any text scale.
+        for scale in [1.0, 1.25, 1.5] {
+            let stack = fit(&choices, &layout, scale, 10, |_, _| vec![1; 10]);
+            close(&stack.rects, &before(&choices, &layout, 10));
+        }
+        let eleven = fit(&choices, &layout, 1.0, 11, |_, _| vec![1; 11]);
+        clear_of_the_edges(&eleven, &layout);
     }
 
     #[test]
@@ -406,12 +473,12 @@ mod tests {
         let height = stack.rects[0].h;
         assert!((99.75..119.75).contains(&height), "{height}");
         assert!((stack.rects[1].y - stack.rects[0].y - height - 6.0).abs() < 0.01);
-        inside(&stack, &layout);
+        clear_of_the_edges(&stack, &layout);
         // Buttons that never grew give way as well.
         let many = fit(&Choices::default(), &layout, 1.0, 14, |_, _| vec![1; 14]);
         assert_eq!(many.size, 26.0);
         assert!((38.0..58.0).contains(&many.rects[0].h));
-        inside(&many, &layout);
+        clear_of_the_edges(&many, &layout);
     }
 
     /// Rows of an answer `length` letters long, each half its size wide.
@@ -427,7 +494,7 @@ mod tests {
             let stack = fit(&choices, &layout, scale, count, |size, width| {
                 vec![wrap(length)(size, width); count]
             });
-            inside(&stack, &layout);
+            clear_of_the_edges(&stack, &layout);
             stack
         };
         // Larger text goes back towards the theme's size, no further.
@@ -444,7 +511,7 @@ mod tests {
         // The largest size that fits: one more would not.
         let more = long.size + 1.0;
         let rows = wrap(150.0)(more, long.rects[0].w);
-        assert!(10.0 * (rows_height(rows, more as f32) + 12.0) + 54.0 > 720.0);
+        assert!(10.0 * (rows_height(rows, more as f32) + 12.0) + 54.0 > 672.0);
         // No end to it, and still nothing leaves the screen.
         inside(&at(1.0, 60, 400.0), &layout);
         inside(&at(1.0, 200, 10.0), &layout);

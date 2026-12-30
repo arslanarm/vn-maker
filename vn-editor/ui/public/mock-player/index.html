@@ -602,6 +602,8 @@
         box.classList.remove("crowded");
         box.style.top = "";
         const stage = document.getElementById("still-stage").clientHeight;
+        // The room the player keeps at the top and bottom: 24 of 720.
+        const edge = stage / 30;
         for (let size = 16; size >= 4; size -= 1) {
           if (size < 16) {
             box.classList.add("crowded");
@@ -616,8 +618,8 @@
             else if (size < 16) item.style.height = Math.min(usual, words + 12) + "px";
           });
           const height = box.offsetHeight;
-          if (!stage || height <= stage) {
-            if (box.offsetTop + height > stage) box.style.top = Math.max(0, (stage - height) / 2) + "px";
+          if (!stage || height <= stage - 2 * edge) {
+            if (box.offsetTop + height > stage - edge) box.style.top = Math.max(edge, (stage - height) / 2) + "px";
             window.__mockCrowded = size < 16;
             return;
           }

@@ -332,11 +332,12 @@ Answers also grow with the **Text scale** a player sets in the game.
 
 An answer wider than its button gets an amber **⚠** at the start of its tag and
 the line **Doesn't fit on the button** (Не помещается на кнопке) under it in the
-panel. With an older player template, whose buttons don't grow, so does an
-answer with too many lines. Shorten the answer, or follow **Answer buttons in
-All settings** (Кнопки ответов во Всех настройках) to make the buttons wider or
-taller. The editor checks what the player actually draws, so with a still older
-template (one that types answers in a dark box) it says nothing.
+panel. With an older player template, where buttons don't grow, an answer with
+too many lines is flagged the same way. Shorten the answer, or follow **Answer
+buttons in All settings** (Кнопки ответов во Всех настройках) to make the
+buttons wider or taller. The editor checks what the player actually draws, so
+with a still older template (one that types answers in a dark box) it says
+nothing.
 
 ### Adding to a scene
 
