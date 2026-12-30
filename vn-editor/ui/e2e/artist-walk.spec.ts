@@ -135,6 +135,26 @@ test("Enter, Alt+arrows and Esc work in the answers panel as its hint says (15)"
   await expect(field(0)).not.toBeFocused();
 });
 
+test("letters typed right after Enter or Alt+arrows go to the answer they were meant for (15)", async ({ page }) => {
+  await openDemo(page);
+  await setSteps(page, [
+    { type: "line", id: "l1", text: "First" },
+    { type: "choice", id: "c", options: [{ label: "One", then: "continue" }, { label: "Two", then: "continue" }] },
+    { type: "line", id: "l2", text: "Last" },
+  ]);
+  await page.getByTestId("moment-1").click();
+  await page.locator('[data-stage-item="game.choice.0"]').focus();
+  await page.getByTestId("stage-answer-input-0").click();
+  // No waiting in between: a quick hand on a slow computer.
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("New");
+  for (let times = 0; times < 6; times += 1) {
+    await page.keyboard.press(times % 2 ? "Alt+ArrowUp" : "Alt+ArrowDown");
+    await page.keyboard.type(String(times));
+  }
+  await expect.poll(async () => (await steps(page))[1].options.map((option: any) => option.label)).toEqual(["One", "New012345", "Two"]);
+});
+
 test("the quick menu is dragged at once, also with the dialogue box selected (8)", async ({ page }) => {
   await openDemo(page);
   await page.getByRole("button", { name: "Screens", exact: true }).click();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import { useEditor } from "../store";
 import { FormatControls, type FormatEdit } from "./StageFormat";
@@ -54,7 +54,9 @@ export function RichTextField({
   const [selection, setSelection] = useState<[number, number]>([0, 0]);
   const fieldRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
 
-  useEffect(() => {
+  // Before the next key: a letter typed right after an answer moved here would
+  // otherwise be added to the words that stood here, and replace the new ones.
+  useLayoutEffect(() => {
     if (source === writtenRef.current) return;
     const next = parseLine(source);
     writtenRef.current = source;
