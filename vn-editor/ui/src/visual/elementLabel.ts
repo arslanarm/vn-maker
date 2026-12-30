@@ -46,6 +46,8 @@ export function visualElementLabel(element: VisualElementInfo): string {
   else if (id.startsWith("options.tabs")) key = "visual.name.options.tabs";
   else if (id.startsWith("options.group.")) key = "visual.name.options.group";
   else if (id.startsWith("options.widget.")) key = "visual.name.options.widget";
+  // A row of the save list is no card.
+  else if (id.startsWith("save.slot.") && element.geometry === "slot_rects.item") key = "visual.name.save.slots";
   else if (id.startsWith("save.slot.")) key = "visual.name.save.slot";
   else if (id.startsWith("save.slots")) key = "visual.name.save.slots";
   else if (id.startsWith("save.thumbnail")) key = "visual.name.save.thumbnail";

@@ -9,6 +9,7 @@ import {
   cycleElement,
   elementForPath,
   focusTargetForElement,
+  isGamePlacedList,
   matchesVisualExpectation,
   parseVisualResult,
   movableParent,
@@ -26,6 +27,7 @@ import { visualElementLabel } from "./elementLabel";
 import { VisualPopover } from "./VisualPopover";
 import { helpRowAtPoint, helpRowIndex, itemAtPoint, itemIndex } from "../scene/helpRow";
 import { isListItemElement } from "./listItem";
+import { isSlotOwner } from "../theme/saveSlots";
 import { stills } from "./stills";
 import type {
   VisualElementHit,
@@ -185,6 +187,11 @@ export function VisualEditOverlay({
   // A press during a pause starts nothing, also when it ends after the pause.
   const pressTaken = useRef(false);
   const answeredSwaps = useRef(0);
+  // A press on a save list that turned into a drag: the rows have no place to
+  // write, so a hint by the frame says who places them (#d3eya88g).
+  const listPress = useRef<{ clientX: number; clientY: number; dragged: boolean } | null>(null);
+  const [listDragged, setListDragged] = useState(false);
+  useEffect(() => setListDragged(false), [active, look, screen, state]);
   const [popoverOpen, setPopoverOpen] = useState(false);
   // The quick menu just left the dialogue box: a note with the way back (QA M3).
   const [outOfBox, setOutOfBox] = useState(false);
@@ -496,6 +503,7 @@ export function VisualEditOverlay({
       setVisualSelectedId(null);
       setPopoverOpen(false);
       setHovered(null);
+      setListDragged(false);
     };
     window.addEventListener("keydown", onEscape, true);
     return () => window.removeEventListener("keydown", onEscape, true);
@@ -543,8 +551,28 @@ export function VisualEditOverlay({
     return clientToNormalized(event.clientX, event.clientY, box);
   }
 
+  /** A press on a slot the game places itself (a save list). */
+  function takeListPress(event: React.PointerEvent<HTMLDivElement>) {
+    setListDragged(false);
+    listPress.current = null;
+    const point = paused || event.button !== 0 ? null : pointFromEvent(event);
+    const slots = rectsRef.current.find((hit) => hit.id === "save.slots");
+    if (!point || !slots || !isGamePlacedList(slots, registryRef.current)) return;
+    if (itemAtPoint([slots.rect], point) == null) return;
+    listPress.current = { clientX: event.clientX, clientY: event.clientY, dragged: false };
+  }
+
+  function followListPress(event: React.PointerEvent<HTMLDivElement>) {
+    const press = listPress.current;
+    if (!press || press.dragged || (event.buttons & 1) === 0) return;
+    if (Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) < 4) return;
+    press.dragged = true;
+    setListDragged(true);
+  }
+
   function onPointerMove(event: React.PointerEvent<HTMLDivElement>) {
     if (!active || paused) return;
+    followListPress(event);
     const point = pointFromEvent(event);
     if (!point) return;
     lastPoint.current = point;
@@ -576,7 +604,8 @@ export function VisualEditOverlay({
 
   function onClick(event: React.MouseEvent<HTMLDivElement>) {
     if (!active || paused || !pressTaken.current) return;
-    const point = pointFromEvent(event);
+    // A drag over the rows of a save list picks the row it began on.
+    const point = pointFromEvent(listPress.current?.dragged ? listPress.current : event);
     if (!point || !sendRef.current) return;
     const ask = async () =>
       (await sendRef.current?.("element_at", point)) ??
@@ -678,6 +707,9 @@ export function VisualEditOverlay({
     : selected ? visualElementLabel(selected.element) : "";
   const showOutOfBox = outOfBox && barDragged && selected?.element.id === "game.quick.inline";
   const parent = movableParent(selected, registryRef.current, rects);
+  const listHintAt = listDragged && !paused
+    ? selected && isSlotOwner(selected.hit.id) ? selected.hit.rect : rects.find((hit) => hit.id === "save.slots")?.rect ?? null
+    : null;
   const reverseHit = reverse
     ? rects.find((hit) => hit.id === reverse.id) ?? null
     : null;
@@ -694,7 +726,10 @@ export function VisualEditOverlay({
       data-visual-layout={layout ? layout.scaling : ""}
       onPointerMove={onPointerMove}
       onPointerLeave={onPointerLeave}
-      onPointerDownCapture={() => { pressTaken.current = !paused; }}
+      onPointerDownCapture={(event) => {
+        pressTaken.current = !paused;
+        takeListPress(event);
+      }}
       onPointerDown={onPointerDown}
       onClick={onClick}
       onKeyDown={onKeyDown}
@@ -765,6 +800,16 @@ export function VisualEditOverlay({
             if (takesQuickBarOutOfBox(selected.element.id, theme as never, patches)) setOutOfBox(true);
           }}
         />
+      )}
+      {listHintAt && (
+        <span
+          className={`visual-drag-hint shown${listHintAt.y < 0.16 ? " below" : ""}`}
+          style={{ left: `${(listHintAt.x + listHintAt.w) * 100}%`, top: `${(listHintAt.y < 0.16 ? listHintAt.y + listHintAt.h : listHintAt.y) * 100}%` }}
+          role="status"
+          data-testid="visual-list-hint"
+        >
+          {t("visual.slotListPlace")}
+        </span>
       )}
       {showOutOfBox && (
         <div className="visual-note visual-undo-note" role="status" data-testid="visual-quick-note">

@@ -652,7 +652,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .visual-drag-hint.below { transform: translate(-100%, 4px); }
 .visual-drag-hint > span { display: block; }
 .visual-move-only { font-weight: 600; }
-.visual-drag-move:hover ~ .visual-drag-hint, .visual-drag-move:focus-visible ~ .visual-drag-hint { display: block; }
+.visual-drag-move:hover ~ .visual-drag-hint, .visual-drag-move:focus-visible ~ .visual-drag-hint, .visual-drag-hint.shown { display: block; }
 .visual-overlay { position: absolute; inset: 0; z-index: 8; pointer-events: none; outline: none; }
 .visual-overlay.active { pointer-events: auto; cursor: crosshair; }
 /* The frames are not of the look of now (#838ernaz): nothing reacts at once; the

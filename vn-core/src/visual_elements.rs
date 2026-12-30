@@ -1435,8 +1435,44 @@ pub fn chrome_elements(theme: &Theme) -> Vec<VisualElement> {
     out
 }
 
-/// Save slot cards keyed by index within one grid page.
+/// Rows the save and load list can show at once (the player has 9 slots without
+/// pages).
+pub const MAX_LIST_SLOTS: usize = 9;
+
+/// What a save list shows of the slot settings. The card, the grid and its free
+/// place act only on cards.
+const LIST_SLOT_POPOVER: [&str; 2] = ["save_slots.layout", "save_slots.thumbnail"];
+
+/// `save.slots` of a list (`SaveSlots::shows_list`): the game places the rows,
+/// so nothing moves or resizes.
+fn save_list_element(mut slots: VisualElement) -> VisualElement {
+    slots.popover = LIST_SLOT_POPOVER.map(str::to_string).to_vec();
+    slots.move_fields.clear();
+    slots.resize_fields.clear();
+    slots.geometry = "slot_rects".to_string();
+    slots
+}
+
+/// Save slots keyed by their place on the screen: cards of one grid page, or
+/// rows of the list.
 pub fn save_slot_elements(theme: &Theme) -> Vec<VisualElement> {
+    if theme.save_slots.shows_list() {
+        return (0..MAX_LIST_SLOTS)
+            .map(|index| {
+                element(
+                    &format!("save.slot.{index}"),
+                    "save",
+                    "slot",
+                    &LIST_SLOT_POPOVER,
+                    &[],
+                    &LIST_SLOT_POPOVER,
+                    vec![],
+                    vec![],
+                    "slot_rects.item",
+                )
+            })
+            .collect();
+    }
     let grid = &theme.save_slots.grid;
     let columns = if grid.columns > 0 {
         grid.columns
@@ -1623,6 +1659,12 @@ pub fn hotspot_shape_elements(project: &Project) -> Vec<VisualElement> {
 /// button, style, decoration, options, save-slot and screen-content elements.
 pub fn visual_elements(theme: &Theme, screens: Option<&Screens>) -> Vec<VisualElement> {
     let mut out = base_elements();
+    if theme.save_slots.shows_list() {
+        if let Some(index) = out.iter().position(|element| element.id == "save.slots") {
+            let slots = out.remove(index);
+            out.insert(index, save_list_element(slots));
+        }
+    }
     out.extend(title_button_elements(theme));
     out.extend(quick_button_elements(theme));
     out.extend(menu_button_elements(MAX_MENU_BUTTONS));
@@ -2008,6 +2050,7 @@ mod tests {
     #[test]
     fn save_slots_use_effective_grid_and_close_button_is_move_only() {
         let mut theme = Theme::default();
+        theme.save_slots.layout = crate::theme::SaveLayout::Grid;
         theme.save_slots.columns = 1;
         theme.save_slots.rows = 1;
         theme.save_slots.grid.columns = 3;
@@ -2020,7 +2063,7 @@ mod tests {
         assert_eq!(save_slot_elements(&theme).len(), 4);
         let close = visual_element("menus.chrome.close_button", &probe_theme(), None).unwrap();
         assert!(close.resize_fields.is_empty());
-        let slots = visual_element("save.slots", &probe_theme(), None).unwrap();
+        let slots = visual_element("save.slots", &theme, None).unwrap();
         assert!(slots
             .resize_fields
             .iter()
@@ -2029,6 +2072,45 @@ mod tests {
             .resize_fields
             .iter()
             .any(|field| field.path == "save_slots.columns"));
+    }
+
+    /// The save list has no place or size of its own: nothing the preview could
+    /// write there. Cards keep what they had, with and without pages.
+    #[test]
+    fn a_save_list_offers_only_what_it_shows() {
+        use crate::theme::SaveLayout;
+        let paths = |fields: &[VisualField]| -> Vec<String> {
+            fields.iter().map(|field| field.path.clone()).collect()
+        };
+        for (layout, pages, list) in [
+            (SaveLayout::List, false, true),
+            (SaveLayout::Grid, false, false),
+            (SaveLayout::List, true, false),
+            (SaveLayout::Grid, true, false),
+        ] {
+            let mut theme = Theme::default();
+            theme.save_slots.layout = layout;
+            theme.save_slots.pages.enabled = pages;
+            let slots = visual_element("save.slots", &theme, None).unwrap();
+            let slot = visual_element("save.slot.0", &theme, None).unwrap();
+            assert!(slot.move_fields.is_empty() && slot.resize_fields.is_empty());
+            assert!(owns_theme_path(&slots, "save_slots.card.background"));
+            if list {
+                assert!(slots.move_fields.is_empty() && slots.resize_fields.is_empty());
+                for element in [&slots, &slot] {
+                    assert_eq!(
+                        element.popover,
+                        ["save_slots.layout", "save_slots.thumbnail"]
+                    );
+                    assert!(element.popover.iter().all(|p| owns_theme_path(element, p)));
+                }
+                assert_eq!(save_slot_elements(&theme).len(), MAX_LIST_SLOTS);
+            } else {
+                assert_eq!(paths(&slots.move_fields), ["save_slots.grid_positioning"]);
+                assert_eq!(slots.resize_fields.len(), 4);
+                assert!(slot.popover.contains(&"save_slots.card.image".to_string()));
+            }
+        }
     }
 
     #[test]

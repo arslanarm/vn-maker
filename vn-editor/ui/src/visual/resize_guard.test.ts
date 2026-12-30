@@ -20,7 +20,10 @@ const layout: VisualLayout = {
 describe("resize patches pass theme validation", () => {
   it("every registry element's resize fields stay in range for small and large drafts", () => {
     initSync({ module: fs.readFileSync(new URL("../wasm/vn_core_wasm_bg.wasm", import.meta.url)) });
-    const elements = JSON.parse(visual_elements(JSON.stringify(DEFAULT_THEME), "{}")) as VisualElementInfo[];
+    // Cards of saved games resize, the rows of the default list do not.
+    const cards = { ...clone(DEFAULT_THEME), save_slots: { layout: "grid" } };
+    const elements = JSON.parse(visual_elements(JSON.stringify(cards), "{}")) as VisualElementInfo[];
+    expect(elements.find((element) => element.id === "save.slots")?.resize_fields).toHaveLength(4);
     const start = { x: 100, y: 100, w: 200, h: 100 };
     for (const element of elements) {
       if (element.resize_fields.length === 0) continue;

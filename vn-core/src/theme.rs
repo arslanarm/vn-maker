@@ -2152,6 +2152,13 @@ pub struct SaveSlots {
     pub card: CardStyle,
 }
 
+impl SaveSlots {
+    /// The slots are rows of a list. Pages always show cards, whatever `layout`.
+    pub fn shows_list(&self) -> bool {
+        !self.pages.enabled && self.layout == SaveLayout::List
+    }
+}
+
 impl Default for SaveSlots {
     fn default() -> Self {
         SaveSlots {
