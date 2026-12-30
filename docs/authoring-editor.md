@@ -304,7 +304,7 @@ stand side by side, each tag is under its own answer; a scene name that does not
 fit is cut with **…**, and pointing at the tag shows all of it. When a column of
 answers leaves no room beside it, the tags are on the buttons, right of the
 words; with little room only **→** is left, and with none there is no tag. The
-scene is then chosen in the panel, under **Leads to** (Ведёт).
+scene is then chosen in the list under the answer in the panel.
 
 While you edit, the stage shows every answer in its own place, also one that its
 condition hides from the player at this moment. Such an answer is dimmed, has a
