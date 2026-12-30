@@ -54,6 +54,8 @@ describe("answer fit", () => {
     expect(answerFits(twoRows(58))).toBe(true);
     expect(answerFits(twoRows(57.5))).toBe(true);
     expect(answerFits(twoRows(57))).toBe(false);
+    // The button of a new project.
+    expect(answerFits(twoRows(66))).toBe(true);
   });
 
   it("leaves the height to a player whose buttons grow", () => {
