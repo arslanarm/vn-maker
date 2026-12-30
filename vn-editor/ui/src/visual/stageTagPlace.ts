@@ -78,8 +78,10 @@ export function destinationsUnder(rects: VisualRect[], stage: Size): boolean {
 
 /** The hint of an empty stage while answers are on it: in the middle of the
  * free strip over or under all of `taken`: the taller strip first, the one
- * under them when both are as tall. Null: it fits in neither. */
+ * under them when both are as tall. Null: it fits in neither, or nothing has a
+ * size yet. */
 export function hintPlace(stage: Size, hint: Size, taken: Box[]): Spot | null {
+  if (taken.length === 0) return null;
   const top = Math.min(...taken.map((box) => box.top));
   const bottom = Math.max(...taken.map((box) => box.top + box.height));
   const left = (stage.width - hint.width) / 2;

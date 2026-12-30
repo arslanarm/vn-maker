@@ -98,6 +98,10 @@ describe("hintPlace", () => {
     expect(hintPlace(stage, hint, column(20, 9))).toBeNull();
     expect(hintPlace({ width: 250, height: 422 }, hint, [box(0, 0, 100, 40)])).toBeNull();
   });
+
+  it("is not shown while no answer has a size yet", () => {
+    expect(hintPlace(stage, hint, [])).toBeNull();
+  });
 });
 
 describe("cutWords", () => {
