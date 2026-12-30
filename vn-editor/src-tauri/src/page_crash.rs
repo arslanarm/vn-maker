@@ -115,6 +115,32 @@ fn page_died(app: &AppHandle, reason: &str) {
     });
 }
 
+/// A system that collects crash reports (Ubuntu's apport, systemd-coredump)
+/// keeps a dead process around until its memory is written out: for the page
+/// that is a minute of a frozen window before anybody hears of the crash. The
+/// page's process inherits this limit: 1 is the kernel's sign to skip a report
+/// that goes to a program (0 only means no file). `VN_EDITOR_CORE_DUMPS=1`
+/// keeps the reports.
+pub fn skip_core_dumps() {
+    #[cfg(target_os = "linux")]
+    {
+        if std::env::var_os("VN_EDITOR_CORE_DUMPS").is_some() {
+            return;
+        }
+        let mut limit = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: plain calls on a local struct; a failure leaves things as they were.
+        unsafe {
+            if libc::getrlimit(libc::RLIMIT_CORE, &mut limit) == 0 && limit.rlim_max >= 1 {
+                limit.rlim_cur = 1;
+                libc::setrlimit(libc::RLIMIT_CORE, &limit);
+            }
+        }
+    }
+}
+
 /// Hear of the death of the main window's page.
 pub fn watch(app: &AppHandle) -> tauri::Result<()> {
     let Some(window) = app.get_webview_window("main") else {

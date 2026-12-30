@@ -2,6 +2,7 @@
 // (#sjvrjnkk, src-tauri/src/page_crash.rs). It holds nothing that may have
 // crashed the editor: no React, no wasm, no preview.
 import { getLocale, t } from "./i18n";
+import "./v2/tokens.css";
 import "./styles.css";
 
 const inTauri = "__TAURI_INTERNALS__" in window;
@@ -19,6 +20,7 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<H
 }
 
 document.documentElement.lang = getLocale();
+document.documentElement.style.background = "var(--v2-well)";
 const restart = element("button", {
   type: "button",
   className: "primary",
@@ -32,15 +34,14 @@ const close = element("button", {
 });
 const panel = element(
   "div",
-  { className: "panel form recovery-panel" },
-  element("h2", { id: "crashed-title", textContent: t("crashed.title") }),
+  { className: "panel confirm-dialog" },
+  element("h3", { id: "crashed-title", textContent: t("crashed.title") }),
   element("p", { id: "crashed-text", textContent: t("crashed.text") }),
-  element("div", { className: "actions recovery-actions" }, restart, close),
+  element("div", { className: "confirm-actions" }, restart, close),
 );
-const dialog = element("div", { className: "modal recovery-modal" }, panel);
-dialog.setAttribute("role", "alertdialog");
-dialog.setAttribute("aria-modal", "true");
-dialog.setAttribute("aria-labelledby", "crashed-title");
-dialog.setAttribute("aria-describedby", "crashed-text");
-document.body.append(dialog);
+panel.setAttribute("role", "alertdialog");
+panel.setAttribute("aria-modal", "true");
+panel.setAttribute("aria-labelledby", "crashed-title");
+panel.setAttribute("aria-describedby", "crashed-text");
+document.body.append(element("div", { className: "modal confirm-modal" }, panel));
 restart.focus();

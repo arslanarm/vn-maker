@@ -41,6 +41,7 @@ fn apply_linux_env_defaults() {
 
 pub fn run() {
     apply_linux_env_defaults();
+    page_crash::skip_core_dumps();
     audio_probe::apply_appimage_registry();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
