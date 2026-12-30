@@ -170,14 +170,24 @@ test("closing during an ordinary save: edits made meanwhile are asked about", as
 test("text still being typed counts as an edit", async ({ page }) => {
   await openDemo(page);
   await page.locator(".rail").getByRole("button", { name: "Project", exact: true }).click();
-  const field = page.locator("main input[type=text], .shell input:not([type])").first();
-  await field.fill("Typed");
+  // This field hands its text over only when it is left.
+  const field = page.locator('[data-project-field="game_id"]');
+  await field.fill("typed_id");
   expect(await store(page, (state) => state.dirty)).toBe(false);
   await cross(page);
   await expect(dialog(page)).toBeVisible();
   await page.getByTestId("confirm-cancel").click();
   await expect(field).toBeFocused();
-  await expect(field).toHaveValue("Typed");
+  await expect(field).toHaveValue("typed_id");
+  expect(await store(page, (state) => state.snapshot.project.meta.game_id)).toBe("typed_id");
+});
+
+test("a field that was only entered is not an edit", async ({ page }) => {
+  await openDemo(page);
+  await page.locator(".rail").getByRole("button", { name: "Project", exact: true }).click();
+  await page.locator('[data-project-field="game_id"]').click();
+  await cross(page);
+  await closed(page);
 });
 
 test("the question about restoring does not hold the window, and the copy stays", async ({ page }) => {
