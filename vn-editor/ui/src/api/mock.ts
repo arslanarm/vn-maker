@@ -76,6 +76,7 @@ const TUTORIAL_STEPS: TutorialStepId[] = [
 ];
 const RECOVERY_PREFIX = "vn-editor-recovery:";
 const DISK_OVERRIDE_PREFIX = "vn-editor-mock-disk:";
+/** Less than the app has (16 MiB): the browser's storage holds about 5 MB. */
 const MAX_RECOVERY_BYTES = 2 * 1024 * 1024;
 const recoveryMemory = new Map<string, string>();
 let wasmReady: Promise<unknown> | null = null;

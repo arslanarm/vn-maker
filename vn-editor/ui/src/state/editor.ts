@@ -76,6 +76,14 @@ export type NoticeTone = "info" | "error";
 export const RECOVERY_FIRST_DELAY_MS = 2000;
 /** A crash takes the edits since the last copy with it, so not much longer. */
 export const RECOVERY_INTERVAL_MS = 2000;
+/** The copy of a big project (hundreds of scenes) takes long enough to feel.
+ * Then copies are rarer, `RECOVERY_REST` times as long as the last one took,
+ * and wait for a pause in the edits. Neither lasts longer than
+ * `RECOVERY_LONGEST_WAIT_MS`. */
+export const RECOVERY_SLOW_MS = 60;
+export const RECOVERY_REST = 30;
+export const RECOVERY_PAUSE_MS = 500;
+export const RECOVERY_LONGEST_WAIT_MS = 10000;
 
 export interface RecoveryPromptState {
   savedAtMs: number;
@@ -410,6 +418,9 @@ export function createEditorStore(api: EditorApi) {
     let recoveryNoticeShown = false;
     let recoveryFailed = false;
     let recoveryNeedsEditAfterFailure = false;
+    let recoveryTook = 0;
+    let lastEditAt = 0;
+    let recoveryDueAt: number | null = null;
     let projectGeneration = 0;
     let restarting: { restored: boolean } | null = null;
     const refsEqual = (a: SnapshotSlices, b: SnapshotSlices) =>
@@ -426,6 +437,8 @@ export function createEditorStore(api: EditorApi) {
       recoveryInFlight = null;
       recoveryFailed = false;
       recoveryNeedsEditAfterFailure = false;
+      recoveryTook = 0;
+      recoveryDueAt = null;
     };
     const scheduleRecovery = (delayMs: number) => {
       clearRecoveryTimer();
@@ -452,7 +465,9 @@ export function createEditorStore(api: EditorApi) {
       };
       const write = (async () => {
         try {
+          const started = Date.now();
           await state.api.recoveryWrite(request);
+          recoveryTook = Date.now() - started;
           recoveryWritten = slices;
           recoveryFailed = false;
           recoveryNeedsEditAfterFailure = false;
@@ -476,10 +491,17 @@ export function createEditorStore(api: EditorApi) {
         scheduleRecovery(1000);
         return;
       }
+      const now = Date.now();
+      recoveryDueAt ??= now;
+      if (recoveryTook > RECOVERY_SLOW_MS && now - lastEditAt < RECOVERY_PAUSE_MS && now - recoveryDueAt < RECOVERY_LONGEST_WAIT_MS) {
+        scheduleRecovery(RECOVERY_PAUSE_MS);
+        return;
+      }
+      recoveryDueAt = null;
       await performRecoveryWrite();
       const after = get();
       if (after.snapshot && after.dirty && !after.recoveryPrompt) {
-        scheduleRecovery(RECOVERY_INTERVAL_MS);
+        scheduleRecovery(Math.min(RECOVERY_LONGEST_WAIT_MS, Math.max(RECOVERY_INTERVAL_MS, recoveryTook * RECOVERY_REST)));
       }
     }
     const syncRecoveryAfterEdit = () => {
@@ -491,6 +513,7 @@ export function createEditorStore(api: EditorApi) {
         return;
       }
       recoveryNeedsEditAfterFailure = false;
+      lastEditAt = Date.now();
       if (!recoveryTimer) scheduleRecovery(RECOVERY_FIRST_DELAY_MS);
     };
     const clearRecoveryCopy = async () => {

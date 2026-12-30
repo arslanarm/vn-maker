@@ -11,6 +11,9 @@ import type { Screens } from "../gen/Screens";
 import {
   RECOVERY_FIRST_DELAY_MS,
   RECOVERY_INTERVAL_MS,
+  RECOVERY_LONGEST_WAIT_MS,
+  RECOVERY_PAUSE_MS,
+  RECOVERY_REST,
   createEditorStore,
 } from "./editor";
 
@@ -225,7 +228,56 @@ describe("a restart after the page crashed", () => {
   });
 });
 
+describe("the copy of a big project", () => {
+  it("is made rarely, in a pause of the edits, and never two at once", async () => {
+    vi.useFakeTimers();
+    const client = api();
+    let running = 0;
+    const starts: number[] = [];
+    client.recoveryWrite = vi.fn(async () => {
+      expect(running).toBe(0);
+      running += 1;
+      starts.push(Date.now());
+      await new Promise((done) => setTimeout(done, 200));
+      running -= 1;
+      return { saved_at_ms: 1, base_hash: "h", editor_instance_id: "i" };
+    });
+    const store = await open(client);
+    const begun = Date.now();
+    // Typing without a pause for half a minute.
+    for (let at = 0; at < 30_000; at += 100) {
+      store.getState().renameScene("start", `T${at}`);
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(starts[0] - begun).toBe(RECOVERY_FIRST_DELAY_MS);
+    const gaps = starts.slice(1).map((start, index) => start - starts[index]);
+    expect(gaps.length).toBeGreaterThan(0);
+    for (const gap of gaps) {
+      expect(gap).toBeGreaterThanOrEqual(200 * RECOVERY_REST);
+      expect(gap).toBeLessThanOrEqual(200 + 200 * RECOVERY_REST + RECOVERY_LONGEST_WAIT_MS + RECOVERY_PAUSE_MS);
+    }
+    // The pause: the last edit is copied.
+    await vi.advanceTimersByTimeAsync(200 * RECOVERY_REST + 1000);
+    const calls = (client.recoveryWrite as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls[calls.length - 1][0].project.scenes.start.title).toBe("T29900");
+  });
+});
+
 describe("the credits text", () => {
+  it("of the project stays when the copy has none", async () => {
+    const disk = makeSnapshot();
+    disk.credits = { file: "CREDITS.md", text: "Art: Boris" };
+    const recovered = makeSnapshot();
+    recovered.project.scenes.start.title = "Edited";
+    const client = api(disk);
+    client.recoveryRead = vi.fn(async () => recoveryFrom(recovered));
+    const store = await open(client);
+    store.getState().restoreRecovery();
+    expect(store.getState().snapshot!.credits?.text).toBe("Art: Boris");
+    await store.getState().save();
+    expect((client.projectSave as ReturnType<typeof vi.fn>).mock.calls[0][0]).not.toHaveProperty("credits");
+  });
+
   it("is copied only when edited, and comes back", async () => {
     vi.useFakeTimers();
     const client = api();
