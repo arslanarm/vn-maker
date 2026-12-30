@@ -312,7 +312,7 @@ over the button instead.
 
 | To do this | Do this |
 | --- | --- |
-| Add the next answer | **Enter** while typing an answer. |
+| Add the next answer | **Enter** while typing an answer, on the stage or in the panel. |
 | Move an answer up or down | **Alt+↑** or **Alt+↓** while typing it, or drag its **⠿** handle in the panel, or **↑** and **↓** there. |
 | Remove an answer | Delete all its words and press **Backspace** once more (or **Esc**), or focus it with **Tab** and press **Delete**. An answer left without words goes when you stop typing; **Undo** (Отменить) brings it back. A choice keeps at least one answer; with only one, the player just clicks it to go on. |
 | Choose where it leads | Click the tag beside the answer, then a scene, or **Continue here** (Продолжить здесь). A dashed **Where? Choose** (Куда? Выбрать) tag means the answer leads nowhere yet. |

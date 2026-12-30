@@ -23,6 +23,8 @@ export function RichTextField({
   caret = null,
   onCaretConsumed,
   onClose,
+  onEnter,
+  onMove,
   onActive,
 }: {
   source: string;
@@ -40,6 +42,9 @@ export function RichTextField({
   caret?: number | null;
   onCaretConsumed?: () => void;
   onClose?: () => void;
+  /** One row of a list: Enter goes on to the next, Alt+arrows move this one. */
+  onEnter?: () => void;
+  onMove?: (by: number) => void;
   onActive?: () => void;
 }) {
   const parsed = parseLine(source);
@@ -141,6 +146,12 @@ export function RichTextField({
     if (event.key === "Escape" && onClose) {
       event.preventDefault();
       onClose();
+    } else if (event.key === "Enter" && onEnter) {
+      event.preventDefault();
+      onEnter();
+    } else if (onMove && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      event.preventDefault();
+      onMove(event.key === "ArrowUp" ? -1 : 1);
     }
   };
   const state = doc
