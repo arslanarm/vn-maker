@@ -77,6 +77,9 @@ The generated `vn-editor/ui/src/wasm/` is never committed.
   `hotspots_version`, `achievements_version`, `player_fonts_version`, …) from
   `vn-player/src/supported_versions.rs`. Export refuses older templates with a plain message. Add a **narrow
   gate per feature** rather than raising a broad one early.
+  A new theme field also gets a row in `vn-core/src/theme_gates.rs` and a name in `i18n.ts`
+  (`preview.oldTemplates.gate.*`): export takes the needed version from there, and the editor's preview
+  leaves the field out for an older player and names it.
 
 ## Player (vn-player) conventions
 
