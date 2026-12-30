@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { BannerSlotContext } from "../components/BannerSlot";
+import { BannerSlotContext, StageNoteSlotContext } from "../components/BannerSlot";
 import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import { t } from "../i18n";
@@ -75,6 +75,7 @@ export function StepPreview({
   stepIndex: number;
 }) {
   const bannerSlot = useContext(BannerSlotContext);
+  const stageNoteSlot = useContext(StageNoteSlotContext);
   const snapshot = useEditor((state) => state.snapshot);
   const api = useEditor((state) => state.api);
   const infoMock = useEditor((state) => state.infoMock);
@@ -753,8 +754,8 @@ export function StepPreview({
               {zoneNote}
             </p>
           ) : null}
-          {layersDiffer && (bannerSlot
-            ? createPortal(<LayersNote />, bannerSlot)
+          {layersDiffer && (stageNoteSlot
+            ? createPortal(<LayersNote />, stageNoteSlot)
             : <LayersNote />)}
           {error !== null && (bannerSlot
             ? createPortal(<PreviewErrorNotice error={error} testId="preview-error" />, bannerSlot)
@@ -818,7 +819,7 @@ export function StepPreview({
 
 /** The player templates are older than `keep_layer`: true as long as they are. */
 function LayersNote() {
-  return <div className="notice notice-info" role="status" data-testid="preview-layers-note"><span>{t("preview.oldTemplateLayers")}</span></div>;
+  return <p className="stage-warning" role="status" data-testid="preview-layers-note">{t("preview.oldTemplateLayers")}</p>;
 }
 
 /** The opened effect while its moment is on the stage; null once the author

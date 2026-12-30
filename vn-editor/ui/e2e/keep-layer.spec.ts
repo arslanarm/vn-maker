@@ -166,6 +166,12 @@ for (const locale of ["en", "ru"] as const) {
     await select(page, 1, "mira");
     await page.locator(".stage-faces button").filter({ hasNotText: "neutral" }).first().click();
     await expect(note).toHaveText(TEXT[locale].note);
+    // A warning in a row of its own: the stage is whole under it, and so is the strip.
+    await expect(note).toHaveCSS("background-color", "rgb(43, 35, 20)");
+    await expect.poll(async () => {
+      const [above, stage, strip] = [await note.boundingBox(), await page.getByTestId("v2-stage").boundingBox(), await page.getByTestId("v2-strip").boundingBox()];
+      return above!.y + above!.height <= stage!.y && stage!.y + stage!.height <= strip!.y && strip!.y + strip!.height <= 800;
+    }).toBe(true);
     // The player gets a copy without the mark; the project keeps it.
     await expect.poll(() => drawn(page)).toEqual(["anna", "mira"]);
     expect((await shows(page)).at(-1)).toMatchObject({ keep_layer: true });

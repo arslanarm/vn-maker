@@ -2748,6 +2748,14 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
   .v2-shell .v2-stage .step-preview-aspects select { display: block; }
 }
 .v2-shell .v2-stage:has(.v2-window) .step-preview-bar { display: none; }
+/* A warning in its own row above the stage (#xnci4j2b): it covers nothing, and
+   the stage gives up the height of its two lines. */
+.v2-stage-note-slot { flex: none; width: 100%; max-width: calc((100vh - 236px) * 16 / 9); margin: 0 auto; }
+.v2-stage-note-slot:empty { display: none; }
+.stage-warning { margin: 0; padding: 6px 10px; border: 1px solid #8a6a1f; border-radius: 8px; background: #2b2314; color: var(--v2-ink); font-size: 12.5px; line-height: 1.35; }
+@media (min-width: 901px) {
+  .v2-shell .v2-stage-note-slot:not(:empty) + .v2-stage { max-width: calc((100vh - 236px) * 16 / 9); }
+}
 .stage-note.stage-note-all { white-space: nowrap; }
 .stage-note.stage-note-row { position: static; transform: none; max-width: none; padding: 1px 2px 1px 10px; box-shadow: none; pointer-events: auto; }
 .stage-note.stage-note-top { top: 8px; bottom: auto; }
