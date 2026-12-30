@@ -89,11 +89,6 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             .unheard(request);
         if unheard {
             eprintln!("[vn-editor] the page does not answer: closing without it");
-            // Unlike `exit`, this ends the process of a frozen page as well.
-            for window in app.webview_windows().into_values() {
-                let _ = window.destroy();
-            }
-            std::thread::sleep(Duration::from_secs(1));
             app.exit(0);
         }
     });
