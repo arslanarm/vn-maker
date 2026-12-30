@@ -1993,11 +1993,12 @@ fn preview_menu(
     splash_entry: usize,
 ) -> Option<Menu> {
     use crate::preview::PreviewScreen;
+    let (scene_title, line_preview) = crate::preview::sample_save_words(bundle.project());
     let sample = |index: usize| SaveSlot {
         format_version: vn_core::save::SAVE_FORMAT_VERSION,
         story_state: story.state().clone(),
-        scene_title: "Sample scene".into(),
-        line_preview: Some("A sample preview line.".into()),
+        scene_title: scene_title.clone(),
+        line_preview: line_preview.clone(),
         timestamp: 1_700_000_000 - index as i64 * 3600,
         thumbnail: None,
     };

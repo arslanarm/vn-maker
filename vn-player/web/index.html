@@ -168,12 +168,16 @@
         var errorText = document.getElementById("vn-loading-error");
         var reload = document.getElementById("vn-loading-reload");
         var phase = "bundle";
+        var lang = new URLSearchParams(window.location.search).get("lang");
+
+        status.textContent = VnLoader.words(lang).loading + "…";
+        reload.textContent = VnLoader.words(lang).reload;
 
         function showProgress(loaded, total) {
-          var progress = VnLoader.formatProgress(loaded, total);
+          var progress = VnLoader.formatProgress(loaded, total, lang);
           bar.classList.toggle("vn-indeterminate", progress.indeterminate);
           fill.style.width = progress.indeterminate ? "" : progress.percent + "%";
-          status.textContent = VnLoader.phaseLabel(phase) + " · " + progress.text;
+          status.textContent = VnLoader.phaseLabel(phase, lang) + " · " + progress.text;
         }
 
         function showError(error) {
@@ -181,7 +185,7 @@
           bar.hidden = true;
           status.hidden = true;
           errorText.hidden = false;
-          errorText.textContent = "Could not load the game. " + message;
+          errorText.textContent = VnLoader.words(lang).failed + " " + message;
           reload.hidden = false;
         }
 

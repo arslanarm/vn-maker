@@ -2,6 +2,7 @@
 //! template into the cache preview dir, and serve it through the `vnprev://`
 //! custom scheme (no localhost server).
 
+use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -441,6 +442,30 @@ pub fn response_for(data_dir: &Path, path: &str) -> tauri::http::Response<Vec<u8
     }
 }
 
+/// What the "Play from here" window says itself, in the editor's language.
+#[derive(Clone, Debug, Deserialize)]
+pub struct PreviewWords {
+    /// The language of the loading screen (`?lang=`).
+    pub lang: String,
+    pub title: String,
+    pub ended: String,
+    pub stuck: String,
+    /// With `{message}` in it.
+    pub failed: String,
+}
+
+impl Default for PreviewWords {
+    fn default() -> Self {
+        PreviewWords {
+            lang: "en".into(),
+            title: "Preview".into(),
+            ended: "The End".into(),
+            stuck: "The story has stopped: nothing leads on from this scene.".into(),
+            failed: "Preview failed: {message}".into(),
+        }
+    }
+}
+
 /// Write the wrapper page with the preview iframe and bridge forwarding.
 /// The preview page. `step` starts the story at that step of the scene (the
 /// player's `?step=`); without it the scene plays from its start.
@@ -452,10 +477,18 @@ pub fn write_wrapper(
     step: Option<&str>,
     lead_in: &[String],
     audio: bool,
+    words: &PreviewWords,
 ) -> Result<(), String> {
     let scene_json = serde_json::to_string(scene).map_err(|error| error.to_string())?;
     let step_json = serde_json::to_string(&step).map_err(|error| error.to_string())?;
     let lead_in_json = serde_json::to_string(lead_in).map_err(|error| error.to_string())?;
+    let lang = encode_query(&words.lang);
+    let json = |text: &String| serde_json::to_string(text).map_err(|error| error.to_string());
+    let (ended, stuck, failed) = (
+        json(&words.ended)?,
+        json(&words.stuck)?,
+        json(&words.failed)?,
+    );
     let audio_query = if audio { "" } else { " + \"&audio=0\"" };
     let html = format!(
         r#"<!doctype html><html><head><meta charset="utf-8"><title>Preview</title>
@@ -468,24 +501,24 @@ const step = {step_json};
 const leadIn = {lead_in_json};
 const frame = document.getElementById("player");
 const status = document.getElementById("status");
-frame.src = "player.html?scene=" + encodeURIComponent(scene) + (step ? "&step=" + encodeURIComponent(step) : "") + (leadIn.length ? "&lead_in=" + leadIn.map(encodeURIComponent).join(",") : ""){audio_query};
+frame.src = "player.html?scene=" + encodeURIComponent(scene) + (step ? "&step=" + encodeURIComponent(step) : "") + (leadIn.length ? "&lead_in=" + leadIn.map(encodeURIComponent).join(",") : "") + "&lang={lang}"{audio_query};
 function show(text) {{ status.textContent = text; status.style.display = "block"; }}
 window.addEventListener("message", (event) => {{
   const data = event.data || {{}};
   if (data.type === "vn-preview-stuck") {{
-    show("Story stuck in scene " + data.scene);
+    show({stuck});
     if (window.__TAURI__?.core?.invoke) {{
       window.__TAURI__.core.invoke("preview_stuck", {{ scene: data.scene }}).catch(() => {{}});
     }}
   }} else if (data.type === "vn-preview-ended") {{
-    show("The End");
+    show({ended});
   }} else if (data.type === "vn-preview-audio-warning") {{
     show(data.message);
     if (window.__TAURI__?.core?.invoke) {{
       window.__TAURI__.core.invoke("preview_warning", {{ message: data.message, code: data.code || null, asset_path: data.assetPath || null }}).catch(() => {{}});
     }}
   }} else if (data.type === "vn-preview-error") {{
-    show("Preview error: " + data.message);
+    show({failed}.replace("{{message}}", () => data.message));
     if (window.__TAURI__?.core?.invoke) {{
       window.__TAURI__.core.invoke("preview_error", {{ message: data.message }}).catch(() => {{}});
     }}
@@ -565,7 +598,7 @@ mod tests {
         std::fs::write(web.join("index.html"), "<title>x</title>").unwrap();
 
         prepare(&project, &templates, &cache).unwrap();
-        write_wrapper(&cache, "s", None, &[], true).unwrap();
+        write_wrapper(&cache, "s", None, &[], true, &PreviewWords::default()).unwrap();
         assert!(cache.join("game.vnb").is_file());
         let index_html = std::fs::read_to_string(cache.join("index.html")).unwrap();
         assert!(index_html.contains("vn-preview-stuck"));
@@ -575,17 +608,50 @@ mod tests {
         assert!(index_html.contains("vn-preview-audio-warning"));
         assert!(cache.join("player.html").is_file());
         assert!(index_html.contains("const step = null;"));
-        write_wrapper(&cache, "s", None, &[], false).unwrap();
+        write_wrapper(&cache, "s", None, &[], false, &PreviewWords::default()).unwrap();
         let muted = std::fs::read_to_string(cache.join("index.html")).unwrap();
         assert!(muted.contains("&audio=0"));
+        assert!(muted.contains(r#"+ "&lang=en""#) && muted.contains(r#"show("The End")"#));
+        let words = PreviewWords {
+            lang: "ru".into(),
+            title: "Превью".into(),
+            ended: "Конец".into(),
+            stuck: "Дальше \"некуда\"".into(),
+            failed: "Сбой: {message}".into(),
+        };
+        write_wrapper(&cache, "s", None, &[], true, &words).unwrap();
+        let russian = std::fs::read_to_string(cache.join("index.html")).unwrap();
+        assert!(russian.contains(r#"+ "&lang=ru""#));
+        assert!(russian.contains(r#"show("Конец")"#));
+        assert!(russian.contains(r#"show("Дальше \"некуда\"")"#));
+        assert!(
+            russian.contains(r#"show("Сбой: {message}".replace("{message}", () => data.message))"#)
+        );
+        assert!(!russian.contains("The End"));
         // Play from a moment: the player gets `&step=` with the step id, quoted for JS.
-        write_wrapper(&cache, "s", Some("step \"2\""), &[], true).unwrap();
+        write_wrapper(
+            &cache,
+            "s",
+            Some("step \"2\""),
+            &[],
+            true,
+            &PreviewWords::default(),
+        )
+        .unwrap();
         let from_step = std::fs::read_to_string(cache.join("index.html")).unwrap();
         assert!(from_step.contains(r#"const step = "step \"2\"";"#));
         assert!(from_step.contains("const leadIn = [];"));
         // A scene with a lead-in: the player gets `&lead_in=` with each id
         // encoded on its own, as the still does (#f7na4bzp).
-        write_wrapper(&cache, "s", None, &["a".into(), "b,c".into()], true).unwrap();
+        write_wrapper(
+            &cache,
+            "s",
+            None,
+            &["a".into(), "b,c".into()],
+            true,
+            &PreviewWords::default(),
+        )
+        .unwrap();
         let led = std::fs::read_to_string(cache.join("index.html")).unwrap();
         assert!(led.contains(r#"const leadIn = ["a","b,c"];"#));
         assert!(led.contains(r#""&lead_in=" + leadIn.map(encodeURIComponent).join(",")"#));

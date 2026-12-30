@@ -24,6 +24,19 @@ pub struct SwapRequest {
     pub asset_credits_json: Option<String>,
 }
 
+/// The title and the line on the sample saves of the Screens preview: the
+/// novel's own start scene and its first line, so they are in its language.
+pub fn sample_save_words(project: &vn_core::Project) -> (String, Option<String>) {
+    let Some(scene) = project.scenes.get(&project.meta.start_scene) else {
+        return (project.meta.title.clone(), None);
+    };
+    let line = scene.steps.iter().find_map(|step| match step {
+        vn_core::Step::Line { text, .. } if !text.trim().is_empty() => Some(text.clone()),
+        _ => None,
+    });
+    (scene.title.clone(), line)
+}
+
 pub const SWAP_LIMIT_BYTES: usize = 8 * 1024 * 1024;
 
 /// Parse a swap payload, rejecting oversized payloads with a readable error.
@@ -1144,6 +1157,39 @@ mod ffi {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sample_saves_speak_the_words_of_the_novel() {
+        let mut project: vn_core::Project = serde_json::from_value(serde_json::json!({
+            "meta": {"format_version": vn_core::FORMAT_VERSION, "title": "Новелла", "start_scene": "a", "variables": []},
+            "characters": {},
+            "scenes": {"a": {
+                "id": "a", "title": "Начало", "graph_pos": {"x": 0.0, "y": 0.0},
+                "steps": [
+                    {"type": "line", "id": "s1", "speaker": null, "text": " "},
+                    {"type": "line", "id": "s2", "speaker": null, "text": "Привет!"}
+                ],
+                "exit": {"type": "end"}
+            }}
+        }))
+        .unwrap();
+        assert_eq!(
+            sample_save_words(&project),
+            ("Начало".into(), Some("Привет!".into()))
+        );
+        project.scenes.get_mut("a").unwrap().steps.clear();
+        assert_eq!(sample_save_words(&project), ("Начало".into(), None));
+        project.meta.start_scene = "gone".into();
+        assert_eq!(sample_save_words(&project), ("Новелла".into(), None));
+    }
+
+    #[test]
+    fn the_language_of_the_loading_screen_is_not_the_players_business() {
+        assert_eq!(
+            parse_query("?scene=s&still=1&lang=ru"),
+            parse_query("?scene=s&still=1")
+        );
+    }
 
     #[test]
     fn play_is_read_only_for_a_still() {

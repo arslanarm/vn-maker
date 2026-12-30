@@ -17,12 +17,12 @@ describe("style client wrappers", () => {
     setCurrentLocale("en");
   });
 
-  it("calls style_save with patch_json only and returns file name or cancelled", async () => {
+  it("calls style_save with the style and the window's words, and returns file name or cancelled", async () => {
     invoke.mockResolvedValueOnce("night.vnstyle.json");
     await expect(tauriApi.styleSave('{"style_version":1}')).resolves.toBe(
       "night.vnstyle.json",
     );
-    expect(invoke).toHaveBeenCalledWith("style_save", { style_json: '{"style_version":1}' });
+    expect(invoke).toHaveBeenCalledWith("style_save", { style_json: '{"style_version":1}', title: "Save the style", filter: "VN-Maker style" });
     invoke.mockResolvedValueOnce("cancelled");
     await expect(tauriApi.styleSave("{}")).resolves.toBe("cancelled");
   });
@@ -34,7 +34,7 @@ describe("style client wrappers", () => {
     };
     invoke.mockResolvedValueOnce(result);
     await expect(tauriApi.styleImport()).resolves.toEqual(result);
-    expect(invoke).toHaveBeenCalledWith("style_import");
+    expect(invoke).toHaveBeenCalledWith("style_import", { title: "Choose a style file", filter: "VN-Maker style" });
     invoke.mockResolvedValueOnce(null);
     await expect(tauriApi.styleImport()).resolves.toBeNull();
     invoke.mockResolvedValueOnce([result.preset]);

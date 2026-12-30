@@ -186,7 +186,7 @@ export function AssetPreview({ path }: { path: string | null }) {
             });
           }}
         >
-          ▶ Play
+          ▶ {t("assets.play")}
         </button>
         {audioStatus?.state === "unavailable" && (
           <p className="error" role="alert">
