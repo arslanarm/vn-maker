@@ -1,5 +1,6 @@
 /** What the stage, the panel and the shelf share while a scene is edited, and
  * the edits they make. One edit is one undo step. */
+import { audioUse, type AudioUse } from "./audioUse";
 import type { TypeAsk } from "./stageAsk";
 import { create } from "zustand";
 import type { AssetSource } from "../api/types";
@@ -361,13 +362,13 @@ export function addFromShelf(item: ShelfItem, place: Placement | null): { charac
   if (!done) return null;
   if (made?.created && item.kind === "picture") newCharacter(made.character, item.asset);
   if (character) useEditor.getState().setVisualSelectedId(`game.sprite.${character}`);
-  if (item.kind === "sound") soundNote(item.asset);
+  if (item.kind === "sound" || item.kind === "music") soundNote(item.kind, item.asset);
   return { character };
 }
 
 /** A sound can't be seen on the stage, so say where it went. */
-function soundNote(asset: string) {
-  undoNote(t("stage.note.sound", { name: cleanAssetName(asset), moment: currentMoment() + 1 }));
+function soundNote(kind: AudioUse, asset: string) {
+  undoNote(t(kind === "music" ? "stage.note.music" : "stage.note.sound", { name: cleanAssetName(asset), moment: currentMoment() + 1 }));
 }
 
 /** The moment the stage shows, counted from 0. */
@@ -526,7 +527,8 @@ export async function importOntoStage(files: Array<File | string>, place: Placem
   const [asset] = imported;
   if (!asset) return;
   if (plan.kind === "sound") {
-    addFromShelf({ kind: "sound", asset }, place);
+    const entry = library().find((item) => item.path === asset);
+    addFromShelf({ kind: audioUse(project()!, entry ?? { path: asset }), asset }, place);
     return;
   }
   const use = await pictureUseOf(asset, shift);

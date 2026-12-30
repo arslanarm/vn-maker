@@ -17,6 +17,7 @@ import {
   type StageFontFaces,
   type StageTextMetrics,
 } from "./stageText";
+import { drawWords, fitWords } from "./stageWords";
 import { revealOnStage } from "./pageScroll";
 
 /** What the formatting bar and the panel can do to the open field. */
@@ -153,14 +154,14 @@ export function StageTextField({
     if (!node || !layout && !loaded) return;
     const zoom = layout?.zoom ?? 1;
     const size = metrics.font.size;
-    node.replaceChildren(
-      ...runsOf(doc.current).map((run) => {
-        const element = node.ownerDocument.createElement("span");
-        element.textContent = doc.current.text.slice(run.start, run.end);
-        paintRun(element, run.style, size, zoom);
-        return element;
-      }),
-    );
+    const runs = runsOf(doc.current);
+    drawWords(node, doc.current.text, runs, (run, letters) => {
+      const element = node.ownerDocument.createElement("span");
+      element.textContent = letters;
+      paintRun(element, runs[run].style, size, zoom);
+      return element;
+    });
+    fit();
     // A line break at the very end draws no new line by itself: give the caret
     // somewhere to stand. `<br>` has no letters, so offsets stay the same.
     if (doc.current.text.endsWith("\n")) node.append(node.ownerDocument.createElement("br"));
@@ -169,6 +170,10 @@ export function StageTextField({
       selection?.removeAllRanges();
       selection?.addRange(rangeIn(node, Math.min(keep[0], doc.current.text.length), Math.min(keep[1], doc.current.text.length)));
     }
+  };
+  /** Rows break where the player breaks them. */
+  const fit = () => {
+    if (field.current) fitWords(field.current, metrics.wrap_width * (frame.scale ?? 1), (metrics.font.letter_spacing ?? 0) * (frame.scale ?? 1));
   };
   const paintRun = (element: HTMLElement, style: LetterStyle, size: number, zoom: number) => {
     const role = roleOf(style.font);
@@ -479,7 +484,11 @@ export function StageTextField({
         aria-description={mode === "answer" ? t("stage.answerKeys") : t("stage.lineKeys")}
         spellCheck={false}
         onInput={(event) => {
-          if ((event.nativeEvent as InputEvent).isComposing) return;
+          if ((event.nativeEvent as InputEvent).isComposing) {
+            // The letters stay as the input method put them; only the rows change.
+            fit();
+            return;
+          }
           typed();
         }}
         onPaste={(event) => {

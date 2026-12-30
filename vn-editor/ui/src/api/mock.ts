@@ -3,6 +3,7 @@ import init, {
   validate_animation_sidecar as wasmValidateAnimationSidecar,
   validate_project_with_credit_context as wasmValidateProject,
   check_letters as wasmCheckLetters,
+  audio_length_ms as wasmAudioLengthMs,
   credits_markdown as wasmCreditsMarkdown,
   validate_screens as wasmValidateScreens,
   validate_theme as wasmValidateTheme,
@@ -1951,6 +1952,13 @@ export function mockLastPath() {
   return lastPath;
 }
 
+/** As the desktop host lists it. The validator is loaded with the project. */
+function soundLength(path: string, bytes: number[]): Pick<AssetEntry, "length_ms"> {
+  if (fileKind(path) !== "audio") return {};
+  const length = wasmAudioLengthMs(new Uint8Array(bytes), path.split(".").pop() ?? "");
+  return length === undefined ? {} : { length_ms: Math.round(length) };
+}
+
 function addMockAsset(
   folder: string,
   name: string,
@@ -1975,10 +1983,12 @@ function addMockAsset(
     index += 1;
   }
   contents.set(path, bytes);
-  snapshot.assets = [
+  // A new object: the store may hold this one, and must see the list change.
+  const assets = [
     ...snapshot.assets,
-    { path, kind: fileKind(path), bytes: bytes.length },
+    { path, kind: fileKind(path), bytes: bytes.length, ...soundLength(path, bytes) },
   ].sort((a, b) => a.path.localeCompare(b.path));
+  snapshot = { ...snapshot, assets };
   report.imported.push(path);
   return path;
 }

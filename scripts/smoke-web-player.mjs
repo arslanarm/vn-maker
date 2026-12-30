@@ -197,6 +197,23 @@ async function selectLabel(page, labels, description) {
   throw new Error(`could not select ${description} (${labels.join("/")})`);
 }
 
+/** Space and Enter, pressed or held, take no answer until one is highlighted. */
+async function takesNoAnswer(page, scene, when) {
+  const onChoice = (state) => state.screen === "choice" && state.scene === scene;
+  for (const key of ["Space", "Enter", "Space"]) await press(page, key);
+  // A second `down` without an `up` is the key repeating.
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.down("Space");
+    await frames(page, 1);
+  }
+  await page.keyboard.up("Space");
+  await frames(page, 3);
+  const state = await page.evaluate(() => window.__VN_DEBUG_STATE__ || null);
+  if (!state || !onChoice(state) || state.label) {
+    throw new Error(`${when}: Space or Enter took or highlighted an answer: ${JSON.stringify(state)}`);
+  }
+}
+
 async function advanceUntil(page, predicate, description, { useClick = false, max = 40 } = {}) {
   for (let i = 0; i < max; i++) {
     const state = await page.evaluate(() => window.__VN_DEBUG_STATE__ || null);
@@ -368,7 +385,23 @@ async function runNormal(browser, consoleErrors) {
 
     // Story path: a few lines -> choice "Say hello" -> talk -> click -> second choice -> End.
     await advanceUntil(page, (state) => state.screen === "choice" && state.scene === "rooftop", "rooftop choice");
+    await takesNoAnswer(page, "rooftop", "a choice just reached with Space");
+    const rooftopChoice = (state) => state.screen === "choice" && state.scene === "rooftop";
+    const talkLine = (state) => state.screen === "story" && state.scene === "talk";
+    await press(page, "F5");
     await selectLabel(page, ["Say hello"], "Say hello choice");
+    await press(page, "Enter");
+    await waitState(page, talkLine, "talk line before going back");
+    await press(page, "PageUp");
+    await waitState(page, rooftopChoice, "rooftop choice after going back");
+    await takesNoAnswer(page, "rooftop", "a choice gone back to");
+    await selectLabel(page, ["Say hello"], "Say hello choice after going back");
+    await press(page, "Enter");
+    await waitState(page, talkLine, "talk line before the quick load");
+    await press(page, "F9");
+    await waitState(page, rooftopChoice, "rooftop choice from the quick save");
+    await takesNoAnswer(page, "rooftop", "a choice loaded from a save");
+    await selectLabel(page, ["Say hello"], "Say hello choice after the load");
     await press(page, "Enter");
     await waitState(
       page,
@@ -381,6 +414,8 @@ async function runNormal(browser, consoleErrors) {
       "second choice",
       { useClick: true },
     );
+    // The mouse still lies where the last line was clicked.
+    await takesNoAnswer(page, "talk", "a choice that came up under the mouse");
     await selectLabel(page, ["Ask about school"], "Ask about school choice");
     await press(page, "Enter");
     await advanceUntil(page, (state) => state.screen === "end", "End screen");

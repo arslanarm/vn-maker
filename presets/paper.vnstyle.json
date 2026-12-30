@@ -36,7 +36,7 @@
           }
         },
         "text": {
-          "color": "#b5653a",
+          "color": "#763a1a",
           "size": 28.0
         }
       },
@@ -87,16 +87,26 @@
         },
         "disabled": {
           "color": "#f5ebd8",
-          "opacity": 0.4,
+          "opacity": 0.55,
           "image": null
         },
         "text": {
           "color": "#2b241d",
           "size": 24.0
         },
+        "text_colors": {
+          "hover": null,
+          "pressed": null,
+          "disabled": null
+        },
         "underline": {
           "color": "#b5653a",
           "width": 2.0
+        }
+      },
+      "version_label": {
+        "style": {
+          "color": "#6b5a46"
         }
       }
     },
@@ -115,7 +125,7 @@
         "size": 34.0
       },
       "hint": {
-        "color": "#6b5a46",
+        "color": "#4f4131",
         "size": 18.0
       },
       "button": {
@@ -148,12 +158,17 @@
         },
         "disabled": {
           "color": "#f5ebd8",
-          "opacity": 0.4,
+          "opacity": 0.55,
           "image": null
         },
         "text": {
           "color": "#2b241d",
           "size": 24.0
+        },
+        "text_colors": {
+          "hover": "#2b241d",
+          "pressed": "#2b241d",
+          "disabled": null
         },
         "underline": {
           "color": "#b5653a",
@@ -165,7 +180,8 @@
         "track_height": 8.0,
         "fill_color": "#b5653a",
         "knob_color": "#fffaf0",
-        "knob_size": 18.0
+        "knob_size": 18.0,
+        "value_color": "#2b241d"
       },
       "checkbox": {
         "off_color": "#e2d2b8",
@@ -206,12 +222,17 @@
         },
         "disabled": {
           "color": "#f5ebd8",
-          "opacity": 0.4,
+          "opacity": 0.55,
           "image": null
         },
         "text": {
           "color": "#2b241d",
           "size": 24.0
+        },
+        "text_colors": {
+          "hover": null,
+          "pressed": null,
+          "disabled": null
         },
         "underline": {
           "color": "#b5653a",
@@ -250,12 +271,21 @@
         },
         "disabled": {
           "color": "#f5ebd8",
-          "opacity": 0.4,
-          "image": null
+          "opacity": 1.0,
+          "image": null,
+          "border": {
+            "color": "#dccfb6",
+            "width": 2.0
+          }
         },
         "text": {
           "color": "#2b241d",
           "size": 24.0
+        },
+        "text_colors": {
+          "hover": null,
+          "pressed": null,
+          "disabled": "#867e71"
         },
         "underline": {
           "color": "#b5653a",
@@ -271,6 +301,15 @@
         "border": {
           "color": "#c8b89a",
           "width": 2.0
+        },
+        "title_style": {
+          "color": "#2b241d"
+        },
+        "preview_style": {
+          "color": "#564736"
+        },
+        "time_style": {
+          "color": "#564736"
         }
       },
       "pages": {
@@ -304,12 +343,17 @@
           },
           "disabled": {
             "color": "#f5ebd8",
-            "opacity": 0.4,
+            "opacity": 0.6,
             "image": null
           },
           "text": {
             "color": "#2b241d",
             "size": 24.0
+          },
+          "text_colors": {
+            "hover": null,
+            "pressed": null,
+            "disabled": null
           },
           "underline": {
             "color": "#b5653a",
@@ -354,12 +398,17 @@
           },
           "disabled": {
             "color": "#f5ebd8",
-            "opacity": 0.4,
+            "opacity": 0.6,
             "image": null
           },
           "text": {
             "color": "#2b241d",
             "size": 22.0
+          },
+          "text_colors": {
+            "hover": null,
+            "pressed": null,
+            "disabled": null
           },
           "underline": {
             "color": "#b5653a",
@@ -398,12 +447,17 @@
           },
           "disabled": {
             "color": "#f5ebd8",
-            "opacity": 0.4,
+            "opacity": 0.55,
             "image": null
           },
           "text": {
             "color": "#2b241d",
             "size": 24.0
+          },
+          "text_colors": {
+            "hover": null,
+            "pressed": null,
+            "disabled": null
           },
           "underline": {
             "color": "#b5653a",
@@ -447,7 +501,7 @@
       },
       "credits": {
         "heading_style": {
-          "color": "#b5653a",
+          "color": "#763a1a",
           "size": 32.0
         },
         "body_style": {
@@ -489,12 +543,17 @@
           },
           "disabled": {
             "color": "#f5ebd8",
-            "opacity": 0.4,
+            "opacity": 0.6,
             "image": null
           },
           "text": {
             "color": "#2b241d",
             "size": 22.0
+          },
+          "text_colors": {
+            "hover": null,
+            "pressed": null,
+            "disabled": null
           },
           "underline": {
             "color": "#b5653a",
@@ -504,7 +563,7 @@
       },
       "row": {
         "key_style": {
-          "color": "#b5653a",
+          "color": "#763a1a",
           "size": 20.0
         },
         "action_style": {
@@ -515,6 +574,57 @@
         "rule": {
           "color": "#c8b89a",
           "width": 1.0
+        }
+      }
+    },
+    "options": {
+      "tabs": {
+        "style": {
+          "normal": {
+            "color": "#f5ebd8",
+            "image": null,
+            "opacity": 1.0,
+            "border": {
+              "color": "#c8b89a",
+              "width": 2.0
+            }
+          },
+          "hover": {
+            "color": "#e8d2b0",
+            "image": null,
+            "opacity": 1.0,
+            "border": {
+              "color": "#b5653a",
+              "width": 2.0
+            }
+          },
+          "pressed": {
+            "color": "#d9b98a",
+            "image": null,
+            "opacity": 1.0,
+            "border": {
+              "color": "#b5653a",
+              "width": 2.0
+            }
+          },
+          "disabled": {
+            "color": "#f5ebd8",
+            "opacity": 0.6,
+            "image": null
+          },
+          "text": {
+            "color": "#2b241d",
+            "size": 24.0
+          },
+          "text_colors": {
+            "hover": null,
+            "pressed": null,
+            "disabled": null
+          },
+          "underline": {
+            "color": "#b5653a",
+            "width": 2.0
+          }
         }
       }
     }

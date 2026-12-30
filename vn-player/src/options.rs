@@ -1,7 +1,7 @@
 //! Options screen model: built-in settings, default layout, theme tabs/groups/
 //! columns and one pure geometry function shared by drawing and hit testing.
 
-use vn_core::theme::{OptionGroup, TabBarSpec, Theme};
+use vn_core::theme::{OptionGroup, OptionsLayout, TabBarSpec, Theme};
 
 use crate::layout::{Area, UiLayout};
 
@@ -115,88 +115,33 @@ pub struct OptionsTab {
 /// Resolve the effective layout: theme `options` when present, otherwise the
 /// default three-tab two-column layout listing every built-in setting once.
 pub fn resolve_layout(theme: &Theme) -> (Vec<OptionsTab>, TabBarSpec, bool) {
-    if let Some(options) = &theme.options {
-        if !options.tabs.items.is_empty() {
-            let tabs = options
-                .tabs
-                .items
-                .iter()
-                .map(|item| OptionsTab {
-                    id: item.id.clone(),
-                    label_key: item.label_key.clone(),
-                    groups: options
-                        .groups
-                        .iter()
-                        .filter(|g| g.tab == item.id)
-                        .cloned()
-                        .collect(),
-                })
-                .collect();
-            return (tabs, options.tabs.base.clone(), true);
-        }
-    }
-    let mk = |id: &str, title: &str, col: u32, items: &[&str]| OptionGroup {
-        id: format!("{id}-{col}"),
-        tab: id.to_string(),
-        title_key: title.to_string(),
-        column: col,
-        items: items.iter().map(|s| s.to_string()).collect(),
+    let tabs_of = |options: &OptionsLayout| {
+        options
+            .tabs
+            .items
+            .iter()
+            .map(|item| OptionsTab {
+                id: item.id.clone(),
+                label_key: item.label_key.clone(),
+                groups: options
+                    .groups
+                    .iter()
+                    .filter(|g| g.tab == item.id)
+                    .cloned()
+                    .collect(),
+            })
+            .collect()
     };
-    let tabs = vec![
-        OptionsTab {
-            id: "display".into(),
-            label_key: "options.tab.display".into(),
-            groups: vec![
-                mk(
-                    "display",
-                    "options.group.display",
-                    0,
-                    &["display.fullscreen", "skip.unread", "skip.after_choices"],
-                ),
-                mk(
-                    "display",
-                    "options.group.accessibility",
-                    1,
-                    &["accessibility.reduce_motion", "accessibility.text_scale"],
-                ),
-            ],
-        },
-        OptionsTab {
-            id: "text".into(),
-            label_key: "options.tab.text".into(),
-            groups: vec![mk(
-                "text",
-                "options.group.text",
-                0,
-                &[
-                    "text.typeface",
-                    "text.speed",
-                    "text.auto_advance",
-                    "text.auto_delay",
-                ],
-            )],
-        },
-        OptionsTab {
-            id: "sound".into(),
-            label_key: "options.tab.sound".into(),
-            groups: vec![
-                mk(
-                    "sound",
-                    "options.group.volume",
-                    0,
-                    &["volume.master", "volume.music", "volume.sound"],
-                ),
-                mk(
-                    "sound",
-                    "options.group.volume",
-                    1,
-                    &["volume.voice", "volume.mute_all"],
-                ),
-            ],
-        },
-    ];
-    let spec = TabBarSpec::default();
-    (tabs, spec, false)
+    match &theme.options {
+        Some(options) if !options.tabs.items.is_empty() => {
+            (tabs_of(options), options.tabs.base.clone(), true)
+        }
+        _ => (
+            tabs_of(&OptionsLayout::built_in()),
+            TabBarSpec::default(),
+            false,
+        ),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

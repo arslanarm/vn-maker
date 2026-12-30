@@ -771,6 +771,7 @@ pub fn base_elements() -> Vec<VisualElement> {
             "menus.slider.track_color",
             "menus.slider.fill_color",
             "menus.slider.knob_color",
+            "menus.slider.value_color",
             "menus.slider.track_height",
             "menus.slider.knob_size",
             "menus.slider.knob_image",

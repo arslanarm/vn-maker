@@ -180,7 +180,8 @@ def run(player_path, data, shots):
 
         # On to the choice and into the next scene, where the auto-save runs.
         for _ in range(12):
-            window.press("space")  # also takes the selected answer
+            window.press("Down")  # highlights an answer; nothing on a line
+            window.press("space")
             time.sleep(0.2)
             if (game / "auto.json").exists():
                 break

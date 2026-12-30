@@ -545,6 +545,12 @@ fn merge_theme_patch_inner(
     let origin = Origin::new(previous)?;
     let mut value =
         serde_json::to_value(base).map_err(|error| serialize_error(error.to_string()))?;
+    // A style colours the tabs of the Settings screen. A theme without
+    // `options` has no place for that: write out the screen it shows.
+    if base.options.is_none() && patch.get("options").is_some() {
+        value["options"] = serde_json::to_value(crate::theme::OptionsLayout::built_in())
+            .map_err(|error| serialize_error(error.to_string()))?;
+    }
     let before = value.clone();
     merge_json(&mut value, patch, "", &origin);
     let (kept, replaced) = file_fates(&before, &value, &origin);
