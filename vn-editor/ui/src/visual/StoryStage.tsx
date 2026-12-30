@@ -21,6 +21,8 @@ import { loadVisualElements } from "./registry";
 import { parseStageCapabilities, StageClient, stageMode } from "./stageProtocol";
 import { choiceKey } from "./answerFit";
 import { homeOnStage, StageAnswers } from "./StageAnswers";
+import { StageTag } from "./StageTag";
+import { answersInRow } from "./stageTagPlace";
 import { answers, buttonsOf, choiceHome, removeAnswer, setAnswerText } from "./stageChoices";
 import { lineStep, removeStep } from "./stageLines";
 import { answerRemovedNote, currentCharacter, importOntoStage, moveCharacter, moveInsert, undoNote, useStage } from "./stageSession";
@@ -1017,19 +1019,11 @@ export function StoryStage({
   const outline = (hit: VisualElementHit, kind: "hover" | "selected") => {
     const rect = kind === "selected" && draft?.id === hit.id && draftRect ? draftRect : outlineRect(hit);
     const reach: Reach = reachOf(hit);
-    const above = rect.y > 0.05;
     // A line's name plate sits at its left end: the tag goes to the right one.
     const end = storyTarget(hit)?.kind === "text";
-    const side = end ? { right: 0 } : { left: rect.x < 0 ? `${(-rect.x / rect.w) * 100}%` : 0 };
     return (
       <div className={`stage-outline ${kind} reach-${reach}`} style={percent(rect)} data-testid={`stage-${kind}`} data-stage-id={hit.id} key={kind}>
-        <span
-          className={`stage-tag${above ? "" : " inside"}${end ? " end" : ""}`}
-          // Keep the name in view when the thing reaches past the stage.
-          style={{ ...side, ...(above ? {} : { top: `${(Math.max(0, -rect.y) / rect.h) * 100}%` }) }}
-        >
-          {labelOf(hit)}
-        </span>
+        <StageTag text={labelOf(hit)} end={end} answer={hit.id.startsWith("game.choice")} row={answersInRow(answerButtons.map((button) => button.rect))} />
         {kind === "selected" && mode === "live" && (!paused || draft) && storyTarget(hit)?.kind === "sprite" &&
           CORNERS.map((corner) => (
             <i key={corner} className={`stage-corner ${corner}`} data-corner={corner} data-testid={`stage-corner-${corner}`} />

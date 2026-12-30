@@ -2161,8 +2161,11 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .stage-outline.selected { border-width: 2px; }
 .reach-here { --reach: var(--v2-here); --reach-bg: var(--v2-here-bg); }
 .reach-all { --reach: var(--v2-all); --reach-bg: var(--v2-all-bg); }
-.stage-tag { position: absolute; bottom: calc(100% + 4px); white-space: nowrap; padding: 1px 6px; border-radius: 4px; font-size: 11.5px; line-height: 1.5; font-weight: 600; background: var(--reach); color: #111; }
-.stage-tag.inside { bottom: auto; margin: 4px; }
+/* `StageTag` puts it over its element or beside it, clear of the answers. */
+.stage-tag { position: absolute; left: 0; bottom: calc(100% + 4px); white-space: nowrap; padding: 1px 6px; border-radius: 4px; font-size: 11.5px; line-height: 1.5; font-weight: 600; background: var(--reach); color: #111; }
+.stage-tag[data-place] { bottom: auto; }
+.stage-tag[data-place="inside"] { margin: 4px; }
+.stage-tag[data-place="none"] { visibility: hidden; }
 .stage-corner { position: absolute; width: 12px; height: 12px; margin: -7px; background: #fff; border: 2px solid var(--reach); border-radius: 3px; box-sizing: border-box; pointer-events: auto; }
 /* A target of 24 px around the small square. */
 .stage-corner::after { content: ""; position: absolute; inset: -8px; }
@@ -2255,7 +2258,6 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .stage-feet span { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); padding: 0 5px; font-size: 10.5px; font-weight: 600; color: #111; background: #ff4fd8; border-radius: 3px; white-space: nowrap; }
 
 /* R6: typing on the stage. */
-.stage-tag.end { left: auto; right: 0; }
 .stage-feet-label { position: absolute; left: 4px; transform: translateY(calc(-100% - 4px)); padding: 0 5px; font-size: 10.5px; font-weight: 600; color: #111; background: #ff4fd8; border-radius: 3px; white-space: nowrap; pointer-events: none; }
 .stage-panel-head.reach-all h2 { color: var(--v2-all); }
 .stage-text-field span[data-motion="shake"], .stage-text-field span[data-motion="wave"], .stage-text-field span[data-motion="speed"] {
@@ -2314,7 +2316,10 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .stage-speaker-face img, .stage-speaker-face canvas, .stage-speaker-face > * { max-width: 100%; max-height: 100%; object-fit: contain; }
 .stage-menu li.separated { border-top: 1px solid var(--v2-line); margin-top: 3px; padding-top: 3px; }
 .stage-destination { position: absolute; z-index: 5; transform: translateY(-50%); pointer-events: auto; }
-/* `hiddenTagWidth` (StageAnswers.tsx) counts this padding, gap and border, and the em's: change them together. */
+/* Answers side by side: under its button (or over it), no wider than it. */
+.stage-destination.row { display: flex; width: max-content; transform: translateX(-50%); }
+.stage-destination.row .stage-destination-button { box-sizing: border-box; min-width: 0; }
+/* `tagWidth` (StageAnswers.tsx) counts this padding, gap and border, and the em's: change them together. */
 .stage-destination-button { display: inline-flex; align-items: center; gap: 4px; max-width: 180px; height: 22px; padding: 0 8px; border: 1px solid var(--v2-line); border-radius: 11px; background: #232326ee; color: var(--v2-ink); font: 12px var(--v2-font); cursor: pointer; box-shadow: 0 2px 6px #0008; }
 .stage-destination-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stage-destination-button.fitted { max-width: none; }

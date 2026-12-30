@@ -30,6 +30,7 @@ import type { StageFrame } from "./gameFrame";
 import { StageTextField, type FieldSelection, type TextFieldApi } from "./StageTextField";
 import { StageFormatBar } from "./StageFormat";
 import { StageMenu } from "./StageMenu";
+import { answersInRow, cutWords, destinationsUnder, TAG_SPACE } from "./stageTagPlace";
 import { physicalLetter } from "./formatKeys";
 import type { VisualElementHit, VisualRect } from "./types";
 
@@ -102,10 +103,10 @@ function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFra
 /** Between a button and its tag, and between the tag and the stage's edge. */
 const TAG_GAP = 8;
 
-/** Width of a hidden answer's tag (`.stage-destination-button`): its padding,
- * border and gaps, "hidden · if …" at 10.5 px, the destination at 12 px. */
-function hiddenTagWidth(why: string, lead: string, spills: boolean): number {
-  return Math.ceil(16 + 2 + 8 + 4 + (spills ? 16 : 0) + editorTextWidth(why, 10.5) + editorTextWidth(lead, 12)) + 2;
+/** Width of an answer's tag (`.stage-destination-button`): its padding, border
+ * and gaps, the mark ("hidden · if …") at 10.5 px, the destination at 12 px. */
+function tagWidth(mark: string | null, lead: string, spills: boolean): number {
+  return Math.ceil(16 + 2 + (mark === null ? 0 : 8 + 4 + editorTextWidth(mark, 10.5)) + (spills ? 16 : 0) + editorTextWidth(lead, 12)) + 2;
 }
 
 const percent = (rect: VisualRect): CSSProperties => ({
@@ -180,6 +181,10 @@ export function StageAnswers({
     });
   };
 
+  const rects = buttons.map((button) => button.rect);
+  const row = answersInRow(rects);
+  const under = row && destinationsUnder(rects, frame);
+
   const remove = (index: number) => {
     const latest = useEditor.getState().snapshot?.project;
     const text = (latest && answers(latest, home)[index]?.text) ?? "";
@@ -192,7 +197,7 @@ export function StageAnswers({
       {buttons.map(({ index, place, rect, hidden = false }, at) => {
         const answer = list[index];
         if (!answer) return null;
-        const right = rect.x + rect.w < 0.8;
+        const right = row || rect.x + rect.w < 0.8;
         const unset = answer.to !== "continue" && !project.scenes[answer.to.scene];
         const label = answer.to === "continue" ? t("stage.goesOn") : unset ? t("stage.whereTo") : titleOf(answer.to.scene);
         const where = answer.to === "continue" || unset ? label : t("stage.leadsToScene", { name: label });
@@ -200,8 +205,16 @@ export function StageAnswers({
         const condition = hidden ? formatCondition(answerCondition(project, home, index), project) : "";
         const why = (shown: string | null) => (shown ? t("stage.hiddenIf", { condition: shown }) : t("stage.hidden"));
         const leadText = (arrow: boolean) => (arrow && !unset ? `→ ${label}` : label);
-        const room = (right ? 1 - rect.x - rect.w : rect.x) * frame.width - 2 * TAG_GAP;
-        const tag = hidden ? hiddenTag(condition, room, (shown, arrow) => hiddenTagWidth(why(shown), leadText(arrow), spills)) : null;
+        const room = row ? rect.w * frame.width : (right ? 1 - rect.x - rect.w : rect.x) * frame.width - 2 * TAG_GAP;
+        const measured = hidden ? hiddenTag(condition, room, (shown, arrow) => tagWidth(why(shown), leadText(arrow), spills)) : null;
+        // In a row the arrow stays and the scene's name is cut instead.
+        const tag = measured && row && !(measured.fits && measured.arrow) ? { fits: false, condition: null, arrow: true } : measured;
+        const mark = tag ? why(tag.condition) : answer.conditional ? t("stage.conditional") : null;
+        const fullLead = leadText(tag?.arrow ?? true);
+        const shownLead = row ? cutWords(fullLead, room - tagWidth(mark, "", spills), (text) => editorTextWidth(text, 12)) : fullLead;
+        const destinationPlace: CSSProperties = row
+          ? { left: `${(rect.x + rect.w / 2) * 100}%`, maxWidth: `${rect.w * 100}%`, ...(under ? { top: `calc(${(rect.y + rect.h) * 100}% + ${TAG_SPACE}px)` } : { bottom: `calc(${(1 - rect.y) * 100}% + ${TAG_SPACE}px)` }) }
+          : { top: `${(rect.y + rect.h / 2) * 100}%`, ...(right ? { left: `calc(${(rect.x + rect.w) * 100}% + ${TAG_GAP}px)` } : { right: `calc(${(1 - rect.x) * 100}% + ${TAG_GAP}px)` }) };
         return (
           <div key={index}>
             {typing === index && (
@@ -245,14 +258,14 @@ export function StageAnswers({
             )}
             {hidden && <div className="stage-answer-hidden" style={percent(rect)} data-testid={`stage-answer-hidden-${index}`} />}
             <div
-              className="stage-destination"
-              style={{ top: `${(rect.y + rect.h / 2) * 100}%`, ...(right ? { left: `calc(${(rect.x + rect.w) * 100}% + ${TAG_GAP}px)` } : { right: `calc(${(1 - rect.x) * 100}% + ${TAG_GAP}px)` }) }}
+              className={`stage-destination${row ? " row" : ""}`}
+              style={destinationPlace}
               data-testid={`stage-destination-${index}`}
             >
               <button
                 type="button"
-                title={hidden ? `${why(condition)} ${leadText(true)}` : undefined}
-                className={`stage-destination-button${tag?.fits ? " fitted" : ""}${answer.to === "continue" ? " here" : ""}${unset ? " unset" : ""}`}
+                title={hidden ? `${why(condition)} ${leadText(true)}` : shownLead !== fullLead ? fullLead : undefined}
+                className={`stage-destination-button${tag?.fits || row ? " fitted" : ""}${answer.to === "continue" ? " here" : ""}${unset ? " unset" : ""}`}
                 aria-haspopup="menu"
                 aria-expanded={menu === index}
                 aria-label={`${t("stage.answer", { n: index + 1 })}: ${where}${hidden ? `. ${why(condition)}` : ""}${spills ? `. ${t("stage.answerSpills")}` : ""}`}
@@ -265,7 +278,7 @@ export function StageAnswers({
                 )}
                 {tag && <em data-testid={`stage-answer-hidden-if-${index}`}>{why(tag.condition)}</em>}
                 {!hidden && answer.conditional && <em title={t("stage.conditionalHint")}>{t("stage.conditional")}</em>}
-                <span>{leadText(tag?.arrow ?? true)}</span>
+                <span>{shownLead}</span>
               </button>
               {menu === index && (
                 <StageMenu role="menu" label={t("stage.leadsTo")} testId="stage-destination-menu" end={!right} onClose={() => setMenu(null)}>
