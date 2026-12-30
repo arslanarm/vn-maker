@@ -117,8 +117,7 @@ function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFra
   useEffect(() => () => {
     if (useStage.getState().unfit?.choice === key) useStage.setState({ unfit: null });
   }, [key]);
-  // While the player's page is replaced nobody knows yet what the next one can.
-  return (button) => (live && !measures ? null : widths[wordsKey(button)]);
+  return (button) => (measures ? widths[wordsKey(button)] : null);
 }
 
 /** The widest tag beside a button, unless it says why the answer is hidden. */

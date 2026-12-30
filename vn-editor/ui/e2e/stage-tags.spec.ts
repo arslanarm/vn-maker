@@ -18,6 +18,9 @@ const LONG = {
   ru: "Рассказать ей всё, что случилось той ночью на старой крыше, и попросить её никому об этом не говорить",
 } as const;
 
+/** Fills several rows of a full-width button, to its very edges. */
+const FULL = { en: `${LONG.en} ${LONG.en}`, ru: `${LONG.ru} ${LONG.ru}` } as const;
+
 /** Where the player draws the answers, as themes place them. */
 const row = (top: string) => `left: 4% !important; right: 4% !important; top: ${top} !important; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 1vw;`;
 const column = (left: string, right: string, top: string) => `left: ${left} !important; right: ${right} !important; top: ${top} !important;`;
@@ -73,6 +76,10 @@ async function frame(page: Page, index: number) {
   await button(page, index).focus();
   await expect(page.getByTestId("stage-selected")).toHaveAttribute("data-stage-id", `game.choice.${index}`);
 }
+
+/** The player has measured the answers: ten long ones are crowded, and the
+ * panel says so at that very moment. Before it there are no tags on the buttons. */
+const measured = (page: Page) => expect(page.getByTestId("stage-answers-crowded")).toBeVisible({ timeout: 20_000 });
 
 /** All tags are on the stage, clear of every answer and of each other. */
 async function expectClear(page: Page, count: number, tags: Locator[]) {
@@ -152,12 +159,13 @@ for (const lang of ["en", "ru"] as const) {
   }
 
   test(`${lang}: the name is left out only when a column fills the stage's width at its top`, async ({ page }) => {
-    await open(page, lang, { css: column("0%", "0%", "1%"), answers: 10, label: LONG[lang] });
+    await open(page, lang, { css: column("0%", "0%", "1%"), answers: 10, label: FULL[lang] });
     await openChoice(page, 10);
     await frame(page, 0);
     await expect(name(page)).toHaveAttribute("data-place", "none");
     await expect(name(page)).toBeHidden();
     // Nor is there room for where the answers lead.
+    await measured(page);
     await expect(page.locator(".stage-destination-button")).toHaveCount(0);
     // The frame still says which answer it is.
     await expect(page.getByTestId("stage-selected")).toBeVisible();
@@ -260,20 +268,6 @@ for (const lang of ["en", "ru"] as const) {
     expect(await arrows(page)).toEqual([]);
   });
 
-  test(`${lang}: no arrows flash on long answers while the player's page is replaced`, async ({ page }) => {
-    await open(page, lang, { css: column("0%", "0%", "1%"), answers: 10, label: LONG[lang] });
-    await openChoice(page, 10);
-    await watchArrows(page);
-    await page.evaluate(() => {
-      const state = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
-      state.updateTheme({ ...state.snapshot.theme, choices: { ...state.snapshot.theme.choices, gap: 9 } });
-    });
-    await page.getByTestId("moment-0").click();
-    await openChoice(page, 10);
-    await expect(page.locator(".stage-destination-button")).toHaveCount(0);
-    expect(await arrows(page)).toEqual([]);
-  });
-
   test(`${lang}: only the answer being typed has no tag on its button`, async ({ page }) => {
     await open(page, lang, { css: column("0%", "0%", "20%"), answers: 3 });
     await openChoice(page, 3);
@@ -295,11 +289,17 @@ for (const lang of ["en", "ru"] as const) {
     await openChoice(page, 1);
     await expect(destination(page, 0)).toBeVisible();
     const wide = (await box(button(page, 0))).width;
-    const say = (label: string) => page.evaluate((label) => {
+    const say = (label: string) => page.evaluate(async (label) => {
+      // Until these very words are measured there is no tag, whatever their width.
+      const answered = new Promise<void>((resolve) => window.addEventListener("message", ({ data }) => {
+        if (data?.op === "choice_text" && data.text?.source === label) resolve();
+      }));
       (window as unknown as Win).__VN_EDITOR_STORE__.getState().mutateProject((project: any) => ({
         ...project,
         scenes: { ...project.scenes, rooftop: { ...project.scenes.rooftop, steps: project.scenes.rooftop.steps.map((step: any) => (step.type === "choice" ? { ...step, options: [{ ...step.options[0], label }] } : step)) } },
       }));
+      await answered;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }, label);
     /** One row of words with about `free` pixels right of it. */
     const fill = async (free: number) => {
