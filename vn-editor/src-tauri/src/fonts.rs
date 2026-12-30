@@ -52,12 +52,14 @@ pub fn bytes() -> FontBytes {
         .unwrap_or_default()
 }
 
+/// Length and time of a file when its letters were read.
 type Stamp = (u64, Option<SystemTime>);
+type KnownLetters = HashMap<PathBuf, (Stamp, Option<LetterSet>)>;
 
 /// The letters of a font file. A file is read again only when it changes: the
 /// game font is 16 MB and «Problems» asks after every edit.
 fn letters_of(path: &Path) -> Option<LetterSet> {
-    static KNOWN: OnceLock<Mutex<HashMap<PathBuf, (Stamp, Option<LetterSet>)>>> = OnceLock::new();
+    static KNOWN: OnceLock<Mutex<KnownLetters>> = OnceLock::new();
     let meta = std::fs::metadata(path).ok()?;
     let stamp = (meta.len(), meta.modified().ok());
     let known = KNOWN.get_or_init(Default::default);
