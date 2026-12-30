@@ -128,9 +128,9 @@ test("deleting a referenced achievement clears the jukebox requires_achievement"
   await expect(select).toHaveValue("rooftop_talk");
 
   const achievement = page.locator('[data-screens-field="achievements[0]"]');
-  await expect(achievement).toContainText("1 track will no longer need this achievement.");
+  await expect(achievement).toContainText("1 track is unlocked by this achievement.");
   await achievement.getByRole("button", { name: "Remove", exact: true }).click();
-  await expect(page.getByTestId("confirm-dialog")).toContainText("1 track will no longer need this achievement.");
+  await expect(page.getByTestId("confirm-dialog")).toContainText("1 track is unlocked by this achievement.");
   await page.getByTestId("confirm-accept").click();
   await expect(page.locator('[data-screens-field="achievements[0]"]')).not.toContainText("rooftop_talk");
   await expect(select).toHaveValue("");

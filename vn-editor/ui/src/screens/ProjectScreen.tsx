@@ -117,7 +117,7 @@ export function ProjectScreen() {
       references > 0 &&
       !(await askConfirm({
         title: t("project.changeTypeTitle", { id: variable.id }),
-        message: t("project.changeTypeConfirm", { references: tp("scene.referenceCount", references) }),
+        message: tp("project.changeTypeConfirm", references),
         action: t("project.changeTypeAction"),
       }))
     ) {

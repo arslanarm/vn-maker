@@ -34,6 +34,17 @@ describe("i18n", () => {
     expect(other(readFileSync(join(__dirname, "theme/settingsCatalog.ts"), "utf8"))).toBe(false);
   });
 
+  it("confirmations read right for 1, 2 and 5 things (#as4h2wbq)", () => {
+    const say = (count: number) => [tp("project.changeTypeConfirm", count), tp("scene.referenceCount", count), tp("screens.deleteAchievementRefs", count)];
+    expect(say(1)).toEqual(["This affects 1 reference.", "1 reference", "1 track is unlocked by this achievement. After deleting it, the track will be available from the start."]);
+    for (const n of [2, 5]) {
+      expect(say(n)).toEqual([`This affects ${n} references.`, `${n} references`, `${n} tracks are unlocked by this achievement. After deleting it, the tracks will be available from the start.`]);
+    }
+    setCurrentLocale("ru");
+    expect(say(1)).toEqual(["Это затронет 1 ссылку.", "1 ссылка", "Этим достижением открывается 1 трек. После удаления он будет доступен сразу."]);
+    expect(say(2)).toEqual(["Это затронет 2 ссылки.", "2 ссылки", "Этим достижением открываются 2 трека. После удаления они будут доступны сразу."]);
+    expect(say(5)).toEqual(["Это затронет 5 ссылок.", "5 ссылок", "Этим достижением открывается 5 треков. После удаления они будут доступны сразу."]);
+  });
   it("uses Russian plural forms", () => {
     setCurrentLocale("ru");
     expect(tp("problems.count", 1)).toBe("1 проблема");

@@ -265,7 +265,7 @@ export const en = {
   "tutorial.allDone": "All done — keep experimenting!",
   "tutorial.reset": "Reset tutorial…",
   "tutorial.resetTitle": "Reset the tutorial?",
-  "tutorial.resetConfirm": "Your edits in the tutorial copy will be replaced by the pristine project, and the checklist will be cleared.",
+  "tutorial.resetConfirm": "Your edits in the tutorial copy will be replaced by the original project, and the checklist will start over.",
   "tutorial.resetConfirmButton": "Reset tutorial",
   "tutorial.resetDone": "Tutorial reset to the original project",
   "tutorial.open": "Open tutorial project",
@@ -339,8 +339,6 @@ export const en = {
   "project.duplicateVariable": "\"{name}\" is already used by another variable.",
   "project.invalidGameId":
     "Use lowercase letters, digits and underscores; Windows device names like CON are not allowed.",
-  "project.changeTypeConfirm":
-    "This affects {references}.",
   "project.deleteConfirm":
     "It has {references}. The broken ones will show in Problems.",
   "project.changeTypeTitle": "Change the type of \"{id}\"?",
@@ -629,7 +627,7 @@ export const en = {
   "scene.deleteStartHint": "Make another scene the start scene before deleting this one.",
   "scene.deleteQuestion": "Delete the scene \"{scene}\"?",
   "scene.deleteConfirm":
-    "This scene is used by:\n\n{references}\n\nThe links will show in Problems.",
+    "This scene is used by:\n\n{references}\n\nThe broken references will show in Problems.",
   "scene.steps": "Steps",
   "scene.step": "Step",
   "scene.noStep": "Add a step or select one.",
@@ -2244,7 +2242,7 @@ export const ru: Record<MessageKey, string> = {
   "tutorial.allDone": "Всё готово — экспериментируйте дальше!",
   "tutorial.reset": "Сбросить обучение…",
   "tutorial.resetTitle": "Сбросить обучение?",
-  "tutorial.resetConfirm": "Ваши правки в учебной копии будут заменены исходным проектом, а список дел очищен.",
+  "tutorial.resetConfirm": "Ваши правки в учебной копии будут заменены исходным проектом, а список заданий начнётся заново.",
   "tutorial.resetConfirmButton": "Сбросить обучение",
   "tutorial.resetDone": "Обучение сброшено к исходному проекту",
   "tutorial.open": "Открыть учебный проект",
@@ -2318,8 +2316,6 @@ export const ru: Record<MessageKey, string> = {
   "project.duplicateVariable": "Имя «{name}» уже занято другой переменной.",
   "project.invalidGameId":
     "Используйте строчные латинские буквы, цифры и подчёркивания; имена устройств Windows вроде CON запрещены.",
-  "project.changeTypeConfirm":
-    "Это затронет {references}.",
   "project.deleteConfirm":
     "На неё есть {references}. Сломанные ссылки появятся в «Проблемах».",
   "project.changeTypeTitle": "Сменить тип «{id}»?",
@@ -2609,7 +2605,7 @@ export const ru: Record<MessageKey, string> = {
   "scene.deleteStartHint": "Перед удалением сделайте стартовой другую сцену.",
   "scene.deleteQuestion": "Удалить сцену «{scene}»?",
   "scene.deleteConfirm":
-    "Эта сцена используется:\n\n{references}\n\nСсылки появятся в «Проблемах».",
+    "Эта сцена используется:\n\n{references}\n\nСломанные ссылки появятся в «Проблемах».",
   "scene.steps": "Шаги",
   "scene.step": "Шаг",
   "scene.noStep": "Добавьте шаг или выберите его.",
@@ -4000,9 +3996,10 @@ const enPlural = {
   "scene.pageCount": { one: "{count} page", other: "{count} pages" },
   "scene.lineCount": { one: "{count} line", other: "{count} lines" },
   "issues.count": { one: "{count} issue", other: "{count} issues" },
+  "project.changeTypeConfirm": { one: "This affects {count} reference.", other: "This affects {count} references." },
   "screens.deleteAchievementRefs": {
-    one: "{count} track will no longer need this achievement.",
-    other: "{count} tracks will no longer need this achievement.",
+    one: "{count} track is unlocked by this achievement. After deleting it, the track will be available from the start.",
+    other: "{count} tracks are unlocked by this achievement. After deleting it, the tracks will be available from the start.",
   },
   "visual.sharedStyle": {
     one: "This style is shared by all {count} item",
@@ -4211,11 +4208,17 @@ const ruPlural: Record<keyof typeof enPlural, Record<string, string>> = {
     many: "{count} замечаний",
     other: "{count} замечания",
   },
+  "project.changeTypeConfirm": {
+    one: "Это затронет {count} ссылку.",
+    few: "Это затронет {count} ссылки.",
+    many: "Это затронет {count} ссылок.",
+    other: "Это затронет {count} ссылки.",
+  },
   "screens.deleteAchievementRefs": {
-    one: "{count} трек больше не будет требовать это достижение.",
-    few: "{count} трека больше не будут требовать это достижение.",
-    many: "{count} треков больше не будут требовать это достижение.",
-    other: "{count} трека больше не будут требовать это достижение.",
+    one: "Этим достижением открывается {count} трек. После удаления он будет доступен сразу.",
+    few: "Этим достижением открываются {count} трека. После удаления они будут доступны сразу.",
+    many: "Этим достижением открывается {count} треков. После удаления они будут доступны сразу.",
+    other: "Этим достижением открывается {count} трека. После удаления они будут доступны сразу.",
   },
   "visual.sharedStyle": {
     one: "Этот стиль общий для всех: {count} элемент",

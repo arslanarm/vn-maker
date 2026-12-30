@@ -545,7 +545,7 @@ test("Reset all lives in All settings and asks before discarding the look", asyn
   await expect(reset).toBeVisible();
   await expect(reset).toContainText("Reset all");
   await reset.click();
-  await expect(page.getByTestId("confirm-dialog")).toContainText("Reset everything to the original look?");
+  await expect(page.getByTestId("confirm-dialog")).toContainText("Reset the look of the whole game?");
   await page.getByTestId("confirm-cancel").click();
   await expect(page.getByTestId("confirm-dialog")).toHaveCount(0);
   await expect.poll(async () => (await theme(page)).dialogue?.box?.color).toBe("#2a1420");

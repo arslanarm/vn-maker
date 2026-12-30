@@ -1626,8 +1626,8 @@ export function AllSettingsPanel({
               data-theme-reset="true"
               onClick={async () => {
                 const agreed = await askConfirm({
-                  title: ru ? "Вернуть всё к исходному виду?" : "Reset everything to the original look?",
-                  message: ru ? "Изменится вид всей игры, не только выбранного элемента. Кнопка «Отменить» вернёт ваш вид." : "This changes the look of the whole game, not only the selected element. Undo brings your look back.",
+                  title: ru ? "Сбросить вид всей игры?" : "Reset the look of the whole game?",
+                  message: ru ? "Вернётся исходный вид всей игры, не только выбранного элемента. Кнопка «Отменить» вернёт ваш вид." : "The original look comes back for the whole game, not only the selected element. Undo brings your look back.",
                   action: ru ? "Сбросить всё" : "Reset all",
                   danger: true,
                 });

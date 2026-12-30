@@ -70,7 +70,7 @@ const PLACES: Place[] = [
     },
     opener: (page, ru) => page.locator('[data-screens-field="achievements[0]"]').getByRole("button", { name: ru ? "Удалить" : "Remove", exact: true }),
     title: { en: "Delete the achievement", ru: "Удалить достижение «" },
-    message: { en: "1 track will no longer need", ru: "1 трек больше не будет" },
+    message: { en: "1 track is unlocked by", ru: "Этим достижением открывается 1 трек." },
     action: { en: "Delete achievement", ru: "Удалить достижение" },
   },
   {
@@ -80,7 +80,7 @@ const PLACES: Place[] = [
       await page.getByTestId("open-all-settings").click();
     },
     opener: (page) => page.getByTestId("reset-all-theme"),
-    title: { en: "Reset everything to the original look?", ru: "Вернуть всё к исходному виду?" },
+    title: { en: "Reset the look of the whole game?", ru: "Сбросить вид всей игры?" },
     message: { en: "Undo brings your look back.", ru: "Кнопка «Отменить» вернёт ваш вид." },
     action: { en: "Reset all", ru: "Сбросить всё" },
   },
