@@ -992,6 +992,13 @@ export const mockApi: EditorApi = {
     }
     return report;
   },
+  async fontFile(asset: string) {
+    const added = contents.get(asset);
+    if (added) return new Uint8Array(added).buffer;
+    const response = await fetch(`/mock-demo/${asset}`);
+    if (!response.ok) throw new Error(`no font ${asset}`);
+    return response.arrayBuffer();
+  },
   async fontCheck(font: AssetSource) {
     return { name: checkMockFont(font), licence: null };
   },

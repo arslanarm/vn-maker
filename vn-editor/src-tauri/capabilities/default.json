@@ -27,6 +27,7 @@
     "allow-editor-close",
     "allow-assets-list",
     "allow-assets-import",
+    "allow-font-file",
     "allow-font-check",
     "allow-font-add",
     "allow-animation-import",

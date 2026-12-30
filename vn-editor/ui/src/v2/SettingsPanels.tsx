@@ -224,10 +224,7 @@ export function FontPicker({
     for (const path of new Set([...rolePaths, ...projectFonts])) {
       void (async () => {
         try {
-          const url = await api.assetPreview(path);
-          if (!url) return;
-          const buffer = await (await fetch(url)).arrayBuffer();
-          if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+          const buffer = await api.fontFile(path);
           const covered = fontCodepoints(buffer);
           const family = `v2font-${path.replace(/[^\p{L}\p{N}]+/gu, "_")}`;
           if (typeof FontFace !== "undefined") {

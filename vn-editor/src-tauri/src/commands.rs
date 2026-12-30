@@ -658,6 +658,16 @@ pub fn assets_import(
     assets::import(&root, &kind, &sources).map_err(CommandError::from)
 }
 
+/// A font of the project for the font menu: its letters and its look. As raw
+/// bytes, not JSON; the page's security policy lets it read no asset address.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn font_file(state: State<'_, AppState>, asset: String) -> CommandResult<tauri::ipc::Response> {
+    let (root, _) = active_project(&state)?;
+    assets::project_font(&root, &asset)
+        .map(tauri::ipc::Response::new)
+        .map_err(CommandError::from)
+}
+
 /// Whether a picked file can be the game's font, and the licence next to it.
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn font_check(font: AssetSource) -> CommandResult<assets::PickedFont> {

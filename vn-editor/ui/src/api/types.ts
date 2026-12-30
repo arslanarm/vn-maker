@@ -306,6 +306,8 @@ export interface EditorApi {
    * the page. Positions are client pixels. Returns the unsubscribe function. */
   onFileDrag?(handler: (event: FileDrag) => void): () => void;
   assetsImport(req: { kind: string; sources: AssetSource[] }): Promise<ImportReport>;
+  /** The bytes of a font of the project (on desktop the page can fetch no asset). */
+  fontFile(asset: string): Promise<ArrayBuffer>;
   /** Whether a picked file can be the game's font, and the licence next to it
    * (a path on disk; null in a browser, which cannot look there). */
   fontCheck(font: AssetSource): Promise<{ name: string; licence: string | null }>;

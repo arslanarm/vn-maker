@@ -18,6 +18,7 @@ const COMMANDS: &[&str] = &[
     "editor_close",
     "assets_list",
     "assets_import",
+    "font_file",
     "font_check",
     "font_add",
     "assets_delete",

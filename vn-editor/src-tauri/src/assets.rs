@@ -516,6 +516,26 @@ fn read_up_to(path: &Path, most: usize) -> std::io::Result<Option<Vec<u8>>> {
     Ok((bytes.len() <= most).then_some(bytes))
 }
 
+/// The bytes of a font file of the project, and of nothing else.
+pub fn project_font(root: &Path, asset: &str) -> Result<Vec<u8>, AppError> {
+    let shown = asset.rsplit('/').next().unwrap_or(asset);
+    let lower = asset.to_ascii_lowercase();
+    if vn_core::bundle::validate_entry_path(asset).is_err()
+        || !asset.starts_with("assets/")
+        || !(lower.ends_with(".ttf") || lower.ends_with(".otf"))
+    {
+        return Err(classify_import_error(format!(
+            "`{asset}` is not a font of the project"
+        )));
+    }
+    let root =
+        canonical_root(root).map_err(|raw| app_error("io.open", raw, FixTarget::ProjectFolder))?;
+    let path = safe_existing_file(&root, asset).map_err(classify_import_error)?;
+    read_up_to(&path, MAX_FONT_BYTES)
+        .map_err(|error| classify_import_error(format!("cannot read `{asset}`: {error}")))?
+        .ok_or_else(|| font_too_big(shown))
+}
+
 /// The font's bytes, checked.
 fn font_bytes(source: &AssetSource) -> Result<(String, Vec<u8>), AppError> {
     let (name, bytes) = match (&*source.kind, &source.path) {
@@ -1507,6 +1527,24 @@ mod tests {
             first
         );
         std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn only_the_projects_own_fonts_are_read_for_the_menu() {
+        let root = root();
+        let licence = byte_source("OFL.txt", b"licence");
+        let added = add_font(&root, &byte_source("a.ttf", &real_font()), &licence).unwrap();
+        assert_eq!(project_font(&root, &added.font).unwrap(), real_font());
+        std::fs::write(root.join("outside.ttf"), b"font").unwrap();
+        for path in [
+            added.licence.as_str(),
+            "project.json",
+            "outside.ttf",
+            "assets/../outside.ttf",
+            "assets/fonts/missing.ttf",
+        ] {
+            assert!(project_font(&root, path).is_err(), "{path}");
+        }
     }
 
     #[test]

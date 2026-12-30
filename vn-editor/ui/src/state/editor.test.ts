@@ -52,6 +52,7 @@ function api(): EditorApi {
     })),
     recoveryClear: vi.fn(async () => undefined),
     assetsList: vi.fn(async () => []),
+    fontFile: vi.fn(async () => new ArrayBuffer(0)),
     fontCheck: vi.fn(async () => ({ name: "", licence: null })),
     fontAdd: vi.fn(async () => ({ font: "", licence: "" })),
     assetsImport: vi.fn(async () => ({ imported: [], skipped: [], errors: [] })),
