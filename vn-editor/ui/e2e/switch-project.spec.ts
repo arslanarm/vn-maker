@@ -217,10 +217,16 @@ for (const [locale, width] of [["en", 1280], ["ru", 1280], ["ru", 683]] as const
     await expect(own).toHaveText(TEXT[locale].own);
     await expect(own).toBeInViewport({ ratio: 1 });
     expect(await own.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    // The one bright button of the panel: no task asks for anything any more.
+    const bright = () => own.evaluate((node) => [getComputedStyle(node).backgroundColor, getComputedStyle(node).color]);
+    const main = await page.locator(".topbar button.primary").evaluate((node) => [getComputedStyle(node).backgroundColor, getComputedStyle(node).color]);
+    expect(await bright()).toEqual(main);
+    await expect(page.locator(".tutorial-show")).toHaveCount(0);
     if (width > 900) {
       await page.getByTestId("tutorial-collapse").click();
       await expect(page.getByTestId("tutorial-expand")).toBeVisible();
       await expect(own).toBeInViewport({ ratio: 1 });
+      expect(await bright()).toEqual(main);
     }
     await editTitle(page);
     await own.click();

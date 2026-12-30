@@ -137,7 +137,7 @@ export function TutorialPanel() {
   const [listOpen, setListOpen] = useState(false);
   const row = narrow && !listOpen;
   const doneIds = info?.completed.filter((id) => TUTORIAL_STEP_IDS.includes(id)) ?? [];
-  const [active, setActive] = useState<TutorialStepId | null>(() => TUTORIAL_STEP_IDS.find((id) => !doneIds.includes(id)) ?? TUTORIAL_STEP_IDS[0]);
+  const [active, setActive] = useState<TutorialStepId | null>(() => TUTORIAL_STEP_IDS.find((id) => !doneIds.includes(id)) ?? null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -148,10 +148,11 @@ export function TutorialPanel() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
-  // The current task is the first one not done: it moves on as tasks get done.
+  // The current task is the first one not done: it moves on as tasks get done,
+  // and with the last one the next step is a project of one's own.
   const current = TUTORIAL_STEP_IDS.find((id) => !doneIds.includes(id)) ?? null;
   useEffect(() => {
-    if (current) setActive(current);
+    setActive(current);
   }, [current]);
   useEffect(() => {
     if (!open && !narrow) return;

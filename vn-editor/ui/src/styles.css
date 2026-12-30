@@ -787,7 +787,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .project-menu button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .project-menu .project-menu-folder { flex: 0 1 auto; margin-left: auto; color: var(--v2-mute); }
 .project-menu-heading { padding: 4px 8px 3px; color: var(--v2-mute); font: 11px var(--v2-font); }
-.v2-shell .tutorial-own { flex: none; height: 28px; margin: 6px 8px; padding: 0 12px; border: 0; border-radius: 5px; background: var(--v2-ink); color: #171717; font: 600 12px var(--v2-font); white-space: nowrap; cursor: pointer; }
+.v2-shell .tutorial-own { flex: none; height: 28px; margin: 6px 8px; padding: 0 12px; border: 0; border-radius: 5px; background: var(--v2-ink) !important; color: #171717 !important; font: 600 12px var(--v2-font); white-space: nowrap; cursor: pointer; }
 .v2-shell .tutorial-panel .tutorial-own { margin: 4px 0; }
 .v2-shell .topbar .actions { display: flex; gap: 4px; align-items: center; flex: 1; justify-content: flex-end; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .v2-shell .topbar button, .v2-shell .v2-panel button, .v2-shell .v2-strip button { font-family: var(--v2-font); }
