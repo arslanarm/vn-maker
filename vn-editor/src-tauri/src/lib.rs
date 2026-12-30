@@ -75,7 +75,7 @@ pub fn run() {
             let data_dir = commands::data_dir();
             let _ = std::fs::remove_dir_all(data_dir.join("preview-still"));
             recovery::prune_stale_recoveries(&data_dir, recovery::now_ms());
-            page_crash::watch(_app.handle())?;
+            page_crash::watch(app.handle())?;
             Ok(())
         })
         .manage(AppState::default())
