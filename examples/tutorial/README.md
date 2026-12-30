@@ -40,7 +40,7 @@ Baseline targets:
 2. Add a choice (a third option in `branch` in `workshop`).
 3. Swap a background (`bg` in `welcome`, e.g. to `assets/images/bg_hallway.png`).
 4. Change the dialogue box colour in Screens → Design (a style change does not tick it).
-5. Move the quick bar (Configure…; drag after the C follow-up ships).
+5. Move the quick bar (drag it on the stage).
 6. Apply a style from Styles.
 7. Press Play (start the preview).
 8. Export a web build.
