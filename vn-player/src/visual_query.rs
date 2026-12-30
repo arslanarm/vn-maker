@@ -1775,6 +1775,7 @@ fn options_group_id(group_id: &str) -> String {
     format!("options.group.{group_id}")
 }
 
+#[allow(clippy::type_complexity)]
 fn save_screen(
     out: &mut Vec<VisualElementRect>,
     theme: &Theme,
@@ -1856,6 +1857,7 @@ fn save_screen(
 /// The slots of a screen without pages, on the places they are drawn on: the
 /// cards of the grid, or the rows of the list the screen has room for. Scrolling
 /// changes what a place shows, not where it is.
+#[allow(clippy::type_complexity)]
 fn slots_without_pages(
     out: &mut Vec<VisualElementRect>,
     theme: &Theme,
