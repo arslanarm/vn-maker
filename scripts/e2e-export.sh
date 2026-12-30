@@ -28,6 +28,9 @@ fi
 
 wants() { local t; for t in "${TARGETS[@]}"; do [ "$t" = "$1" ] && return 0; done; return 1; }
 
+# A check left out for a missing package, repeated in the last lines.
+SKIPPED=""
+
 PY=python3
 command -v python3 >/dev/null 2>&1 || PY=python
 
@@ -296,12 +299,18 @@ if wants linux; then
     if [ "$(uname -s)" = "Linux" ]; then
         run_headless "linux" "$GAME_DIR/$BASE"
         # In a window: the pictures in the save slots and the S screenshot.
-        if command -v xvfb-run >/dev/null 2>&1 && python3 -c 'import Xlib, PIL' >/dev/null 2>&1; then
+        # Skipped only when a package is not installed; anything else is a failure.
+        missing=$(python3 -c '
+from importlib.util import find_spec
+print(*[package for module, package in (("Xlib", "python3-xlib"), ("PIL", "python3-pil")) if not find_spec(module)])')
+        command -v xvfb-run >/dev/null 2>&1 || missing="xvfb $missing"
+        if [ -z "$missing" ]; then
             echo "==> run linux in a window: save pictures"
             xvfb-run -a --server-args="-screen 0 1280x720x24" \
                 python3 scripts/smoke-save-pictures.py "$GAME_DIR/$BASE"
         else
-            echo "SKIPPED: the save pictures check needs xvfb, python3-xlib and python3-pil"
+            SKIPPED="SKIPPED: the Linux save pictures check, not installed: $missing"
+            echo "$SKIPPED"
         fi
     else
         echo "not on Linux: skipping the Linux binary run (mode/structure checked)"
@@ -613,3 +622,4 @@ PYEOF
 fi
 
 echo "==> e2e export passed: ${TARGETS[*]}"
+[ -z "$SKIPPED" ] || echo "$SKIPPED"
