@@ -1,5 +1,6 @@
 //! Tauri commands. This is the only place with filesystem access.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -1223,6 +1224,9 @@ pub fn export_reveal(state: State<'_, AppState>) -> CommandResult<()> {
 pub struct PreviewInfo {
     pub url: String,
     pub mock: bool,
+    /// Theme gates its player is behind on (`vn_core::theme_gates`): an edit
+    /// sent to it in place goes without their fields, as its bundle did.
+    pub theme_gates_behind: BTreeMap<String, u32>,
 }
 
 // Tauri passes each argument by name, like `preview_still`.
@@ -1367,7 +1371,11 @@ pub fn preview_start(
                 )
             })?;
     }
-    Ok(PreviewInfo { url, mock: false })
+    Ok(PreviewInfo {
+        url,
+        mock: false,
+        theme_gates_behind: crate::preview::theme_gates_behind(&templates),
+    })
 }
 
 /// Prepare the preview cache and return the embedded player URL for the
@@ -1443,7 +1451,11 @@ pub fn preview_still(
         play == Some(true),
         stamp,
     );
-    Ok(PreviewInfo { url, mock: false })
+    Ok(PreviewInfo {
+        url,
+        mock: false,
+        theme_gates_behind: crate::preview::theme_gates_behind(&templates),
+    })
 }
 
 /// Delete still-preview generations no longer displayed or loading.

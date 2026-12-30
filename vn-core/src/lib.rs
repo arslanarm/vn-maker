@@ -25,6 +25,7 @@ pub mod starter;
 pub mod story;
 pub mod style;
 pub mod theme;
+pub mod theme_gates;
 pub mod transitions;
 pub mod validate;
 pub mod visual_elements;

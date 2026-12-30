@@ -10,6 +10,8 @@ export type { Theme, StylePreset };
 export interface PreviewInfo {
   url: string;
   mock: boolean;
+  /** Theme gates the player is behind on (`learnPlayer`); none for current templates. */
+  theme_gates_behind?: Record<string, number>;
 }
 
 export interface AssetEntry {

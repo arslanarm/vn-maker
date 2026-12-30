@@ -101,6 +101,15 @@ impl Theme {
         })
     }
 
+    /// True when the player may choose a font from the project's files, which
+    /// needs the `player_fonts_version` template gate.
+    pub fn has_player_fonts(&self) -> bool {
+        self.fonts
+            .player_choices
+            .iter()
+            .any(|choice| choice.path.is_some())
+    }
+
     /// True when any caption style uses typography that needs the
     /// `caption_styling_version` template gate (outline, shadow, align,
     /// letter spacing or line spacing; frame rendering is older).

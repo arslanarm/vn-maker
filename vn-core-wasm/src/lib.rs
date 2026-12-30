@@ -115,6 +115,30 @@ pub fn asset_credits_page(asset_credits_json: &str, theme_json: &str) -> Option<
     serde_json::to_string(&vn_core::credits::asset_credits_page(&screen, &theme)).ok()
 }
 
+/// The theme an older preview player can read: `gates_behind_json` is
+/// `PreviewInfo.theme_gates_behind`. Returns `{ theme, left_out }`, with the
+/// gates of the settings the preview doesn't show in table order.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn theme_for_player(theme_json: &str, gates_behind_json: &str) -> String {
+    let behind = match serde_json::from_str(gates_behind_json) {
+        Ok(behind) => behind,
+        Err(error) => return error_json(error),
+    };
+    let for_player = vn_core::theme_gates::theme_for_player(theme_json, &behind);
+    serde_json::to_string(&for_player).unwrap_or_else(error_json)
+}
+
+/// The gates of the theme (`gate` → newest version), in the order of the
+/// preview's note.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn theme_gates() -> String {
+    let gates: Vec<_> = vn_core::theme_gates::THEME_GATES
+        .iter()
+        .map(|row| json!({ "gate": row.gate, "version": row.version }))
+        .collect();
+    json!(gates).to_string()
+}
+
 /// Validate `theme.json` text (`""` or `"null"` means no theme) against assets.
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn validate_theme(theme_json: &str, assets: Vec<String>) -> String {

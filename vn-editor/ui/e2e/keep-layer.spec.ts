@@ -159,7 +159,7 @@ for (const locale of ["en", "ru"] as const) {
   test(`with older player templates a note says the preview differs, only while it does (${locale})`, async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("vn-mock-no-sprite-layer", "1"));
     await openWith(page, locale, PAIR);
-    const note = page.getByTestId("preview-layers-note");
+    const note = page.getByTestId("old-templates-note");
     await expect.poll(() => drawn(page)).toEqual(["mira", "anna"]);
     await expect(note).toHaveCount(0);
 

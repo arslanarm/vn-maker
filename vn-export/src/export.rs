@@ -157,6 +157,17 @@ impl TemplateMeta {
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }
+
+    /// The theme gates this player has in a version older than the theme
+    /// format (see [`vn_core::theme_gates`]).
+    pub fn theme_gates_behind(&self) -> BTreeMap<String, u32> {
+        let meta = serde_json::to_value(self).unwrap_or_default();
+        vn_core::theme_gates::gates_behind(|gate| {
+            meta[format!("{gate}_version")]
+                .as_u64()
+                .map_or(0, |version| version.min(u32::MAX as u64) as u32)
+        })
+    }
 }
 
 /// Where a build runs.
@@ -644,103 +655,32 @@ pub fn export(
     } else {
         0
     };
-    let player_fonts_version = if theme.as_ref().is_some_and(|t| {
-        t.fonts
-            .player_choices
-            .iter()
-            .any(|choice| choice.path.is_some())
-    }) {
-        1
-    } else {
-        0
+    let theme_gate = |gate: &str| {
+        theme
+            .as_ref()
+            .map_or(0, |theme| vn_core::theme_gates::needed_version(theme, gate))
     };
-    let placement_version = if theme.as_ref().is_some_and(|theme| theme.has_placement()) {
-        SUPPORTED_PLACEMENT_VERSION
-    } else {
-        0
-    };
-    let caption_styling_version = if theme
-        .as_ref()
-        .is_some_and(|theme| theme.has_caption_styling())
-    {
-        SUPPORTED_CAPTION_STYLING_VERSION
-    } else {
-        0
-    };
-    let drawn_details_version = if theme
-        .as_ref()
-        .is_some_and(|theme| theme.has_drawn_details())
-    {
-        SUPPORTED_DRAWN_DETAILS_VERSION
-    } else {
-        0
-    };
-    let hotspot_styling_version = if theme
-        .as_ref()
-        .is_some_and(|theme| theme.has_hotspot_styling())
-    {
-        SUPPORTED_HOTSPOT_STYLING_VERSION
-    } else {
-        0
-    };
-    let credits_styling_version = if theme
-        .as_ref()
-        .is_some_and(|theme| theme.has_credits_styling())
-    {
-        SUPPORTED_CREDITS_STYLING_VERSION
-    } else {
-        0
-    };
-    let credits_autoscroll_version = if theme
-        .as_ref()
-        .is_some_and(|theme| theme.has_credits_autoscroll())
-    {
-        SUPPORTED_CREDITS_AUTOSCROLL_VERSION
-    } else {
-        0
-    };
-    let control_sounds_version = if theme
-        .as_ref()
-        .is_some_and(|theme| theme.has_control_sounds())
-    {
-        SUPPORTED_CONTROL_SOUNDS_VERSION
-    } else {
-        0
-    };
-    let title_divider_version = if theme
-        .as_ref()
-        .is_some_and(|theme| theme.has_title_divider())
-    {
-        SUPPORTED_TITLE_DIVIDER_VERSION
-    } else {
-        0
-    };
+    let player_fonts_version = theme_gate("player_fonts");
+    let placement_version = theme_gate("placement");
+    let caption_styling_version = theme_gate("caption_styling");
+    let drawn_details_version = theme_gate("drawn_details");
+    let hotspot_styling_version = theme_gate("hotspot_styling");
+    let credits_styling_version = theme_gate("credits_styling");
+    let credits_autoscroll_version = theme_gate("credits_autoscroll");
+    let control_sounds_version = theme_gate("control_sounds");
+    let title_divider_version = theme_gate("title_divider");
     // Only a page with lines needs the gate: with the option off, or nothing
     // to list, the bundle is the one an older exporter writes.
     let asset_credits_screen_version =
         if vn_core::credits::asset_credits_screen_data(&project, theme.as_ref()).is_some() {
-            SUPPORTED_ASSET_CREDITS_SCREEN_VERSION
+            theme_gate("asset_credits_screen")
         } else {
             0
         };
     // Tooltips in the built-in English need no new player: older ones draw
     // exactly those texts.
-    let quick_tooltip_strings_version = if theme
-        .as_ref()
-        .is_some_and(|theme| theme.has_quick_tooltip_strings())
-    {
-        SUPPORTED_QUICK_TOOLTIP_STRINGS_VERSION
-    } else {
-        0
-    };
-    let empty_slot_align_version = if theme
-        .as_ref()
-        .is_some_and(|theme| theme.has_empty_slot_align())
-    {
-        SUPPORTED_EMPTY_SLOT_ALIGN_VERSION
-    } else {
-        0
-    };
+    let quick_tooltip_strings_version = theme_gate("quick_tooltip_strings");
+    let empty_slot_align_version = theme_gate("empty_slot_align");
     let character_placement_version = if project.scenes.values().any(|scene| {
         scene.steps.iter().any(|step| match step {
             vn_core::Step::Show {

@@ -3773,3 +3773,56 @@ fn title_divider_gate_applies_only_to_a_changed_line() {
     run().unwrap();
     std::fs::remove_dir_all(dir).ok();
 }
+
+/// A gate of the template is one of the theme's, with the version the fields
+/// came with, or it is listed here: a new one can't be forgotten in the preview.
+#[test]
+fn every_template_gate_is_in_the_theme_table_or_not_about_the_theme() {
+    const NOT_THEME: [&str; 14] = [
+        "format",
+        "theme",
+        "animations",
+        "screens",
+        "hotspots",
+        "achievements",
+        "character_placement",
+        "sprite_layer",
+        "effect_scrub",
+        "scene_transition_scrub",
+        "still_lead_in",
+        "caption_text",
+        "options_tab",
+        "swap_keeps_stage",
+    ];
+    let current = vn_export::TemplateMeta::current();
+    let meta = serde_json::to_value(&current).unwrap();
+    for (key, version) in meta.as_object().unwrap() {
+        let gate = key.strip_suffix("_version").unwrap();
+        if NOT_THEME.contains(&gate) || gate == "player" {
+            continue;
+        }
+        let newest = vn_core::theme_gates::THEME_GATES
+            .iter()
+            .filter(|row| row.gate == gate)
+            .map(|row| row.version)
+            .max();
+        assert_eq!(newest.map(u64::from), version.as_u64(), "{gate}");
+    }
+    for row in &vn_core::theme_gates::THEME_GATES {
+        assert!(
+            meta.get(format!("{}_version", row.gate)).is_some(),
+            "{}",
+            row.gate
+        );
+    }
+    assert!(current.theme_gates_behind().is_empty());
+
+    let old: vn_export::TemplateMeta = serde_json::from_str(
+        r#"{"format_version":8,"theme_version":4,"title_divider_version":1,"player_version":"old"}"#,
+    )
+    .unwrap();
+    let behind = old.theme_gates_behind();
+    assert_eq!(behind.len(), 11);
+    assert!(!behind.contains_key("title_divider"));
+    assert_eq!(behind["empty_slot_align"], 0);
+}

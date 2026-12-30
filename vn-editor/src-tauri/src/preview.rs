@@ -112,16 +112,22 @@ fn pack_error_message(error: vn_export::BundleError) -> String {
     format!("cannot pack the preview: {error}")
 }
 
-/// Whether the web player keeps a character's layer (`sprite_layer_version`).
-/// A template without readable metadata is an old one.
-fn player_keeps_layers(templates_dir: &Path) -> bool {
+/// What the web player says it can read. A template without readable metadata
+/// is an old one.
+fn player_meta(templates_dir: &Path) -> Option<vn_export::TemplateMeta> {
     let path = templates_dir
         .join("web")
         .join(vn_export::TEMPLATE_META_FILE);
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<vn_export::TemplateMeta>(&text).ok())
-        .is_some_and(|meta| meta.sprite_layer_version >= 1)
+    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+}
+
+/// The theme gates the web player is behind on: the preview's copy goes without
+/// their fields. Empty for current templates.
+pub fn theme_gates_behind(templates_dir: &Path) -> BTreeMap<String, u32> {
+    match player_meta(templates_dir) {
+        Some(meta) => meta.theme_gates_behind(),
+        None => vn_core::theme_gates::gates_behind(|_| 0),
+    }
 }
 
 /// The scene file without its `keep_layer` marks, which an older player can't
@@ -139,8 +145,9 @@ fn without_layer_marks(scene: &[u8]) -> Option<Vec<u8>> {
 
 /// Like [`prepare`], but replaces project/theme JSON files with unsaved bytes
 /// from the editor snapshot. Assets stay on disk; the project is not written.
-/// For a player from before `sprite_layer_version` the preview's copy goes
-/// without `keep_layer`, so there is a picture; the editor says what differs.
+/// For an older player the preview's copy goes without `keep_layer` and without
+/// the theme fields it can't read, so there is a picture; the editor says what
+/// differs.
 pub fn prepare_from_snapshot(
     project_root: &Path,
     templates_dir: &Path,
@@ -161,12 +168,22 @@ pub fn prepare_from_snapshot(
     std::fs::create_dir_all(&tmp).map_err(|error| start_error(error.to_string()))?;
 
     let mut overrides = overrides.clone();
-    if !player_keeps_layers(templates_dir) {
+    if player_meta(templates_dir).is_none_or(|meta| meta.sprite_layer_version < 1) {
         for (path, bytes) in &mut overrides {
             if path.starts_with("scenes/") {
                 if let Some(plain) = without_layer_marks(bytes) {
                     *bytes = plain;
                 }
+            }
+        }
+    }
+    let behind = theme_gates_behind(templates_dir);
+    if !behind.is_empty() {
+        if let Some(theme) = overrides.get_mut(vn_core::theme::THEME_FILE) {
+            if let Ok(text) = std::str::from_utf8(theme) {
+                *theme = vn_core::theme_gates::theme_for_player(text, &behind)
+                    .theme
+                    .into_bytes();
             }
         }
     }
@@ -658,7 +675,7 @@ mod tests {
     }
 
     #[test]
-    fn an_older_player_gets_the_preview_without_layer_marks() {
+    fn an_older_player_gets_the_preview_without_what_it_cannot_read() {
         let unique = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
@@ -694,7 +711,33 @@ mod tests {
             ),
         ])
         .unwrap();
-        let overrides = snapshot_overrides(&project, None, None).unwrap();
+        let theme = r#"{"theme_version":4,"save_slots":{"empty_align":"left","columns":2},"menus":{"control_sounds":true}}"#;
+        let overrides = snapshot_overrides(&project, Some(theme), None).unwrap();
+        let given = overrides[vn_core::theme::THEME_FILE].clone();
+        // The theme: with current templates as it is, else without the fields
+        // of the gates they miss; without readable metadata, of every gate.
+        let gates = ["empty_slot_align_version", "control_sounds_version"];
+        for (name, missing) in [("current", 0), ("one", 1), ("both", 2), ("none", 2)] {
+            let mut meta = serde_json::to_value(vn_export::TemplateMeta::current()).unwrap();
+            for gate in &gates[..missing] {
+                meta.as_object_mut().unwrap().remove(*gate);
+            }
+            let path = templates.join("web/template.json");
+            match name {
+                "none" => std::fs::write(path, "not json").unwrap(),
+                _ => std::fs::write(path, meta.to_string()).unwrap(),
+            }
+            let cache = dir.join(format!("cache-{name}"));
+            prepare_from_snapshot(&project_root, &templates, &cache, &overrides).unwrap();
+            let packed = std::fs::read(cache.join("game.vnb")).unwrap();
+            let bundle = vn_core::bundle::Bundle::open(&packed).unwrap();
+            let packed = bundle.read("theme.json").unwrap().unwrap();
+            assert_eq!(packed == given, missing == 0, "{name}");
+            let packed = String::from_utf8(packed).unwrap();
+            assert!(packed.contains("columns"), "{name}");
+            assert_eq!(packed.contains("empty_align"), missing < 1, "{name}");
+            assert_eq!(packed.contains("control_sounds"), missing < 2, "{name}");
+        }
         let mut meta = serde_json::to_value(vn_export::TemplateMeta::current()).unwrap();
         for (version, kept) in [(Some(1), true), (Some(0), false), (None, false)] {
             let fields = meta.as_object_mut().unwrap();
@@ -712,6 +755,7 @@ mod tests {
             assert_eq!(scene.contains("keep_layer"), kept, "{version:?}");
         }
         assert!(project.keeps_layers(), "the project keeps its mark");
+        assert_eq!(overrides[vn_core::theme::THEME_FILE], given);
         std::fs::remove_dir_all(&dir).ok();
     }
 

@@ -11,6 +11,7 @@ import init, {
   bundled_style_presets as wasmBundledStylePresets,
   starter_project as wasmStarterProject,
   play_start_stage as wasmPlayStartStage,
+  theme_for_player as wasmThemeForPlayer,
 } from "../wasm/vn_core_wasm.js";
 import { issueBlocksPreview } from "../problems/preview";
 import { assetCreditsPage } from "../project/assetCreditsScreen";
@@ -1479,7 +1480,8 @@ export const mockApi: EditorApi = {
       };
     }
     // The static mock player draws its fake stills from this snapshot.
-    (window as unknown as { __vnMockSnapshot?: unknown }).__vnMockSnapshot = { project, theme, screens };
+    const drawn = theme && (JSON.parse(mockReadableTheme(JSON.stringify(theme))) as Theme);
+    (window as unknown as { __vnMockSnapshot?: unknown }).__vnMockSnapshot = { project, theme: drawn, screens };
     const typedProject = project as unknown as { scenes?: Record<string, { steps?: Array<{ type?: string }>; exit?: { type?: string } }> };
     const typedTheme = theme as unknown as {
       dialogue?: { mode?: string; box?: { positioning?: { offset?: { x?: number; y?: number } } } };
@@ -1525,6 +1527,7 @@ export const mockApi: EditorApi = {
         `${logoOff ? `&logo_off=${logoOff}` : ""}${titleOff ? `&title_off=${titleOff}` : ""}` +
         `${subtitleOff ? `&subtitle_off=${subtitleOff}` : ""}${gridOff ? `&grid_off=${gridOff}` : ""}`,
       mock: true,
+      theme_gates_behind: mockGatesBehind(),
     };
   },
   async previewStillCleanup() {
@@ -1799,6 +1802,32 @@ if (typeof window !== "undefined") {
   };
 }
 
+/** Theme gates the mock's player templates don't have: `vn-mock-old-gates` in
+ * localStorage, their names with commas. */
+function mockGatesBehind(): Record<string, number> {
+  const names = localStorage.getItem("vn-mock-old-gates");
+  return Object.fromEntries((names ? names.split(",") : []).map((gate) => [gate, 0]));
+}
+
+/** The theme as such a player can read it. */
+function mockReadableTheme(themeJson: string): string {
+  return (JSON.parse(wasmThemeForPlayer(themeJson, JSON.stringify(mockGatesBehind()))) as { theme: string }).theme;
+}
+
+/** What such a player says to a theme with a field of those gates, whatever its
+ * value; null when it can read the theme. */
+function mockUnknownThemeField(themeJson: string): string | null {
+  const theme: unknown = JSON.parse(themeJson || "null");
+  const readable: unknown = JSON.parse(mockReadableTheme(themeJson || "null"));
+  return sameJson(theme, readable) ? null : "theme.json is invalid: unknown field";
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return a === b;
+  const [left, right] = [a, b] as Record<string, unknown>[];
+  return Object.keys(left).length === Object.keys(right).length && Object.keys(left).every((key) => key in right && sameJson(left[key], right[key]));
+}
+
 /**
  * The mock player's `swap_project` check, like the native player's
  * `validate_swap`: the first project or theme error refuses the swap
@@ -1807,6 +1836,8 @@ if (typeof window !== "undefined") {
 export async function mockValidateSwap(projectJson: string, themeJson: string): Promise<string | null> {
   const project = JSON.parse(projectJson) as Project;
   const themeValue = JSON.parse(themeJson || "null") as Theme | null;
+  const unknown = mockUnknownThemeField(themeJson);
+  if (unknown) return unknown;
   const report = await validate(project, themeValue, null, snapshot?.assets ?? []);
   const first = [...report.issues, ...report.theme_issues].find((issue) => issue.severity === "error");
   return first ? first.message : null;
@@ -1814,6 +1845,8 @@ export async function mockValidateSwap(projectJson: string, themeJson: string): 
 
 if (typeof window !== "undefined") {
   (window as unknown as { __vnMockValidateSwap?: typeof mockValidateSwap }).__vnMockValidateSwap = mockValidateSwap;
+  // A still's own theme is refused for the same reason.
+  (window as unknown as { __vnMockUnknownThemeField?: typeof mockUnknownThemeField }).__vnMockUnknownThemeField = mockUnknownThemeField;
   // The mock player draws the asset authors page the real player appends.
   (window as unknown as { __vnMockAssetCreditsPage?: typeof assetCreditsPage }).__vnMockAssetCreditsPage = assetCreditsPage;
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { parseStageCapabilities, StageClient, type StillRequest } from "./stageProtocol";
+import { withSentTheme } from "./olderPlayer";
 import { StageStills } from "./stageStills";
 import { stillDelay } from "./stillRules";
 
@@ -41,7 +42,7 @@ export function connectStills(owner: object, source: Window, url: string, data: 
   if (connection?.source === source && connection.url === url) return;
   listen();
   connection?.client.dispose();
-  const client = new StageClient((message) => source.postMessage(message, "*"), STILL_TIMEOUT_MS);
+  const client = new StageClient((message) => source.postMessage(withSentTheme(message), "*"), STILL_TIMEOUT_MS);
   connection = { owner, source, url, client };
   stills.attach(client, version, caps?.stillLeadIn ?? 0);
 }
