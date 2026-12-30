@@ -37,7 +37,8 @@ If there are unsaved changes, the editor asks first. **Save** (Сохранит�
 them and goes on. **Don't save** (Не сохранять) drops them for good: they will
 not be offered for recovery. **Cancel** (Отмена) or Esc leaves everything as it
 was. If the project can't be saved, it stays open. The same question comes
-before **Help** opens the tutorial or the example.
+before **Help** opens the tutorial or the example, and when you close the
+editor's window. Closing the editor also closes the **Play from here** window.
 
 When every task of the tutorial is done, its panel shows **Make your own
 project** (Создать свой проект), which leads to the same form.
@@ -45,8 +46,9 @@ project** (Создать свой проект), which leads to the same form.
 ### Saving, undoing and trying the game
 
 - A dot after the story's name means there are unsaved changes. The editor does
-  not overwrite your project by itself: press **Save**. If the editor closes
-  before you save, it offers to restore your unsaved changes next time.
+  not overwrite your project by itself: press **Save**. If the editor stops
+  unexpectedly before you save, it offers to restore your unsaved changes next
+  time.
   After **Save** the bottom line says **Saved** («Сохранено»); nothing covers
   the stage. Short notes at the top close by themselves after a few seconds
   and let your clicks through to the stage; error messages stay until you
