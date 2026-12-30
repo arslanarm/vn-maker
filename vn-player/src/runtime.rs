@@ -703,6 +703,11 @@ async fn run_loaded(
         };
         let hidden_consume = hide_step.consume || ui.ui_hidden;
         crate::control_sounds::begin_frame();
+        if let StoryScreen::Choice { focus, .. } = &mut ui.story_screen {
+            if ui.menu.is_some() || ui.drawer.open || hidden_consume {
+                focus.covered();
+            }
+        }
         let intent = if fullscreen_intent.toggle && crate::options::fullscreen_enabled() {
             Intent::ToggleFullscreen
         } else if swallow_confirm {
@@ -1763,7 +1768,7 @@ enum StoryScreen {
         /// Places of the buttons drawn dimmed: answers their condition hides,
         /// on the editor's editing frame only. Empty in the game.
         hidden: Vec<usize>,
-        selected: usize,
+        focus: crate::choice_focus::ChoiceFocus,
     },
     End {
         stuck: Option<String>,
@@ -2320,35 +2325,33 @@ fn story_input(
             }
             Intent::None
         }
-        StoryScreen::Choice {
-            options, selected, ..
-        } => {
+        StoryScreen::Choice { options, focus, .. } => {
             if options.is_empty() {
                 return Intent::None;
             }
-            if is_key_pressed(KeyCode::Down) {
-                *selected = (*selected + 1) % options.len();
-            }
-            if is_key_pressed(KeyCode::Up) {
-                *selected = (*selected + options.len() - 1) % options.len();
-            }
             let geometry =
                 choice_geometry(options, fonts, theme, layout, settings.text_scale as f64);
-            if let Some(index) = hovered(&geometry.rects) {
-                *selected = index;
+            let keys = crate::choice_focus::ChoiceKeys {
+                up: is_key_pressed(KeyCode::Up),
+                down: is_key_pressed(KeyCode::Down),
+                confirm: is_key_pressed(KeyCode::Space)
+                    || is_key_pressed(KeyCode::Enter)
+                    || is_key_pressed(KeyCode::KpEnter),
+            };
+            let confirmed = focus.step(
+                options.len(),
+                keys,
+                mouse_position_opt(),
+                hovered(&geometry.rects),
+            );
+            // A click takes the answer under it, highlighted or not.
+            match clicked(&geometry.rects).or(confirmed) {
+                Some(index) => {
+                    *skip_mode = skip_after_choice(*skip_mode, settings.skip_after_choices);
+                    Intent::Choose(index)
+                }
+                None => Intent::None,
             }
-            if let Some(index) = clicked(&geometry.rects) {
-                *skip_mode = skip_after_choice(*skip_mode, settings.skip_after_choices);
-                return Intent::Choose(index);
-            }
-            if is_key_pressed(KeyCode::Space)
-                || is_key_pressed(KeyCode::Enter)
-                || is_key_pressed(KeyCode::KpEnter)
-            {
-                *skip_mode = skip_after_choice(*skip_mode, settings.skip_after_choices);
-                return Intent::Choose(*selected);
-            }
-            Intent::None
         }
         StoryScreen::End { .. } => {
             if confirm {
@@ -5172,7 +5175,7 @@ fn make_still_screen(
         return StoryScreen::Choice {
             options,
             hidden: Vec::new(),
-            selected: 0,
+            focus: Default::default(),
         };
     }
     if let Some(line) = line {
@@ -7272,7 +7275,7 @@ fn pump(
                 *screen = StoryScreen::Choice {
                     options,
                     hidden: Vec::new(),
-                    selected: 0,
+                    focus: Default::default(),
                 };
                 return;
             }
@@ -9952,9 +9955,18 @@ fn draw_story_ui(
             StoryScreen::Choice {
                 options,
                 hidden,
-                selected,
+                focus,
             } => draw_choice(
-                options, hidden, *selected, fonts, theme, layout, bundle, textures, sw, sh,
+                options,
+                hidden,
+                focus.selected(),
+                fonts,
+                theme,
+                layout,
+                bundle,
+                textures,
+                sw,
+                sh,
                 text_scale,
             ),
             StoryScreen::End { stuck } => draw_end(stuck.as_deref(), fonts, theme, layout, sw, sh),
@@ -11672,7 +11684,7 @@ fn choice_overlay(
 fn draw_choice(
     options: &[ChoiceView],
     hidden: &[usize],
-    selected: usize,
+    selected: Option<usize>,
     fonts: &FontRoles,
     theme: &Theme,
     layout: &UiLayout,
@@ -11689,7 +11701,7 @@ fn draw_choice(
         let dim = choice_opacity(hidden, index);
         let state = if button_is_pressed(index) {
             ButtonState::Pressed
-        } else if index == selected {
+        } else if selected == Some(index) {
             ButtonState::Hover
         } else {
             ButtonState::Normal
@@ -14768,12 +14780,10 @@ fn debug_selected_label(
                 setting_label(theme, *selected)
             })
         }
-        (
-            None,
-            StoryScreen::Choice {
-                options, selected, ..
-            },
-        ) => options.get(*selected).map(|option| option.text.clone()),
+        (None, StoryScreen::Choice { options, focus, .. }) => focus
+            .selected()
+            .and_then(|index| options.get(index))
+            .map(|option| option.text.clone()),
         _ => None,
     }
 }
@@ -15564,9 +15574,11 @@ fn hover_target(
         }
     }
     match &ui.story_screen {
-        StoryScreen::Choice { options, .. } => {
+        StoryScreen::Choice { options, focus, .. } => {
             let geometry = choice_geometry(options, fonts, theme, layout, text_scale);
-            hovered(&geometry.rects).map(|index| (SOUND_CHOICES, index))
+            hovered(&geometry.rects)
+                .filter(|index| focus.selected() == Some(*index))
+                .map(|index| (SOUND_CHOICES, index))
         }
         _ => None,
     }
