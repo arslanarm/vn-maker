@@ -60,22 +60,24 @@ function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFra
   useEffect(() => {
     if (!client) {
       // A player that can't measure answers: nothing to flag, and nothing to wait for.
-      if (!measures && live) useStage.setState({ unfit: { choice: key, answers: [] } });
+      if (!measures && live) useStage.setState({ unfit: { choice: key, answers: [], crowded: false } });
       return;
     }
     let cancelled = false;
+    let crowded = false;
     const timer = window.setTimeout(() => {
       void Promise.all(
         buttons.map(async ({ index, place, rect }) => {
           const text = texts[index];
           if (text === undefined) return null;
           const metrics = await measureAnswer(client, place, text, undefined);
+          crowded ||= metrics?.crowded === true;
           return answerFits(metrics, (rect.w * frame.width) / frame.scale) ? null : index;
         }),
       ).then((found) => {
         if (cancelled) return;
         const unfit = found.filter((index): index is number => index !== null);
-        useStage.setState({ unfit: { choice: key, answers: unfit } });
+        useStage.setState({ unfit: { choice: key, answers: unfit, crowded } });
       });
     }, FIT_DEBOUNCE_MS);
     return () => {

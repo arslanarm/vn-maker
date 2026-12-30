@@ -499,6 +499,8 @@ test("an answer left empty goes when typing stops, with Undo; the last one stays
 
 for (const locale of ["en", "ru"] as const) {
   test(`an answer too long for its button is flagged in the panel and on its tag, and shortening it clears that (${locale})`, async ({ page }) => {
+    // A template from before the buttons grew.
+    await page.addInitScript(() => localStorage.setItem("vn-mock-fixed-choices", "1"));
     await openScene(page, { locale });
     await openChoice(page);
     const spills = locale === "ru" ? "Не помещается на кнопке" : "Doesn't fit on the button";
@@ -525,7 +527,47 @@ for (const locale of ["en", "ru"] as const) {
   });
 }
 
+for (const locale of ["en", "ru"] as const) {
+  test(`a button grows to a long answer, and only a choice too long for the screen is flagged (${locale})`, async ({ page }) => {
+    await openScene(page, { locale });
+    await openChoice(page);
+    const first = page.locator('[data-stage-item="game.choice.0"]');
+    const second = page.locator('[data-stage-item="game.choice.1"]');
+    const before = (await first.boundingBox())!;
+    await page.mouse.click(before.x + before.width / 2, before.y + before.height / 2);
+    await expect(answerText(page)).toBeFocused();
+    await page.keyboard.press("End");
+    await page.keyboard.insertText(locale === "ru" ? LONG_RU : LONG_EN);
+    // The frame follows the taller button, and the next one makes room.
+    await expect.poll(async () => (await first.boundingBox())!.height).toBeGreaterThan(before.height * 1.3);
+    await expect.poll(async () => (await second.boundingBox())!.y - (await first.boundingBox())!.y - (await first.boundingBox())!.height).toBeGreaterThan(0);
+    const crowded = page.getByTestId("stage-answers-crowded");
+    await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-fit-checked", "");
+    await expect(page.getByTestId("stage-answer-fit-0")).toHaveCount(0);
+    await expect(crowded).toHaveCount(0);
+
+    // Eight such answers: the player had to make all letters smaller.
+    const fill = (count: number, label: string) =>
+      page.evaluate(({ count, label }) => {
+        const { sceneId, mutateProject } = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState();
+        mutateProject((project: never) => {
+          const all = project as unknown as { scenes: Record<string, { steps: Step[] }> };
+          const options = Array.from({ length: count }, () => ({ label, then: "continue" }));
+          const steps = all.scenes[sceneId].steps.map((step) => (step.id === "ask" ? { ...step, options } : step));
+          return { ...all, scenes: { ...all.scenes, [sceneId]: { ...all.scenes[sceneId], steps } } };
+        });
+      }, { count, label });
+    await page.keyboard.press("Escape");
+    await fill(8, locale === "ru" ? LONG_RU.slice(2) : LONG_EN.trim());
+    await expect(crowded).toContainText(locale === "ru" ? "Ответы не помещаются на экране: текст уменьшен" : "The answers don't fit on the screen, so the text was made smaller");
+    await expect(page.locator('[data-testid^="stage-answer-fit-"]')).toHaveCount(0);
+    await fill(2, "Stay");
+    await expect(crowded).toHaveCount(0);
+  });
+}
+
 test("the warning's link opens All settings on the answer buttons' size", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("vn-mock-fixed-choices", "1"));
   await openScene(page);
   await openChoice(page);
   const button = (await page.locator('[data-stage-item="game.choice.0"]').boundingBox())!;

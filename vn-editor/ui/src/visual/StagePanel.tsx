@@ -686,6 +686,7 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
   // answers on the stage): one heading and the ending's kinds above it.
   const isEnding = ending || home?.kind === "exit";
   const unfit = useStage((state) => (home && state.unfit?.choice === choiceKey(home) ? state.unfit.answers : null));
+  const crowded = useStage((state) => home !== null && state.unfit?.choice === choiceKey(home) && state.unfit.crowded);
   // Problems -> Fix on an answer condition opens that answer's fold before
   // the editor's focus frame runs.
   useLayoutEffect(() => {
@@ -723,6 +724,14 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
     <section className={`stage-panel${isEnding ? " stage-step-panel stage-ending-panel" : ""}`} data-testid="stage-inspector" data-choice={home.kind} data-ending={isEnding ? "choice" : undefined} data-fit-checked={unfit ? "" : undefined}>
       {isEnding ? <Head title={t("stage.ending")} /> : <Head title={t("stage.choice")} />}
       {isEnding && <EndingKinds sceneId={sceneId} />}
+      {crowded && (
+        <p className="stage-fit-note" role="status" data-testid="stage-answers-crowded">
+          <span>
+            <span aria-hidden="true">⚠ </span>
+            {t("stage.answersCrowded")}
+          </span>
+        </p>
+      )}
       <ol className="stage-answers">
         {list.map((answer, index) => {
           const doc = parseLine(answer.text);

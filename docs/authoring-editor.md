@@ -322,13 +322,21 @@ in the panel** (Этого ответа пока нет на сцене. Доп�
 appears, and the answer's field in the panel takes over with the cursor at its
 end.
 
-An answer whose words don't fit on its button (too many lines for its height,
-or wider than it) gets an amber **⚠** at the start of its tag and the line
-**Doesn't fit on the button** (Не помещается на кнопке) under it in the panel.
-Shorten the answer, or follow **Answer buttons in All settings** (Кнопки
-ответов во Всех настройках) to make the buttons wider or taller. The editor
-checks what the player actually draws, so with an older player template (one
-that still types answers in a dark box) it says nothing.
+A button grows by itself when an answer takes more lines than it has room for.
+When all the answers together are taller than the screen, the game first closes
+the gaps between them, then the room around the words, and only then makes the
+text smaller. In that last case the panel says **The answers don't fit on the
+screen, so the text was made smaller. Shorten them or remove some.** (Ответы не
+помещаются на экране: текст уменьшен. Сократите ответы или уберите часть.)
+Answers also grow with the **Text scale** a player sets in the game.
+
+An answer wider than its button gets an amber **⚠** at the start of its tag and
+the line **Doesn't fit on the button** (Не помещается на кнопке) under it in the
+panel. With an older player template, whose buttons don't grow, so does an
+answer with too many lines. Shorten the answer, or follow **Answer buttons in
+All settings** (Кнопки ответов во Всех настройках) to make the buttons wider or
+taller. The editor checks what the player actually draws, so with a still older
+template (one that types answers in a dark box) it says nothing.
 
 ### Adding to a scene
 

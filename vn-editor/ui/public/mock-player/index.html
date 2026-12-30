@@ -36,6 +36,7 @@
       /* An answer's words as the player lays them out: the button's font, 20 px
          in from each side, every row centred, rows centred top to bottom. */
       #still-stage .still-choices .choice-label { display: block; width: calc(100% - 40px); font-family: "Mock Golos", sans-serif; font-size: 16px; line-height: 20px; color: #ffe3b0; white-space: pre-wrap; font-kerning: none; }
+      #still-stage .still-choices.crowded .choice-label { font-size: var(--mock-letters); line-height: calc(var(--mock-letters) * 1.25); }
       #still-stage .still-hotspots { position: absolute; inset: 0; pointer-events: none; }
       #still-stage .still-hotspot { position: absolute; pointer-events: auto; border: 2px dashed rgba(130, 190, 255, .8); background: rgba(90, 150, 240, .12); padding: 0; cursor: pointer; color: transparent; }
       #still-stage .still-hotspot:hover, #still-stage .still-hotspot:focus-visible { background: rgba(120, 180, 255, .35); outline: 2px solid #fff; }
@@ -586,6 +587,41 @@
           item.appendChild(label);
           choices.appendChild(item);
         });
+        growChoices();
+      }
+
+      // As the player (`choice_stack`): a button grows to its rows and keeps the
+      // room one row has; answers too tall for the stage get smaller letters.
+      // The player's middle steps (gaps, then that room) are left out here.
+      // `vn-mock-fixed-choices`: a template from before that.
+      function growChoices() {
+        const box = document.getElementById("still-choices");
+        const items = Array.from(box.children);
+        window.__mockCrowded = false;
+        if (!items.length || localStorage.getItem("vn-mock-fixed-choices") === "1") return;
+        box.classList.remove("crowded");
+        box.style.top = "";
+        const stage = document.getElementById("still-stage").clientHeight;
+        for (let size = 16; size >= 4; size -= 1) {
+          if (size < 16) {
+            box.classList.add("crowded");
+            box.style.setProperty("--mock-letters", size + "px");
+          }
+          items.forEach((item) => {
+            item.style.height = "";
+            const usual = item.offsetHeight;
+            const rows = Math.max(1, Math.round(item.firstChild.offsetHeight / (size * 1.25)));
+            const words = size + (rows - 1) * size * 1.25;
+            if (words > usual + 1) item.style.height = words + usual - 16 + "px";
+            else if (size < 16) item.style.height = Math.min(usual, words + 12) + "px";
+          });
+          const height = box.offsetHeight;
+          if (!stage || height <= stage) {
+            if (box.offsetTop + height > stage) box.style.top = Math.max(0, (stage - height) / 2) + "px";
+            window.__mockCrowded = size < 16;
+            return;
+          }
+        }
       }
 
       // The real player builds the picture itself, from the step it is asked
@@ -2225,6 +2261,8 @@
             one.querySelector(".choice-label").style.visibility = window.__mockHiddenChoice === at ? "hidden" : "";
           });
           if (!item) return { rect: null, name_rect: null, wrap_width: null, align: "center", choice: index, hidden: false };
+          growChoices();
+          const letters = parseFloat(getComputedStyle(item.querySelector(".choice-label")).fontSize);
           const label = item.querySelector(".choice-label");
           const box = item.getBoundingClientRect();
           const labelBox = label.getBoundingClientRect();
@@ -2241,14 +2279,15 @@
             wrap_width: labelBox.width,
             align: "center",
             choice: index,
+            ...(localStorage.getItem("vn-mock-fixed-choices") === "1" ? {} : { crowded: window.__mockCrowded === true }),
             hidden: window.__mockHiddenChoice === index,
             source: item.dataset.source || "",
             quote_open: "",
             quote_close: "",
-            font: { family: null, color: "#ffe3b0", size: 16, line_height: 20, ascent: 15, descent: 4, baseline, name_size: 16, name_line_height: 20 },
+            font: { family: null, color: "#ffe3b0", size: letters, line_height: letters * 1.25, ascent: letters * 15 / 16, descent: letters / 4, baseline, name_size: letters, name_line_height: letters * 1.25 },
             font_file: FONT_FILE,
             font_faces: { dialogue: faces, name: faces, ui: faces },
-            lines: Array.from({ length: Math.max(1, Math.round(labelBox.height / 20)) }, () => ({ start: 0, end: plain.length, width: labelBox.width })),
+            lines: Array.from({ length: Math.max(1, Math.round(labelBox.height / (letters * 1.25))) }, () => ({ start: 0, end: plain.length, width: labelBox.width })),
             spans: [],
           };
         }
