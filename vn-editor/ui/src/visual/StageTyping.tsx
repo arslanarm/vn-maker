@@ -13,6 +13,7 @@ import { parseLine, replaceText, writeLine } from "./stageRich";
 import { useStage } from "./stageSession";
 import type { StageTextMetrics } from "./stageText";
 import type { StageFrame } from "./gameFrame";
+import { StageMenu } from "./StageMenu";
 import { StageTextField } from "./StageTextField";
 import { typeAhead, type HeldKey } from "./typeAhead";
 import type { VisualRect } from "./types";
@@ -287,7 +288,7 @@ function SpeakerChip({ rect, sceneId, stepId, speaker }: { rect: VisualRect; sce
       >
       </button>
       {open && (
-        <ul className="stage-menu" role="listbox" aria-label={t("stage.speaker")} data-testid="stage-speaker-menu">
+        <StageMenu role="listbox" label={t("stage.speaker")} testId="stage-speaker-menu" onClose={() => setOpen(false)}>
           {[...Object.keys(project.characters ?? {}), null].map((id) => (
             <li key={id ?? "-"}>
               <button type="button" role="option" className="stage-speaker-option" aria-selected={id === speaker} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(id)}>
@@ -296,7 +297,7 @@ function SpeakerChip({ rect, sceneId, stepId, speaker }: { rect: VisualRect; sce
               </button>
             </li>
           ))}
-        </ul>
+        </StageMenu>
       )}
     </div>
   );

@@ -2301,7 +2301,12 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .stage-speaker { position: absolute; z-index: 6; pointer-events: auto; }
 .stage-speaker-button { width: 100%; height: 100%; padding: 0 6px; box-sizing: border-box; border: 1.5px dashed transparent; border-radius: 4px; background: none; color: #fff; font: 600 12px var(--v2-font); text-align: left; cursor: pointer; }
 .stage-speaker.on-plate .stage-speaker-button:hover, .stage-speaker-button:focus-visible { border-color: var(--v2-here); background: #5bb6ff14; }
-.stage-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 12; min-width: 170px; max-height: 240px; overflow: auto; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--v2-line); border-radius: 8px; background: var(--v2-chrome); box-shadow: 0 10px 24px #000c; }
+/* What has something open is over everything else on the stage, its neighbours
+   of the same kind too: each is a layer of its own, so a z-index inside it
+   (a menu's) counts for nothing outside. `StageMenu` places the menus. */
+.stage-overlay:has([aria-expanded="true"]),
+.stage-overlay :is(.stage-destination, .stage-speaker, .stage-format-place):has([aria-expanded="true"]) { z-index: 40; }
+.stage-menu { position: absolute; box-sizing: border-box; min-width: 170px; overflow: auto; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--v2-line); border-radius: 8px; background: var(--v2-chrome); box-shadow: 0 10px 24px #000c; }
 .stage-menu button { display: block; width: 100%; padding: 4px 8px; border: 0; border-radius: 5px; background: none; color: var(--v2-ink); font: 12px var(--v2-font); text-align: left; cursor: pointer; white-space: nowrap; }
 .stage-menu button:hover, .stage-menu button:focus-visible, .stage-menu button[aria-selected="true"], .stage-menu button[aria-checked="true"] { background: var(--v2-raise2); }
 .stage-speaker-option { display: flex !important; align-items: center; gap: 6px; }
@@ -2309,7 +2314,6 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .stage-speaker-face img, .stage-speaker-face canvas, .stage-speaker-face > * { max-width: 100%; max-height: 100%; object-fit: contain; }
 .stage-menu li.separated { border-top: 1px solid var(--v2-line); margin-top: 3px; padding-top: 3px; }
 .stage-destination { position: absolute; z-index: 5; transform: translateY(-50%); pointer-events: auto; }
-.stage-destination.left .stage-menu { left: auto; right: 0; }
 /* `hiddenTagWidth` (StageAnswers.tsx) counts this padding, gap and border, and the em's: change them together. */
 .stage-destination-button { display: inline-flex; align-items: center; gap: 4px; max-width: 180px; height: 22px; padding: 0 8px; border: 1px solid var(--v2-line); border-radius: 11px; background: #232326ee; color: var(--v2-ink); font: 12px var(--v2-font); cursor: pointer; box-shadow: 0 2px 6px #0008; }
 .stage-destination-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
