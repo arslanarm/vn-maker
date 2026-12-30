@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import type { Box } from "./stageMenuPlace";
+import { answersInRow, cutWords, destinationsUnder, freeSpot, hintPlace, namePlace } from "./stageTagPlace";
+
+const stage = { width: 750, height: 422 };
+const tag = { width: 60, height: 19 };
+const box = (left: number, top: number, width: number, height: number): Box => ({ left, top, width, height });
+/** `count` answers 40 high and 445 wide, one under another from `top`. */
+const column = (top: number, count: number, left = 152, width = 445) =>
+  Array.from({ length: count }, (_, at) => box(left, top + at * 44, width, 40));
+
+describe("namePlace", () => {
+  it("stays over the element where there is room", () => {
+    expect(namePlace({ stage, item: box(152, 100, 445, 40), tag, avoid: column(100, 3), answer: true })).toEqual({ left: 152, top: 77 });
+    // By the tag's own height, not by a share of the stage.
+    expect(namePlace({ stage, item: box(152, 23, 80, 200), tag, avoid: [] })).toEqual({ left: 152, top: 0 });
+    // Over the right end, for a line whose name plate is at the left one; and
+    // in view when the element reaches past the stage.
+    expect(namePlace({ stage, item: box(100, 300, 500, 80), tag, avoid: [], end: true })?.left).toBe(540);
+    expect(namePlace({ stage, item: box(-90, 100, 300, 200), tag, avoid: [] })?.left).toBe(0);
+  });
+
+  it("goes to the right of the first answer of a tall column, or to its left past the destination tag", () => {
+    const answers = column(14, 9);
+    expect(namePlace({ stage, item: answers[0], tag, avoid: answers, answer: true })).toEqual({ left: 601, top: 24.5 });
+    const destination = box(605, 23, 120, 22);
+    expect(namePlace({ stage, item: answers[0], tag, avoid: [...answers, destination], answer: true })).toEqual({ left: 88, top: 24.5 });
+  });
+
+  it("never lies on the answer above", () => {
+    const answers = column(100, 3);
+    expect(namePlace({ stage, item: answers[1], tag, avoid: answers, answer: true })).toEqual({ left: 601, top: 154.5 });
+  });
+
+  it("goes beside a character that reaches the top", () => {
+    expect(namePlace({ stage, item: box(200, -10, 150, 432), tag, avoid: [] })).toEqual({ left: 354, top: 0 });
+  });
+
+  it("in a row keeps to its own button, past the destination tag", () => {
+    const row = [box(15, 4, 230, 40), box(260, 4, 230, 40), box(505, 4, 230, 40)];
+    const under = row.map((button) => box(button.left + 40, 48, 150, 22));
+    expect(namePlace({ stage, item: row[1], tag, avoid: [...row, ...under], answer: true, row: true })).toEqual({ left: 345, top: 74 });
+    // At the bottom of the stage the destination tags are over the buttons.
+    const low = row.map((button) => ({ ...button, top: 380 }));
+    const over = low.map((button) => box(button.left, 354, 230, 22));
+    expect(namePlace({ stage, item: low[1], tag, avoid: [...low, ...over], answer: true, row: true })).toEqual({ left: 345, top: 331 });
+  });
+
+  it("gives up only when every place is taken", () => {
+    const wide = column(4, 9, 0, 750);
+    expect(namePlace({ stage, item: wide[0], tag, avoid: wide, answer: true })).toBeNull();
+    // Each free place alone is enough: over, on the right, on the left, under.
+    const item = box(100, 100, 400, 40);
+    const spots = [box(100, 77, 60, 19), box(504, 110.5, 60, 19), box(36, 110.5, 60, 19), box(270, 144, 60, 19)];
+    spots.forEach((free, at) => {
+      const avoid = spots.filter((_, other) => other !== at);
+      expect(namePlace({ stage, item, tag, avoid, answer: true })).toEqual({ left: free.left, top: free.top });
+    });
+    expect(namePlace({ stage, item, tag, avoid: spots, answer: true })).toBeNull();
+  });
+});
+
+describe("freeSpot", () => {
+  it("wants all of the thing on the stage, and forgives rounding", () => {
+    expect(freeSpot(stage, tag, [{ left: 691, top: 10 }, { left: 690.4, top: 10 }], [])).toEqual({ left: 690.4, top: 10 });
+    expect(freeSpot(stage, tag, [{ left: 0, top: -1 }], [])).toBeNull();
+    expect(freeSpot(stage, tag, [{ left: 0, top: 0 }], [box(0, 18.8, 60, 20)])).toEqual({ left: 0, top: 0 });
+  });
+});
+
+describe("a row of answers", () => {
+  const at = (x: number, y: number) => ({ x, y, w: 0.3, h: 0.1 });
+
+  it("is told from a column", () => {
+    expect(answersInRow([at(0.02, 0.4), at(0.35, 0.4), at(0.68, 0.4)])).toBe(true);
+    expect(answersInRow([at(0.2, 0.4), at(0.2, 0.52)])).toBe(false);
+    expect(answersInRow([at(0.2, 0.4)])).toBe(false);
+    expect(answersInRow([])).toBe(false);
+  });
+
+  it("has its destination tags under it, over it at the bottom of the stage", () => {
+    expect(destinationsUnder([at(0, 0.4), at(0.5, 0.4)], stage)).toBe(true);
+    expect(destinationsUnder([at(0, 0.88), at(0.5, 0.88)], stage)).toBe(false);
+  });
+});
+
+describe("hintPlace", () => {
+  const hint = { width: 260, height: 34 };
+
+  it("goes to the middle of the taller free strip, the one under the answers when both are as tall", () => {
+    expect(hintPlace(stage, hint, [box(152, 60, 445, 200)])).toEqual({ left: 245, top: 324 });
+    expect(hintPlace(stage, hint, [box(152, 222, 445, 140)])).toEqual({ left: 245, top: 94 });
+    expect(hintPlace(stage, hint, [box(152, 111, 445, 200)])).toEqual({ left: 245, top: 349.5 });
+  });
+
+  it("counts the tags as taken, and is not shown where it does not fit whole", () => {
+    expect(hintPlace(stage, hint, [box(152, 100, 445, 200), box(152, 304, 60, 22)])?.top).toBe(33);
+    expect(hintPlace(stage, hint, column(20, 9))).toBeNull();
+    expect(hintPlace({ width: 250, height: 422 }, hint, [box(0, 0, 100, 40)])).toBeNull();
+  });
+});
+
+describe("cutWords", () => {
+  const width = (text: string) => Array.from(text).length;
+
+  it("cuts as the save slots do", () => {
+    expect(cutWords("→ Hallway", 9, width)).toBe("→ Hallway");
+    expect(cutWords("→ Talking with Anna", 15, width)).toBe("→ Talking with…");
+    expect(cutWords("→ Talking with Anna", 16, width)).toBe("→ Talking with…");
+    expect(cutWords("→ Крыша, вечер", 9, width)).toBe("→ Крыша…");
+    expect(cutWords("→ Крыша — вечер", 11, width)).toBe("→ Крыша…");
+    expect(cutWords("→ Крыша - вечер", 10, width)).toBe("→ Крыша…");
+    expect(cutWords("→ Кто-то пришёл", 7, width)).toBe("→ Кто-…");
+  });
+});
