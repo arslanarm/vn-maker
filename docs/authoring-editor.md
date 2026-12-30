@@ -163,7 +163,8 @@ this moment. A character added with a click stands in the centre; if someone is
 already there, on the right, then on the left. When all three places are taken,
 it goes where there are the fewest characters, in front of them. A click on
 another expression of a character who is on the stage changes only the picture:
-the place and size stay. While a moment has no background yet, the stage says **Drag a
+the place, the size and the layer stay (see
+[Who stands in front](authoring-characters.md#who-stands-in-front)). While a moment has no background yet, the stage says **Drag a
 picture here from the shelf** (Перетащите сюда картинку с полки). **Import**
 (Импорт) at the top of the shelf opens the file dialog right there: the files go
 onto the shelf (and into the Library), and a note says how many, for example

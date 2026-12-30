@@ -22,7 +22,8 @@ import { StoryStage } from "../visual/StoryStage";
 import { leaveStage } from "../visual/stageLeave";
 import { useSceneExitSelected } from "../v2/stage";
 import { groupSceneMoments, showsExitChoice } from "../scene/moments";
-import { firstPicture } from "../visual/stageProtocol";
+import { firstPicture, parseStageCapabilities } from "../visual/stageProtocol";
+import { withoutLayerMarks } from "../scene/layerMarks";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 import { momentForStep } from "../scene/moments";
 import { useStage } from "../visual/stageSession";
@@ -182,7 +183,13 @@ export function StepPreview({
 
   const projectWidth = Number((snapshot?.theme?.screen as Record<string, unknown> | undefined)?.base_width ?? 1280);
   const projectHeight = Number((snapshot?.theme?.screen as Record<string, unknown> | undefined)?.base_height ?? 720);
-  const projectJson = JSON.stringify(snapshot?.project ?? null);
+  // A player from before `keep_layer` gets a copy without it (and refuses the
+  // project otherwise); the note above the stage says what looks different.
+  const keepsLayers = useStage((state) => state.keepsLayers);
+  const projectNow = snapshot?.project ?? null;
+  const previewProject = useMemo(() => (projectNow && keepsLayers === false ? withoutLayerMarks(projectNow) : projectNow), [projectNow, keepsLayers]);
+  const layersDiffer = previewProject !== projectNow;
+  const projectJson = JSON.stringify(previewProject);
   const themeJson = JSON.stringify(snapshot?.theme ?? null);
   const screensJson = JSON.stringify(snapshot?.screens ?? null);
   // What the still below is built from. The frame says `data-still-settled`
@@ -310,6 +317,7 @@ export function StepPreview({
         return;
       }
       if (data.type === "vn-preview-capabilities") {
+        useStage.setState({ keepsLayers: (parseStageCapabilities(data)?.spriteLayer ?? 0) >= 1 });
         swapSupported.current = Boolean(data.swap_project);
         swapCapabilities.current = { max: Number(data.max_swap_bytes ?? PREVIEW_SWAP_LIMIT_BYTES) };
         // The player on the stage also draws the stills on the moment cards.
@@ -375,8 +383,8 @@ export function StepPreview({
   // the displayed player; content/theme changes prepare one new bundle into the
   // hidden A/B slot and swap on load (no remount, no black frame).
   useEffect(() => {
-    if (!snapshot?.project.scenes) return;
-    const project = snapshot.project;
+    if (!previewProject?.scenes) return;
+    const project = previewProject;
     const seq = generation.current + 1;
     generation.current = seq;
     const wanted = wantedStill;
@@ -745,6 +753,9 @@ export function StepPreview({
               {zoneNote}
             </p>
           ) : null}
+          {layersDiffer && (bannerSlot
+            ? createPortal(<LayersNote />, bannerSlot)
+            : <LayersNote />)}
           {error !== null && (bannerSlot
             ? createPortal(<PreviewErrorNotice error={error} testId="preview-error" />, bannerSlot)
             : <PreviewErrorNotice error={error} testId="preview-error" />)}
@@ -803,6 +814,11 @@ export function StepPreview({
       )}
     </section>
   );
+}
+
+/** The player templates are older than `keep_layer`: true as long as they are. */
+function LayersNote() {
+  return <div className="notice notice-info" role="status" data-testid="preview-layers-note"><span>{t("preview.oldTemplateLayers")}</span></div>;
 }
 
 /** The opened effect while its moment is on the stage; null once the author

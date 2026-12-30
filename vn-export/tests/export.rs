@@ -2609,6 +2609,70 @@ fn character_placement_gate_is_narrow_and_old_format_templates_are_refused() {
 }
 
 #[test]
+fn only_a_kept_layer_asks_for_a_newer_template() {
+    let dir = temp_dir("sprite-layer-gate");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let out = dir.join("out");
+    write(
+        &project.join("project.json"),
+        br#"{"format_version":11,"title":"Layers","start_scene":"s","variables":[]}"#,
+    );
+    write(
+        &project.join("characters/anna.json"),
+        br#"{"id":"anna","display_name":"Anna","expressions":{"neutral":"assets/images/anna.png"}}"#,
+    );
+    write(
+        &project.join("assets/images/anna.png"),
+        &std::fs::read(repo_path("examples/demo/assets/images/anna_neutral.png")).unwrap(),
+    );
+    let run = |mark: &str, layers: &str| {
+        write(
+            &project.join("scenes/s.json"),
+            format!(
+                r#"{{"id":"s","title":"S","graph_pos":{{"x":0.0,"y":0.0}},"steps":[{{"type":"show","id":"a","character":"anna","expression":"neutral","position":"center"{mark}}}],"exit":{{"type":"end"}}}}"#
+            )
+            .as_bytes(),
+        );
+        std::fs::write(
+            templates.join("linux/template.json"),
+            format!(
+                r#"{{"format_version":8,"theme_version":4,"animations_version":1{layers},"player_version":"test"}}"#
+            ),
+        )
+        .unwrap();
+        export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            &out,
+            ExportOptions::default(),
+        )
+    };
+    let marked = r#","keep_layer":true"#;
+    let current = r#","sprite_layer_version":1"#;
+    run("", "").expect("a v11 project without the mark takes an older template");
+    let error = run(marked, "").unwrap_err();
+    assert_eq!(error.to_app_error().code, "export.outdated_template_layers");
+    let text = error.to_string();
+    assert!(text.contains("Templates are outdated"), "{text}");
+    assert!(
+        text.contains("to the front when their emotion, place or size changes"),
+        "{text}"
+    );
+
+    let report = run(marked, current).unwrap();
+    let entries = tar_entries(Path::new(&report.output));
+    let packed = find_entry(&entries, "Layers-linux/game.vnb").2.clone();
+    let bundle = Bundle::open(&packed).unwrap();
+    assert_eq!(bundle.manifest().format_version, 8);
+    let scene = bundle.read("scenes/s.json").unwrap().unwrap();
+    assert!(String::from_utf8(scene).unwrap().contains("keep_layer"));
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
 fn v9_projects_export_against_format_8_templates_without_variable_names() {
     let dir = temp_dir("v9-names");
     let project = dir.join("project");
@@ -2703,7 +2767,8 @@ fn player_facing_project_strips_editor_only_fields_and_keeps_player_format() {
     assert_eq!(vn_export::player_format_version(8), 8);
     assert_eq!(vn_export::player_format_version(9), 8);
     assert_eq!(vn_export::player_format_version(10), 8);
-    assert_eq!(vn_export::player_format_version(11), 11);
+    assert_eq!(vn_export::player_format_version(11), 8);
+    assert_eq!(vn_export::player_format_version(12), 12);
     assert_eq!(vn_export::player_format_version(1), 1);
     // v10 asset credits are editor-only too: stripped from the player copy.
     let mut v10_credited = make(10, None);
@@ -2726,7 +2791,7 @@ fn player_facing_project_strips_editor_only_fields_and_keeps_player_format() {
     // Guard: adding a new editor format must update the explicit mapping above.
     assert_eq!(
         vn_core::FORMAT_VERSION,
-        10,
+        11,
         "update player_format_version mapping for the new editor format"
     );
 }

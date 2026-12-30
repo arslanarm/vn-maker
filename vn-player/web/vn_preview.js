@@ -179,6 +179,8 @@
         // A swap keeps the stage, the line and the backlog on show
         // (swap_keeps_stage_version 1).
         payload.swap_keeps_stage = 1;
+        // A `show` step may keep the character's layer (sprite_layer_version 1).
+        payload.sprite_layer = 1;
         if (VISUAL_EDIT) {
           payload.visual_query = 1;
           // Editor v2 stage (preview-only, visual_edit=1).

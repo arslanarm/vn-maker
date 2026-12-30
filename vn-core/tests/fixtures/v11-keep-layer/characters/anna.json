@@ -1,0 +1,8 @@
+{
+  "id": "anna",
+  "display_name": "Anna",
+  "expressions": {
+    "neutral": "assets/images/anna_neutral.png",
+    "smile": "assets/images/anna_smile.png"
+  }
+}

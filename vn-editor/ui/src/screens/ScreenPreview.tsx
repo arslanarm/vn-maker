@@ -13,6 +13,9 @@ import { connectStills, disconnectStills } from "../visual/stills";
 import { buildVisualQuery, VISUAL_QUERY_CAPABILITY } from "../visual/protocol";
 import { creditsEntryCount, creditsPartOfOwner, helpPreviewSection, helpSectionIndex, itemIndex, splashEntryIndex } from "../scene/helpRow";
 import { optionsTabCount, optionsTabIndex } from "../scene/optionsTabs";
+import { withoutLayerMarks } from "../scene/layerMarks";
+import { useStage } from "../visual/stageSession";
+import { parseStageCapabilities } from "../visual/stageProtocol";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 import {
   PREVIEW_GAME_STATES,
@@ -136,7 +139,10 @@ export function ScreenPreview({
   const [mock, setMock] = useState(false);
   const generation = useRef(0);
   const startScene = (snapshot?.project as unknown as { meta?: { start_scene?: string } })?.meta?.start_scene ?? "";
-  const projectJson = JSON.stringify(snapshot?.project ?? null);
+  // As in the scene preview: a player from before `keep_layer` would refuse it.
+  const keepsLayers = useStage((state) => state.keepsLayers);
+  const projectNow = snapshot?.project ?? null;
+  const projectJson = JSON.stringify(projectNow && keepsLayers === false ? withoutLayerMarks(projectNow) : projectNow);
   const theme = tryOn ?? realTheme;
   const [stageRef, gameFrameStyle] = useGameFrame(theme, GAME_WINDOWS[gameWindow]);
   // What the player shows: the tried style, else the project's theme.
@@ -271,6 +277,7 @@ export function ScreenPreview({
       if (!next || !player || event.source !== player) return;
       const data = event.data as { type?: string; screen?: string; seq?: number; swap_project?: boolean; swap_keeps_stage?: number; max_swap_bytes?: number; visual_query?: number } | null;
       if (data?.type === "vn-preview-capabilities") {
+        useStage.setState({ keepsLayers: (parseStageCapabilities(data)?.spriteLayer ?? 0) >= 1 });
         next.swap = { known: true, supported: takesLookInPlace(latest.current.screen, data), limit: Number(data.max_swap_bytes ?? PREVIEW_SWAP_LIMIT_BYTES) };
         next.visual = Number(data.visual_query ?? 0) >= VISUAL_QUERY_CAPABILITY;
       } else if (data?.type === "vn-preview-ready") {
@@ -389,6 +396,7 @@ export function ScreenPreview({
       if (!source || event.source !== source) return;
       const data = event.data as { type?: string; swap_project?: boolean; swap_keeps_stage?: number; max_swap_bytes?: number } | null;
       if (data?.type === "vn-preview-capabilities") {
+        useStage.setState({ keepsLayers: (parseStageCapabilities(data)?.spriteLayer ?? 0) >= 1 });
         swap.current = {
           known: true,
           supported: takesLookInPlace(latest.current.screen, data),

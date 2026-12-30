@@ -35,6 +35,7 @@ pub fn migrate(value: Value, from: u32) -> Result<Value> {
             7 => migrate_7_to_8(value)?,
             8 => migrate_8_to_9(value)?,
             9 => migrate_9_to_10(value)?,
+            10 => migrate_10_to_11(value)?,
             other => {
                 return Err(FormatError::Migration {
                     message: format!("no migration step from format version {other}"),
@@ -72,6 +73,19 @@ fn migrate_0_to_1(value: Value) -> Result<Value> {
         map.insert("format_version".into(), Value::from(1u32));
     }
 
+    Ok(Value::Object(map))
+}
+
+/// v10 → v11 adds the optional `keep_layer` of a `show` step; existing steps
+/// stay unmarked, so who covers whom does not change, and only the version
+/// marker does.
+fn migrate_10_to_11(value: Value) -> Result<Value> {
+    let Value::Object(mut map) = value else {
+        return Ok(value);
+    };
+    if map.contains_key("title") && map.contains_key("start_scene") {
+        map.insert("format_version".into(), Value::from(11));
+    }
     Ok(Value::Object(map))
 }
 

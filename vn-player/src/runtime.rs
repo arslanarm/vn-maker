@@ -6495,6 +6495,7 @@ fn scrub_start(
             position,
             scale,
             asset,
+            keep_layer,
             transition,
             move_transition,
             expression_transition,
@@ -6508,6 +6509,7 @@ fn scrub_start(
             &move_transition,
             &expression_transition,
             false,
+            keep_layer,
         ),
         Event::Hide {
             character,
@@ -6969,10 +6971,10 @@ fn pump(
                 position,
                 scale,
                 asset,
+                keep_layer,
                 transition,
                 move_transition,
                 expression_transition,
-                ..
             } => {
                 sprite_show(
                     character,
@@ -6984,6 +6986,7 @@ fn pump(
                     &move_transition,
                     &expression_transition,
                     effects_instant_flag(),
+                    keep_layer,
                 );
                 if element_blocking() {
                     *screen = StoryScreen::Blank;
@@ -8056,6 +8059,7 @@ fn sprite_show(
     move_transition: &vn_core::transitions::ResolvedTransition,
     expression_transition: &vn_core::transitions::ResolvedTransition,
     instant: bool,
+    keep_layer: bool,
 ) {
     use crate::element_transitions::{
         show_from, show_target, ElementContext, ElementState, ElementTransition,
@@ -8105,7 +8109,10 @@ fn sprite_show(
     let (new_x, new_y) = position.point();
     let pos_changed = old_x != new_x || old_y != new_y || prev.scale != scale;
     LAST_SPRITES.with(|c| c.borrow_mut().insert(character.clone(), new_sprite.clone()));
-    last_order_set_top(&character);
+    // On the stage already: the step says whether the layer stays.
+    if !keep_layer {
+        last_order_set_top(&character);
+    }
     if !expr_changed && !pos_changed {
         // Show of an already visible character with the same look is a no-op.
         return;
@@ -18542,6 +18549,7 @@ mod tests {
             &move_tr,
             &eres(TransitionKind::Dissolve, 200.0),
             false,
+            false,
         );
         sprite_anims_tick(500.0, false);
         let mid = SPRITE_ANIMS.with(|c| c.borrow().get("anna").unwrap().current());
@@ -18556,6 +18564,7 @@ mod tests {
             &eres(TransitionKind::Fade, 100.0),
             &move_tr,
             &eres(TransitionKind::Dissolve, 200.0),
+            false,
             false,
         );
         let anims = SPRITE_ANIMS.with(|c| c.borrow().len());
@@ -18585,6 +18594,7 @@ mod tests {
             &eres(TransitionKind::Fade, 100.0),
             &move_tr,
             &eres(TransitionKind::Dissolve, 200.0),
+            false,
             false,
         );
         sprite_anims_tick(500.0, false);
@@ -18631,6 +18641,7 @@ mod tests {
             &move_tr,
             &eres(TransitionKind::Dissolve, 200.0),
             false,
+            false,
         );
         assert!(
             !SPRITE_ANIMS.with(|c| c.borrow().contains_key("anna")),
@@ -18657,6 +18668,7 @@ mod tests {
             &eres(TransitionKind::Fade, 100.0),
             &eres(TransitionKind::Slide, 200.0),
             &eres(TransitionKind::Dissolve, 400.0),
+            false,
             false,
         );
         sprite_anims_tick(200.0, false);
@@ -18685,6 +18697,7 @@ mod tests {
             &eres(TransitionKind::Slide, 900.0),
             &eres(TransitionKind::Dissolve, 900.0),
             false,
+            false,
         );
         let still = SPRITE_ANIMS.with(|c| c.borrow().get("anna").unwrap().frame());
         assert!((still.new_alpha - frame.new_alpha).abs() < 1e-4);
@@ -18707,6 +18720,7 @@ mod tests {
             &tr,
             &tr,
             false,
+            false,
         );
         assert!(element_blocking());
         assert!(element_finish_skippable_blocking());
@@ -18725,6 +18739,7 @@ mod tests {
             &tr,
             &tr,
             &tr,
+            false,
             false,
         );
         assert!(element_blocking());
@@ -18748,6 +18763,7 @@ mod tests {
             &nonblocking,
             &nonblocking,
             false,
+            false,
         );
         assert!(!element_blocking());
 
@@ -18765,6 +18781,7 @@ mod tests {
             &tr,
             &tr,
             true,
+            false,
         );
         assert!(!SPRITE_ANIMS.with(|c| c.borrow().contains_key("anna")));
         assert!(!element_blocking());
@@ -18890,6 +18907,7 @@ mod tests {
             &slide,
             &expr,
             false,
+            false,
         );
         sprite_anims_tick(150.0, false);
         let mid = SPRITE_ANIMS.with(|c| c.borrow().get("anna").unwrap().frame());
@@ -18904,6 +18922,7 @@ mod tests {
             &slide,
             &expr,
             false,
+            false,
         );
         let f0 = SPRITE_ANIMS.with(|c| c.borrow().get("anna").unwrap().frame());
         assert!((f0.alpha - 0.5).abs() < 1e-4, "alpha kept: {}", f0.alpha);
@@ -18915,6 +18934,80 @@ mod tests {
         sprite_anims_tick(100.0, false);
         let later = SPRITE_ANIMS.with(|c| c.borrow().get("anna").unwrap().frame());
         assert!(later.alpha > 0.5 && later.alpha < 1.0);
+    }
+
+    /// The step «In front of the others» adds: the look is the same, only the
+    /// layer changes. Nothing that runs starts again, whatever it is.
+    #[test]
+    fn a_show_with_the_same_look_only_changes_the_layer() {
+        use vn_core::model::TransitionKind;
+        let at = |preset| Position::Preset(preset);
+        let long = eres(TransitionKind::Slide, 1000.0);
+        let show = |who: &str, expression: &str, position: Position, keep_layer: bool| {
+            sprite_show(
+                who.into(),
+                expression.into(),
+                position,
+                1.0,
+                Some(format!("assets/images/{expression}.png")),
+                &long,
+                &long,
+                &long,
+                false,
+                keep_layer,
+            )
+        };
+        let order = || LAST_ORDER.with(|c| c.borrow().clone());
+        let pose = || {
+            SPRITE_ANIMS.with(|c| {
+                c.borrow().get("anna").map(|anim| {
+                    let state = anim.current();
+                    (state.x, state.y, state.scale, state.alpha)
+                })
+            })
+        };
+        // What runs on Anna: her entrance, a move, a change of emotion, nothing.
+        let running: [(&str, Option<(&str, PositionPreset)>); 4] = [
+            ("entrance", None),
+            ("move", Some(("neutral", PositionPreset::Right))),
+            ("emotion", Some(("smile", PositionPreset::Center))),
+            ("scene before", Some(("neutral", PositionPreset::Center))),
+        ];
+        for (what, change) in running {
+            sprite_anims_reset();
+            let (expression, preset) = change.unwrap_or(("neutral", PositionPreset::Center));
+            if change.is_some() {
+                // Both came over from the scene before.
+                let mut visual = vn_core::story::VisualState::default();
+                for id in ["anna", "bob"] {
+                    visual.show_sprite(id, visible_sprite("neutral", at(PositionPreset::Center)));
+                }
+                sprites_sync(&visual);
+                show("anna", expression, at(preset), true);
+            } else {
+                show("anna", expression, at(preset), false);
+                show("bob", "neutral", at(PositionPreset::Center), false);
+            }
+            assert_eq!(order(), ["anna", "bob"], "{what}: the layer is kept");
+            sprite_anims_tick(400.0, false);
+            let before = pose();
+            assert_eq!(before.is_some(), what != "scene before", "{what}");
+
+            show("anna", expression, at(preset), false);
+            assert_eq!(order(), ["bob", "anna"], "{what}: to the front");
+            assert_eq!(pose(), before, "{what}: goes on from where it was");
+            sprite_anims_tick(100.0, false);
+            show("bob", "neutral", at(PositionPreset::Center), false);
+            let before = pose();
+            show("anna", expression, at(preset), true);
+            assert_eq!(order(), ["anna", "bob"], "{what}: marked, stays behind");
+            assert_eq!(pose(), before, "{what}");
+        }
+        // Hidden and shown again: a new entrance, in front even with the mark.
+        sprite_hide("anna".into(), &long, true);
+        show("anna", "neutral", at(PositionPreset::Center), true);
+        assert_eq!(order(), ["bob", "anna"]);
+        sprite_anims_reset();
     }
 
     #[test]
@@ -18962,6 +19055,7 @@ mod tests {
             &zoom,
             &zoom,
             &zoom,
+            false,
             false,
         );
         sprite_anims_tick(500.0, false);
@@ -19019,6 +19113,7 @@ mod tests {
             &plain,
             &plain,
             true,
+            false,
         );
         let mut hide = eres(TransitionKind::Zoom, 1000.0);
         hide.scale_from = 0.8;
