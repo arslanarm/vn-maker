@@ -1177,29 +1177,15 @@ pub fn export_project(
     let target = target_parsed;
     let _guard = begin_export(&state.exporting)?;
 
-    let discovered = vn_export::discover_font_paths(vn_export::export_root());
-    let font = match discovered.as_ref() {
-        Some((_, path, _)) => Some(std::fs::read(path).map_err(|error| {
+    let fonts = match crate::fonts::find() {
+        Some(files) => files.read().map_err(|(path, error)| {
             structured_command_error(
                 "export.font_unreadable",
                 format!("cannot read export font `{}`: {error}", path.display()),
                 Some(FixTarget::none("global")),
             )
-        })?),
-        None => None,
-    };
-    let licence = match discovered.as_ref() {
-        Some((_, _, path)) => Some(std::fs::read(path).map_err(|error| {
-            structured_command_error(
-                "export.font_unreadable",
-                format!(
-                    "cannot read export font licence `{}`: {error}",
-                    path.display()
-                ),
-                Some(FixTarget::none("global")),
-            )
-        })?),
-        None => None,
+        })?,
+        None => vn_export::FontBytes::default(),
     };
     let progress = |message: &str| {
         let _ = app.emit(
@@ -1216,8 +1202,7 @@ pub fn export_project(
         target,
         &templates,
         Path::new(&out_dir),
-        font.as_deref(),
-        licence.as_deref(),
+        &fonts,
         Some(&progress),
     )
     .map_err(|error| CommandError::from(error.to_app_error()))?;

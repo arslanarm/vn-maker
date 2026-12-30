@@ -2,6 +2,7 @@ import init, {
   animated_gif_hint as wasmAnimatedGifHint,
   validate_animation_sidecar as wasmValidateAnimationSidecar,
   validate_project_with_credit_context as wasmValidateProject,
+  check_letters as wasmCheckLetters,
   credits_markdown as wasmCreditsMarkdown,
   validate_screens as wasmValidateScreens,
   validate_theme as wasmValidateTheme,
@@ -281,6 +282,11 @@ function parseIssues(json: string): Issue[] {
   return value;
 }
 
+/** The letters the mock's fonts have, as code point ranges: all but the pictures
+ * (☕, emoji) in the default font, Cyrillic of every language in the second. */
+const MOCK_GAME_LETTERS = JSON.stringify([[0x20, 0x2614], [0x2616, 0x1f2ff]]);
+const MOCK_SECOND_LETTERS = JSON.stringify([[0x400, 0x52f]]);
+
 async function validate(
   project: Project,
   theme: Theme | null,
@@ -321,6 +327,17 @@ async function validate(
       }
     }
   }
+  issues.push(
+    ...parseIssues(
+      wasmCheckLetters(
+        JSON.stringify(project),
+        theme ? JSON.stringify(theme) : "",
+        screens ? JSON.stringify(screens) : "",
+        MOCK_GAME_LETTERS,
+        MOCK_SECOND_LETTERS,
+      ),
+    ),
+  );
   const themeIssues = theme
     ? parseIssues(wasmValidateTheme(JSON.stringify(theme), paths))
     : [];
@@ -1465,7 +1482,8 @@ export const mockApi: EditorApi = {
       bundle_size: 99_300,
       // The browser mock writes no file; this stands for the zip the host reports.
       output_size: MOCK_EXPORT_ZIP_BYTES,
-      warnings: [],
+      // vn-export says again what «Problems» says about letters.
+      warnings: report.issues.filter((issue) => issue.kind === "unrenderable_characters"),
       // As vn-export: the credits file packed next to the game.
       credits: CREDITS_FILES.find((file) => creditsPaths.includes(file)),
     } satisfies ExportReport;

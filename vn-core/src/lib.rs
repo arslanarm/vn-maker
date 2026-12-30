@@ -14,6 +14,7 @@ pub mod credits;
 pub mod error;
 pub mod files;
 pub mod issues;
+pub mod letters;
 pub mod migrate;
 pub mod model;
 pub mod palette;

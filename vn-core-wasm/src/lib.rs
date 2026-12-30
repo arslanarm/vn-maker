@@ -76,6 +76,42 @@ pub fn validate_project_with_credit_context(
     }
 }
 
+/// Letters the game's fonts lack, as validation issues (`vn_core::letters`).
+/// `game_json` and `second_json` are the letters of the default and the second
+/// font as `[[first, last], …]` code point pairs. The theme's own font files
+/// are not read here. Used by the browser mock; the editor reads the fonts.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn check_letters(
+    project_json: &str,
+    theme_json: &str,
+    screens_json: &str,
+    game_json: &str,
+    second_json: &str,
+) -> String {
+    use vn_core::letters::{GameLetters, LetterSet};
+    let letters = |json: &str| {
+        serde_json::from_str::<Vec<(u32, u32)>>(json).map(|ranges| LetterSet::from_ranges(&ranges))
+    };
+    let (project, game, second) = match (
+        serde_json::from_str::<Project>(project_json),
+        letters(game_json),
+        letters(second_json),
+    ) {
+        (Ok(project), Ok(game), Ok(second)) => (project, game, second),
+        (Err(error), ..) | (_, Err(error), _) | (.., Err(error)) => return error_json(error),
+    };
+    // A broken theme or screens file is reported by its own validator.
+    let theme = theme::Theme::from_json(theme_json).unwrap_or_default();
+    let screens = Screens::from_json(screens_json).ok();
+    let letters = GameLetters {
+        game: Some(game),
+        second: Some(second),
+        ..GameLetters::default()
+    };
+    let report = vn_core::letters::check(&project, &theme, screens.as_ref(), &letters, "");
+    serde_json::to_string(&report.issues).unwrap_or_else(error_json)
+}
+
 /// The `licenses/CREDITS.md` export generates from the project's asset
 /// credits, with `hand_written` (the credits file text) as "Other notes";
 /// `None` when no entry has data (export copies the hand-written file then).

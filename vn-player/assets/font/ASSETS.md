@@ -1,8 +1,8 @@
 # Bundled font licence and provenance
 
 `NotoSansCJKsc-subset.otf` is a subset of **Noto Sans CJK SC**, used as the
-player's single dialogue/UI face (macroquad has no font fallback, so one face
-must cover Latin, Cyrillic and CJK).
+player's default dialogue/UI face. A letter a font lacks is taken from the game's
+next font (`Font::set_fallbacks`, `vendor/macroquad/PATCHES.md`).
 
 | File | Source | Licence |
 | ---- | ------ | ------- |
@@ -16,5 +16,10 @@ must cover Latin, Cyrillic and CJK).
   characters a project uses and ships `OFL.txt` plus a broad "common" subset for
   the editor preview. When a bundle carries its own font, the player will use it
   instead of this bundled placeholder (see `decisions`).
+- **Letters Noto Sans CJK SC lacks** (Ukrainian ґ і ї є and other Cyrillic, more
+  Latin, ₴): `vn-export` adds the letters a game needs from **Noto Sans** 2.015
+  (SIL OFL 1.1, pinned in `scripts/fetch-font.sh`) as
+  `assets/fonts/game-letters.ttf`, with its licence next to it and in
+  `licenses/OFL-game-letters-font.txt`. Games without such letters carry neither.
 - The OFL reserved-font-name and copyright notice are in `OFL.txt`; keep it
   alongside the font in every exported game.

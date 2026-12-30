@@ -52,8 +52,10 @@ export class StageFonts {
       FACES.map(([face]) => (faces[face] ? this.file(client, faces[face]) : Promise.resolve(null))),
     );
     if (!files[0]) return STAGE_FALLBACK_FONT;
-    const name = JSON.stringify(FACES.map(([face]) => faces[face]));
-    const content = files.map((file) => file?.hash ?? "").join("|");
+    // The browser goes down the family list letter by letter, as the player does.
+    const others = await Promise.all((faces.fallbacks ?? []).map((file) => this.file(client, file)));
+    const name = JSON.stringify([...FACES.map(([face]) => faces[face]), ...(faces.fallbacks ?? [])]);
+    const content = [...files, ...others].map((file) => file?.hash ?? "").join("|");
     const known = this.families.get(name);
     if (known?.content === content) return known.family;
     known?.drop();
@@ -74,7 +76,19 @@ export class StageFonts {
           if (face === "regular") return STAGE_FALLBACK_FONT;
         }
       }
-      return `${id}, ${STAGE_FALLBACK_FONT}`;
+      const names = [id];
+      for (const [index, file] of others.entries()) {
+        if (!file) continue;
+        try {
+          const remove = await this.register(`${id}-${index}`, file.bytes, { weight: "400", style: "normal" });
+          if (dropped) remove();
+          else registered.push(remove);
+          names.push(`${id}-${index}`);
+        } catch {
+          // The letters it has come from the editor's own font.
+        }
+      }
+      return [...names, STAGE_FALLBACK_FONT].join(", ");
     };
     const entry = {
       content,

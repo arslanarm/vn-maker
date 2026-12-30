@@ -52,6 +52,18 @@ inserts tags around the selection:
 - Saving during a pause stores the line text; loading shows the line fully
   revealed with pauses completed.
 
+## Letters a font lacks
+
+The default font shows Latin, Russian and Ukrainian letters, other Cyrillic,
+Chinese and Japanese, and signs such as № € ♥. A font of your own may know
+fewer letters. The game then takes the letter it lacks from the default font, so
+the word stays whole.
+
+Some signs, for example ☕ and emoji, are in none of these fonts: the game leaves
+a blank spot. **Problems** (Проблемы) names the letter, the scene and the line,
+and its button takes you there. Replace the sign or choose another font. This is
+a warning: the game can still be exported, and the export window repeats it.
+
 ## Scene effects
 
 Add **Scene effect** as a step (`scene_effect`). It filters the **background
@@ -102,8 +114,8 @@ Select a Line step and choose **Caption** instead of the dialogue box.
   wraps inside the screen and follows the player's text scale.
 - Saves do not store caption settings; on load the caption style is taken from
   the project step, so changing a caption style updates existing saves.
-- Caption text is included in font subsetting for the caption style's font, so
-  captions are checked for missing glyphs at export just like dialogue.
+- Letters the caption's font lacks are reported just like in lines (see
+  [Letters a font lacks](#letters-a-font-lacks)).
 
 ### Caption styles
 

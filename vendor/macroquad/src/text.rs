@@ -33,6 +33,8 @@ pub struct Font {
     font: Arc<fontdue::Font>,
     atlas: Arc<Mutex<Atlas>>,
     characters: Arc<Mutex<HashMap<(char, u16), CharacterInfo>>>,
+    /// Fonts asked for a letter this one lacks (vn-maker patch).
+    fallbacks: Vec<Arc<fontdue::Font>>,
 }
 
 /// World space dimensions of the text, measured by "measure_text" function
@@ -71,7 +73,32 @@ impl Font {
             )?),
             characters: Arc::new(Mutex::new(HashMap::new())),
             atlas,
+            fallbacks: Vec::new(),
         })
+    }
+
+    /// Fonts to take a letter from when this one lacks it, in order (vn-maker
+    /// patch). Line metrics and every letter this font has stay its own. Clones
+    /// share the letter cache: call this before cloning the font.
+    pub fn set_fallbacks(&mut self, fonts: &[&Font]) {
+        self.fallbacks = fonts.iter().map(|font| font.font.clone()).collect();
+        // Loading a font caches some letters: those it lacks are drawn again.
+        let font = self.font.clone();
+        self.characters
+            .lock()
+            .unwrap()
+            .retain(|(character, _), _| font.has_glyph(*character));
+    }
+
+    /// The font `character` is drawn and measured with (vn-maker patch).
+    fn glyph_font(&self, character: char) -> &fontdue::Font {
+        if self.font.has_glyph(character) {
+            return &self.font;
+        }
+        self.fallbacks
+            .iter()
+            .find(|font| font.has_glyph(character))
+            .unwrap_or(&self.font)
     }
 
     pub(crate) fn set_atlas(&mut self, atlas: Arc<Mutex<Atlas>>) {
@@ -108,7 +135,7 @@ impl Font {
             return;
         }
 
-        let (metrics, bitmap) = self.font.rasterize(character, size as f32);
+        let (metrics, bitmap) = self.glyph_font(character).rasterize(character, size as f32);
 
         let (width, height) = (metrics.width as u16, metrics.height as u16);
 
