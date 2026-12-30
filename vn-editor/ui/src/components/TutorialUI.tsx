@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { askConfirm } from "../confirm";
 import { t } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { useEditor } from "../store";
@@ -122,7 +123,6 @@ export function TutorialPanel() {
   const path = useEditor((state) => state.path);
   const open = useEditor((state) => state.tutorialPanelOpen);
   const setOpen = useEditor((state) => state.setTutorialPanelOpen);
-  const setConfirm = useEditor((state) => state.setTutorialResetConfirm);
   // On a narrow window's page one row of it stays in view; the list on request.
   const narrow = usePageScrolls();
   const [listOpen, setListOpen] = useState(false);
@@ -219,7 +219,7 @@ export function TutorialPanel() {
         type="button"
         className="small tutorial-reset"
         data-testid="tutorial-reset"
-        onClick={() => setConfirm(true)}
+        onClick={() => void askTutorialReset()}
       >
         {t("tutorial.reset")}
       </button>
@@ -228,50 +228,15 @@ export function TutorialPanel() {
   );
 }
 
-export function TutorialResetDialog() {
-  useI18n();
-  const open = useEditor((state) => state.tutorialResetConfirm);
-  const setConfirm = useEditor((state) => state.setTutorialResetConfirm);
-  const resetTutorial = useEditor((state) => state.resetTutorial);
-  const resetRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const frame = window.requestAnimationFrame(() => resetRef.current?.focus());
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      setConfirm(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open, setConfirm]);
-  if (!open) return null;
-  return (
-    <div className="modal" role="presentation">
-      <div className="panel tutorial-reset-dialog" role="dialog" aria-modal="true" aria-label={t("tutorial.reset")} data-testid="tutorial-reset-dialog">
-        <h3 style={{ margin: 0 }}>{t("tutorial.reset")}</h3>
-        <p>{t("tutorial.resetConfirm")}</p>
-        <div className="row spread">
-          <button type="button" className="small" data-testid="tutorial-reset-cancel" onClick={() => setConfirm(false)}>
-            {t("common.cancel")}
-          </button>
-          <button
-            ref={resetRef}
-            type="button"
-            className="primary small"
-            data-testid="tutorial-reset-confirm"
-            onClick={() => void resetTutorial()}
-          >
-            {t("tutorial.resetConfirmButton")}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+/** Asks, then puts the tutorial back to its start. */
+async function askTutorialReset() {
+  const agreed = await askConfirm({
+    title: t("tutorial.resetTitle"),
+    message: t("tutorial.resetConfirm"),
+    action: t("tutorial.resetConfirmButton"),
+    danger: true,
+  });
+  if (agreed) await useEditor.getState().resetTutorial();
 }
 
 export function HelpMenu() {
@@ -282,7 +247,6 @@ export function HelpMenu() {
   const path = useEditor((state) => state.path);
   const startTutorial = useEditor((state) => state.startTutorial);
   const openExample = useEditor((state) => state.openExample);
-  const setConfirm = useEditor((state) => state.setTutorialResetConfirm);
   const active = Boolean(info?.available && isTutorialProjectPath(path, info));
   const done = info?.completed?.filter((id) => TUTORIAL_STEP_IDS.includes(id)) ?? [];
   useEffect(() => {
@@ -337,7 +301,9 @@ export function HelpMenu() {
             data-testid="help-reset-tutorial"
             onClick={() => {
               setOpen(false);
-              setConfirm(true);
+              // The menu's item goes away with the menu: the focus comes back to its button.
+              rootRef.current?.querySelector<HTMLButtonElement>('[data-testid="help-button"]')?.focus();
+              void askTutorialReset();
             }}
           >
             {t("tutorial.reset")}

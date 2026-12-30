@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { askConfirm } from "../confirm";
 import type { AssetEntry, Theme } from "../api/types";
 import type { Project } from "../gen/Project";
 import type { Screens } from "../gen/Screens";
@@ -1623,8 +1624,14 @@ export function AllSettingsPanel({
               className="small v2-all-reset"
               data-testid="reset-all-theme"
               data-theme-reset="true"
-              onClick={() => {
-                if (window.confirm(ru ? "Вернуть всё к исходному виду?" : "Reset everything to the original look?")) onResetAll();
+              onClick={async () => {
+                const agreed = await askConfirm({
+                  title: ru ? "Сбросить вид всей игры?" : "Reset the look of the whole game?",
+                  message: ru ? "Вернётся исходный вид всей игры, не только выбранного элемента. Кнопка «Отменить» вернёт ваш вид." : "The original look comes back for the whole game, not only the selected element. Undo brings your look back.",
+                  action: ru ? "Сбросить всё" : "Reset all",
+                  danger: true,
+                });
+                if (agreed) onResetAll();
               }}
             >
               {ru ? "Сбросить всё" : "Reset all"}

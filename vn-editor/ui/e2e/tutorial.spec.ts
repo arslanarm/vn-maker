@@ -151,12 +151,12 @@ test("tutorial: first run, all 8 steps, style_floor, persistence, reset", async 
   await expect(page.getByTestId("tutorial-progress")).toContainText("All done");
 
   await page.getByTestId("tutorial-reset").click();
-  await expect(page.getByTestId("tutorial-reset-dialog")).toBeVisible();
-  await page.getByTestId("tutorial-reset-cancel").click();
-  await expect(page.getByTestId("tutorial-reset-dialog")).toHaveCount(0);
+  await expect(page.getByTestId("confirm-dialog")).toBeVisible();
+  await page.getByTestId("confirm-cancel").click();
+  await expect(page.getByTestId("confirm-dialog")).toHaveCount(0);
   await expect(page.getByTestId("tutorial-progress")).toHaveAttribute("data-done", "8");
   await page.getByTestId("tutorial-reset").click();
-  await page.getByTestId("tutorial-reset-confirm").click();
+  await page.getByTestId("confirm-accept").click();
   await expect(page.getByTestId("tutorial-progress")).toHaveAttribute("data-done", "0");
   await expect(page.getByTestId("tutorial-step-change_box_colour")).toHaveAttribute("data-done", "0");
   await expect(page.locator(".notice[role=\"status\"]")).toContainText("Tutorial reset");
@@ -250,8 +250,8 @@ test("tutorial: Help menu opens tutorial, reset dialog is Escape-dismissable, ru
   await expect.poll(async () => (await project())?.meta.title).toBe("Ваша первая новелла");
   expect(JSON.stringify((await project())?.scenes)).toContain("это твоя первая визуальная новелла");
   await page.getByTestId("tutorial-reset").click();
-  await expect(page.getByTestId("tutorial-reset-dialog")).toBeVisible();
+  await expect(page.getByTestId("confirm-dialog")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("tutorial-reset-dialog")).toHaveCount(0);
+  await expect(page.getByTestId("confirm-dialog")).toHaveCount(0);
   await expect(page.getByTestId("tutorial-panel")).toBeVisible();
 });
