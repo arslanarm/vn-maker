@@ -195,7 +195,8 @@ Help):
 } } }
 ```
 
-- Defaults are `0` / `0`: the menus look unchanged.
+- Defaults are `0` / `0`: the menus look unchanged. A **new project** starts with
+  blur `8` and dim `0.25`, so words of the game don't show through a menu.
 - `game_frame_blur > 0` captures the game frame once when the menu opens,
   renders it into a reduced-resolution pooled render target and blurs it with
   the player's separable blur; the blurred frame is reused for every sub-menu

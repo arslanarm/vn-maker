@@ -48,6 +48,10 @@ pub fn starter_theme(lang: &str, base_width: u32, base_height: u32) -> Theme {
     // New projects dim a visited zone a little so the artist can see which
     // zones were already looked at. Old themes keep the format default (0).
     theme.hotspots.visited.dim = 0.35;
+    // New projects blur the game behind an in-game menu, so the words of a
+    // choice do not show between its buttons. Old themes keep 0/0.
+    theme.menus.chrome.backdrop.game_frame_blur = 8.0;
+    theme.menus.chrome.backdrop.game_frame_dim = 0.25;
     theme
 }
 
@@ -293,5 +297,37 @@ mod tests {
         let text = old.to_json().unwrap();
         assert!(!text.contains("\"dim\""), "{text}");
         assert_eq!(Theme::from_json(&text).unwrap(), old);
+    }
+
+    #[test]
+    fn new_projects_blur_the_game_behind_menus_and_old_themes_do_not() {
+        for lang in ["en", "ru"] {
+            let backdrop = starter_theme(lang, 1280, 720).menus.chrome.backdrop;
+            assert_eq!(backdrop.game_frame_blur, 8.0, "{lang}");
+            assert_eq!(backdrop.game_frame_dim, 0.25, "{lang}");
+        }
+        let default = Theme::default().menus.chrome.backdrop;
+        assert_eq!(default.game_frame_blur, 0.0);
+        assert_eq!(default.game_frame_dim, 0.0);
+        // An existing theme without the fields keeps 0/0 and writes neither.
+        let old = Theme::from_json(r##"{"theme_version":4,"menus":{"background_opacity":0.5}}"##)
+            .unwrap();
+        assert_eq!(old.menus.chrome.backdrop, default);
+        let text = old.to_json().unwrap();
+        assert!(!text.contains("game_frame"), "{text}");
+        assert_eq!(Theme::from_json(&text).unwrap(), old);
+    }
+
+    #[test]
+    fn applying_a_style_keeps_the_blur_behind_menus() {
+        let theme = starter_theme("en", 1280, 720);
+        for preset in crate::style::bundled_presets() {
+            let styled = preset.apply(&theme, &crate::AssetIndex::new()).unwrap();
+            assert_eq!(
+                styled.theme.menus.chrome.backdrop, theme.menus.chrome.backdrop,
+                "{}",
+                preset.name
+            );
+        }
     }
 }

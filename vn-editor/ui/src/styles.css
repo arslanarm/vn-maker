@@ -326,7 +326,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .asset-modal-body { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 1rem; min-height: 0; }
 .asset-modal-list { overflow: auto; min-height: 240px; max-height: 58vh; }
 .asset-picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 0.55rem; }
-.asset-picker-tile { display: grid; gap: 0.25rem; padding: 0.35rem; background: #141a26; border: 1px solid #2a354b; border-radius: 8px; color: inherit; text-align: left; min-width: 0; }
+.asset-picker-tile { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; padding: 0.35rem; background: #141a26; border: 1px solid #2a354b; border-radius: 8px; color: inherit; text-align: left; min-width: 0; }
 .asset-picker-tile.selected { border-color: #aac8ff; background: #28406b; }
 .asset-picker-tile span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.78rem; }
 .asset-picker-tile .asset-thumb { width: 100%; height: 88px; }
@@ -385,7 +385,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .project-credits-foot .muted, .project-credits-note { font-size: 11.5px; margin: 0; }
 
 .variable-select { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; min-width: 0; }
-.variable-select > select { flex: 1; min-width: 6rem; }
+.variable-select > select { flex: 1; min-width: 6rem; text-overflow: ellipsis; }
 /* A new variable: its name on a full row, type and Add under it. */
 .variable-create { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.3rem; align-items: center; flex: 1 1 100%; min-width: 0; }
 .variable-create input, .variable-create select { min-width: 0; background: #0f1420; color: inherit; border: 1px solid #33415c; border-radius: 6px; padding: 0.3rem; }
@@ -656,10 +656,11 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .visual-overlay { position: absolute; inset: 0; z-index: 8; pointer-events: none; outline: none; }
 .visual-overlay.active { pointer-events: auto; cursor: crosshair; }
 /* The frames are not of the look of now (#838ernaz): nothing reacts at once; the
-   selection dims only when that lasts, so a short pause does not blink. */
+   selection turns dashed only when that lasts, so a short pause does not blink. */
 .visual-overlay.active.paused, .stage-overlay.paused:not(.dragging) { cursor: progress; }
 .visual-overlay.paused > .visual-box, .visual-overlay.paused > .visual-tag, .visual-overlay.paused > .visual-item-frame, .stage-overlay.paused:not(.dragging) > .stage-outline { animation: visual-paused 0s 150ms forwards; }
-@keyframes visual-paused { to { opacity: 0.4; } }
+/* Dashed: "not in force now" on a light picture as well as on a dark one. */
+@keyframes visual-paused { to { opacity: 0.7; border-style: dashed; box-shadow: none; } }
 .visual-overlay.active:focus-visible { box-shadow: inset 0 0 0 2px #7fb2ff; }
 .visual-box { position: absolute; box-sizing: border-box; pointer-events: none; border: 1px solid #7fb2ff; background: rgb(127 178 255 / 0.08); }
 .visual-box.selected { border: 2px solid #ffd166; background: rgb(255 209 102 / 0.1); }
@@ -2724,3 +2725,29 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 @media (prefers-reduced-motion: reduce) {
   .v2-shell .status .v2-save-status.flash { animation-timing-function: step-end; }
 }
+
+/* The row under the scene preview (#vahqgpkx): title and play buttons, the
+   note about every scene, the aspect. It ends before the strip's own button;
+   the parts share its width, so none can lie over another. */
+.v2-shell .v2-stage .step-preview-bar { position: absolute; z-index: 40; top: calc(100% + 12px); left: calc((100% - 100cqw) / 2 + 9px); width: calc(100cqw - 18px - 150px); display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.v2-shell .v2-stage .step-preview-bar > * { position: static; max-width: none; min-width: 0; }
+.v2-shell .v2-stage .step-preview-bar .row { flex-wrap: nowrap; }
+.v2-shell .v2-stage .step-preview-bar :is(button, select) { flex: none; white-space: nowrap; }
+.v2-shell .v2-stage .step-preview-bar .step-preview-head { flex: 0 1 auto; }
+.v2-shell .v2-stage .step-preview-bar .step-preview-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-shell .v2-stage .step-preview-bar .step-preview-aspects { flex: none; }
+.step-preview-note { flex: 1 1 0; min-width: 0; display: flex; justify-content: flex-end; }
+.step-preview-aspects select { display: none; height: 26px; padding: 0 6px; border-radius: var(--v2-radius); font: 12.5px var(--v2-font); }
+@container (max-width: 1000px) {
+  .v2-shell .v2-stage .step-preview-aspects > span { display: none; }
+}
+@container (max-width: 800px) {
+  .v2-shell .v2-stage .step-preview-aspects button { display: none; }
+  .v2-shell .v2-stage .step-preview-aspects select { display: block; }
+}
+.v2-shell .v2-stage:has(.v2-window) .step-preview-bar { display: none; }
+.stage-note.stage-note-all { white-space: nowrap; }
+.stage-note.stage-note-row { position: static; transform: none; max-width: none; padding: 1px 2px 1px 10px; box-shadow: none; pointer-events: auto; }
+.stage-note.stage-note-top { top: 8px; bottom: auto; }
+/* Narrow: below «Reset position» and "Preview is updating…". */
+@container (max-width: 640px) { .stage-note.stage-note-top { top: 42px; } }

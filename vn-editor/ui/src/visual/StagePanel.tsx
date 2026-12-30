@@ -27,6 +27,7 @@ import {
   SPRITE_Y_MAX,
   SPRITE_Y_MIN,
 } from "../scene/spriteLimits";
+import { projectHistoryKeys } from "../fieldTyping";
 import { useEditor } from "../store";
 import { InspectorPanel } from "../v2/SettingsPanels";
 import { setScenePanel, setThemeGameState, setThemeScreen, useSceneExitSelected, useScenePanel } from "../v2/stage";
@@ -433,6 +434,20 @@ function CharacterPanel({ character, sceneId, stepIndex }: { character: string; 
     nameField.current.select();
     useStage.setState({ madeCharacter: null });
   }, [made, character]);
+  // A name typed in one go is one step for Undo, however long the pauses. A new
+  // step starts after leaving the field, Undo, Redo and Save.
+  const nameBefore = useRef<string | null>(null);
+  const historyRevision = useEditor((state) => state.historyRevision);
+  const saveCount = useEditor((state) => state.saveCount);
+  useEffect(() => { nameBefore.current = null; }, [character, historyRevision, saveCount]);
+  const typeName = (next: string) => {
+    const now = useEditor.getState().snapshot?.project.characters[character]?.display_name ?? "";
+    // Back at the name it started from, the step is gone: the next letter must
+    // not join whatever step came before it.
+    if (nameBefore.current === null || nameBefore.current === now) nameBefore.current = now;
+    else useEditor.getState().joinNextEdit();
+    renameCharacter(character, next);
+  };
   const current = currentCharacter(character);
   if (!project || !current) return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
   const placement = dragged?.character === character ? dragged.place : current.box.placement;
@@ -452,8 +467,11 @@ function CharacterPanel({ character, sceneId, stepIndex }: { character: string; 
           ref={nameField}
           className="v2-field"
           data-testid="stage-character-name"
+          data-history="project"
           value={project.characters[character]?.display_name ?? ""}
-          onChange={(event) => renameCharacter(character, event.target.value)}
+          onChange={(event) => typeName(event.target.value)}
+          onBlur={() => { nameBefore.current = null; }}
+          onKeyDown={(event) => { projectHistoryKeys(event.nativeEvent); }}
         />
       </label>
       <h3>{t("stage.expression")}</h3>
@@ -463,6 +481,7 @@ function CharacterPanel({ character, sceneId, stepIndex }: { character: string; 
             key={expression}
             type="button"
             aria-pressed={expression === current.expression}
+            title={expression}
             onClick={() => addFromShelf({ kind: "character", character, expression, asset }, placement)}
           >
             <AssetThumb asset={{ path: asset, kind: asset.endsWith(".anim.json") ? "animation" : "image", bytes: 0 }} lazy />

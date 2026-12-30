@@ -512,6 +512,7 @@ export function AssetPicker({
                         type="button"
                         role="option"
                         aria-selected={selected === asset.path}
+                        title={assetFileName(asset.path)}
                         className={`asset-picker-tile${selected === asset.path ? " selected" : ""}`}
                         onClick={() => setSelected(asset.path)}
                         onDoubleClick={() => choose(asset.path)}

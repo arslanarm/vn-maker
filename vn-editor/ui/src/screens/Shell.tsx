@@ -9,6 +9,7 @@ import { HelpMenu, TutorialPanel } from "../components/TutorialUI";
 import { isTutorialProjectPath } from "../tutorial/types";
 import type { Tab } from "../state/editor";
 import { isSaveShortcut, saveDisabled } from "../save";
+import { historyTargetOf, runHistoryKey, watchFieldTyping } from "../fieldTyping";
 import { historyShortcutAction, isEditableTarget } from "../historyShortcuts";
 import { useEditor } from "../store";
 import { LibraryScreen } from "./LibraryScreen";
@@ -129,17 +130,17 @@ export function Shell() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  useEffect(watchFieldTyping, []);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
-      if (isEditableTarget(event.target)) return;
       const action = historyShortcutAction(event);
-      if (!action) return;
+      if (!action || historyTargetOf(event.target) === "field") return;
       const state = useEditor.getState();
       if (!state.snapshot || state.saving || state.editingBlocked) return;
       event.preventDefault();
-      if (action === "undo") state.undo();
-      else state.redo();
+      runHistoryKey(action, event.target);
     };
     // Capture phase: stage popovers stop keydown propagation, but global
     // history shortcuts must still work while their controls have focus.

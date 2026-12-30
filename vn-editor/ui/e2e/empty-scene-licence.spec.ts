@@ -15,6 +15,7 @@ const L = {
     publish: "The game will export, but credit the authors before you publish.",
     reached: "Every scene can be reached.",
     warnings: (n: number) => `${n} warnings`,
+    place: /^\d+ files$/,
     chip: /^No licence \(\d+\)$/,
   },
   ru: {
@@ -29,6 +30,7 @@ const L = {
     publish: "Игра экспортируется, но перед публикацией укажите авторов.",
     reached: "В каждую сцену можно попасть.",
     warnings: (n: number) => new RegExp(`^${n} предупреждени\\S*$`),
+    place: /^\d+ (файл|файла|файлов)$/,
     chip: /^Без лицензии \(\d+\)$/,
   },
 } as const;
@@ -77,6 +79,9 @@ for (const lang of ["en", "ru"] as const) {
     const licenceCard = page.getByTestId("problem-card").filter({ hasText: l.licence });
     await expect(licenceCard).toHaveCount(1);
     await expect(licenceCard).toHaveClass(/sev-warning/);
+    // About several files: their number, not the first one's name (#vahqgpkx).
+    await expect(licenceCard.locator(".v2-problem-place")).toHaveText(l.place);
+    await expect(licenceCard.locator(".v2-problem-place")).toContainText(licence.params.count);
     const why = licenceCard.locator(".v2-problem-why");
     await expect(why).toHaveCount(2);
     await expect(why.nth(0)).toHaveText(l.licenceWhy);

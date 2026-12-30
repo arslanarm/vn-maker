@@ -223,6 +223,7 @@ function LineAsText({
         spellCheck={false}
         data-issue-field={issueField}
         data-testid={testId}
+        data-history="project"
         onChange={(event) => onText(event.target.value)}
         onKeyDown={(event) => {
           const key = physicalLetter(event.nativeEvent);

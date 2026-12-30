@@ -35,6 +35,9 @@ export function VariableSelect({
   const [kind, setKind] = useState<VariableKind>("bool");
   const selectRef = useRef<HTMLSelectElement>(null);
   const displayName = name.trim();
+  const optionLabel = (variable: Variable) =>
+    `${variableLabel({ meta: { variables } }, variable.id)} (${variableKindLabel(variable.kind).toLowerCase()})`;
+  const chosen = findVariable(variables, value);
 
   function close() {
     setName("");
@@ -65,6 +68,8 @@ export function VariableSelect({
       <select
         ref={selectRef}
         data-issue-field={field}
+        // The panel is narrow: a long name ends in "…", whole in the tooltip.
+        title={chosen && optionLabel(chosen)}
         value={value}
         onChange={(event) => onChange(event.target.value, findVariable(variables, event.target.value))}
       >
@@ -72,7 +77,7 @@ export function VariableSelect({
         {value !== "" && !variables.some((variable) => variable.id === value) && <option value={value}>{value}</option>}
         {variables.map((variable) => (
           <option key={variable.id} value={variable.id}>
-            {variableLabel({ meta: { variables } }, variable.id)} ({variableKindLabel(variable.kind).toLowerCase()})
+            {optionLabel(variable)}
           </option>
         ))}
       </select>

@@ -127,7 +127,8 @@ for (const lang of ["en", "ru"] as Lang[]) {
     await expect(stage(page)).toHaveCSS("cursor", "progress");
     await expect(handle(page)).toHaveCount(0);
     await expect(page.locator(".visual-resize-handle")).toHaveCount(0);
-    await expect(outline(page)).toHaveCSS("opacity", "0.4");
+    await expect(outline(page)).toHaveCSS("opacity", "0.7");
+    await expect(outline(page)).toHaveCSS("border-top-style", "dashed");
     await expect(page.getByTestId("stage-updating")).toHaveText(TEXT[lang].updating);
 
     // A press now moves and selects nothing, on the box or on the character,
@@ -147,6 +148,7 @@ for (const lang of ["en", "ru"] as Lang[]) {
     expect(await box(page)).toEqual(first);
     await expect(outline(page)).toHaveAttribute("data-stage-id", "game.dialogue.box");
     await expect(outline(page)).toHaveCSS("opacity", "1");
+    await expect(outline(page)).toHaveCSS("border-top-style", "solid");
     await expect(page.getByTestId("stage-updating")).toHaveCount(0);
     // The frame lies on the box again and can be taken.
     expect(Math.abs((await handle(page).boundingBox())!.y - (from.y - 40))).toBeLessThan(1.5);
