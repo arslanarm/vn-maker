@@ -8,6 +8,7 @@ import { applyThemePatches, commitThemePatches, movePatch, nudgePatch, placeRect
 import { useEditor } from "../store";
 import type { DragElementHit, DragElementInfo } from "./overlayTypes";
 import { normalizedToCanvas } from "./overlayTypes";
+import { pageY } from "./pageScroll";
 
 export interface DragGestureOptions {
   active: boolean;
@@ -78,7 +79,7 @@ export function useDragGesture(options: DragGestureOptions) {
       place: hit.place_rect ? normalizedToCanvas(hit.place_rect, layoutPx!) : null,
       pointerId: event.pointerId,
       clientX: event.clientX,
-      clientY: event.clientY,
+      clientY: pageY(event),
       capture: event.currentTarget as HTMLElement,
       moved: false,
     };
@@ -90,10 +91,10 @@ export function useDragGesture(options: DragGestureOptions) {
     const current = gesture.current;
     if (!current || !element || !layout || !layoutPx || !iframeRef.current) return;
     const box = iframeRef.current.getBoundingClientRect();
-    if (!current.moved && event.clientX === current.clientX && event.clientY === current.clientY) return;
+    if (!current.moved && event.clientX === current.clientX && pageY(event) === current.clientY) return;
     const delta = {
       x: (event.clientX - current.clientX) * (layout.viewport.w / Math.max(1, box.width)),
-      y: (event.clientY - current.clientY) * (layout.viewport.h / Math.max(1, box.height)),
+      y: (pageY(event) - current.clientY) * (layout.viewport.h / Math.max(1, box.height)),
     };
     const baseOptions = {
       threshold: thresholdInCanvas(6, layoutPx!, { w: box.width, h: box.height }),
@@ -133,7 +134,7 @@ export function useDragGesture(options: DragGestureOptions) {
     const current = gesture.current;
     if (!current || !element) return;
     gesture.current = null;
-    const still = event.clientX === current.clientX && event.clientY === current.clientY;
+    const still = event.clientX === current.clientX && pageY(event) === current.clientY;
     if (!clickThrough || !still) swallowNextClick();
     setGuides([]);
     setDraftRect(null);

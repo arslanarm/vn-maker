@@ -62,6 +62,7 @@ import { inspectorOwnerLabel } from "../theme/inspector";
 import { getLocale } from "../i18n";
 import { charactersAt, positionFor, storyTarget, type ShelfItem } from "./storyElements";
 import { clampPlacement, scaleKeepingFeet, STAGE_SCALE_MAX, USUAL_PLACE, USUAL_X, type Placement } from "./storyPlacement";
+import { scrollAtEdges } from "./pageScroll";
 
 const round1 = (value: number) => Math.round(value * 1000) / 10;
 
@@ -1117,6 +1118,7 @@ function ShelfTile({ tile }: { tile: Tile }) {
     window.addEventListener("keydown", onEscape, true);
     return () => window.removeEventListener("keydown", onEscape, true);
   }, [dragging]);
+  useEffect(() => (dragging ? scrollAtEdges(() => useStage.getState().shelfDrag?.y ?? null) : undefined), [dragging]);
   useEffect(() => () => useStage.setState({ shelfDrag: null }), []);
 
   function onPointerMove(event: ReactPointerEvent) {

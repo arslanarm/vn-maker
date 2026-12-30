@@ -8,6 +8,7 @@ import { groupMoments, momentForStep, stepForMoment } from "../scene/moments";
 import { setScenePanel } from "../v2/stage";
 import type { TypeAsk } from "../visual/stageAsk";
 import { openEffect, useStage } from "../visual/stageSession";
+import { revealShift, usePageScrolls } from "../visual/pageScroll";
 
 export function TutorialController() {
   const { locale } = useI18n();
@@ -122,6 +123,10 @@ export function TutorialPanel() {
   const open = useEditor((state) => state.tutorialPanelOpen);
   const setOpen = useEditor((state) => state.setTutorialPanelOpen);
   const setConfirm = useEditor((state) => state.setTutorialResetConfirm);
+  // On a narrow window's page one row of it stays in view; the list on request.
+  const narrow = usePageScrolls();
+  const [listOpen, setListOpen] = useState(false);
+  const row = narrow && !listOpen;
   const doneIds = info?.completed.filter((id) => TUTORIAL_STEP_IDS.includes(id)) ?? [];
   const [active, setActive] = useState<TutorialStepId | null>(() => TUTORIAL_STEP_IDS.find((id) => !doneIds.includes(id)) ?? TUTORIAL_STEP_IDS[0]);
   useEffect(() => {
@@ -140,13 +145,20 @@ export function TutorialPanel() {
     if (current) setActive(current);
   }, [current]);
   useEffect(() => {
-    if (!open) return;
+    if (!open && !narrow) return;
     const el = document.querySelector<HTMLElement>(".tutorial-steps li.active");
-    el?.scrollIntoView({ block: "nearest" });
-  }, [open, active]);
+    const panel = el?.closest<HTMLElement>(".tutorial-panel");
+    if (!el || !panel || !narrow) {
+      el?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    // Only the list moves, not the page to it.
+    const list = el.parentElement!;
+    list.scrollTop += revealShift(el.getBoundingClientRect(), list.getBoundingClientRect());
+  }, [open, narrow, listOpen, active]);
   if (!info?.available || !isTutorialProjectPath(path, info)) return null;
   const doneEarly = info.completed.filter((id) => TUTORIAL_STEP_IDS.includes(id));
-  if (!open) {
+  if (!open && !narrow) {
     return (
       <button
         type="button"
@@ -161,12 +173,23 @@ export function TutorialPanel() {
   const done = info.completed.filter((id) => TUTORIAL_STEP_IDS.includes(id));
   const updated = Boolean((info as { updated?: boolean; outdated?: boolean }).updated || (info as { outdated?: boolean }).outdated);
   return (
-    <aside className="tutorial-panel" aria-label={t("tutorial.panel")} data-testid="tutorial-panel">
+    <aside className={`tutorial-panel${row ? " one-row" : ""}`} aria-label={t("tutorial.panel")} data-testid="tutorial-panel">
       <div className="tutorial-head">
         <strong>{t("tutorial.title")}<span aria-hidden="true">{"\u00a0·\u00a0"}</span></strong>
         <span className="tutorial-progress" data-testid="tutorial-progress" data-done={done.length}>{done.length >= TUTORIAL_STEP_IDS.length ? t("tutorial.allDone") : t("tutorial.of", { done: done.length, total: TUTORIAL_STEP_IDS.length })}</span>
-        <button type="button" className="small" data-testid="tutorial-collapse" aria-label={t("tutorial.collapse")} onClick={() => setOpen(false)}>⌄</button>
+        {row && current && (
+          <>
+            <span className="tutorial-now">{stepTitle(current)}</span>
+            <button type="button" className="small tutorial-show" data-testid={`tutorial-show-${current}`} onClick={() => runStepAction(current)}>
+              {t("tutorial.showMe")}
+            </button>
+          </>
+        )}
+        {narrow
+          ? <button type="button" className="small tutorial-fold" data-testid="tutorial-fold" aria-expanded={listOpen} aria-label={t(listOpen ? "tutorial.collapse" : "tutorial.expand")} onClick={() => setListOpen(!listOpen)}>{listOpen ? "⌄" : "⌃"}</button>
+          : <button type="button" className="small" data-testid="tutorial-collapse" aria-label={t("tutorial.collapse")} onClick={() => setOpen(false)}>⌄</button>}
       </div>
+      {!row && <>
       {updated && <p className="notice tutorial-updated" data-testid="tutorial-updated">{t("tutorial.updated")}</p>}
       <ol className="tutorial-steps">
         {TUTORIAL_STEP_IDS.map((step) => {
@@ -183,7 +206,7 @@ export function TutorialPanel() {
               {isActive && (
                 <div className="tutorial-task-open">
                   <p className="muted">{stepHint(step)}</p>
-                  <button type="button" className={`small tutorial-show ${wholeGame ? "whole-game" : "this-moment"}`} data-testid={`tutorial-show-${step}`} onClick={() => runStepAction(step)}>
+                  <button type="button" className={`small tutorial-show ${wholeGame ? "whole-game" : "this-moment"}`} data-testid={`tutorial-show-${step}`} onClick={() => { setListOpen(false); runStepAction(step); }}>
                     {t("tutorial.showMe")}
                   </button>
                 </div>
@@ -200,6 +223,7 @@ export function TutorialPanel() {
       >
         {t("tutorial.reset")}
       </button>
+      </>}
     </aside>
   );
 }

@@ -101,6 +101,7 @@ import {
   hasThemeListBlocks,
   isCaptionFramePath,
 } from "./ThemeListBlocks";
+import { closeWhenPageMoves, revealOnPage } from "../visual/pageScroll";
 
 type Doc = Theme | Screens;
 
@@ -212,7 +213,9 @@ export function FontPicker({
     };
     window.addEventListener("pointerdown", onDown, true);
     window.addEventListener("keydown", onKey);
+    const still = closeWhenPageMoves(buttonRef.current, () => { setOpen(false); buttonRef.current?.focus({ preventScroll: true }); });
     return () => {
+      still();
       window.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("keydown", onKey);
     };
@@ -983,6 +986,7 @@ function scrollRowInContainer(node: HTMLElement, container: HTMLElement | null) 
   const box = container.getBoundingClientRect();
   const target = container.scrollTop + (row.top - box.top) - Math.max(0, (container.clientHeight - row.height) / 2);
   container.scrollTop = Math.max(0, target);
+  revealOnPage(node);
 }
 
 function focusFirstControl(node: HTMLElement) {

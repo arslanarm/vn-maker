@@ -56,6 +56,7 @@ import {
   type StageGuide,
 } from "./storyPlacement";
 import type { VisualElementHit, VisualResultPayload, VisualElementInfo, VisualLayout, VisualRect } from "./types";
+import { onPage, pageY } from "./pageScroll";
 
 /** Pointer travel before a press becomes a drag. */
 const DRAG_START_PX = 3;
@@ -530,7 +531,7 @@ export function StoryStage({
     gesture.current = {
       pointerId: event.pointerId,
       clientX: event.clientX,
-      clientY: event.clientY,
+      clientY: pageY(event),
       target,
       corner: corner ?? null,
       moved: false,
@@ -553,7 +554,7 @@ export function StoryStage({
       return;
     }
     const dx = event.clientX - current.clientX;
-    const dy = event.clientY - current.clientY;
+    const dy = pageY(event) - current.clientY;
     if (!current.moved) {
       if (Math.hypot(dx, dy) < DRAG_START_PX) return;
       current.moved = true;
@@ -853,7 +854,7 @@ export function StoryStage({
 
   const stageAspect = layout ? layout.viewport.w / layout.viewport.h : 16 / 9;
   const dragPoint = shelfDrag ? pointOf({ clientX: shelfDrag.x, clientY: shelfDrag.y }) : null;
-  const inside = dragPoint !== null && dragPoint.x >= 0 && dragPoint.x <= 1 && dragPoint.y >= 0 && dragPoint.y <= 1;
+  const inside = dragPoint !== null && onPage(shelfDrag!.y) && dragPoint.x >= 0 && dragPoint.x <= 1 && dragPoint.y >= 0 && dragPoint.y <= 1;
   const dropAt = shelfDrag && dragPoint && inside
     ? dropPlacement(dragPoint, camera, { stage: size(), off: shelfDrag.alt })
     : null;
@@ -904,7 +905,7 @@ export function StoryStage({
   const api = useEditor((state) => state.api);
   useEffect(() => api.onFileDrag?.((event) => {
     const point = event.type === "leave" ? null : pointOf({ clientX: event.x, clientY: event.y });
-    const over = point !== null && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1;
+    const over = point !== null && event.type !== "leave" && onPage(event.y) && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1;
     if (event.type === "over" && event.paths) nativeFiles.current = event.paths.map((name) => ({ name }));
     if (event.type !== "drop") setFiles(over && { files: nativeFiles.current, shift: shiftHeld.current });
     else if (over) dropFiles(event.paths, { clientX: event.x, clientY: event.y }, { shift: shiftHeld.current, alt: altHeld.current });

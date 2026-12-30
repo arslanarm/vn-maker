@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { InfoNotice } from "../components/InfoNotice";
 import { BannerSlotContext, StageNoteSlotContext } from "../components/BannerSlot";
 import { TruncatedTitle } from "../components/TruncatedTitle";
@@ -43,6 +43,7 @@ import { MomentStrip, type StripMode } from "../scene/MomentStrip";
 import { groupSceneMoments, momentForStep, playStart, stepForMoment } from "../scene/moments";
 import { getSceneStepIndex } from "../v2/stage";
 import { themeForEditing } from "../theme/defaults";
+import { onPageScroll, pageSpan, pageTo, pageTop, usePageMovesDrags } from "../visual/pageScroll";
 
 const TAB_ICONS: Record<string, string> = { scenes: "clapperboard", map: "map", theme: "layout-template", library: "images", project: "settings" };
 const TABS: { id: Tab; labelKey: Parameters<typeof t>[0] }[] = [
@@ -181,9 +182,15 @@ export function Shell() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const underWindow = useRef<{ tab: Tab; top: number } | null>(null);
   useEffect(() => {
     document.querySelector<HTMLElement>(".v2-panel .content")?.scrollTo({ top: 0 });
+    // Export is a window over the section: closed, it leaves the page as it was.
+    if (tab === "export") return;
+    pageTo(underWindow.current?.tab === tab ? underWindow.current.top : 0);
+    underWindow.current = null;
   }, [tab]);
+  usePageMovesDrags();
 
 
   useEffect(() => {
@@ -392,6 +399,7 @@ export function Shell() {
 
   const activeScene = sceneId ? project.scenes[sceneId] : undefined;
   function openOverlay(next: Tab) {
+    if (next === "export" && tab !== "export") underWindow.current = { tab, top: pageTop() };
     if (tab !== "problems" && tab !== "export") setPrevTab(tab);
     setTab(next);
   }
@@ -409,7 +417,8 @@ export function Shell() {
       if (rect.width <= 0 || rect.height <= 0) return;
       setBannerRect({
         left: rect.left + 8,
-        top: rect.top + 8,
+        // Of a narrow window's page the stage may be scrolled away: in view then.
+        top: Math.max(rect.top, pageSpan()?.top ?? rect.top) + 8,
         width: Math.max(120, rect.width - 16),
         maxHeight: Math.max(96, rect.height / 2),
       });
@@ -420,7 +429,9 @@ export function Shell() {
     // A note above the stage moves it without changing its size.
     if (stageNoteSlot) observer.observe(stageNoteSlot);
     window.addEventListener("resize", measure);
+    const still = onPageScroll(measure);
     return () => {
+      still();
       observer.disconnect();
       window.removeEventListener("resize", measure);
     };

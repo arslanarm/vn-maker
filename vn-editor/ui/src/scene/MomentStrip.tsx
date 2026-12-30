@@ -18,6 +18,7 @@ import { stillCard } from "../visual/stillRules";
 import { t, tp, type MessageKey } from "../i18n";
 import { openEffect, useStage } from "../visual/stageSession";
 import { moveTarget, stepKeyIntent } from "./stepActions";
+import { closeWhenPageMoves } from "../visual/pageScroll";
 
 export type StripMode = "moments" | "steps";
 type AddType = StepType | "caption";
@@ -176,7 +177,8 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
     };
     window.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onPointer, true);
-    return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onPointer, true); };
+    const still = closeWhenPageMoves(menu.trigger, () => { menu.trigger?.focus({ preventScroll: true }); setMenu(null); });
+    return () => { still(); window.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onPointer, true); };
   }, [menu]);
   useEffect(() => {
     if (!stepMenu) return;
@@ -197,7 +199,8 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
     };
     window.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onPointer, true);
-    return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onPointer, true); };
+    const still = closeWhenPageMoves(stepMenu.trigger, () => { stepMenu.trigger.focus({ preventScroll: true }); setStepMenu(null); });
+    return () => { still(); window.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onPointer, true); };
   }, [stepMenu]);
   useEffect(() => {
     if (mode !== "steps") setStepMenu(null);

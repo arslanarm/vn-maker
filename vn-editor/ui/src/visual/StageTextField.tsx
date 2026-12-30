@@ -17,6 +17,7 @@ import {
   type StageFontFaces,
   type StageTextMetrics,
 } from "./stageText";
+import { revealOnStage } from "./pageScroll";
 
 /** What the formatting bar and the panel can do to the open field. */
 export interface TextFieldApi {
@@ -369,6 +370,7 @@ export function StageTextField({
     placed.current = true;
     const node = field.current!;
     node.focus({ preventScroll: true });
+    revealOnStage(node);
     let at = doc.current.text.length;
     if ("offset" in start) at = Math.min(start.offset, at);
     else {
