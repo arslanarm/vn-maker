@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { STILL_REFRESH_MS } from "../src/visual/stillRules";
 
 // #7sqvr5up: what goes wrong when the preview's player is slow, as on a busy
 // computer. Each test holds the player back instead of waiting for bad luck.
@@ -10,7 +11,8 @@ type Watch = { __newAddress: boolean; __lost: number; __vnStillLog: { screen?: s
 
 // An edit of the theme loads the player again. While its page is on the way, the
 // player before it is still in the frame and answers. The cards must not take it
-// for the new one: what they ask it is lost once the new page comes.
+// for the new one: what they ask it is lost once the new page comes, and drawn
+// again (#nnugr8df). They wait for the new one.
 for (const [name, first, second] of [
   ["an edit of the theme", "#123456", null],
   ["the last of two edits of the theme, made before the first one's player came", "#123456", "#654321"],
@@ -52,14 +54,19 @@ for (const [name, first, second] of [
   }, colour);
   await paint(first);
   await expect.poll(() => coming).toBe(1);
-  // The cards ask the player in the frame, the old one.
-  await page.waitForFunction(() => (window as unknown as Watch).__lost > 0);
+  // The page is held back for longer than the cards wait after an edit. Their
+  // timers were set at the edit, so they have all run out before this one.
+  const cardsWaited = () => page.evaluate((ms) => new Promise<void>((resolve) => { window.setTimeout(resolve, ms); }), STILL_REFRESH_MS);
+  await cardsWaited();
   const card = page.getByTestId("strip-card-title").locator(".v2-screen-thumb img");
   const old = await card.getAttribute("src");
   if (second) {
     await paint(second);
     await expect.poll(() => coming).toBe(2);
+    await cardsWaited();
   }
+  // The old player, still in the frame, was asked for nothing.
+  expect(await page.evaluate(() => (window as unknown as Watch).__lost)).toBe(0);
   const asked = await page.evaluate(() => {
     (window as unknown as Watch).__newAddress = false;
     return (window as unknown as Watch).__vnStillLog.length;
@@ -68,7 +75,7 @@ for (const [name, first, second] of [
   await expect.poll(() => card.getAttribute("src")).not.toBe(old);
   // Drawn by the player that came, in the last look and no other.
   const drawn = await page.evaluate((from) => (window as unknown as Watch).__vnStillLog.slice(from).filter((entry) => entry.screen === "title").map((entry) => entry.title), asked);
-  expect(new Set(drawn)).toEqual(new Set([second ?? first]));
+  expect(drawn).toEqual([second ?? first]);
 });
 
 /** The demo's scene cut down to Anna and one line. */
