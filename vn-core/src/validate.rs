@@ -280,6 +280,10 @@ impl AssetIndex {
         self.used.extend(paths.into_iter().map(Into::into));
     }
 
+    pub(crate) fn paths(&self) -> impl Iterator<Item = &str> + Clone {
+        self.paths.iter().map(String::as_str)
+    }
+
     /// Files marked by [`AssetIndex::mark_used`].
     pub fn used(&self) -> impl Iterator<Item = &str> {
         self.used.iter().map(String::as_str)

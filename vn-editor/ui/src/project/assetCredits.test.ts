@@ -72,9 +72,9 @@ describe("asset credits", () => {
       entry("assets/fonts/Other.ttf", { kind: "font" } as Partial<AssetEntry>),
     ];
     expect(creditableAssets(assets, theme).map((a) => a.path)).toEqual(["assets/images/a.png", "assets/fonts/Other.ttf"]);
-    expect(creditBadge(base, assets[3], theme)).toEqual({ kind: "licence", licence: "theme_ofl" });
-    expect(creditBadge(base, assets[0], theme)).toEqual({ kind: "missing" });
-    expect(creditBadge(base, assets[1], theme)).toBeNull();
+    expect(creditBadge(base, assets[3], theme, assets)).toEqual({ kind: "licence", licence: "theme_ofl" });
+    expect(creditBadge(base, assets[0], theme, assets)).toEqual({ kind: "missing" });
+    expect(creditBadge(base, assets[1], theme, assets)).toBeNull();
   });
 
   it("'all my work' marks only files without a licence", () => {
@@ -88,7 +88,7 @@ describe("asset credits", () => {
       "assets/images/b.png": { author: "Kim", licence: "own" },
       "assets/images/c.png": { licence: "own" },
     });
-    expect(creditBadge(marked, assets[0], null)).toEqual({ kind: "licence", licence: "cc0" });
+    expect(creditBadge(marked, assets[0], null, assets)).toEqual({ kind: "licence", licence: "cc0" });
   });
 
   it("moves the entry on rename and removes it on delete", () => {

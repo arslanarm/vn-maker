@@ -303,6 +303,18 @@
           "markdownDescription": "Enables the export_targets command without any pre-configured scope."
         },
         {
+          "description": "Enables the font_add command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-font-add",
+          "markdownDescription": "Enables the font_add command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the font_check command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-font-check",
+          "markdownDescription": "Enables the font_check command without any pre-configured scope."
+        },
+        {
           "description": "Enables the font_status command without any pre-configured scope.",
           "type": "string",
           "const": "allow-font-status",
@@ -607,6 +619,18 @@
           "type": "string",
           "const": "deny-export-targets",
           "markdownDescription": "Denies the export_targets command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the font_add command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-font-add",
+          "markdownDescription": "Denies the font_add command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the font_check command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-font-check",
+          "markdownDescription": "Denies the font_check command without any pre-configured scope."
         },
         {
           "description": "Denies the font_status command without any pre-configured scope.",

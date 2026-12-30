@@ -86,6 +86,12 @@ export const tauriApi: EditorApi = {
     bumpAssets();
     return result;
   },
+  fontCheck: (font) => invoke("font_check", { font }),
+  async fontAdd(req) {
+    const result = await invoke<{ font: string; licence: string }>("font_add", args(req));
+    bumpAssets();
+    return result;
+  },
   async animationImport(req: AnimationImportRequest) {
     const result = await invoke<AnimationImportResult>("animation_import", { request: req });
     bumpAssets();

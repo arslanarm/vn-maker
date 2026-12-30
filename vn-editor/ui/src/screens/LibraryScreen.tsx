@@ -359,7 +359,7 @@ export function LibraryScreen() {
       const filter = useEditor.getState().requestedLibraryFilter ?? null;
       const noLicence =
         filter === "no_licence"
-          ? assetsWithoutLicence(latest.project, latest.assets.filter((item) => item.kind !== "licence"), latest.theme)
+          ? assetsWithoutLicence(latest.project, latest.assets, latest.theme)
               .map((item) => item.path)
           : [];
       if (noLicence.includes(requestedAsset)) {
@@ -462,8 +462,8 @@ export function LibraryScreen() {
   );
 
   const missingLicence = useMemo(
-    () => (project ? assetsWithoutLicence(project, artAssets, snapshot?.theme) : []),
-    [artAssets, project, snapshot?.theme],
+    () => (project ? assetsWithoutLicence(project, snapshot?.assets ?? [], snapshot?.theme) : []),
+    [project, snapshot?.assets, snapshot?.theme],
   );
   const sectionAssets = useMemo(() => {
     if (!project || !snapshot) return [];
@@ -765,7 +765,7 @@ export function LibraryScreen() {
                     <div className="thumb kind" title={assetKindLabel(asset.kind, asset.animation_source)} aria-label={assetKindLabel(asset.kind, asset.animation_source)}>{kindIcon(asset.kind)}</div>
                   )}
                   <strong>{assetDisplayName(asset.path)}</strong>
-                  <CreditBadgeView badge={creditBadge(project, asset, snapshot.theme)} />
+                  <CreditBadgeView badge={creditBadge(project, asset, snapshot.theme, snapshot.assets)} />
                   <span className="muted asset-size">{asset.kind === "animation" ? assetKindLabel(asset.kind) : humanSize(asset.bytes)}</span>
                 </button>
                 {asset.kind === "audio" && (

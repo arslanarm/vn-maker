@@ -70,6 +70,8 @@ function api(snapshot: ProjectSnapshot = makeSnapshot()): EditorApi {
     })),
     recoveryClear: vi.fn(async () => undefined),
     assetsList: vi.fn(async () => []),
+    fontCheck: vi.fn(async () => ({ name: "", licence: null })),
+    fontAdd: vi.fn(async () => ({ font: "", licence: "" })),
     assetsImport: vi.fn(async () => ({ imported: [], skipped: [], errors: [] })),
     animationImport: vi.fn(async () => ({ asset: "", frame_count: 0, width: 0, height: 0, frames: [], issues: [] })),
     animationFrame: vi.fn(async () => null),

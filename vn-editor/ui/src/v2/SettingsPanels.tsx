@@ -44,7 +44,7 @@ import { defaultWordFor } from "../theme/defaultWord";
 import { storedScreens, storedTheme } from "./storedNow";
 import { resetPaths, settingsEditor } from "./settingsEdit";
 import { defaultAt } from "../theme/defaults";
-import { getValueAtPath, removeThemePaths } from "../theme/themeEdit";
+import { getValueAtPath, removeThemePaths, setValueAtPath } from "../theme/themeEdit";
 import {
   allSettingsForFocus,
   allSettingsForOwner,
@@ -85,6 +85,10 @@ import {
 } from "./controls";
 import { AssetPicker } from "../components/AssetPicker";
 import { useEditor } from "../store";
+import { askForFont, type AddFontRequest } from "../addFont";
+import { assetDisplayName } from "../project/assetNames";
+import { isThemeFontRole, knownFontLicence, roleFontPath } from "../project/fontLicence";
+import { setRoleFont } from "./roleFont";
 import { effectiveAnchor, usualAnchorFor } from "../visual/geometry";
 import { editShift, isShiftPath, shownShift, wholePixels } from "../visual/wholePixels";
 import { assetCreditsEmpty } from "../project/assetCreditsScreen";
@@ -129,11 +133,54 @@ function firstStoryLine(project: Project | null | undefined): string {
 
 type FontInfo = { family: string; covered: Set<number> | null; missing: string[] };
 
-function roleFallbackFamily(role: string): string {
-  if (role === "ui") return "system-ui, Arial, sans-serif";
-  if (role === "name") return "Georgia, 'Times New Roman', serif";
-  return "'Noto Sans', 'DejaVu Sans', sans-serif";
+const NO_ASSETS: AssetEntry[] = [];
+
+/** The role's own font file, not the one it takes from the lines. */
+function ownFontPath(theme: Theme, role: string): string | null {
+  const path = theme?.fonts?.[role]?.path;
+  return typeof path === "string" && path ? path : null;
 }
+
+function FontChoice({
+  option,
+  label,
+  active,
+  sample,
+  info,
+  builtIn,
+  onPick,
+}: {
+  option: string;
+  label: string;
+  active: boolean;
+  sample: string;
+  info: FontInfo;
+  builtIn: boolean;
+  onPick: () => void;
+}) {
+  const ru = getLocale() === "ru";
+  let letters = "";
+  if (builtIn) letters = t("fontMenu.builtIn");
+  else if (info.covered) {
+    letters = info.missing.length === 0
+      ? (ru ? "Все буквы есть" : "All letters available")
+      : `${ru ? "Нет букв" : "Missing letters"}: ${info.missing.join(" ")}`;
+  }
+  return (
+    <button type="button" className={`v2-font-choice${active ? " active" : ""}`} aria-pressed={active} data-font-option={option} onClick={onPick}>
+      <span className="v2-font-sample" style={{ fontFamily: info.family }} data-testid={`font-sample-${option}`}>
+        {sample}
+      </span>
+      <span className="v2-font-meta">
+        <b>{label}</b>
+        {letters !== label && <em className="v2-font-check" data-missing-count={info.missing.length}>{letters}</em>}
+      </span>
+    </button>
+  );
+}
+
+/** Close to the player's own font, which is one for every role. */
+const BUILT_IN_FAMILY = "'Noto Sans', 'DejaVu Sans', sans-serif";
 
 export function FontPicker({
   value,
@@ -159,44 +206,52 @@ export function FontPicker({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const active = value || defaultRole || roles[0] || "dialogue";
+  const assets = useEditor((state) => state.snapshot?.assets ?? NO_ASSETS);
 
+  const applied = isThemeFontRole(active) ? active : null;
+  const ownPath = applied ? ownFontPath(theme, applied) : null;
+  const projectFonts = useMemo(() => {
+    const paths = assets.filter((asset) => asset.kind === "font").map((asset) => asset.path);
+    return ownPath && !paths.includes(ownPath) ? [ownPath, ...paths] : paths;
+  }, [assets, ownPath]);
+
+  // Every font the menu shows, by its file, only while the menu is open.
   useEffect(() => {
+    if (!open) return;
     let cancelled = false;
-    void (async () => {
-      const next: Record<string, FontInfo> = {};
-      for (const role of roles) {
-        const path = theme?.fonts?.[role]?.path;
-        if (typeof path !== "string" || !path) {
-          next[role] = { family: roleFallbackFamily(role), covered: null, missing: [] };
-          continue;
-        }
+    const faces: FontFace[] = [];
+    const rolePaths = roles.map((role) => roleFontPath(theme, role)).filter((path): path is string => Boolean(path));
+    for (const path of new Set([...rolePaths, ...projectFonts])) {
+      void (async () => {
         try {
           const url = await api.assetPreview(path);
-          if (!url) throw new Error("no preview");
-          const response = await fetch(url);
-          const buffer = await response.arrayBuffer();
+          if (!url) return;
+          const buffer = await (await fetch(url)).arrayBuffer();
+          if (url.startsWith("blob:")) URL.revokeObjectURL(url);
           const covered = fontCodepoints(buffer);
-          const family = `v2font-${role}-${path.replace(/[^a-zA-Z0-9]+/g, "_")}`;
+          const family = `v2font-${path.replace(/[^\p{L}\p{N}]+/gu, "_")}`;
           if (typeof FontFace !== "undefined") {
             try {
-              const face = new FontFace(family, buffer);
-              await face.load();
+              const face = await new FontFace(family, buffer).load();
+              if (cancelled) return;
               document.fonts.add(face);
+              faces.push(face);
             } catch {
               // still use the parsed coverage; browser may fall back to a system face
             }
           }
-          next[role] = { family: `'${family}', ${roleFallbackFamily(role)}`, covered, missing: missingChars(sample, covered) };
+          if (!cancelled) setFonts((now) => ({ ...now, [path]: { family: `'${family}', ${BUILT_IN_FAMILY}`, covered, missing: missingChars(sample, covered) } }));
         } catch {
-          next[role] = { family: roleFallbackFamily(role), covered: null, missing: [] };
+          // The sample stays in the editor's own font.
         }
-      }
-      if (!cancelled) setFonts(next);
-    })();
+      })();
+    }
     return () => {
       cancelled = true;
+      faces.forEach((face) => document.fonts.delete(face));
+      setFonts({});
     };
-  }, [api, roles, sample, theme]);
+  }, [api, open, projectFonts, roles, sample, theme]);
 
   useEffect(() => {
     if (!open) return;
@@ -230,13 +285,26 @@ export function FontPicker({
   const short = shortLabels[active];
   const selectedText = short ? (ru ? short[1] : short[0]) : options[active] ? (ru ? options[active].ru : options[active].en) : active;
 
+  const inherited = applied && applied !== "dialogue" ? roleFontPath(theme, "dialogue") : null;
+  const shownFont = (path: string | null): { info: FontInfo; builtIn: boolean } => ({
+    info: (path && fonts[path]) || { family: BUILT_IN_FAMILY, covered: null, missing: [] },
+    builtIn: !path,
+  });
+
+  /** The window gives the focus back to what had it: the menu's button. */
+  function openAddFont(request: AddFontRequest) {
+    setOpen(false);
+    buttonRef.current?.focus();
+    askForFont(request);
+  }
+
   function toggle() {
     const rect = buttonRef.current?.getBoundingClientRect();
     const panel = buttonRef.current?.closest(".v2-panel")?.getBoundingClientRect();
     if (rect) {
       setPos({
         left: Math.max(8, (panel?.left ?? rect.left) - 328),
-        top: Math.max(8, Math.min(rect.top - 80, window.innerHeight - 360)),
+        top: Math.max(8, Math.min(rect.top - 80, window.innerHeight - 428)),
       });
     }
     setOpen((current) => !current);
@@ -263,37 +331,56 @@ export function FontPicker({
               <b>{ru ? "Шрифт" : "Font"}</b>
               <button type="button" className="v2-font-close" aria-label={ru ? "Закрыть" : "Close"} onClick={() => setOpen(false)}>×</button>
             </header>
-            {roles.map((role) => {
-              const info = fonts[role] ?? { family: roleFallbackFamily(role), covered: null, missing: [] };
-              const label = options[role] ? (ru ? options[role].ru : options[role].en) : role;
-              return (
-                <button
-                  key={role}
-                  type="button"
-                  className={`v2-font-choice${role === active ? " active" : ""}`}
-                  aria-pressed={role === active}
-                  data-font-option={role}
-                  onClick={() => {
-                    onChange(role);
+            {roles.map((role) => (
+              <FontChoice
+                key={role}
+                option={role}
+                label={options[role] ? (ru ? options[role].ru : options[role].en) : role}
+                active={role === active}
+                sample={sample}
+                {...shownFont(roleFontPath(theme, role))}
+                onPick={() => {
+                  onChange(role);
+                  setOpen(false);
+                }}
+              />
+            ))}
+            {applied && (
+              <>
+                <p className="v2-font-for" data-testid="font-menu-for">{t(`fontMenu.for.${applied}`)}</p>
+                <FontChoice
+                  option="built-in"
+                  label={inherited ? t("fontMenu.asLines") : t("fontMenu.builtIn")}
+                  active={!ownPath}
+                  sample={sample}
+                  {...shownFont(inherited)}
+                  onPick={() => {
+                    if (ownPath) setRoleFont(applied, null);
                     setOpen(false);
                   }}
-                >
-                  <span className="v2-font-sample" style={{ fontFamily: info.family }} data-testid={`font-sample-${role}`}>
-                    {sample}
-                  </span>
-                  <span className="v2-font-meta">
-                    <b>{label}</b>
-                    <em className="v2-font-check" data-missing-count={info.missing.length}>
-                      {info.covered === null
-                        ? (ru ? "Встроенный шрифт" : "Built-in font")
-                        : info.missing.length === 0
-                          ? (ru ? "Все буквы есть" : "All letters available")
-                          : `${ru ? "Нет букв" : "Missing letters"}: ${info.missing.join(" ")}`}
-                    </em>
-                  </span>
+                />
+                {projectFonts.map((path) => (
+                  <FontChoice
+                    key={path}
+                    option={path}
+                    label={assetDisplayName(path)}
+                    active={path === ownPath}
+                    sample={sample}
+                    {...shownFont(path)}
+                    onPick={() => {
+                      setOpen(false);
+                      if (path === ownPath) return;
+                      const license = knownFontLicence(theme, assets, path);
+                      if (license) setRoleFont(applied, { path, license });
+                      else openAddFont({ role: applied, font: path });
+                    }}
+                  />
+                ))}
+                <button type="button" className="v2-font-add" data-testid="font-menu-add" onClick={() => openAddFont({ role: applied })}>
+                  {t("addFont.menu")}
                 </button>
-              );
-            })}
+              </>
+            )}
           </div>,
           document.body,
         )}
@@ -921,7 +1008,14 @@ export function SettingRow({
           ru={ru}
           sample={sample}
           theme={theme}
-          onChange={(next) => onEdit((now) => updateSettingDocument(now, setting, next, isScreens, owner, pathHint))}
+          onChange={(next) => onEdit((now) => {
+            const edited = updateSettingDocument(now, setting, next, isScreens, owner, pathHint);
+            // A font brings its licence along, when it is known.
+            const licence = !isScreens && setting.control === "font" && actualPath.endsWith(".path") && typeof next === "string"
+              ? knownFontLicence(now as Theme, assets, next)
+              : null;
+            return licence ? setValueAtPath(edited as Theme, actualPath.replace(/path$/, "license"), licence) as Doc : edited;
+          })}
         />
       );
     });

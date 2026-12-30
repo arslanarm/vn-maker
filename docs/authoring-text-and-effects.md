@@ -55,9 +55,9 @@ inserts tags around the selection:
 ## Letters a font lacks
 
 The default font shows Latin, Russian and Ukrainian letters, other Cyrillic,
-Chinese and Japanese, and signs such as № € ♥. A font of your own may know
-fewer letters. The game then takes the letter it lacks from the default font, so
-the word stays whole.
+Chinese and Japanese, and signs such as № € ♥. A [font of your
+own](authoring-editor.md#a-font-of-your-own) may know fewer letters. The game then
+takes the letter it lacks from the default font, so the word stays whole.
 
 Some signs, for example ☕ and emoji, are in none of these fonts: the game leaves
 a blank spot. **Problems** (Проблемы) names the letter, the scene and the line,

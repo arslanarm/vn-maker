@@ -100,6 +100,8 @@ pub fn run() {
             page_crash::editor_close,
             commands::assets_list,
             commands::assets_import,
+            commands::font_check,
+            commands::font_add,
             commands::animation_import,
             commands::animation_info,
             commands::animation_frame,

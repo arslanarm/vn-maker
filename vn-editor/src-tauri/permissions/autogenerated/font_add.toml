@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-font-add"
+description = "Enables the font_add command without any pre-configured scope."
+commands.allow = ["font_add"]
+
+[[permission]]
+identifier = "deny-font-add"
+description = "Denies the font_add command without any pre-configured scope."
+commands.deny = ["font_add"]
