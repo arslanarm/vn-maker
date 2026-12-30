@@ -131,6 +131,8 @@ export interface RecoverySlices {
   project: Project;
   theme: Theme | null;
   screens: Screens | null;
+  /** Only when edited since the last save. */
+  credits?: CreditsText | null;
 }
 
 export interface RecoverySnapshot {
@@ -154,6 +156,8 @@ export interface RecoveryReadResult {
   recovery: RecoverySnapshot;
   disk_changed: boolean;
   other_instance_alive: boolean;
+  /** Written by this very editor, before its page restarted. */
+  own?: boolean;
   other_instance_id?: string | null;
   other_pid?: number | null;
 }
@@ -284,6 +288,9 @@ export interface EditorApi {
   recoveryRead(): Promise<RecoveryReadResult | null>;
   recoveryWrite(req: RecoverySlices): Promise<RecoveryWriteResult>;
   recoveryClear(): Promise<void>;
+  /** Asked once as the page starts: is it here again after a crash, and with
+   * which project? */
+  windowRestarted(): Promise<{ project_path: string | null } | null>;
   assetsList(): Promise<AssetEntry[]>;
   /** Files dragged in from outside, desktop only: the web view keeps them from
    * the page. Positions are client pixels. Returns the unsubscribe function. */

@@ -5,6 +5,7 @@ import { LanguageSwitch } from "../components/LanguageSwitch";
 import { HelpMenu } from "../components/TutorialUI";
 import { useEditor } from "../store";
 import { StoreErrorBanner } from "../components/StoreErrorBanner";
+import { WindowRestartedNote } from "../components/WindowRestartedNote";
 
 const RESOLUTIONS = [
   { label: "1280 × 720 (16:9)", width: 1280, height: 720 },
@@ -49,6 +50,7 @@ export function Welcome() {
           <h1>{t("welcome.makeTitle")}</h1>
           <p className="v2-welcome-tagline">{t("welcome.makeTagline")}</p>
         </header>
+        <WindowRestartedNote />
         {error && <StoreErrorBanner source={errorSource} text={errorSource ? null : error} onDismiss={clearNotices} role="alert" />}
         {recent.length > 0 && (
           <section className="v2-welcome-recents" data-testid="welcome-recents">

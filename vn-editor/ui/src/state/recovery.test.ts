@@ -11,6 +11,9 @@ import type { Screens } from "../gen/Screens";
 import {
   RECOVERY_FIRST_DELAY_MS,
   RECOVERY_INTERVAL_MS,
+  RECOVERY_LONGEST_WAIT_MS,
+  RECOVERY_PAUSE_MS,
+  RECOVERY_REST,
   createEditorStore,
 } from "./editor";
 
@@ -60,6 +63,7 @@ function api(snapshot: ProjectSnapshot = makeSnapshot()): EditorApi {
     projectSave: vi.fn(async () => ({ written: ["project.json"], removed: [] })),
     projectReveal: vi.fn(async () => undefined),
     recoveryRead: vi.fn(async () => null),
+    windowRestarted: vi.fn(async () => null),
     recoveryWrite: vi.fn(async () => ({
       saved_at_ms: 1765820000000,
       base_hash: "fnv1a64:1111111111111111",
@@ -163,8 +167,146 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("a restart after the page crashed", () => {
+  const edited = () => {
+    const recovered = makeSnapshot();
+    recovered.project.scenes.start.title = "Edited before the crash";
+    return recovered;
+  };
+  async function restart(read: RecoveryReadResult | null, project_path: string | null = "demo") {
+    const client = api();
+    client.recoveryRead = vi.fn(async () => read);
+    client.windowRestarted = vi.fn(async () => ({ project_path }));
+    const store = createEditorStore(client);
+    await store.getState().reopenAfterRestart();
+    return { client, state: store.getState() };
+  }
+
+  it("opens the project with its unsaved changes and asks nothing", async () => {
+    const { client, state } = await restart(recoveryFrom(edited(), { own: true }));
+    expect(client.projectOpen).toHaveBeenCalledWith("demo");
+    expect(state.recoveryPrompt).toBeNull();
+    expect(state.editingBlocked).toBe(false);
+    expect(state.snapshot!.project.scenes.start.title).toBe("Edited before the crash");
+    expect(state.dirty).toBe(true);
+    expect(state.windowRestarted).toEqual({ restored: true });
+    expect(client.recoveryClear).not.toHaveBeenCalled();
+  });
+
+  it("does not speak of changes when there were none", async () => {
+    const { state } = await restart(null);
+    expect(state.snapshot).not.toBeNull();
+    expect(state.dirty).toBe(false);
+    expect(state.windowRestarted).toEqual({ restored: false });
+    expect((await restart(null, null)).state).toMatchObject({ snapshot: null, windowRestarted: { restored: false } });
+  });
+
+  it("asks as usual when the files changed or the copy is another editor's", async () => {
+    for (const read of [
+      recoveryFrom(edited(), { own: true, disk_changed: true }),
+      recoveryFrom(edited(), { own: false }),
+      recoveryFrom(edited(), { own: false, other_instance_alive: true }),
+    ]) {
+      const { state } = await restart(read);
+      expect(state.recoveryPrompt).not.toBeNull();
+      expect(state.snapshot!.project.scenes.start.title).toBe("Start");
+      expect(state.windowRestarted).toEqual({ restored: false });
+    }
+  });
+
+  it("changes nothing in a page that starts normally, and a later open asks again", async () => {
+    const client = api();
+    client.recoveryRead = vi.fn(async () => recoveryFrom(edited(), { own: true }));
+    const store = createEditorStore(client);
+    await store.getState().reopenAfterRestart();
+    expect(client.projectOpen).not.toHaveBeenCalled();
+    expect(store.getState().windowRestarted).toBeNull();
+    client.windowRestarted = vi.fn(async () => ({ project_path: "demo" }));
+    await store.getState().reopenAfterRestart();
+    await store.getState().openPath("demo");
+    expect(store.getState().recoveryPrompt).not.toBeNull();
+  });
+});
+
+describe("the copy of a big project", () => {
+  it("is made rarely, in a pause of the edits, and never two at once", async () => {
+    vi.useFakeTimers();
+    const client = api();
+    let running = 0;
+    const starts: number[] = [];
+    client.recoveryWrite = vi.fn(async () => {
+      expect(running).toBe(0);
+      running += 1;
+      starts.push(Date.now());
+      await new Promise((done) => setTimeout(done, 200));
+      running -= 1;
+      return { saved_at_ms: 1, base_hash: "h", editor_instance_id: "i" };
+    });
+    const store = await open(client);
+    const begun = Date.now();
+    // Typing without a pause for half a minute.
+    for (let at = 0; at < 30_000; at += 100) {
+      store.getState().renameScene("start", `T${at}`);
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(starts[0] - begun).toBe(RECOVERY_FIRST_DELAY_MS);
+    const gaps = starts.slice(1).map((start, index) => start - starts[index]);
+    expect(gaps.length).toBeGreaterThan(0);
+    for (const gap of gaps) {
+      expect(gap).toBeGreaterThanOrEqual(200 * RECOVERY_REST);
+      expect(gap).toBeLessThanOrEqual(200 + 200 * RECOVERY_REST + RECOVERY_LONGEST_WAIT_MS + RECOVERY_PAUSE_MS);
+    }
+    // The pause: the last edit is copied.
+    await vi.advanceTimersByTimeAsync(200 * RECOVERY_REST + 1000);
+    const calls = (client.recoveryWrite as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls[calls.length - 1][0].project.scenes.start.title).toBe("T29900");
+  });
+});
+
+describe("the credits text", () => {
+  it("of the project stays when the copy has none", async () => {
+    const disk = makeSnapshot();
+    disk.credits = { file: "CREDITS.md", text: "Art: Boris" };
+    const recovered = makeSnapshot();
+    recovered.project.scenes.start.title = "Edited";
+    const client = api(disk);
+    client.recoveryRead = vi.fn(async () => recoveryFrom(recovered));
+    const store = await open(client);
+    store.getState().restoreRecovery();
+    expect(store.getState().snapshot!.credits?.text).toBe("Art: Boris");
+    await store.getState().save();
+    expect((client.projectSave as ReturnType<typeof vi.fn>).mock.calls[0][0]).not.toHaveProperty("credits");
+  });
+
+  it("is copied only when edited, and comes back", async () => {
+    vi.useFakeTimers();
+    const client = api();
+    const store = await open(client);
+    const copies = (client.recoveryWrite as ReturnType<typeof vi.fn>).mock.calls;
+    store.getState().renameScene("start", "A");
+    await vi.advanceTimersByTimeAsync(RECOVERY_FIRST_DELAY_MS);
+    expect(copies[0][0]).not.toHaveProperty("credits");
+    store.getState().setCreditsText("Music: Anna");
+    await vi.advanceTimersByTimeAsync(RECOVERY_INTERVAL_MS);
+    expect(copies).toHaveLength(2);
+    expect(copies[1][0].credits.text).toBe("Music: Anna");
+    // The same text again is no change.
+    await vi.advanceTimersByTimeAsync(RECOVERY_INTERVAL_MS * 3);
+    expect(copies).toHaveLength(2);
+
+    const client2 = api();
+    const found = recoveryFrom(makeSnapshot());
+    found.recovery.snapshot.credits = { file: "CREDITS.md", text: "Music: Anna" };
+    client2.recoveryRead = vi.fn(async () => found);
+    const store2 = await open(client2);
+    store2.getState().restoreRecovery();
+    expect(store2.getState().snapshot!.credits?.text).toBe("Music: Anna");
+    expect(store2.getState().dirty).toBe(true);
+  });
+});
+
 describe("recovery timer", () => {
-  it("writes 2s after the first dirty edit, then at most every 10s, skipping unchanged", async () => {
+  it("writes 2s after the first dirty edit, then at most every 2s, skipping unchanged", async () => {
     vi.useFakeTimers();
     const client = api();
     const store = await open(client);
@@ -178,14 +320,14 @@ describe("recovery timer", () => {
     expect((client.recoveryWrite as ReturnType<typeof vi.fn>).mock.calls[0][0].project.meta.title).toBe("Recovery Test");
     expect((client.recoveryWrite as ReturnType<typeof vi.fn>).mock.calls[0][0].project.scenes.start.title).toBe("A");
 
-    // Unchanged tick 10s later is skipped.
+    // An unchanged tick is skipped.
     await vi.advanceTimersByTimeAsync(RECOVERY_INTERVAL_MS);
     expect(client.recoveryWrite).toHaveBeenCalledTimes(1);
 
-    // A newer edit waits for the next 10s tick, then writes.
-    vi.advanceTimersByTime(RECOVERY_INTERVAL_MS - 5000);
+    // A newer edit waits for the next tick, then writes.
+    vi.advanceTimersByTime(RECOVERY_INTERVAL_MS - 500);
     store.getState().renameScene("start", "B");
-    await vi.advanceTimersByTimeAsync(4999);
+    await vi.advanceTimersByTimeAsync(499);
     expect(client.recoveryWrite).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(client.recoveryWrite).toHaveBeenCalledTimes(2);

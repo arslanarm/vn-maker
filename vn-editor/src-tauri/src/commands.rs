@@ -105,6 +105,7 @@ impl AppState {
         project: &Project,
         theme: Option<&Theme>,
         screens: Option<&Screens>,
+        credits: Option<&project::CreditsText>,
         saved_at_ms: u64,
     ) -> CommandResult<RecoveryWriteResult> {
         let (root, disk_hash, instance_id) = self.recovery_context()?;
@@ -114,6 +115,7 @@ impl AppState {
             project,
             theme,
             screens,
+            credits,
             base_hash: &disk_hash,
             editor_instance_id: &instance_id,
             pid: Some(std::process::id()),
@@ -584,7 +586,7 @@ pub fn project_reveal(state: State<'_, AppState>) -> CommandResult<()> {
     #[cfg(target_os = "macos")]
     let mut command = std::process::Command::new("open");
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
-    let mut command = std::process::Command::new("xdg-open");
+    let mut command = crate::page_crash::outside_command("xdg-open");
     command.arg(&root).spawn().map(|_| ()).map_err(|error| {
         CommandError::from(io_app_error(
             "io.reveal",
@@ -604,12 +606,14 @@ pub fn recovery_write(
     project: Project,
     theme: Option<Theme>,
     screens: Option<Screens>,
+    credits: Option<project::CreditsText>,
 ) -> CommandResult<RecoveryWriteResult> {
     state.write_recovery(
         &data_dir(),
         &project,
         theme.as_ref(),
         screens.as_ref(),
+        credits.as_ref(),
         recovery::now_ms(),
     )
 }
@@ -1059,7 +1063,7 @@ pub fn build_templates(
         );
     };
     progress(&format!("Building templates: {}", targets.join(", ")));
-    let mut child = std::process::Command::new(root.join("scripts/build-player.sh"))
+    let mut child = crate::page_crash::outside_command(root.join("scripts/build-player.sh"))
         .args(&targets)
         .current_dir(&root)
         .stdout(std::process::Stdio::piped())
@@ -1210,7 +1214,7 @@ pub fn export_reveal(state: State<'_, AppState>) -> CommandResult<()> {
     #[cfg(target_os = "macos")]
     let mut command = std::process::Command::new("open");
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
-    let mut command = std::process::Command::new("xdg-open");
+    let mut command = crate::page_crash::outside_command("xdg-open");
     command.arg(&target).spawn().map(|_| ()).map_err(|error| {
         structured_command_error(
             "export.open_failed",
@@ -1576,7 +1580,7 @@ mod recovery_command_tests {
         let mut edited = snapshot.project.clone();
         edited.meta.title = "Edited".into();
         state
-            .write_recovery(&data_dir, &edited, None, None, 100)
+            .write_recovery(&data_dir, &edited, None, None, None, 100)
             .unwrap();
         let path = recovery::recovery_path(&data_dir, &root);
         assert!(path.is_file());

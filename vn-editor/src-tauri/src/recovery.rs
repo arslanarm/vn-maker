@@ -13,8 +13,11 @@ use vn_core::screens::Screens;
 use vn_core::theme::Theme;
 use vn_core::{AppError, FixTarget, Project};
 
+use crate::project::CreditsText;
+
 pub const RECOVERY_VERSION: u32 = 1;
-pub const MAX_RECOVERY_BYTES: usize = 2 * 1024 * 1024;
+/// Room for more than a thousand scenes of forty steps.
+pub const MAX_RECOVERY_BYTES: usize = 16 * 1024 * 1024;
 pub const STALE_AFTER_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 const FNV64_OFFSET: u64 = 0xcbf29ce484222325;
 const FNV64_PRIME: u64 = 0x100000001b3;
@@ -27,6 +30,9 @@ pub struct RecoverySlices {
     pub theme: Option<Theme>,
     #[serde(default)]
     pub screens: Option<Screens>,
+    /// The credits file's text, only when it was edited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credits: Option<CreditsText>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -55,6 +61,8 @@ pub struct RecoveryReadResult {
     pub recovery: RecoverySnapshot,
     pub disk_changed: bool,
     pub other_instance_alive: bool,
+    /// Written by this very editor: its page has restarted, nobody else edited.
+    pub own: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub other_instance_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -110,6 +118,7 @@ pub struct RecoveryWriteInput<'a> {
     pub project: &'a Project,
     pub theme: Option<&'a Theme>,
     pub screens: Option<&'a Screens>,
+    pub credits: Option<&'a CreditsText>,
     pub base_hash: &'a str,
     pub editor_instance_id: &'a str,
     pub pid: Option<u32>,
@@ -393,9 +402,10 @@ pub fn write_recovery(input: RecoveryWriteInput<'_>) -> Result<RecoveryWriteResu
             project: input.project.clone(),
             theme: input.theme.cloned(),
             screens: input.screens.cloned(),
+            credits: input.credits.cloned(),
         },
     };
-    let mut text = serde_json::to_string_pretty(&recovery)
+    let mut text = serde_json::to_string(&recovery)
         .map_err(|error| RecoveryError::Invalid(format!("cannot serialise recovery: {error}")))?;
     text.push('\n');
     if text.len() > MAX_RECOVERY_BYTES {
@@ -457,6 +467,7 @@ pub fn read_recovery(
         disk_changed: recovery.base_hash != disk_hash,
         recovery,
         other_instance_alive,
+        own: owner == RecoveryOwner::Current,
         other_instance_id,
         other_pid,
     })
@@ -621,6 +632,7 @@ mod tests {
             project,
             theme,
             screens,
+            credits: None,
             base_hash: hash,
             editor_instance_id: instance,
             pid,
@@ -712,10 +724,12 @@ mod tests {
         let path = recovery_path(&data_dir, &root);
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.ends_with('\n'));
-        assert!(text.contains("\"recovery_version\": 1"));
+        assert!(text.contains("\"recovery_version\":1"));
         let result = read_recovery(&data_dir, &root, &hash, &instance).unwrap();
         assert!(!result.disk_changed);
         assert!(!result.other_instance_alive);
+        assert!(result.own);
+        assert_eq!(result.recovery.snapshot.credits, None);
         assert_eq!(result.recovery.recovery_version, 1);
         assert_eq!(result.recovery.project_path, root.to_string_lossy());
         assert_eq!(result.recovery.project_title, "Recovery Test");
@@ -932,8 +946,81 @@ mod tests {
         );
         let result = read_recovery(&data_dir, &root, &hash, "current-instance-5678").unwrap();
         assert!(!result.other_instance_alive);
+        assert!(!result.own);
         assert_eq!(result.other_instance_id, None);
         assert_eq!(result.other_pid, None);
+    }
+
+    #[test]
+    fn edited_credits_come_back() {
+        let work = temp_root("credits");
+        let data_dir = work.join("data");
+        let (root, project, _, _) = sample_project(&work);
+        let hash = snapshot_hash(&project, None, None).unwrap();
+        let instance = new_editor_instance_id();
+        let credits = CreditsText {
+            file: "CREDITS.md".into(),
+            text: "Music: Anna\n".into(),
+        };
+        write_recovery(RecoveryWriteInput {
+            data_dir: &data_dir,
+            project_root: &root,
+            project: &project,
+            theme: None,
+            screens: None,
+            credits: Some(&credits),
+            base_hash: &hash,
+            editor_instance_id: &instance,
+            pid: Some(std::process::id()),
+            saved_at_ms: 5,
+        })
+        .unwrap();
+        let result = read_recovery(&data_dir, &root, &hash, &instance).unwrap();
+        assert_eq!(result.recovery.snapshot.credits, Some(credits));
+        // A copy from before the field existed.
+        let path = recovery_path(&data_dir, &root);
+        let mut old: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        old["snapshot"].as_object_mut().unwrap().remove("credits");
+        std::fs::write(&path, old.to_string()).unwrap();
+        let result = read_recovery(&data_dir, &root, &hash, &instance).unwrap();
+        assert_eq!(result.recovery.snapshot.credits, None);
+        assert_eq!(result.recovery.snapshot.project, project);
+    }
+
+    #[test]
+    fn a_project_of_hundreds_of_scenes_has_a_copy() {
+        let work = temp_root("big");
+        let data_dir = work.join("data");
+        let (root, mut project, _, _) = sample_project(&work);
+        let scene = project.scenes.values().next().unwrap().clone();
+        let line: vn_core::Step = serde_json::from_value(serde_json::json!({
+            "type": "line", "id": "l", "text": "A line of the usual length, one or two rows on the screen of the game."
+        }))
+        .unwrap();
+        for number in 0..600 {
+            let mut scene = scene.clone();
+            scene.id = format!("scene_{number}");
+            scene.steps = vec![line.clone(); 40];
+            project.scenes.insert(scene.id.clone(), scene);
+        }
+        let hash = snapshot_hash(&project, None, None).unwrap();
+        let instance = new_editor_instance_id();
+        let start = std::time::Instant::now();
+        write_sample(
+            &data_dir, &root, &project, None, None, &hash, &instance, None, 5,
+        );
+        let size = std::fs::metadata(recovery_path(&data_dir, &root))
+            .unwrap()
+            .len();
+        println!(
+            "{} scenes: {size} bytes in {:?}",
+            project.scenes.len(),
+            start.elapsed()
+        );
+        assert!(size > 2 * 1024 * 1024);
+        let result = read_recovery(&data_dir, &root, &hash, &instance).unwrap();
+        assert_eq!(result.recovery.snapshot.project, project);
     }
 
     #[test]

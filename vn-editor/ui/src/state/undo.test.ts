@@ -59,6 +59,7 @@ function api(snapshot: ProjectSnapshot = makeSnapshot()): EditorApi {
     projectSave: vi.fn(async () => ({ written: ["project.json"], removed: [] })),
     projectReveal: vi.fn(async () => undefined),
     recoveryRead: vi.fn(async () => null),
+    windowRestarted: vi.fn(async () => null),
     recoveryWrite: vi.fn(async (req) => ({
       saved_at_ms: 1,
       base_hash: "fnv1a64:0000000000000000",
