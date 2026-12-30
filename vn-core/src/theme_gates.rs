@@ -28,7 +28,7 @@ pub struct ThemeGate {
 }
 
 /// In the order the preview's note names them.
-pub const THEME_GATES: [ThemeGate; 12] = [
+pub const THEME_GATES: [ThemeGate; 13] = [
     ThemeGate {
         gate: "player_fonts",
         version: 1,
@@ -156,6 +156,29 @@ pub const THEME_GATES: [ThemeGate; 12] = [
         version: 1,
         fields: &["save_slots.empty_align"],
         in_use: Theme::has_empty_slot_align,
+    },
+    ThemeGate {
+        gate: "text_colors",
+        version: 1,
+        fields: &[
+            "menus.slider.value_color",
+            "title.button.text_colors",
+            "menus.button.text_colors",
+            "menus.chrome.side_tab.style.text_colors",
+            "menus.chrome.close_button.style.text_colors",
+            "quick_bar.button.text_colors",
+            "quick_bar.drawer.handle.style.text_colors",
+            "choices.button.text_colors",
+            "save_slots.pages.page_arrows.text_colors",
+            "options.tabs.style.text_colors",
+            "extras.tabs.style.text_colors",
+            "extras.jukebox.transport_style.text_colors",
+            "help.tabs.style.text_colors",
+            "hotspots.hint_button.style.text_colors",
+            "hotspots.hint_button.hover.text_colors",
+            "hotspots.hint_button.disabled.text_colors",
+        ],
+        in_use: Theme::has_text_colors,
     },
 ];
 

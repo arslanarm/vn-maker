@@ -355,6 +355,18 @@ the stage are edited there:
 
 Press **Design** to return to the short panel.
 
+### Colour of the words on a button
+
+A button has one colour for its words, under **Words** (Слова). When a state has
+a light fill, its words can have another colour: open **All settings…** and look
+for **Text colour** (Цвет текста) next to the colour of **Pointed at**,
+**Pressed** or **Not available**. Empty, it says **As normal** (Как обычно) and
+shows the button's own colour. A button that is not available draws its words as
+see-through as the button itself.
+
+**Value colour** (Цвет значения) of the sliders is the colour of the numbers and
+chosen words on the Settings screen, such as "80%".
+
 ### Pictures on sliders
 
 A slider can have your own pictures for the line, the filled part and the knob.

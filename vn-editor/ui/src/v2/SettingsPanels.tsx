@@ -474,7 +474,7 @@ export function SettingControl({
         <OptionalColor
           label={label}
           emptyLabel={emptyLabel}
-          emptyColor={setting.emptyColor}
+          emptyColor={(setting.emptyFrom ? (getValueAtPath(theme, setting.emptyFrom) as string | undefined) : undefined) ?? setting.emptyColor}
           value={value}
           onChange={onChange}
         />

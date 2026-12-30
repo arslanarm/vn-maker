@@ -45,6 +45,36 @@ pub fn button_state_style(
     }
 }
 
+/// Colour of the words drawn over a button in this state: the one the theme
+/// gives that state, or the `usual` one. A disabled button dims either with
+/// `disabled.opacity`.
+pub fn state_text_color<'a>(
+    button: &'a ButtonStyle,
+    state: ButtonVisualState,
+    usual: &'a str,
+) -> &'a str {
+    let colors = &button.text_colors;
+    match state {
+        ButtonVisualState::Normal => None,
+        ButtonVisualState::Hover => colors.hover.as_deref(),
+        ButtonVisualState::Pressed => colors.pressed.as_deref(),
+        ButtonVisualState::Disabled => colors.disabled.as_deref(),
+    }
+    .unwrap_or(usual)
+}
+
+/// Colour of the button's own label.
+pub fn button_text_color(button: &ButtonStyle, state: ButtonVisualState) -> &str {
+    state_text_color(button, state, &button.text.color)
+}
+
+/// Colour of a value on the Settings screen, on a row in this state.
+pub fn setting_value_color(theme: &vn_core::theme::Theme, state: ButtonVisualState) -> &str {
+    let usual = theme.menus.slider.value_color.as_deref();
+    let usual = usual.unwrap_or(vn_core::theme::SETTING_VALUE_COLOR);
+    state_text_color(&theme.menus.button, state, usual)
+}
+
 /// Standard pointer-button activation: the press must start on the button and
 /// the release must land on the same enabled button; leaving cancels.
 pub fn button_release_activates(pressed_here: bool, released_here: bool, enabled: bool) -> bool {
@@ -788,6 +818,31 @@ mod tests {
         let mut theme = Theme::default();
         theme.screen.scaling = scaling;
         UiLayout::new(&theme, w, h)
+    }
+
+    #[test]
+    fn words_take_the_colour_of_their_state_then_the_usual_one() {
+        use ButtonVisualState::{Disabled, Hover, Normal, Pressed};
+        let mut theme = vn_core::theme::Theme::default();
+        theme.menus.button.text.color = "#111111".into();
+        for state in [Normal, Hover, Pressed, Disabled] {
+            let button = &theme.menus.button;
+            assert_eq!(button_text_color(button, state), "#111111");
+            // The colour the values always had, whatever the button's words.
+            assert_eq!(setting_value_color(&theme, state), "#b4cdfa");
+            assert_eq!(state_text_color(button, state, "#222222"), "#222222");
+        }
+        theme.menus.slider.value_color = Some("#333333".into());
+        theme.menus.button.text_colors.pressed = Some("#000000".into());
+        theme.menus.button.text_colors.disabled = Some("#444444".into());
+        let button = &theme.menus.button;
+        assert_eq!(button_text_color(button, Hover), "#111111");
+        assert_eq!(button_text_color(button, Pressed), "#000000");
+        assert_eq!(button_text_color(button, Disabled), "#444444");
+        assert_eq!(setting_value_color(&theme, Hover), "#333333");
+        assert_eq!(setting_value_color(&theme, Pressed), "#000000");
+        assert_eq!(state_text_color(button, Normal, "#222222"), "#222222");
+        assert_eq!(state_text_color(button, Pressed, "#222222"), "#000000");
     }
 
     #[test]

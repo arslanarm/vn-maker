@@ -174,6 +174,12 @@ if "empty_slot_align_version" not in template:
 if int(template["empty_slot_align_version"]) != 1:
     print(f"template.json declares empty slot align v{template['empty_slot_align_version']}, expected 1")
     sys.exit(1)
+if "text_colors_version" not in template:
+    print("template.json has no text_colors_version")
+    sys.exit(1)
+if int(template["text_colors_version"]) != 1:
+    print(f"template.json declares text colors v{template['text_colors_version']}, expected 1")
+    sys.exit(1)
 if "letter_fallback_version" not in template:
     print("template.json has no letter_fallback_version")
     sys.exit(1)
@@ -633,6 +639,59 @@ assert theme["save_slots"]["empty_align"] == "left", theme["save_slots"]
 PYEOF
     echo "save list edge: older template refuses it, exports themes without it; built template packs it"
     rm -rf "$SA_DIR"
+fi
+
+# Words of a button's state and the values in Settings in colours of their own
+# (`text_colors_version`): needed only when the theme sets one. An older template refuses it in plain words and still
+# exports a theme without the field; the built template packs the field.
+if [ -n "$OLD_TARGET" ]; then
+    echo "==> text colours with a $OLD_TARGET template from before text_colors_version"
+    TC_DIR="$OUT/text-colors"
+    rm -rf "$TC_DIR"
+    mkdir -p "$TC_DIR/templates" "$TC_DIR/out-old" "$TC_DIR/out-new" "$TC_DIR/out-default"
+    cp -R examples/demo "$TC_DIR/project"
+    cp -R "dist/templates/$OLD_TARGET" "$TC_DIR/templates/$OLD_TARGET"
+    "$PY" - "$TC_DIR/templates/$OLD_TARGET/template.json" "$TC_DIR/project/theme.json" <<'PYEOF'
+import json, sys
+path, theme = sys.argv[1:]
+meta = json.load(open(path, encoding="utf-8"))
+assert meta.pop("text_colors_version", None) == 1, "built template should declare text_colors_version 1"
+json.dump(meta, open(path, "w", encoding="utf-8"))
+text = open(theme, encoding="utf-8").read()
+assert "text_color" not in text and "value_color" not in text, "the demo should not set text colours"
+PYEOF
+    "$CLI" "$TC_DIR/project" --target "$OLD_TARGET" --templates "$TC_DIR/templates" --out "$TC_DIR/out-default"
+    echo "older template without text colours: export ok"
+    "$PY" - "$TC_DIR/project/theme.json" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+theme = json.load(open(path, encoding="utf-8"))
+theme.setdefault("menus", {}).setdefault("slider", {})["value_color"] = "#2b241d"
+theme["menus"].setdefault("button", {})["text_colors"] = {"pressed": "#000000"}
+json.dump(theme, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+    if "$CLI" "$TC_DIR/project" --target "$OLD_TARGET" --templates "$TC_DIR/templates" --out "$TC_DIR/out-old" >"$TC_DIR/old.log" 2>&1; then
+        echo "an older template exported a game with text colours of its own" >&2; exit 1
+    fi
+    grep -q "a colour of their own" "$TC_DIR/old.log" || { echo "older template refused without the plain message:" >&2; cat "$TC_DIR/old.log" >&2; exit 1; }
+    echo "older template refused: $(grep -o 'it cannot give the words[^;]*' "$TC_DIR/old.log" | head -n 1)"
+    "$CLI" "$TC_DIR/project" --target "$OLD_TARGET" --templates dist/templates --out "$TC_DIR/out-new"
+    TC_GAME=$(find "$TC_DIR/out-new" -maxdepth 1 \( -name "*-$OLD_TARGET.zip" -o -name "*-$OLD_TARGET.tar.gz" \) | head -n 1)
+    "$PY" - "$TC_GAME" <<'PYEOF'
+import io, json, sys, tarfile, zipfile
+archive = sys.argv[1]
+if archive.endswith(".zip"):
+    with zipfile.ZipFile(archive) as z:
+        bundle = z.read(next(n for n in z.namelist() if n.endswith("game.vnb")))
+else:
+    with tarfile.open(archive) as t:
+        bundle = t.extractfile(next(m for m in t.getmembers() if m.name.endswith("game.vnb"))).read()
+theme = json.loads(zipfile.ZipFile(io.BytesIO(bundle)).read("theme.json").decode("utf-8"))
+assert theme["menus"]["slider"]["value_color"] == "#2b241d", theme["menus"]["slider"]
+assert theme["menus"]["button"]["text_colors"] == {"pressed": "#000000"}, theme["menus"]["button"]
+PYEOF
+    echo "text colours: older template refuses them, exports themes without them; built template packs them"
+    rm -rf "$TC_DIR"
 fi
 
 # Letters a font lacks (`letter_fallback_version`): needed only when the game

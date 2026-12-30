@@ -74,6 +74,12 @@ pub const SUPPORTED_CONTROL_SOUNDS_VERSION: u32 = 1;
 #[allow(dead_code)]
 pub const SUPPORTED_EMPTY_SLOT_ALIGN_VERSION: u32 = 1;
 
+/// Narrow gate for the words of a button in another colour in one of its states
+/// (`text_colors`) and for the colour of the settings' values
+/// (`menus.slider.value_color`).
+#[allow(dead_code)]
+pub const SUPPORTED_TEXT_COLORS_VERSION: u32 = 1;
+
 /// Narrow gate for letters a font lacks, drawn from the game's other fonts
 /// (`vn_core::letters`). Required only when the game has such letters.
 #[allow(dead_code)]

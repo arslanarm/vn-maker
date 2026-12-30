@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import fs from "node:fs";
+import path from "node:path";
 import { beforeEach, afterEach, describe, expect, it } from "vitest";
 import { initSync } from "../wasm/vn_core_wasm.js";
-import type { ProjectSnapshot } from "../api/types";
+import type { ProjectSnapshot, StylePreset } from "../api/types";
 import { mockApi, mockLastStyleDownload, resetMock, seedMock } from "../api/mock";
 import { styleErrorMessage, styleErrorRaw } from "../api/style";
 import { setCurrentLocale, t } from "../i18n";
@@ -267,6 +268,17 @@ describe("style gallery helpers", () => {
     };
     expect(activeStylePreset(theme, [paper])?.id).toBe("paper");
     expect(activeStylePreset({ ...theme, dialogue: { box: { color: "#000000" } } }, [paper])).toBeNull();
+  });
+
+  it("sees every built-in style right after it is applied, whichever was there before", async () => {
+    const dir = path.resolve(__dirname, "../../../../presets");
+    const presets = fs.readdirSync(dir).filter((file) => file.endsWith(".vnstyle.json")).map((file) => JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")) as StylePreset);
+    expect(presets).toHaveLength(6);
+    let theme = themeForEditing(null);
+    for (const preset of [...presets, ...presets.slice().reverse()]) {
+      theme = (await mergeStylePreset(preset, theme, [])).theme as typeof theme;
+      expect(activeStylePreset(theme, presets)?.id).toBe(preset.id);
+    }
   });
 
   it("still sees the style once applied over the artist's own files, which its null leaves (#cy9e4fyb)", () => {

@@ -11665,7 +11665,11 @@ fn choice_overlay(
         quote_close: String::new(),
         caption: false,
         font_role: label.role,
-        color: theme.choices.button.text.color.clone(),
+        color: crate::ui_blocks::button_text_color(
+            &theme.choices.button,
+            crate::ui_blocks::ButtonVisualState::Normal,
+        )
+        .to_string(),
         align: None,
         letter_spacing: 0.0,
         first_baseline: label.first_baseline,
@@ -11724,7 +11728,10 @@ fn draw_choice(
             laid,
         } = choice_label(&option.text, index, &geometry, fonts, theme, layout);
         let faded = |color: Color| with_opacity(color, dim as f64);
-        let color = faded(theme_color(&theme.choices.button.text.color));
+        let color = faded(theme_color(crate::ui_blocks::button_text_color(
+            &theme.choices.button,
+            state.visual(),
+        )));
         let mut y = first_baseline;
         for line in &laid.lines {
             let mut x = rect.x + (rect.w - line.width) / 2.0;
@@ -12839,6 +12846,16 @@ enum ButtonState {
     Pressed,
 }
 
+impl ButtonState {
+    fn visual(self) -> crate::ui_blocks::ButtonVisualState {
+        match self {
+            ButtonState::Normal => crate::ui_blocks::ButtonVisualState::Normal,
+            ButtonState::Hover => crate::ui_blocks::ButtonVisualState::Hover,
+            ButtonState::Pressed => crate::ui_blocks::ButtonVisualState::Pressed,
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_state_style(
     rect: Rect,
@@ -12971,7 +12988,10 @@ fn draw_button_indented(
         TextParams {
             font: Some(font),
             font_size,
-            color: with_opacity(theme_color(&button.text.color), text_alpha),
+            color: with_opacity(
+                theme_color(crate::ui_blocks::button_text_color(button, visual)),
+                text_alpha,
+            ),
             ..Default::default()
         },
     );
@@ -13342,7 +13362,10 @@ fn draw_menu_chrome_front(
                 TextParams {
                     font: Some(font),
                     font_size: size,
-                    color: theme_color(&tab.style.text.color),
+                    color: theme_color(crate::ui_blocks::button_text_color(
+                        &tab.style,
+                        crate::ui_blocks::ButtonVisualState::Normal,
+                    )),
                     ..Default::default()
                 },
             );
@@ -13568,6 +13591,22 @@ fn draw_save_card(
     let preview_size = layout.font_size(card.preview_style.size);
     let time_size = layout.font_size(card.time_style.size);
     let show_thumbs = theme.save_slots.thumbnail != Thumbnail::Off;
+    let state = if enabled && pressed {
+        ButtonState::Pressed
+    } else if active {
+        ButtonState::Hover
+    } else {
+        ButtonState::Normal
+    }
+    .visual();
+    // A card pointed at or pressed lies on that state of the menu buttons.
+    let words = |own| {
+        theme_color(crate::ui_blocks::state_text_color(
+            &theme.menus.button,
+            state,
+            own,
+        ))
+    };
     if enabled && pressed {
         draw_state_style(
             rect,
@@ -13653,7 +13692,7 @@ fn draw_save_card(
         TextParams {
             font: Some(title_font),
             font_size: title_size,
-            color: with_opacity(theme_color(&card.title_style.color), dim),
+            color: with_opacity(words(&card.title_style.color), dim),
             ..Default::default()
         },
     );
@@ -13669,7 +13708,7 @@ fn draw_save_card(
                 TextParams {
                     font: Some(preview_font),
                     font_size: preview_size,
-                    color: with_opacity(theme_color(&card.preview_style.color), 0.9),
+                    color: with_opacity(words(&card.preview_style.color), 0.9),
                     ..Default::default()
                 },
             );
@@ -13682,7 +13721,7 @@ fn draw_save_card(
             TextParams {
                 font: Some(time_font),
                 font_size: time_size,
-                color: with_opacity(theme_color(&card.time_style.color), 0.8),
+                color: with_opacity(words(&card.time_style.color), 0.8),
                 ..Default::default()
             },
         );
@@ -14069,6 +14108,10 @@ fn draw_slots_overlay(
             |text| measure(text, ui_font),
             |text| measure(text, line_font),
         );
+        let words_color = theme_color(crate::ui_blocks::button_text_color(
+            &theme.menus.button,
+            state.visual(),
+        ));
         let mut x = rect.x + pad;
         for (text, font) in [
             (&words.head, ui_font),
@@ -14085,7 +14128,7 @@ fn draw_slots_overlay(
                 TextParams {
                     font: Some(font),
                     font_size: ui_size,
-                    color,
+                    color: words_color,
                     ..Default::default()
                 },
             );
@@ -14354,8 +14397,6 @@ fn draw_settings(
         theme.menus.button.text.font,
         vn_core::theme::FontRole::Ui,
     );
-    let label_color = theme_color(&theme.menus.button.text.color);
-    let value_color = Color::from_rgba(180, 205, 250, 255);
     // Tabs from the shared tab block.
     for (i, tab) in geometry.tabs.iter().enumerate() {
         let hovered = mouse_position_opt()
@@ -14427,6 +14468,12 @@ fn draw_settings(
                 ButtonState::Hover => &theme.menus.button.hover,
                 ButtonState::Pressed => &theme.menus.button.pressed,
             };
+            let label_color = theme_color(crate::ui_blocks::button_text_color(
+                &theme.menus.button,
+                state.visual(),
+            ));
+            let value_color =
+                theme_color(crate::ui_blocks::setting_value_color(theme, state.visual()));
             let disabled = index == 11 && !crate::options::fullscreen_enabled();
             draw_state_style(
                 row,
@@ -15092,7 +15139,10 @@ fn draw_drawer_item(
         TextParams {
             font: Some(font),
             font_size,
-            color: with_opacity(theme_color(&style.text.color), text_alpha),
+            color: with_opacity(
+                theme_color(crate::ui_blocks::button_text_color(style, visual)),
+                text_alpha,
+            ),
             ..Default::default()
         },
     );
@@ -15148,7 +15198,7 @@ fn draw_drawer_handle(
     let line_h = size as f32 * line_factor;
     let total = chars.len() as f32 * line_h;
     let top = rect.y + (rect.h - total) * 0.5;
-    let color = theme_color(&style.text.color);
+    let color = theme_color(crate::ui_blocks::button_text_color(style, visual));
     for (index, ch) in chars.iter().enumerate() {
         let mut buf = [0u8; 4];
         let text: &str = ch.encode_utf8(&mut buf);

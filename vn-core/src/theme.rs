@@ -232,6 +232,43 @@ impl Theme {
         self.save_slots.empty_align != EmptySlotAlign::default()
     }
 
+    /// True when a button has words of another colour in one of its states, or
+    /// the settings' values have a colour of their own, and the theme needs the
+    /// `text_colors_version` template gate.
+    pub fn has_text_colors(&self) -> bool {
+        self.menus.slider.value_color.is_some()
+            || self
+                .buttons()
+                .into_iter()
+                .any(|button| !button.text_colors.is_empty())
+    }
+
+    /// Every button style of the theme.
+    fn buttons(&self) -> Vec<&ButtonStyle> {
+        let chrome = &self.menus.chrome;
+        let hint = &self.hotspots.hint_button;
+        [
+            Some(&self.title.button),
+            Some(&self.menus.button),
+            chrome.side_tab.as_ref().map(|tab| &tab.style),
+            chrome.close_button.as_ref().map(|close| &close.style),
+            Some(&self.quick_bar.button),
+            Some(&self.quick_bar.drawer.handle.style),
+            Some(&self.choices.button),
+            Some(&self.save_slots.pages.page_arrows),
+            self.options.as_ref().map(|options| &options.tabs.style),
+            Some(&self.extras.tabs.style),
+            Some(&self.extras.jukebox.transport_style),
+            Some(&self.help.tabs.style),
+            Some(&hint.style),
+            hint.hover.as_ref(),
+            hint.disabled.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
     /// True when the theme uses placement features that need a template's
     /// `placement_version`: any `positioning` or a non-default `toasts` style.
     pub fn has_placement(&self) -> bool {
@@ -1288,6 +1325,27 @@ impl Default for Underline {
     }
 }
 
+/// Colour of a button's words in a state of its own. `None` keeps the button's
+/// `text.color`, which is also the colour of the usual look. A button that
+/// can't be pressed draws its words, like its fill, as see-through as
+/// `disabled.opacity` says, whichever colour they have.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StateTextColors {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hover: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pressed: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disabled: Option<String>,
+}
+
+impl StateTextColors {
+    pub fn is_empty(&self) -> bool {
+        *self == StateTextColors::default()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ButtonStyle {
@@ -1296,6 +1354,8 @@ pub struct ButtonStyle {
     pub pressed: StateStyle,
     pub disabled: StateStyle,
     pub text: TextStyle,
+    #[serde(skip_serializing_if = "StateTextColors::is_empty")]
+    pub text_colors: StateTextColors,
     pub sounds: ButtonSounds,
     pub variant: ButtonVariant,
     pub underline: Underline,
@@ -1321,6 +1381,7 @@ fn standard_button(normal_border: &str, font: FontRole, size: f64) -> ButtonStyl
         hover: state("#3c5a96", "#aac8ff", 2.0),
         pressed: state("#2d4678", "#aac8ff", 2.0),
         text: text_style(font, "#ffffff", size),
+        text_colors: StateTextColors::default(),
         sounds: ButtonSounds::default(),
         variant: ButtonVariant::Box,
         underline: Underline::default(),
@@ -1335,6 +1396,7 @@ fn quick_button() -> ButtonStyle {
         hover: state("#32466e", "#50648c", 1.0),
         pressed: state("#4682c8", "#bedcff", 1.0),
         text: text_style(FontRole::Ui, "#cddcf5", 16.0),
+        text_colors: StateTextColors::default(),
         sounds: ButtonSounds::default(),
         variant: ButtonVariant::Box,
         underline: Underline::default(),
@@ -1594,7 +1656,16 @@ pub struct MenuSliderStyle {
     #[serde(flatten)]
     pub base: SliderStyle,
     pub settings_art: bool,
+    /// Colour of the values on the Settings screen ("80%", the chosen
+    /// typeface); `None` is the pale blue ([`SETTING_VALUE_COLOR`]) they always
+    /// had.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value_color: Option<String>,
 }
+
+/// Values on the Settings screen of a theme without
+/// `menus.slider.value_color`.
+pub const SETTING_VALUE_COLOR: &str = "#b4cdfa";
 
 impl<'de> Deserialize<'de> for MenuSliderStyle {
     fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
@@ -1610,9 +1681,17 @@ impl<'de> Deserialize<'de> for MenuSliderStyle {
             Some(value) => serde_json::from_value(value).map_err(D::Error::custom)?,
             None => true,
         };
+        let value_color = match object.remove("value_color") {
+            Some(value) => serde_json::from_value(value).map_err(D::Error::custom)?,
+            None => None,
+        };
         let base: SliderStyle =
             serde_json::from_value(Value::Object(object)).map_err(D::Error::custom)?;
-        Ok(MenuSliderStyle { base, settings_art })
+        Ok(MenuSliderStyle {
+            base,
+            settings_art,
+            value_color,
+        })
     }
 }
 
@@ -1621,6 +1700,7 @@ impl Default for MenuSliderStyle {
         MenuSliderStyle {
             base: SliderStyle::default(),
             settings_art: true,
+            value_color: None,
         }
     }
 }
@@ -2457,6 +2537,70 @@ pub const BUILTIN_OPTION_SETTINGS: [&str; 14] = [
 pub struct OptionsLayout {
     pub tabs: OptionsTabBarSpec,
     pub groups: Vec<OptionGroup>,
+}
+
+impl OptionsLayout {
+    /// The Settings screen of a theme without `options`.
+    pub fn built_in() -> Self {
+        let tab = |id: &str, label_key: &str| TabItem {
+            id: id.into(),
+            label_key: label_key.into(),
+        };
+        let group = |tab: &str, title_key: &str, column: u32, items: &[&str]| OptionGroup {
+            id: format!("{tab}-{column}"),
+            tab: tab.into(),
+            title_key: title_key.into(),
+            column,
+            items: items.iter().map(|item| item.to_string()).collect(),
+        };
+        OptionsLayout {
+            tabs: OptionsTabBarSpec {
+                items: vec![
+                    tab("display", "options.tab.display"),
+                    tab("text", "options.tab.text"),
+                    tab("sound", "options.tab.sound"),
+                ],
+                ..OptionsTabBarSpec::default()
+            },
+            groups: vec![
+                group(
+                    "display",
+                    "options.group.display",
+                    0,
+                    &["display.fullscreen", "skip.unread", "skip.after_choices"],
+                ),
+                group(
+                    "display",
+                    "options.group.accessibility",
+                    1,
+                    &["accessibility.reduce_motion", "accessibility.text_scale"],
+                ),
+                group(
+                    "text",
+                    "options.group.text",
+                    0,
+                    &[
+                        "text.typeface",
+                        "text.speed",
+                        "text.auto_advance",
+                        "text.auto_delay",
+                    ],
+                ),
+                group(
+                    "sound",
+                    "options.group.volume",
+                    0,
+                    &["volume.master", "volume.music", "volume.sound"],
+                ),
+                group(
+                    "sound",
+                    "options.group.volume",
+                    1,
+                    &["volume.voice", "volume.mute_all"],
+                ),
+            ],
+        }
+    }
 }
 
 impl Default for OptionsLayout {
@@ -3499,6 +3643,7 @@ pub(crate) const PROBE_THEME_JSON: &str = r##"{
       "settings": "assets/probe.png", "backlog": "assets/probe.png"
     },
     "slider": {
+      "value_color": "#ffffff",
       "knob_image": "assets/probe.png", "track_image": "assets/probe.png",
       "fill_image": "assets/probe.png", "knob_hover_image": "assets/probe.png",
       "knob_active_image": "assets/probe.png"
@@ -3833,6 +3978,13 @@ impl<'a> Validator<'a> {
         self.state_style(&format!("{field}.pressed"), &button.pressed);
         self.state_style(&format!("{field}.disabled"), &button.disabled);
         self.text_style(&format!("{field}.text"), &button.text);
+        for (state, color) in [
+            ("hover", &button.text_colors.hover),
+            ("pressed", &button.text_colors.pressed),
+            ("disabled", &button.text_colors.disabled),
+        ] {
+            self.color(&format!("{field}.text_colors.{state}"), color.as_deref());
+        }
         self.number(
             &format!("{field}.underline.width"),
             button.underline.width,
@@ -4313,6 +4465,10 @@ impl<'a> Validator<'a> {
         ] {
             self.color(&format!("menus.slider.{name}"), Some(color));
         }
+        self.color(
+            "menus.slider.value_color",
+            menus.slider.value_color.as_deref(),
+        );
         self.number(
             "menus.slider.track_height",
             menus.slider.track_height,
