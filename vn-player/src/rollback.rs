@@ -124,7 +124,7 @@ where
             ui.story_screen = StoryScreen::Choice {
                 options,
                 hidden: Vec::new(),
-                selected: 0,
+                focus: Default::default(),
             };
         }
         // Hotspot screens are driven by story state; current runtime has no
@@ -201,9 +201,10 @@ mod tests {
         let event = story.rollback().unwrap_or(Event::End);
         settle(&story, &mut ui, &mut audio, &persistent);
         restore_screen(event, &story, &mut ui, |_| unreachable!("choice stop"));
+        // No answer is highlighted: Space after going back takes none.
         assert!(matches!(
             ui.story_screen,
-            StoryScreen::Choice { selected: 0, .. }
+            StoryScreen::Choice { focus, .. } if focus.selected().is_none()
         ));
         assert!(ui.menu.is_none());
         assert_eq!(ui.auto_wait, 0.0);

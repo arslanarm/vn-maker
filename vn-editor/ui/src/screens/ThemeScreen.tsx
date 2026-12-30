@@ -11,7 +11,7 @@ import { AllSettingsPanel, InspectorPanel } from "../v2/SettingsPanels";
 import { defaultOwnerForScreen, focusPathIsCurrent, inspectorFocusKey } from "../theme/inspector";
 import { AddElementPalette } from "../visual/AddElementPalette";
 import { PREVIEW_SCREENS, screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
-import { themeForEditing } from "../theme/defaults";
+import { resetLook, themeForEditing } from "../theme/defaults";
 import { settingFor, shownValue, storedValue } from "../theme/settingsCatalog";
 import { elementForScreensPath, elementForThemePath, screenFamiliesForPreview, selectionExistsInRegistry, selectionValidForScreen } from "../visual/protocol";
 import { loadVisualElements } from "../visual/registry";
@@ -595,7 +595,7 @@ export function ThemeScreen() {
               setAllFocusPath(null);
             }}
             onResetAll={() => {
-              const defaults = themeForEditing(null);
+              const defaults = resetLook(themeRef.current);
               themeRef.current = defaults;
               setTheme(defaults);
               updateTheme(defaults);

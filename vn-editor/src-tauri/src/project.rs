@@ -3,8 +3,9 @@
 //! `vn-core` stays I/O-free; this module reads/writes a project folder, keeps the
 //! canonical JSON from `vn_core::Project::to_files` and validates paths.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use vn_core::error::{AppError, FormatError};
@@ -26,6 +27,33 @@ pub struct AssetEntry {
     /// (hidden from image pickers; still visible in the Assets screen).
     #[serde(default)]
     pub animation_source: bool,
+    /// How long a sound plays. The shelf offers long ones as music. `None` for
+    /// other files and for a sound whose length can't be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length_ms: Option<u64>,
+}
+
+/// The length of a sound, read once for each version of the file: the list is
+/// made again after every import.
+fn sound_length(path: &Path, bytes: u64, modified_ms: Option<u64>) -> Option<u64> {
+    type Known = HashMap<(PathBuf, u64, Option<u64>), Option<u64>>;
+    static KNOWN: Mutex<Option<Known>> = Mutex::new(None);
+    let key = (path.to_path_buf(), bytes, modified_ms);
+    let read = |known: &mut Option<Known>| known.get_or_insert_default().get(&key).copied();
+    if let Some(length) = read(&mut KNOWN.lock().unwrap_or_else(|gone| gone.into_inner())) {
+        return length;
+    }
+    let extension = path.extension().and_then(|value| value.to_str());
+    let length = std::fs::read(path)
+        .ok()
+        .and_then(|bytes| vn_core::audio_length::audio_duration_ms(&bytes, extension))
+        .map(|ms| ms.round() as u64);
+    KNOWN
+        .lock()
+        .unwrap_or_else(|gone| gone.into_inner())
+        .get_or_insert_default()
+        .insert(key, length);
+    length
 }
 
 /// Result of one save.
@@ -291,8 +319,12 @@ fn collect_assets(root: &Path, dir: &Path, out: &mut Vec<AssetEntry>) -> Result<
                 .and_then(|meta| meta.modified().ok())
                 .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
                 .map(|duration| duration.as_millis() as u64);
+            let kind = asset_kind(&relative);
             out.push(AssetEntry {
-                kind: asset_kind(&relative).to_string(),
+                length_ms: (kind == "audio")
+                    .then(|| sound_length(&path, bytes, modified_ms))
+                    .flatten(),
+                kind: kind.to_string(),
                 path: relative,
                 bytes,
                 modified_ms,
@@ -725,6 +757,39 @@ mod tests {
         assert!(result.removed.contains(&"theme.json".to_string()));
         assert!(root.join("assets/keep.txt").is_file());
         std::fs::remove_dir_all(&parent).ok();
+    }
+
+    #[test]
+    fn a_sound_is_listed_with_its_length_and_a_broken_one_without() {
+        let root = temp_dir("sound-length");
+        let audio = root.join("assets/audio");
+        std::fs::create_dir_all(&audio).unwrap();
+        // 100 bytes a second: 25 seconds, then 1.
+        let wav = |seconds: u32| {
+            let mut out = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
+            out.extend(16u32.to_le_bytes());
+            out.extend([1, 0, 1, 0]);
+            out.extend(100u32.to_le_bytes());
+            out.extend(100u32.to_le_bytes());
+            out.extend([1, 0, 8, 0]);
+            out.extend(b"data");
+            out.extend((seconds * 100).to_le_bytes());
+            out.resize(out.len() + seconds as usize * 100, 0);
+            out
+        };
+        std::fs::write(audio.join("long.wav"), wav(25)).unwrap();
+        std::fs::write(audio.join("odd.ogg"), b"not a sound").unwrap();
+        let lengths = || -> Vec<_> {
+            let list = list_assets(&root).unwrap();
+            list.into_iter().map(|a| (a.path, a.length_ms)).collect()
+        };
+        let odd = ("assets/audio/odd.ogg".to_string(), None);
+        let long = "assets/audio/long.wav".to_string();
+        assert_eq!(lengths(), [(long.clone(), Some(25_000)), odd.clone()]);
+        // Another file under the same name is read again.
+        std::fs::write(audio.join("long.wav"), wav(1)).unwrap();
+        assert_eq!(lengths(), [(long, Some(1_000)), odd]);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

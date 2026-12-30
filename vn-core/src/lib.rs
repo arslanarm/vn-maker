@@ -9,6 +9,7 @@
 //! and serialise a project as an in-memory map of relative path → text.
 
 pub mod animation;
+pub mod audio_length;
 pub mod bundle;
 pub mod credits;
 pub mod error;

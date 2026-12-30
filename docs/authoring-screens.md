@@ -317,9 +317,10 @@ The panel shows only the main settings of an element. **All settings…** (Вс�
   to. The English words in these guides are found in the Russian editor too.
 - A faded setting is one the game does not use in this place. The line under it
   says why.
-- **Reset all** (Сбросить всё) returns the look of the whole game to the
-  original, not only the selected element. It asks first, and **Undo** brings
-  your look back.
+- **Reset the game's look** (Сбросить вид игры) returns the look of the whole
+  game to the original, not only the selected element. The game's texts and its
+  screen size stay as they are. It asks first, and **Undo** brings your look
+  back.
 - Tabs, the close button, the side tab, page arrows, the jukebox buttons and
   the drawer handle can have their own hover and click sounds. Choosing one
   turns on **Sounds on tabs and small buttons** (Звуки на вкладках и малых
@@ -353,6 +354,18 @@ the stage are edited there:
 | **Hotspots & captions** | Caption styles and the look of [hotspots](authoring-hotspots.md). |
 
 Press **Design** to return to the short panel.
+
+### Colour of the words on a button
+
+A button has one colour for its words, under **Words** (Слова). When a state has
+a light fill, its words can have another colour: open **All settings…** and look
+for **Text colour** (Цвет текста) next to the colour of **Pointed at**,
+**Pressed** or **Not available**. Empty, it says **As normal** (Как обычно) and
+shows the button's own colour. A button that is not available draws its words as
+see-through as the button itself.
+
+**Value colour** (Цвет значения) of the sliders is the colour of the numbers and
+chosen words on the Settings screen, such as "80%".
 
 ### Pictures on sliders
 

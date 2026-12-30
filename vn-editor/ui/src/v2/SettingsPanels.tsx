@@ -474,7 +474,7 @@ export function SettingControl({
         <OptionalColor
           label={label}
           emptyLabel={emptyLabel}
-          emptyColor={setting.emptyColor}
+          emptyColor={(setting.emptyFrom ? (getValueAtPath(theme, setting.emptyFrom) as string | undefined) : undefined) ?? setting.emptyColor}
           value={value}
           onChange={onChange}
         />
@@ -1627,14 +1627,14 @@ export function AllSettingsPanel({
               onClick={async () => {
                 const agreed = await askConfirm({
                   title: ru ? "Сбросить вид всей игры?" : "Reset the look of the whole game?",
-                  message: ru ? "Вернётся исходный вид всей игры, не только выбранного элемента. Кнопка «Отменить» вернёт ваш вид." : "The original look comes back for the whole game, not only the selected element. Undo brings your look back.",
-                  action: ru ? "Сбросить всё" : "Reset all",
+                  message: t("theme.resetLook.text"),
+                  action: t("theme.resetLook"),
                   danger: true,
                 });
                 if (agreed) onResetAll();
               }}
             >
-              {ru ? "Сбросить всё" : "Reset all"}
+              {t("theme.resetLook")}
             </button>
           )}
           {onClose && (

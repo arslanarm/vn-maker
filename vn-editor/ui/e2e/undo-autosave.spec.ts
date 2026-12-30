@@ -268,11 +268,16 @@ test("Design: decorations, row reset, reset all and validation refresh undo clea
   await width.fill("1200");
   await width.blur();
   await expect.poll(async () => (await state(page)).snapshot.theme.screen.base_width).toBe(1200);
+  // Resetting the look keeps the screen size and the words; Undo brings the look back.
+  const before = (await state(page)).snapshot.theme;
   await all.getByTestId("reset-all-theme").click();
   await page.getByTestId("confirm-accept").click();
-  await expect.poll(async () => (await state(page)).snapshot.theme.screen?.base_width ?? 1280).toBe(1280);
+  await expect.poll(async () => (await state(page)).snapshot.theme.title?.background_color).not.toBe("#123456");
+  const reset = (await state(page)).snapshot.theme;
+  expect(reset.screen.base_width).toBe(1200);
+  expect(reset.strings).toEqual(before.strings);
   await undo(page).click();
-  await expect.poll(async () => (await state(page)).snapshot.theme.screen.base_width).toBe(1200);
+  await expect.poll(async () => (await state(page)).snapshot.theme.title.background_color).toBe("#123456");
 
   // Validation after undo: invalid width -> Problems; undo -> cleared after debounce.
   // v2 number fields clamp to their range, so the bad value comes from the file.

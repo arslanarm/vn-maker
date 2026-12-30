@@ -292,6 +292,26 @@ describe("settings catalog wording", () => {
 });
 
 describe("inactive flag audit", () => {
+  it("gives every button a text colour next to the fill of each state but the usual one", () => {
+    const roots = SETTINGS.filter((setting) => setting.path.endsWith(".text_colors.pressed")).map((setting) => setting.path.replace(".text_colors.pressed", ""));
+    expect(roots).toHaveLength(15);
+    const paths = SETTINGS.map((setting) => setting.path);
+    for (const root of roots) {
+      // The usual look has its colour under "Words"; a second field would say the same.
+      expect(settingFor(`${root}.text_colors.normal`)).toBeUndefined();
+      for (const state of ["hover", "pressed", "disabled"]) {
+        const words = settingFor(`${root}.text_colors.${state}`)!;
+        const fill = settingFor(`${root}.${state}.color`)!;
+        expect(paths.indexOf(words.path)).toBe(paths.indexOf(fill.path) + 1);
+        expect(words.part).toEqual(fill.part);
+        expect(words.label).toEqual({ en: "Text colour", ru: "Цвет текста" });
+        // Empty, it shows the button's own colour.
+        expect(words.whenEmpty).toEqual({ en: "As normal", ru: "Как обычно" });
+        expect(settingFor(words.emptyFrom!)?.control).toBe("color");
+      }
+    }
+  });
+
   it("keeps settings the player actually reads active", () => {
     for (const path of [
       "title.decorations[].position.x",

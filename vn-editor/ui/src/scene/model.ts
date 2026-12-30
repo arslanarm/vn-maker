@@ -226,7 +226,7 @@ export function createStep(
     case "line":
       return { type, id, speaker: defaultSpeaker(scene, at), text: "" };
     case "music":
-      return { type, id, asset: null, loop: false };
+      return { type, id, asset: null, loop: true };
     case "sound":
       return { type, id, asset: "" };
     case "set":

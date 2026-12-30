@@ -205,9 +205,11 @@ function styleValueMatches(patch: unknown, value: unknown, path = ""): boolean {
     return patch.every((item, index) => styleValueMatches(item, value[index], `${path}[${index}]`));
   }
   if (typeof patch === "object") {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+    // A block with nothing set is not written to the theme.
+    const block = value ?? {};
+    if (typeof block !== "object" || Array.isArray(block)) return false;
     return Object.entries(patch as Record<string, unknown>).every(([key, child]) =>
-      styleValueMatches(child, (value as Record<string, unknown>)[key], path ? `${path}.${key}` : key),
+      styleValueMatches(child, (block as Record<string, unknown>)[key], path ? `${path}.${key}` : key),
     );
   }
   return Object.is(patch, value);

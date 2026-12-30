@@ -538,12 +538,12 @@ test("two decorations: clicking the second opens its inspector and two edits in 
     return [decos?.[0]?.width, decos?.[0]?.height, decos?.[1]?.width, decos?.[1]?.height];
   }).toEqual([100, 120, 220, 170]);
 });
-test("Reset all lives in All settings and asks before discarding the look", async ({ page }) => {
+test("Reset the game's look lives in All settings and asks before discarding the look", async ({ page }) => {
   await openGame(page);
   await page.getByTestId("open-all-settings").click();
   const reset = page.getByTestId("reset-all-theme");
   await expect(reset).toBeVisible();
-  await expect(reset).toContainText("Reset all");
+  await expect(reset).toContainText("Reset the game's look");
   await reset.click();
   await expect(page.getByTestId("confirm-dialog")).toContainText("Reset the look of the whole game?");
   await page.getByTestId("confirm-cancel").click();

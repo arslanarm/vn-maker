@@ -66,6 +66,8 @@ export interface Setting {
   whenEmpty?: Text;
   /** A colour the player really draws when the value is empty (the swatch shows it filled). */
   emptyColor?: string;
+  /** The setting whose colour stands in for an empty one. */
+  emptyFrom?: string;
   search: { en: string[]; ru: string[] };
   /** Position among the owner's main settings in the inspector, from 0. */
   top?: number;
@@ -350,6 +352,10 @@ function button(root: string, owner: string | null, of: Of, o: { prefix?: Text; 
     const add = scope(`${root}.${state}`, owner, name(title));
     const when = root.endsWith(".disabled") ? tx("", "") : whenState;
     add("color", tx("Colour", "Цвет"), tx(`The fill of ${of.en}${when.en}`, `Заливка ${of.ru}${when.ru}`), color);
+    // The usual look has no colour of its own for the words: "Words" has it.
+    if (state !== "normal") {
+      scope(`${root}.text_colors`, owner, name(title))(state, tx("Text colour", "Цвет текста"), tx(`The colour of the words of ${of.en}${when.en}`, `Цвет слов ${of.ru}${when.ru}`), color, { whenEmpty: tx("As normal", "Как обычно"), emptyFrom: `${root}.text.color` });
+    }
     add("opacity", tx("See-through", "Прозрачность"), tx(`How much of the picture behind shows through ${of.en}${when.en}`, `Насколько сквозь заливку ${of.ru} видно то, что позади${when.ru}`), seeThrough);
     add("image", tx("Picture", "Картинка"), tx(`Your own drawing instead of a plain box for ${of.en}${when.en}`, `Ваш рисунок вместо простого прямоугольника для ${of.ru}${when.ru}`), picture, { whenEmpty: tx("Plain box", "Простой прямоугольник") });
     pictureEdges(add, "slice");
@@ -384,6 +390,9 @@ function slider(root: string, owner: string, part: Text | undefined, o: { hoverA
   add("track_height", tx("Line thickness", "Толщина линии"), tx("How thick the slider line is. It cannot be thicker than the knob", "Толщина линии ползунка. Она не может быть толще бегунка"), px(2, 60));
   add("fill_color", tx("Filled part", "Заполненная часть"), tx("The part of the line before the knob", "Часть линии до бегунка"), color);
   add("knob_color", tx("Knob colour", "Цвет бегунка"), tx("The round knob the player drags", "Круглый бегунок, который тянет игрок"), color);
+  if (o.settingsArt) {
+    add("value_color", tx("Value colour", "Цвет значения"), tx("The numbers and chosen words on the right of a setting, such as “80%”", "Числа и выбранные слова справа от настройки, например «80%»"), color, { whenEmpty: tx("Pale blue", "Бледно-голубой"), emptyColor: "#b4cdfa" });
+  }
   add("knob_size", tx("Knob size", "Размер бегунка"), tx("A bigger knob is easier to grab", "Крупный бегунок легче схватить"), px(6, 60));
   add("knob_image", tx("Knob picture", "Картинка бегунка"), tx("Your own drawing instead of the round knob", "Ваш рисунок вместо круглого бегунка"), picture, { whenEmpty: plain });
   add("knob_hover_image", tx("Knob picture, pointed at", "Картинка бегунка при наведении"), tx("The knob while the slider is chosen or the pointer is on it", "Бегунок, пока ползунок выбран или на него наведён указатель"), picture, { whenEmpty: tx("Same as usual", "Как обычно"), ...unused });
@@ -1241,7 +1250,7 @@ export const MAIN_SETTINGS: Record<string, string[]> = {
   "menus.heading": [...under_("menus.heading", "font", "size", "color"), ...under_("strings.headings", "pause", "save_game", "load_game", "settings", "backlog")],
   "menus.hint": [...under_("menus.hint", "font", "size", "color"), "strings.hints.save", "strings.hints.settings"],
   "menus.buttons": [...under_("menus.button", ...BUTTON_TOP), "menus.button.sounds.hover", "menus.button.sounds.click", CONTROL_SOUNDS],
-  "menus.slider": under_("menus.slider", "track_color", "track_height", "fill_color", "knob_color", "knob_size", "knob_image", "track_image"),
+  "menus.slider": under_("menus.slider", "value_color", "track_color", "track_height", "fill_color", "knob_color", "knob_size", "knob_image", "track_image"),
   "menus.checkbox": under_("menus.checkbox", "on_color", "off_color", "knob_color", "width", "height", "on_image", "off_image"),
   "menus.chrome.backdrop": under_("menus.chrome.backdrop", "game_frame_blur", "game_frame_dim"),
   "menus.chrome.watermark": under_("menus.chrome.watermark", "image", "position", "width", "opacity"),

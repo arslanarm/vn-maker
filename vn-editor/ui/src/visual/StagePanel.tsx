@@ -4,6 +4,7 @@ import { errorMessage } from "../errors";
 import type { AssetEntry } from "../api/types";
 import { previewFor } from "../assets/preview";
 import { t, type MessageKey } from "../i18n";
+import { audioUse, type AudioUse } from "./audioUse";
 import { EffectPanel, PacePicker } from "./EffectPanel";
 import { HotspotsFields } from "./HotspotFields";
 import { hotspotList, hotspotsStepShown, useHotspotEdit } from "../scene/hotspot-edit";
@@ -968,12 +969,9 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
     }
     if (tab === "sound") {
       const audio = assets.filter((asset) => asset.kind === "audio");
-      const isMusic = (path: string) =>
-        /(^|\/|_)(music|bgm)/i.test(path) ||
-        Object.values(project.scenes).some((scene) => scene?.steps.some((step) => step.type === "music" && step.asset === path));
       const tiles = (kind: "music" | "sound") =>
         audio
-          .filter((asset) => isMusic(asset.path) === (kind === "music"))
+          .filter((asset) => audioUse(project, asset) === kind)
           .map((asset): Tile => ({ item: { kind, asset: asset.path }, name: assetDisplayName(asset.path), thumb: null }));
       return [
         { title: t("shelf.music"), tiles: tiles("music") },
@@ -1087,8 +1085,12 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
           <div key={group.title ?? index}>
             {group.title && group.tiles.length > 0 && <h3>{group.title}</h3>}
             <div className={`shelf-tiles of-${tab}`}>
-              {group.tiles.map((tile) => <ShelfTile key={`${tile.item.kind}:${tile.item.asset}:${tile.name}`} tile={tile} />)}
-
+              {group.tiles.map((tile) => {
+                const key = `${tile.item.kind}:${tile.item.asset}:${tile.name}`;
+                return tile.item.kind === "music" || tile.item.kind === "sound"
+                  ? <AudioShelfTile key={key} tile={tile} kind={tile.item.kind} />
+                  : <ShelfTile key={key} tile={tile} />;
+              })}
             </div>
           </div>
         ))}
@@ -1099,6 +1101,85 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
     </section>
   );
 }
+
+/** A sound's tile, with a menu for the use the shelf did not guess. */
+function AudioShelfTile({ tile, kind }: { tile: Tile; kind: AudioUse }) {
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const other: AudioUse = kind === "music" ? "sound" : "music";
+  useEffect(() => {
+    if (!at) return;
+    root.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+    const close = (event: Event) => {
+      if (event.type === "pointerdown" && root.current?.contains(event.target as Node)) return;
+      setAt(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" && event.key !== "Tab") return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        more.current?.focus();
+      }
+      setAt(null);
+    };
+    window.addEventListener("pointerdown", close, true);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("pointerdown", close, true);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [at]);
+  /** Beside the button, inside the window. */
+  function open() {
+    const button = more.current!.getBoundingClientRect();
+    setAt({
+      left: Math.max(4, Math.min(button.left, window.innerWidth - AUDIO_MENU.width - 4)),
+      top: button.bottom + AUDIO_MENU.height > window.innerHeight ? button.top - AUDIO_MENU.height : button.bottom + 2,
+    });
+  }
+  return (
+    <div className="shelf-audio" ref={root} onContextMenu={(event) => { event.preventDefault(); open(); }}>
+      <ShelfTile tile={tile} />
+      <button
+        ref={more}
+        type="button"
+        className="shelf-more"
+        aria-haspopup="menu"
+        aria-expanded={at !== null}
+        aria-label={t("shelf.more", { name: tile.name })}
+        data-testid="shelf-more"
+        onClick={() => (at ? setAt(null) : open())}
+      >
+        ⋯
+      </button>
+      {at && (
+        <ul className="stage-menu shelf-menu" role="menu" aria-label={tile.name} style={{ ...at, width: AUDIO_MENU.width }} data-testid="shelf-menu">
+          <li role="none">
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setAt(null);
+                more.current?.focus();
+                addFromShelf({ kind: other, asset: tile.item.asset }, null);
+              }}
+            >
+              {t(other === "music" ? "shelf.addAsMusic" : "shelf.addAsSound")}
+            </button>
+          </li>
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const AUDIO_MENU = { width: 170, height: 36 };
 
 /** Dragged with pointer events: the browser's own drag and drop does not work
  * inside every desktop web view, and not with touch. */

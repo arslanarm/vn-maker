@@ -112,6 +112,13 @@ pub fn check_letters(
     serde_json::to_string(&report.issues).unwrap_or_else(error_json)
 }
 
+/// How long a sound file plays, in milliseconds; `None` when it can't be read.
+/// Used by the browser mock; the editor reads the files itself.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn audio_length_ms(bytes: &[u8], extension: &str) -> Option<f64> {
+    vn_core::audio_length::audio_duration_ms(bytes, Some(extension))
+}
+
 /// The `licenses/CREDITS.md` export generates from the project's asset
 /// credits, with `hand_written` (the credits file text) as "Other notes";
 /// `None` when no entry has data (export copies the hand-written file then).

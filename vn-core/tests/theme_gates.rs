@@ -37,6 +37,9 @@ fn used(gate: &str) -> Value {
             json!({"extras":{"credits":{"asset_credits":true}},"strings":{"headings":{"other_licences":"Rest"}}})
         }
         "empty_slot_align" => json!({"save_slots":{"empty_align":"left"}}),
+        "text_colors" => {
+            json!({"menus":{"slider":{"value_color":"#112233"}},"choices":{"button":{"text_colors":{"pressed":"#000000"}}}})
+        }
         other => panic!("a theme for the new gate `{other}`"),
     }
 }
@@ -137,7 +140,7 @@ fn restore(after: &mut Value, before: &Value, path: &str) {
 #[test]
 fn default_values_go_without_a_word() {
     let behind = gates_behind(|_| 0);
-    assert_eq!(behind.len(), 12);
+    assert_eq!(behind.len(), 13);
     let for_player = theme_for_player(&full(&json!({})), &behind);
     let value: Value = serde_json::from_str(&for_player.theme).unwrap();
     for row in &THEME_GATES {

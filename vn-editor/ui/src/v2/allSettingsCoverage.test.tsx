@@ -199,13 +199,16 @@ describe("v2 All settings covers every theme asset and colour path", () => {
   async function editColor(path: string, row: HTMLElement, state: { theme: Theme }) {
     const input = row.querySelector<HTMLInputElement>('input[type="color"]');
     if (!input) throw new Error(`no colour control for ${path}`);
+    // An empty field shows the colour of another one, edited above: choosing
+    // that same colour is no change.
+    const color = settingFor(path)!.emptyFrom ? "#654321" : "#123456";
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-      setter.call(input, "#123456");
+      setter.call(input, color);
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    expect(getValueAtPath(state.theme, path), path).toBe("#123456");
+    expect(getValueAtPath(state.theme, path), path).toBe(color);
   }
 
   async function editAsset(path: string, row: HTMLElement, state: { theme: Theme }) {
