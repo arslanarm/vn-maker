@@ -369,6 +369,16 @@ test("the tutorial stays at hand, and what it shows on the stage comes into view
   await show.click();
   await expect(page.locator(".stage-text-field")).toBeFocused({ timeout: 15_000 });
   await expectWhole(page, ".v2-stage");
+  await page.keyboard.press("Escape");
+
+  // One row of it, with the count and what to do now; the list on request.
+  const panel = page.getByTestId("tutorial-panel");
+  expect((await panel.boundingBox())!.height).toBeLessThanOrEqual(48);
+  await expect(page.getByTestId("tutorial-progress")).toHaveText("0 of 8");
+  await page.getByTestId("tutorial-fold").click();
+  await expect(panel.locator(".tutorial-steps li")).toHaveCount(8);
+  await expect(page.getByTestId("tutorial-fold")).toHaveAttribute("aria-expanded", "true");
+  expect((await panel.boundingBox())!.height).toBeLessThanOrEqual(768 * 0.4 + 1);
 
   // A dialog covers the row of sections, and the page under it rests.
   await scrollTo(page, 300);
@@ -387,6 +397,10 @@ test("the tutorial stays at hand, and what it shows on the stage comes into view
   expect(await scrolled(page)).toBe(rest);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+  // Shown a task from the list, one goes to the stage: the list folds.
+  await show.click();
+  expect((await panel.boundingBox())!.height).toBeLessThanOrEqual(48);
+  await page.keyboard.press("Escape");
 
   // So does one that is opened from inside the page.
   await pressSection(page, TEXT.en.sections[3]);

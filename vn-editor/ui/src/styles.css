@@ -2788,7 +2788,14 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
   /* The shelf keeps its own short scroll: its tiles stay near the stage. */
   .stage-theme .v2-inspector-scroll { max-height: none; overflow: visible; }
   .v2-shell .v2-panel .tutorial-panel { position: sticky; bottom: 0; max-height: 40vh; }
+  .v2-shell .v2-panel .tutorial-panel.one-row { padding-bottom: 0; }
+  .v2-shell .v2-panel .tutorial-panel.one-row .tutorial-head { height: 40px; gap: 8px; border-bottom: 0; }
+  .v2-shell .v2-panel .tutorial-panel.one-row .tutorial-progress { flex: none; }
+  .v2-shell .tutorial-head .tutorial-now { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+  .v2-shell .tutorial-head .tutorial-show { width: auto; margin-left: 0; display: block; background: var(--v2-ink) !important; color: #171717 !important; }
+  .v2-shell .tutorial-head .tutorial-fold { margin-left: 0; }
   .v2-shell .body:has(.tutorial-panel) { scroll-padding-bottom: calc(40vh + 8px); }
+  .v2-shell .body:has(.tutorial-panel.one-row) { scroll-padding-bottom: 56px; }
   /* A dialog covers the row too, and the page under it stays where it is. */
   .v2-shell .body:has(.modal, .asset-modal, .preview-overlay) { overflow: hidden; }
   .v2-shell .body:has(.modal, .asset-modal, .preview-overlay) > .rail { z-index: auto; }

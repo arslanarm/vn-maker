@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 /** In a window up to 900 px wide the parts under the top bar lie in one column
  * and scroll as one page (the last rules of styles.css). The page is the
@@ -18,6 +18,17 @@ function pageElement(): HTMLElement | null {
 export function pageScrolls(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function"
     && window.matchMedia("(max-width: 900px)").matches;
+}
+
+function onWidth(changed: () => void): () => void {
+  const narrow = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 900px)") : null;
+  narrow?.addEventListener("change", changed);
+  return () => narrow?.removeEventListener("change", changed);
+}
+
+/** `pageScrolls`, following the window's width. */
+export function usePageScrolls(): boolean {
+  return useSyncExternalStore(onWidth, pageScrolls, () => false);
 }
 
 /** What of the page is on screen, between the row of sections and the status line. */
