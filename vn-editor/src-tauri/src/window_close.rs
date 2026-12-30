@@ -73,7 +73,12 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     }
     std::thread::spawn(move || {
         std::thread::sleep(HEARD_WITHIN);
-        let unheard = app.state::<WindowClose>().0.lock().unwrap().unheard(request);
+        let unheard = app
+            .state::<WindowClose>()
+            .0
+            .lock()
+            .unwrap()
+            .unheard(request);
         if unheard {
             eprintln!("[vn-editor] the page does not answer: closing without it");
             app.exit(0);
