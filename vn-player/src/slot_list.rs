@@ -182,6 +182,36 @@ pub fn cut_to_width(text: &str, max: f32, width: impl Fn(&str) -> f32) -> String
     out
 }
 
+/// The one rule for a cut text in a slot, given it as `cut` from `whole`: no
+/// space, comma or dash hangs before the "…" (agreed with @designer). A hyphen
+/// inside a word stays. A text that was not cut is left alone.
+pub fn tidy_cut(cut: String, whole: &str) -> String {
+    if cut == whole {
+        return cut;
+    }
+    let Some(mut kept) = cut.strip_suffix('…') else {
+        return cut;
+    };
+    loop {
+        let shorter = kept
+            .trim_end()
+            .trim_end_matches([',', '，', '、', '—', '–']);
+        let shorter = match shorter.strip_suffix('-') {
+            Some(before) if before.is_empty() || before.ends_with(char::is_whitespace) => before,
+            _ => shorter,
+        };
+        if shorter.len() == kept.len() {
+            return format!("{kept}…");
+        }
+        kept = shorter;
+    }
+}
+
+/// [`cut_to_width`] for the words of a slot.
+pub fn cut_words(text: &str, max: f32, width: impl Fn(&str) -> f32) -> String {
+    tidy_cut(cut_to_width(text, max, width), text)
+}
+
 /// What a used row of the save list says, in the order it is drawn.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RowWords {
@@ -219,13 +249,13 @@ pub fn row_words(
     let room = (room - ui(&time)).max(0.0);
     let head = format!("{}. {} — ", text.number, text.title);
     let left = room - ui(&head);
-    let line = cut_to_width(text.line, left, &story);
+    let line = cut_words(text.line, left, &story);
     let says = line == text.line || line.chars().count() > LEAST_LINE;
     if says && left >= 0.0 && story(&line) <= left {
         return RowWords { head, line, time };
     }
     let number = format!("{}. ", text.number);
-    let title = cut_to_width(text.title, room - ui(&number), &ui);
+    let title = cut_words(text.title, room - ui(&number), &ui);
     let whole = format!("{number}{title}");
     // Without room for even the title's "…" only the number and time are left.
     let head = if ui(&whole) > room {
@@ -642,5 +672,30 @@ mod tests {
         assert_eq!(cut_to_width("第一章", 50.0, ten), "第一…");
         assert_eq!(cut_to_width("", 0.0, ten), "");
         assert_eq!(cut_to_width("Rooftop", 1.0, ten), "…");
+    }
+
+    #[test]
+    fn nothing_hangs_before_the_ellipsis() {
+        let cut = |text, max| cut_words(text, max, ten);
+        assert_eq!(cut("Долгая дорога домой", 150.0), "Долгая дорога…");
+        assert_eq!(cut("Дом, сад и парк", 60.0), "Дом…");
+        assert_eq!(cut("Дом — это там", 70.0), "Дом…");
+        assert_eq!(cut("Дом - это там", 60.0), "Дом…");
+        assert_eq!(cut("Кто-то пришёл", 50.0), "Кто-…");
+        assert_eq!(cut("— Привет", 30.0), "…");
+        // Not cut: its own ending stays.
+        assert_eq!(cut("Дом, …", 60.0), "Дом, …");
+        assert_eq!(tidy_cut("Дом, …".into(), "Дом, сад"), "Дом…");
+    }
+
+    #[test]
+    fn the_row_cuts_its_title_and_line_by_the_same_rule() {
+        assert_eq!(row("Roof at night", "Hello", 170.0), said("3. Roof…", ""));
+        assert_eq!(
+            row("Roof", "Hello, you", 240.0),
+            said("3. Roof — ", "Hello…")
+        );
+        // The letters left after that must still be worth showing.
+        assert_eq!(row("Roof", "Ah, you came", 220.0), said("3. Roof", ""));
     }
 }

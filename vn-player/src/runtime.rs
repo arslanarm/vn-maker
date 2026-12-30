@@ -13403,7 +13403,9 @@ fn draw_save_card(
     }
     let dim = if enabled { 1.0 } else { 0.4 };
     let title = match slot {
-        Some(_) => clip_to_width(&title, title_font, title_size, parts.title.w),
+        Some(_) => crate::slot_list::cut_words(&title, parts.title.w, |text| {
+            measure_text(text, Some(title_font), title_size, 1.0).width
+        }),
         None => title,
     };
     draw_text_ex(
@@ -13418,11 +13420,9 @@ fn draw_save_card(
         },
     );
     if let Some(slot) = slot {
-        let preview_source = clip(
-            &crate::display_text(slot.line_preview.as_deref().unwrap_or("")),
-            80,
-        );
-        let preview = clip_to_width(&preview_source, preview_font, preview_size, parts.preview.w);
+        let preview = crate::slot_list::cut_words(&slot_line(slot), parts.preview.w, |text| {
+            measure_text(text, Some(preview_font), preview_size, 1.0).width
+        });
         if !preview.is_empty() {
             draw_text_ex(
                 &preview,
@@ -13823,11 +13823,8 @@ fn draw_slots_overlay(
         let words = crate::slot_list::row_words(
             crate::slot_list::RowText {
                 number: index + 1,
-                title: &clip(&slot.scene_title, LIST_TITLE_CHARS),
-                line: &clip(
-                    &crate::display_text(slot.line_preview.as_deref().unwrap_or("")),
-                    80,
-                ),
+                title: &clip_words(&slot.scene_title, LIST_TITLE_CHARS),
+                line: &slot_line(slot),
                 time: &storage::format_timestamp(slot.timestamp),
             },
             rect.w - pad * 2.0,
@@ -15900,6 +15897,17 @@ fn clip_to_width(text: &str, font: &Font, size: u16, max_width: f32) -> String {
     crate::slot_list::cut_to_width(text, max_width, |text| {
         measure_text(text, Some(font), size, 1.0).width
     })
+}
+
+/// [`clip`] for the words of a save slot: nothing hangs before the "…".
+fn clip_words(text: &str, max_chars: usize) -> String {
+    crate::slot_list::tidy_cut(clip(text, max_chars), text)
+}
+
+/// The line a save slot shows, before it is cut to its width.
+fn slot_line(slot: &SaveSlot) -> String {
+    let line = crate::display_text(slot.line_preview.as_deref().unwrap_or(""));
+    clip_words(&line, 80)
 }
 
 fn clip(text: &str, max_chars: usize) -> String {
