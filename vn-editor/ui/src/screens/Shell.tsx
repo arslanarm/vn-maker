@@ -491,6 +491,8 @@ export function Shell() {
           <select aria-label={t("scene.title")} title={activeScene?.title} value={sceneId ?? ""} onChange={(e) => selectScene(e.target.value)}>
             {scenes.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
           </select>
+          {/* A select in WebKitGTK cuts a long name without "…": in a narrow window this lies over it. */}
+          <span className="v2-scene-name" aria-hidden="true">{activeScene?.title}</span>
         </label>
         <div className="actions">
           <HelpMenu />

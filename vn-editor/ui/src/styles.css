@@ -785,7 +785,7 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-shell .topbar button:disabled { opacity: 0.38; cursor: default; }
 .v2-shell .topbar button.active { background: var(--v2-raise2); }
 /* Words in a wide window, icons in a narrow one (the last block of this file). */
-.topbar-icon img { display: none; }
+.topbar-icon img, .v2-scene-name { display: none; }
 .v2-shell .v2-scene-switch { display: flex; align-items: center; min-width: 0; }
 .v2-shell .v2-scene-switch select { max-width: 150px; }
 .v2-shell .v2-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -2782,8 +2782,10 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
   .v2-shell .topbar > div:first-child { flex: 0 1 auto; }
   .v2-shell .topbar strong { min-width: 0; }
   .v2-shell .topbar .dirty, .v2-shell .topbar .badge { flex: none; }
-  .v2-shell .v2-scene-switch { flex: 0 1 auto; }
-  .v2-shell .v2-scene-switch select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+  .v2-shell .topbar select { appearance: none; -webkit-appearance: none; padding: 0 18px 0 7px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23a8a8ad'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 6px center; background-size: 8px 5px; }
+  .v2-shell .v2-scene-switch { flex: 0 1 auto; position: relative; }
+  .v2-shell .v2-scene-switch select { width: 100%; min-width: 0; }
+  .v2-shell .v2-scene-name { display: block; position: absolute; inset: 2px 18px 2px 7px; background: var(--v2-raise); font: 500 11.5px/20px var(--v2-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
   .v2-shell .topbar .actions { flex: none; margin-left: auto; }
   .v2-shell .topbar .topbar-icon { width: 28px; padding: 0; display: grid; place-items: center; }
   .v2-shell .topbar .topbar-icon img { display: block; width: 16px; height: 16px; filter: invert(0.82); }

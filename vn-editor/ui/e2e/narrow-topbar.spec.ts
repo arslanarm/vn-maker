@@ -71,7 +71,13 @@ for (const locale of ["en", "ru"] as const) {
       await longNames(page);
       await expect(page.locator(".topbar .dirty")).toBeVisible();
       await everySection("long names, unsaved");
-      // The full names are in the tooltips.
+      // The scene's name is cut with "…"; the full names are in the tooltips.
+      const shown = page.locator(".v2-scene-name");
+      await expect(shown).toHaveText(LONG_SCENE);
+      expect(await shown.evaluate((part) => part.scrollWidth > part.clientWidth && getComputedStyle(part).textOverflow)).toBe("ellipsis");
+      const [over, under] = [(await shown.boundingBox())!, (await select.boundingBox())!];
+      expect(over.x).toBeGreaterThanOrEqual(under.x);
+      expect(over.x + over.width).toBeLessThanOrEqual(under.x + under.width);
       await expect(select).toHaveAttribute("title", LONG_SCENE);
       await expect(page.getByTestId("project-title")).toHaveAttribute("title", LONG_PROJECT);
 
