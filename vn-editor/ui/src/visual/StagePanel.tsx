@@ -725,12 +725,12 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
       {isEnding ? <Head title={t("stage.ending")} /> : <Head title={t("stage.choice")} />}
       {isEnding && <EndingKinds sceneId={sceneId} />}
       {crowded && (
-        <p className="stage-fit-note" role="status" data-testid="stage-answers-crowded">
+        <div className="stage-fit-note" role="status" data-testid="stage-answers-crowded">
           <span>
             <span aria-hidden="true">⚠ </span>
             {t("stage.answersCrowded")}
           </span>
-        </p>
+        </div>
       )}
       <ol className="stage-answers">
         {list.map((answer, index) => {

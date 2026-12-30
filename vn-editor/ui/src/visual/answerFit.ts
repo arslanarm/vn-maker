@@ -32,3 +32,14 @@ export function answerFits(metrics: StageTextMetrics | null, buttonWidth?: numbe
 export function choiceKey(home: ChoiceHome): string {
   return home.kind === "exit" ? `${home.sceneId}#exit` : `${home.sceneId}#${home.stepId}`;
 }
+
+/** `run` for every item, at most `size` at a time, results in order. The
+ * player's page holds eight waiting questions and drops the oldest, so a long
+ * choice is measured in parts. `stopped` ends it between two parts. */
+export async function inParts<T, R>(items: T[], size: number, run: (item: T) => Promise<R>, stopped: () => boolean = () => false): Promise<R[]> {
+  const results: R[] = [];
+  for (let start = 0; start < items.length && !stopped(); start += size) {
+    results.push(...(await Promise.all(items.slice(start, start + size).map(run))));
+  }
+  return results;
+}

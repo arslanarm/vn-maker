@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerFits, choiceKey } from "./answerFit";
+import { answerFits, choiceKey, inParts } from "./answerFit";
 import type { StageTextMetrics } from "./stageText";
 
 const faces = { regular: "assets/f.ttf", bold: null, italic: null, bold_italic: null };
@@ -70,5 +70,27 @@ describe("answer fit", () => {
   it("keys a step's choice apart from the scene's closing one", () => {
     expect(choiceKey({ kind: "step", sceneId: "a", stepId: "ask" })).toBe("a#ask");
     expect(choiceKey({ kind: "exit", sceneId: "a" })).toBe("a#exit");
+  });
+});
+
+describe("inParts", () => {
+  it("never asks more than a part at once and keeps the order", async () => {
+    let waiting = 0;
+    let most = 0;
+    const results = await inParts([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 4, async (item) => {
+      waiting += 1;
+      most = Math.max(most, waiting);
+      await new Promise((resolve) => setTimeout(resolve, 11 - item));
+      waiting -= 1;
+      return item * 2;
+    });
+    expect(most).toBe(4);
+    expect(results).toEqual([2, 4, 6, 8, 10, 12, 14, 16, 18, 20]);
+  });
+
+  it("stops between parts", async () => {
+    const asked: number[] = [];
+    await inParts([1, 2, 3, 4], 2, async (item) => void asked.push(item), () => asked.length > 0);
+    expect(asked).toEqual([1, 2]);
   });
 });
