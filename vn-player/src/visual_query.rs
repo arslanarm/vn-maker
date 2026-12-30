@@ -5428,6 +5428,48 @@ mod tests {
     }
 
     #[test]
+    fn answers_are_framed_and_found_on_the_buttons_the_player_draws() {
+        let theme = Theme::default();
+        let project = stage_project();
+        let view = stage_view_at(&project, 8);
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let drawn = crate::choice_stack::fit(&theme.choices, &layout, 1.5, 2, |_, _| vec![3, 1]);
+        let query = |op, point: Option<(f32, f32)>| {
+            visual_query_with_env(
+                &theme,
+                &project,
+                None,
+                "game",
+                "normal",
+                (1280.0, 720.0),
+                op,
+                point.map(|point| point.0),
+                point.map(|point| point.1),
+                None,
+                QueryEnv {
+                    view: Some(&view),
+                    asset_dims: Some(&stage_dims),
+                    choice_areas: Some(&drawn.rects),
+                    ..Default::default()
+                },
+            )
+        };
+        let rects = query(VisualOp::Rects, None);
+        for (index, area) in drawn.rects.iter().enumerate() {
+            let id = format!("game.choice.{index}");
+            let frame = rects.elements.iter().find(|element| element.id == id);
+            assert_eq!(frame.expect("an answer").rect, *area);
+            // Just inside the bottom edge, below where the usual button ends.
+            let found = query(
+                VisualOp::ElementAt,
+                Some((area.x + area.w / 2.0, area.y + area.h - 1.0)),
+            );
+            assert_eq!(found.at.map(|element| element.id), Some(id));
+        }
+        assert!(drawn.rects[0].h > layout.h(theme.choices.height));
+    }
+
+    #[test]
     fn choice_text_response_measures_an_answer_on_its_button() {
         let mut theme = Theme::default();
         theme.choices.button.text.color = "#ffe3b0".into();

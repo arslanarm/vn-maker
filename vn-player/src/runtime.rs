@@ -17971,6 +17971,38 @@ mod tests {
     }
 
     #[test]
+    fn a_grown_answer_holds_its_rows_and_takes_the_pointer_everywhere_on_it() {
+        for direction in [LayoutDirection::Vertical, LayoutDirection::Horizontal] {
+            let mut theme = Theme::default();
+            theme.choices.layout = direction;
+            let layout = UiLayout::new(&theme, 1280.0, 720.0);
+            let rows = [1, 2, 3];
+            for scale in [1.0, 1.25, 1.5] {
+                let stack =
+                    crate::choice_stack::fit(&theme.choices, &layout, scale, 3, |_, _| rows.into());
+                let size = layout.font_size(stack.size) as f32;
+                let step = size * crate::choice_stack::ROW_STEP;
+                let rects: Vec<Rect> = stack.rects.into_iter().map(to_mq_rect).collect();
+                let at = |x: f32, y: f32| rects.iter().position(|rect| point_in_rect(x, y, *rect));
+                for (index, rect) in rects.iter().enumerate() {
+                    let (right, bottom) = (rect.x + rect.w, rect.y + rect.h);
+                    assert_eq!(at(rect.x + 1.0, rect.y + 1.0), Some(index));
+                    assert_eq!(at(right - 1.0, bottom - 1.0), Some(index));
+                    assert_eq!(at(rect.x + 1.0, rect.y - 1.0), None);
+                    assert_eq!(at(rect.x + 1.0, bottom + 1.0), None);
+                    let first = choice_first_baseline(*rect, rows[index], size, step);
+                    let last = first + (rows[index] - 1) as f32 * step;
+                    // Two rows of the default letters stay on the default
+                    // button with a pixel to spare, as before.
+                    let slack = if scale == 1.0 { 3.6 } else { 0.0 };
+                    assert!(first - size >= rect.y - slack, "{scale} {rect:?} {first}");
+                    assert!(last <= bottom + slack, "{scale} {rect:?} {last}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn save_list_reserves_room_for_heading_and_hint_in_short_windows() {
         let theme = Theme::default();
         let layout = UiLayout::new(&theme, 1280.0, 600.0);
