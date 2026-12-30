@@ -60,11 +60,21 @@ export function StageMenu({ role, label, testId, end = false, onClose, children 
       event.stopImmediatePropagation();
       swallowNextClick({ waitForPointerUp: true });
       // It would also move the focus and end the typing. The menu is gone by
-      // the time this comes, so it is not one of the listeners below.
-      window.addEventListener("mousedown", (down) => {
+      // the time this comes, so it is not one of the listeners below. A press
+      // by touch sends none until it ends: the next one must not be eaten.
+      const onMouseDown = (down: MouseEvent) => {
         down.preventDefault();
         down.stopImmediatePropagation();
-      }, { capture: true, once: true });
+        done();
+      };
+      const done = () => {
+        window.removeEventListener("mousedown", onMouseDown, true);
+        window.removeEventListener("pointerup", done, true);
+        window.removeEventListener("pointercancel", done, true);
+      };
+      window.addEventListener("mousedown", onMouseDown, true);
+      window.addEventListener("pointerup", done, true);
+      window.addEventListener("pointercancel", done, true);
     };
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("pointerdown", onPress, true);
