@@ -784,6 +784,8 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-shell .topbar button.primary { background: var(--v2-ink); color: #171717; font-weight: 600; }
 .v2-shell .topbar button:disabled { opacity: 0.38; cursor: default; }
 .v2-shell .topbar button.active { background: var(--v2-raise2); }
+/* Words in a wide window, icons in a narrow one (the last block of this file). */
+.topbar-icon img { display: none; }
 .v2-shell .v2-scene-switch { display: flex; align-items: center; min-width: 0; }
 .v2-shell .v2-scene-switch select { max-width: 150px; }
 .v2-shell .v2-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -2776,6 +2778,19 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
    Last in the file: the rules above for wider windows set the same properties. */
 @media (max-width: 900px) {
   .v2-shell { --rail-row: 49px; }
+  /* The buttons keep their place; the names before them give way and are cut. */
+  .v2-shell .topbar > div:first-child { flex: 0 1 auto; }
+  .v2-shell .topbar strong { min-width: 0; }
+  .v2-shell .topbar .dirty, .v2-shell .topbar .badge { flex: none; }
+  .v2-shell .v2-scene-switch { flex: 0 1 auto; }
+  .v2-shell .v2-scene-switch select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+  .v2-shell .topbar .actions { flex: none; margin-left: auto; }
+  .v2-shell .topbar .topbar-icon { width: 28px; padding: 0; display: grid; place-items: center; }
+  .v2-shell .topbar .topbar-icon img { display: block; width: 16px; height: 16px; filter: invert(0.82); }
+  .v2-shell .topbar .topbar-icon span { display: none; }
+  /* The menu opens to the right: there is no room for it on the left. */
+  .v2-shell .help-menu { left: 0; right: auto; }
+
   .v2-shell .body, .v2-shell .body.v2-body-full { display: flex; flex-direction: column; overflow: hidden auto; scroll-padding: calc(var(--rail-row) + 8px) 0 8px; }
   .v2-shell .rail { flex: none; height: var(--rail-row); box-sizing: border-box; flex-direction: row; overflow: auto hidden; padding: 4px; border-right: 0; border-bottom: 1px solid #000; position: sticky; top: 0; z-index: 1; }
   .v2-shell .rail button { flex: none; width: auto; min-width: 56px; }

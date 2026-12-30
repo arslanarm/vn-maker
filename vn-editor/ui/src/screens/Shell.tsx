@@ -488,7 +488,7 @@ export function Shell() {
         </div>
         <label className="v2-scene-switch">
           <span className="v2-sr">{t("scene.title")}</span>
-          <select aria-label={t("scene.title")} value={sceneId ?? ""} onChange={(e) => selectScene(e.target.value)}>
+          <select aria-label={t("scene.title")} title={activeScene?.title} value={sceneId ?? ""} onChange={(e) => selectScene(e.target.value)}>
             {scenes.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
           </select>
         </label>
@@ -498,18 +498,24 @@ export function Shell() {
           <button
             data-testid="history-undo"
             disabled={!canUndo || saving || editingBlocked}
+            className="topbar-icon"
+            aria-label={t("shell.undo")}
             title={t("shell.undoTitle")}
             onClick={() => runHistory("undo")}
           >
-            {t("shell.undo")}
+            <img src="/icons/v2/undo-2.svg" alt="" aria-hidden="true" />
+            <span>{t("shell.undo")}</span>
           </button>
           <button
             data-testid="history-redo"
             disabled={!canRedo || saving || editingBlocked}
+            className="topbar-icon"
+            aria-label={t("shell.redo")}
             title={t("shell.redoTitle")}
             onClick={() => runHistory("redo")}
           >
-            {t("shell.redo")}
+            <img src="/icons/v2/redo-2.svg" alt="" aria-hidden="true" />
+            <span>{t("shell.redo")}</span>
           </button>
           <button
             className="primary"

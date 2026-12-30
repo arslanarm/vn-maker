@@ -308,10 +308,14 @@ export function HelpMenu() {
       <button
         type="button"
         data-testid="help-button"
+        className="topbar-icon"
+        aria-label={t("help.button")}
+        title={t("help.button")}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        {t("help.button")}
+        <img src="/icons/v2/circle-help.svg" alt="" aria-hidden="true" />
+        <span>{t("help.button")}</span>
       </button>
       {open && (
         <div className="panel help-menu" role="dialog" aria-label={t("help.title")} data-testid="help-menu">
