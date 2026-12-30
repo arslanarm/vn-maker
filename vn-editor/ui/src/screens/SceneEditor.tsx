@@ -271,6 +271,7 @@ export function SceneEditor() {
                   if (
                     references.length > 0 &&
                     !(await askConfirm({
+                      title: t("scene.deleteQuestion", { scene: scene.title || scene.id }),
                       message: t("scene.deleteConfirm", { references: references.join("\n") }),
                       action: t("scene.delete"),
                       danger: true,

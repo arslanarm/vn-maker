@@ -2,7 +2,9 @@ import { create } from "zustand";
 
 /** One question before something is removed or replaced. */
 export interface ConfirmQuestion {
-  /** What will happen; line breaks are kept. */
+  /** The question itself, one line. */
+  title: string;
+  /** What will follow from a yes; line breaks are kept. */
   message: string;
   /** The agreeing button: it names the action ("Delete scene"), never "OK". */
   action: string;

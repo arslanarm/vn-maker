@@ -759,7 +759,6 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .tutorial-step .tutorial-check { font-weight: 700; color: #7ce3b1; }
 .tutorial-step[data-done="0"] .tutorial-check { color: #8fa3c4; }
 .tutorial-progress { margin: 0; font-weight: 600; }
-.tutorial-reset-dialog { width: min(480px, calc(100vw - 32px)); display: grid; gap: 0.75rem; }
 .help-menu button { justify-self: start; }
 @media (max-width: 1100px) {
   .shell.with-tutorial-panel .body { margin-right: 0; }
@@ -2586,13 +2585,13 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-shell button.danger:not(.strong):not(:disabled):is(:hover, :focus-visible) { color: var(--v2-bad); }
 .v2-shell button.danger.strong:not(:disabled) { color: var(--v2-bad); border: 1px solid var(--v2-bad); background: transparent; }
 .v2-shell button.danger.strong:not(:disabled):hover { background: var(--v2-bad-bg); color: var(--v2-bad); }
-.v2-shell .style-delete-dialog button.danger { height: 26px; }
 /* The one "are you sure?" window (ConfirmDialog). It lies outside .v2-shell. */
 .confirm-modal { z-index: 160; }
-.modal .confirm-dialog { width: min(440px, 100%); box-sizing: border-box; display: grid; gap: 14px; padding: 16px; border: 1px solid var(--v2-line); border-radius: 8px; font: 13px/1.45 var(--v2-font); }
+.modal .confirm-dialog { width: min(420px, 100%); box-sizing: border-box; display: grid; gap: 14px; padding: 16px; border: 1px solid var(--v2-line); border-radius: 8px; font: 13px/1.45 var(--v2-font); }
+.confirm-dialog h3 { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .confirm-dialog p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.modal .confirm-dialog button { min-height: 28px; padding: 0 12px; border: 1px solid var(--v2-line); border-radius: 5px; font: 12.5px var(--v2-font); cursor: pointer; }
+.modal .confirm-dialog button { min-height: 26px; padding: 0 12px; border: 1px solid var(--v2-line); border-radius: 5px; font: 12.5px var(--v2-font); cursor: pointer; }
 .modal .confirm-dialog button:hover { background: var(--v2-raise2); }
 .modal .confirm-dialog button:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 1px; }
 .modal .confirm-dialog button.primary { background: var(--v2-ink); color: #171717; border-color: var(--v2-ink); font-weight: 600; }

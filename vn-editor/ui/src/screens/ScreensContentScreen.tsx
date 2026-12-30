@@ -933,7 +933,8 @@ export function ScreensContentScreen() {
                       if (
                         references > 0 &&
                         !(await askConfirm({
-                          message: `${tp("screens.deleteAchievementRefs", references)} ${t("screens.deleteAchievementConfirm")}`,
+                          title: t("screens.deleteAchievementConfirm", { name: achievement.title || achievement.id }),
+                          message: tp("screens.deleteAchievementRefs", references),
                           action: t("screens.deleteAchievementAction"),
                           danger: true,
                         }))

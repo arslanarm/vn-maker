@@ -7,7 +7,7 @@ import { useEditor } from "../store";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const QUESTION = { message: "Used by:\n\nMorning", action: "Delete scene", danger: true };
+const QUESTION = { title: "Delete the scene?", message: "Used by:\n\nMorning", action: "Delete scene", danger: true };
 let root: Root;
 let host: HTMLDivElement;
 const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);

@@ -6,7 +6,7 @@ import { MockPreview } from "./screens/MockPreview";
 import { Welcome } from "./screens/Welcome";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { RecoveryPrompt } from "./components/RecoveryPrompt";
-import { TutorialController, TutorialResetDialog } from "./components/TutorialUI";
+import { TutorialController } from "./components/TutorialUI";
 import { ControlsSheet } from "./v2/ControlsSheet";
 
 function AppInner() {
@@ -128,7 +128,6 @@ function AppInner() {
       <TutorialController />
       {snapshot ? <Shell /> : <Welcome />}
       <RecoveryPrompt />
-      <TutorialResetDialog />
       {preview?.mock && <MockPreview />}
     </>
   );

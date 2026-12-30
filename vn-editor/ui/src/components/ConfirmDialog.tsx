@@ -64,10 +64,11 @@ export function ConfirmDialog() {
         className="panel confirm-dialog"
         role="alertdialog"
         aria-modal="true"
-        aria-label={question.action}
+        aria-labelledby="confirm-title"
         aria-describedby="confirm-message"
         data-testid="confirm-dialog"
       >
+        <h3 id="confirm-title">{question.title}</h3>
         <p id="confirm-message">{question.message}</p>
         <div className="confirm-actions">
           <button

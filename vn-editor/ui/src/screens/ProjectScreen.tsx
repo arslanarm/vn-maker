@@ -116,7 +116,8 @@ export function ProjectScreen() {
     if (
       references > 0 &&
       !(await askConfirm({
-        message: t("project.changeTypeConfirm", { id: variable.id, references: tp("scene.referenceCount", references) }),
+        title: t("project.changeTypeTitle", { id: variable.id }),
+        message: t("project.changeTypeConfirm", { references: tp("scene.referenceCount", references) }),
         action: t("project.changeTypeAction"),
       }))
     ) {
@@ -130,7 +131,8 @@ export function ProjectScreen() {
     if (
       references > 0 &&
       !(await askConfirm({
-        message: t("project.deleteConfirm", { id: variable.id, references: tp("scene.referenceCount", references) }),
+        title: t("project.deleteVariableTitle", { id: variable.id }),
+        message: t("project.deleteConfirm", { references: tp("scene.referenceCount", references) }),
         action: t("project.deleteAction"),
         danger: true,
       }))
