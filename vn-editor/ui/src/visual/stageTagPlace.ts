@@ -105,15 +105,27 @@ export function columnSide(stage: Size, items: Box[], least: number[]): ColumnSi
 }
 
 /** Pixels for the tag of `item` on that side. On the button it has what is
- * free right of the words, which are centred and `words` wide; none when
- * that is not known. */
-export function columnRoom(stage: Size, item: Box, side: ColumnSide, words: number | null): number {
+ * free right of the words, which are centred and `words` wide: null when
+ * that can't be known. */
+export function columnRoom(stage: Size, item: Box, side: ColumnSide, words: number | null): number | null {
   if (side === "right") return stage.width - item.left - item.width - 2 * TAG_GAP;
   if (side === "left") return item.left - 2 * TAG_GAP;
-  return words === null ? 0 : (item.width - words) / 2 - 2 * TAG_GAP;
+  return words === null ? null : (item.width - words) / 2 - 2 * TAG_GAP;
 }
 
-/** Fewest letters of a scene's name worth showing. */
+/** What a column's tag shows in `room` pixels: the scene's name (the caller
+ * cuts it), only its marks and the arrow, only the arrow, or null for no tag.
+ * `least`, `marked`, `arrow`: how wide these three are. `room` is null where a
+ * player can't tell how wide the words are: only the arrow then, so that the
+ * menu can still be opened on the stage. */
+export function tagShows(room: number | null, { least, marked, arrow }: { least: number; marked: number; arrow: number }): "name" | "marks" | "arrow" | null {
+  if (room === null) return "arrow";
+  if (room >= least) return "name";
+  if (room >= marked) return "marks";
+  return room >= arrow ? "arrow" : null;
+}
+
+/** Fewest letters and digits of a scene's name worth showing. */
 const LEAST_LETTERS = 6;
 
 /** The shortest cut of `name` that a tag shows. */
@@ -121,7 +133,7 @@ export function leastName(name: string): string {
   const letters = Array.from(name);
   for (let count = LEAST_LETTERS; count < letters.length - 1; count += 1) {
     const kept = trimCut(letters.slice(0, count).join(""));
-    if (Array.from(kept).length >= LEAST_LETTERS) return `${kept}…`;
+    if ((kept.match(/[\p{L}\p{N}]/gu)?.length ?? 0) >= LEAST_LETTERS) return `${kept}…`;
   }
   return name;
 }

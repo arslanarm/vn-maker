@@ -218,6 +218,39 @@ for (const lang of ["en", "ru"] as const) {
     await expect(destination(page, 0)).not.toContainText(w.scene);
   });
 
+  test(`${lang}: with a player that can't measure the words each answer of a full-width column has an arrow`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("vn-mock-old-choices", "1"));
+    await open(page, lang, { css: column("0%", "0%", "20%"), answers: 3, condition: true });
+    await openChoice(page, 3);
+    for (const at of [0, 1, 2]) {
+      const tag = destination(page, at);
+      // The mark of the hidden answer is only in the tooltip.
+      await expect(tag).toHaveText("→");
+      await expect(tag).toHaveAttribute("title", new RegExp(`${at === 1 ? `^${w.hidden} .*` : "^"}→ ${w.scene}$`));
+      const [answer, placed] = [await box(button(page, at)), await box(tag)];
+      expect(answer.x + answer.width - placed.x - placed.width).toBeCloseTo(8, 0);
+      await tag.click();
+      await expect(page.getByTestId("stage-destination-menu")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("stage-destination-menu")).toHaveCount(0);
+    }
+  });
+
+  test(`${lang}: only the answer being typed has no tag on its button`, async ({ page }) => {
+    await open(page, lang, { css: column("0%", "0%", "20%"), answers: 3 });
+    await openChoice(page, 3);
+    await expect(page.locator(".stage-destination-button")).toHaveCount(3);
+    const answer = await box(button(page, 1));
+    await page.mouse.click(answer.x + answer.width / 2, answer.y + answer.height / 2);
+    await expect(destination(page, 1)).toHaveCount(0);
+    await page.keyboard.press("End");
+    await page.keyboard.type("!!");
+    for (const at of [0, 2]) await expect(destination(page, at)).toContainText(`→ ${w.scene}`);
+    await expect(destination(page, 1)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(destination(page, 1)).toContainText(`→ ${w.scene}`);
+  });
+
   test(`${lang}: a tag on its button gets shorter, then only an arrow, then goes, as the words get longer`, async ({ page }) => {
     // By what is free right of the words: a name, an arrow, nothing.
     await open(page, lang, { css: column("0%", "0%", "20%"), answers: 1, label: "x" });
@@ -243,7 +276,7 @@ for (const lang of ["en", "ru"] as const) {
     };
     const words = destination(page, 0).locator("span").last();
     await fill(140);
-    await expect(words).toHaveText(/^→ .{6,}[^\s,]…$/u);
+    await expect(words).toHaveText(/^→ .{7,}[^\s,]…$/u);
     await fill(55);
     await expect(words).toHaveText("→");
     await expect(destination(page, 0)).toHaveAttribute("title", `→ ${w.scene}`);

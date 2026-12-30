@@ -30,7 +30,7 @@ import type { StageFrame } from "./gameFrame";
 import { StageTextField, type FieldSelection, type TextFieldApi } from "./StageTextField";
 import { StageFormatBar } from "./StageFormat";
 import { StageMenu } from "./StageMenu";
-import { answersInRow, columnRoom, columnSide, columnTagHeight, cutWords, destinationsUnder, leastName, TAG_GAP, TAG_SPACE } from "./stageTagPlace";
+import { answersInRow, columnRoom, columnSide, columnTagHeight, cutWords, destinationsUnder, leastName, TAG_GAP, TAG_SPACE, tagShows } from "./stageTagPlace";
 import { physicalLetter } from "./formatKeys";
 import type { VisualElementHit, VisualRect } from "./types";
 
@@ -53,9 +53,10 @@ export type AnswerButton = { index: number; place: number; rect: VisualRect; hid
  * the tags which ones spill over their button (`useStage().unfit`). Words
  * being typed stay hidden: the question leaves `hide` out. An old template
  * answers nothing, so nothing is flagged. Returns how wide an answer's longest
- * row is, in the stage's pixels: null until the words now on it are measured. */
-function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFrame): (button: AnswerButton) => number | null {
-  const [widths, setWidths] = useState<Record<string, number>>({});
+ * row is, in the stage's pixels: undefined until the words now on it are
+ * measured, null when this player can't tell. */
+function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFrame): (button: AnswerButton) => number | null | undefined {
+  const [widths, setWidths] = useState<Record<string, number | null>>({});
   const measures = useStage((state) => state.choiceText);
   const live = useStage((state) => state.mode === "live");
   const client = useStage((state) => (measures ? state.client : null));
@@ -73,7 +74,7 @@ function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFra
     }
     let cancelled = false;
     let crowded = false;
-    const measured: Record<string, number> = {};
+    const measured: Record<string, number | null> = {};
     const timer = window.setTimeout(() => {
       void inParts(
         buttons,
@@ -84,7 +85,7 @@ function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFra
           if (text === undefined) return null;
           const metrics = await measureAnswer(client, place, text, undefined);
           crowded ||= metrics?.crowded === true;
-          if (metrics?.rect) measured[wordsKey(button)] = Math.max(0, ...metrics.lines.map((line) => line.width)) * frame.scale;
+          measured[wordsKey(button)] = metrics?.rect ? Math.max(0, ...metrics.lines.map((line) => line.width)) * frame.scale : null;
           return answerFits(metrics, (rect.w * frame.width) / frame.scale) ? null : index;
         },
         () => cancelled,
@@ -105,7 +106,7 @@ function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFra
   useEffect(() => () => {
     if (useStage.getState().unfit?.choice === key) useStage.setState({ unfit: null });
   }, [key]);
-  return (button) => (client ? widths[wordsKey(button)] ?? null : null);
+  return (button) => (measures ? widths[wordsKey(button)] : null);
 }
 
 /** The widest tag beside a button, unless it says why the answer is hidden. */
@@ -229,14 +230,14 @@ export function StageAnswers({
         const condition = hidden ? formatCondition(answerCondition(project, home, index), project) : "";
         const why = (shown: string | null) => (shown ? t("stage.hiddenIf", { condition: shown }) : t("stage.hidden"));
         // The words being typed change faster than they are measured.
-        const words = side === "inside" && typing !== index ? wordsWidth(button) : null;
-        const free = row ? item.width : columnRoom(frame, item, side, words);
-        const room = !row && side !== "inside" && !hidden ? Math.min(TAG_MAX, free) : free;
+        const words = side !== "inside" ? null : typing === index ? undefined : wordsWidth(button);
+        const free = row ? item.width : words === undefined ? 0 : columnRoom(frame, item, side, words);
+        const shows = row ? "name" : tagShows(free, { least: said.least, marked: tagWidth(said.mark, ARROW, spills), arrow: tagWidth(null, ARROW, false) });
+        const room = !row && side !== "inside" && !hidden ? Math.min(TAG_MAX, free ?? 0) : free ?? 0;
         // The condition goes first, then the end of the scene's name; on a
         // button also the name and the mark, and the tag itself.
-        const named = row || room >= said.least;
-        const marked = named || tagWidth(said.mark, ARROW, spills) <= room;
-        const shown = named || tagWidth(null, ARROW, false) <= room;
+        const named = shows === "name";
+        const marked = named || shows === "marks";
         const mark = !marked ? null : hidden && named ? why(shownCondition(condition, room, (text) => tagWidth(why(text), fullLead, spills))) : said.mark;
         const shownLead = named ? cutWords(fullLead, room - tagWidth(mark, "", spills), (text) => editorTextWidth(text, 12)) : ARROW;
         const title = [
@@ -293,7 +294,7 @@ export function StageAnswers({
               />
             )}
             {hidden && <div className="stage-answer-hidden" style={percent(rect)} data-testid={`stage-answer-hidden-${index}`} />}
-            {shown && <div
+            {shows && <div
               className={`stage-destination${row ? " row" : ""}`}
               style={destinationPlace}
               data-testid={`stage-destination-${index}`}

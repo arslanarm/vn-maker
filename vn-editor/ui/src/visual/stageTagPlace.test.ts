@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Box } from "./stageMenuPlace";
-import { answersInRow, columnRoom, columnSide, columnTagHeight, cutWords, destinationsUnder, freeSpot, hintPlace, leastName, namePlace } from "./stageTagPlace";
+import { answersInRow, columnRoom, columnSide, columnTagHeight, cutWords, destinationsUnder, freeSpot, hintPlace, leastName, namePlace, tagShows } from "./stageTagPlace";
 
 const stage = { width: 750, height: 422 };
 const tag = { width: 60, height: 19 };
@@ -112,8 +112,14 @@ describe("tags of a column", () => {
     expect(columnRoom(stage, wide, "inside", 700)).toBe(9);
   });
 
-  it("have no room on a button whose words are not measured", () => {
-    expect(columnRoom(stage, box(0, 100, 750, 40), "inside", null)).toBe(0);
+  it("show less with less room, and only the arrow where a player can't measure the words", () => {
+    const widths = { least: 110, marked: 60, arrow: 26 };
+    expect(tagShows(110, widths)).toBe("name");
+    expect(tagShows(109, widths)).toBe("marks");
+    expect(tagShows(59, widths)).toBe("arrow");
+    expect(tagShows(25, widths)).toBeNull();
+    expect(columnRoom(stage, box(0, 100, 750, 40), "inside", null)).toBeNull();
+    expect(tagShows(null, widths)).toBe("arrow");
   });
 
   it("are no higher than the lowest button", () => {
@@ -121,9 +127,11 @@ describe("tags of a column", () => {
     expect(columnTagHeight([box(0, 0, 750, 40), box(0, 44, 750, 18)])).toBe(18);
   });
 
-  it("show at least six letters of a longer name", () => {
+  it("show at least six letters of a longer name, spaces and commas not counted", () => {
+    // "The lo" has five.
+    expect(leastName("The long night")).toBe("The lon…");
     expect(leastName("Долгая ночь")).toBe("Долгая…");
-    expect(leastName("Roof, before dawn")).toBe("Roof, b…");
+    expect(leastName("Roof, before dawn")).toBe("Roof, be…");
     expect(leastName("Финал")).toBe("Финал");
     expect(leastName("Rooftop")).toBe("Rooftop");
   });
