@@ -2313,6 +2313,13 @@
           // Tests: a player from before `choice_text` does not answer it.
           if (data.op === "choice_text") {
             if (localStorage.getItem("vn-mock-old-choices") === "1") return;
+            // Tests: a machine too busy to answer in time; says which answers were asked about.
+            if (localStorage.getItem("vn-mock-busy-choices") === "1") {
+              const asked = JSON.parse(localStorage.getItem("vn-mock-busy-asked") || "{}");
+              asked[data.choice] = (asked[data.choice] || 0) + 1;
+              localStorage.setItem("vn-mock-busy-asked", JSON.stringify(asked));
+              return;
+            }
             window.parent.postMessage({ type: "vn-preview-visual-result", seq: data.seq, op: "choice_text", screen, state, revision, text: choiceMetrics(Number(data.choice), data.hide) }, "*");
             return;
           }

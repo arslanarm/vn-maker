@@ -40,6 +40,11 @@ const fonts = new StageFonts();
  * warning follows typing without flickering at every letter. */
 const FIT_DEBOUNCE_MS = 400;
 
+/** Pause before asking again about answers the player did not measure in time;
+ * twice as long after every attempt, up to the second. */
+const MEASURE_AGAIN_MS = 1000;
+const MEASURE_AGAIN_MAX_MS = 10_000;
+
 /** Answers asked about together; leaves room for the pointer's questions. */
 const MEASURED_AT_ONCE = 4;
 
@@ -54,9 +59,9 @@ export type AnswerButton = { index: number; place: number; rect: VisualRect; hid
  * being typed stay hidden: the question leaves `hide` out. An old template
  * answers nothing, so nothing is flagged. Returns how wide an answer's longest
  * row is, in the stage's pixels: undefined until the words now on it are
- * measured, null when this player can't tell. */
+ * measured, null when this player can't measure at all. */
 function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFrame): (button: AnswerButton) => number | null | undefined {
-  const [widths, setWidths] = useState<Record<string, number | null>>({});
+  const [widths, setWidths] = useState<Record<string, number>>({});
   const measures = useStage((state) => state.choiceText);
   const live = useStage((state) => state.mode === "live");
   const client = useStage((state) => (measures ? state.client : null));
@@ -74,28 +79,34 @@ function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFra
     }
     let cancelled = false;
     let crowded = false;
-    const measured: Record<string, number | null> = {};
-    const timer = window.setTimeout(() => {
-      void inParts(
-        buttons,
+    const known = new Map<AnswerButton, { width: number; fits: boolean }>();
+    const measure = async (pause: number) => {
+      const left = buttons.filter((button) => texts[button.index] !== undefined && !known.has(button));
+      await inParts(
+        left,
         MEASURED_AT_ONCE,
         async (button) => {
           const { index, place, rect } = button;
-          const text = texts[index];
-          if (text === undefined) return null;
-          const metrics = await measureAnswer(client, place, text, undefined);
-          crowded ||= metrics?.crowded === true;
-          measured[wordsKey(button)] = metrics?.rect ? Math.max(0, ...metrics.lines.map((line) => line.width)) * frame.scale : null;
-          return answerFits(metrics, (rect.w * frame.width) / frame.scale) ? null : index;
+          const metrics = await measureAnswer(client, place, texts[index]!, undefined);
+          if (!metrics) return;
+          crowded ||= metrics.crowded === true;
+          known.set(button, {
+            width: Math.max(0, ...metrics.lines.map((line) => line.width)) * frame.scale,
+            fits: answerFits(metrics, (rect.w * frame.width) / frame.scale),
+          });
         },
         () => cancelled,
-      ).then((found) => {
-        if (cancelled) return;
-        const unfit = found.filter((index): index is number => index !== null);
-        useStage.setState({ unfit: { choice: key, answers: unfit, crowded } });
-        setWidths(measured);
-      });
-    }, FIT_DEBOUNCE_MS);
+      );
+      if (cancelled) return;
+      const unfit = buttons.filter((button) => known.get(button)?.fits === false).map((button) => button.index);
+      useStage.setState({ unfit: { choice: key, answers: unfit, crowded } });
+      setWidths(Object.fromEntries(Array.from(known, ([button, { width }]) => [wordsKey(button), width])));
+      // A busy machine: the player did not answer in time. It still can.
+      if (left.some((button) => !known.has(button))) {
+        timer = window.setTimeout(() => void measure(Math.min(2 * pause, MEASURE_AGAIN_MAX_MS)), pause);
+      }
+    };
+    let timer = window.setTimeout(() => void measure(MEASURE_AGAIN_MS), FIT_DEBOUNCE_MS);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -106,7 +117,8 @@ function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFra
   useEffect(() => () => {
     if (useStage.getState().unfit?.choice === key) useStage.setState({ unfit: null });
   }, [key]);
-  return (button) => (measures ? widths[wordsKey(button)] : null);
+  // While the player's page is replaced nobody knows yet what the next one can.
+  return (button) => (live && !measures ? null : widths[wordsKey(button)]);
 }
 
 /** The widest tag beside a button, unless it says why the answer is hidden. */

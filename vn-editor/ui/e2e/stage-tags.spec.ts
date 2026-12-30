@@ -236,6 +236,44 @@ for (const lang of ["en", "ru"] as const) {
     }
   });
 
+  /** Notes every bare arrow that is ever on the stage. */
+  const watchArrows = (page: Page) => page.evaluate(() => {
+    const seen = ((window as unknown as { __arrows: string[] }).__arrows = [] as string[]);
+    const look = () => document.querySelectorAll(".stage-destination-button.arrow").forEach((node) => seen.push(node.getAttribute("aria-label") ?? ""));
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+    look();
+  });
+  const arrows = (page: Page) => page.evaluate(() => (window as unknown as { __arrows: string[] }).__arrows);
+
+  test(`${lang}: an answer not measured in time gets no arrow, and is measured again`, async ({ page }) => {
+    await page.addInitScript(() => {
+      if (localStorage.getItem("vn-mock-busy-choices") === null) localStorage.setItem("vn-mock-busy-choices", "1");
+    });
+    await open(page, lang, { css: column("0%", "0%", "20%"), answers: 3 });
+    await watchArrows(page);
+    await openChoice(page, 3);
+    // Asked again after an attempt without an answer.
+    await expect.poll(() => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem("vn-mock-busy-asked") ?? "{}") as Record<string, number>).filter((times) => times >= 2).length), { timeout: 20_000 }).toBe(3);
+    await expect(page.locator(".stage-destination-button")).toHaveCount(0);
+    await page.evaluate(() => localStorage.setItem("vn-mock-busy-choices", "0"));
+    for (const at of [0, 1, 2]) await expect(destination(page, at)).toContainText(`→ ${w.scene}`, { timeout: 15_000 });
+    expect(await arrows(page)).toEqual([]);
+  });
+
+  test(`${lang}: no arrows flash on long answers while the player's page is replaced`, async ({ page }) => {
+    await open(page, lang, { css: column("0%", "0%", "1%"), answers: 10, label: LONG[lang] });
+    await openChoice(page, 10);
+    await watchArrows(page);
+    await page.evaluate(() => {
+      const state = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
+      state.updateTheme({ ...state.snapshot.theme, choices: { ...state.snapshot.theme.choices, gap: 9 } });
+    });
+    await page.getByTestId("moment-0").click();
+    await openChoice(page, 10);
+    await expect(page.locator(".stage-destination-button")).toHaveCount(0);
+    expect(await arrows(page)).toEqual([]);
+  });
+
   test(`${lang}: only the answer being typed has no tag on its button`, async ({ page }) => {
     await open(page, lang, { css: column("0%", "0%", "20%"), answers: 3 });
     await openChoice(page, 3);
