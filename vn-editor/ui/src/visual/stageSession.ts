@@ -107,6 +107,8 @@ interface StageSession {
   /** The preview's player knows `keep_layer` (`sprite_layer`); null until one
    * has answered. Every preview has the same templates, so this stays. */
   keepsLayers: boolean | null;
+  /** Theme gates the previews' player is behind on (`olderPlayer`). */
+  themeGatesBehind: Record<string, number>;
   /** A camera chip: `aim` shows the whole picture with the frame on it,
    * `watch` shows the move from the scrub bar. */
   cameraView: "aim" | "watch";
@@ -144,6 +146,7 @@ export const useStage = create<StageSession>(() => ({
   sceneScrub: false,
   stillLeadIn: false,
   keepsLayers: null,
+  themeGatesBehind: {},
   cameraView: "aim",
   cameraDraft: null,
   shelfTab: "pictures",

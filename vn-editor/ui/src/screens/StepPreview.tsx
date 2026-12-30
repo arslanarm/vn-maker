@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { BannerSlotContext, StageNoteSlotContext } from "../components/BannerSlot";
+import { BannerSlotContext } from "../components/BannerSlot";
 import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import { t } from "../i18n";
@@ -24,6 +24,8 @@ import { useSceneExitSelected } from "../v2/stage";
 import { groupSceneMoments, showsExitChoice } from "../scene/moments";
 import { firstPicture, parseStageCapabilities } from "../visual/stageProtocol";
 import { withoutLayerMarks } from "../scene/layerMarks";
+import { learnPlayer, sentTheme } from "../visual/olderPlayer";
+import { OldTemplatesNote } from "../visual/OldTemplatesNote";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 import { momentForStep } from "../scene/moments";
 import { useStage } from "../visual/stageSession";
@@ -80,7 +82,6 @@ export function StepPreview({
   stepIndex: number;
 }) {
   const bannerSlot = useContext(BannerSlotContext);
-  const stageNoteSlot = useContext(StageNoteSlotContext);
   const snapshot = useEditor((state) => state.snapshot);
   const api = useEditor((state) => state.api);
   const infoMock = useEditor((state) => state.infoMock);
@@ -264,13 +265,14 @@ export function StepPreview({
    * bundle and menus cache its text). */
   function swapStage() {
     const slot = visibleSlotRef.current;
+    const theme = sentTheme(themeJson);
     frameFor(slot)?.contentWindow?.postMessage(
       {
         type: "swap_project",
         project_json: projectJson,
-        theme_json: themeJson,
+        theme_json: theme,
         screens_json: screensJson,
-        asset_credits_json: assetCreditsJson(projectJson, themeJson),
+        asset_credits_json: assetCreditsJson(projectJson, theme),
       },
       "*",
     );
@@ -576,6 +578,7 @@ export function StepPreview({
               screens_json: screensJson,
               generation: nextGeneration(),
             });
+            await learnPlayer(info);
             // Cancelled while it was built: the stage doesn't have this project
             // yet, so the next run has to send it.
             if (cancelled || generation.current !== seq) return;
@@ -803,9 +806,7 @@ export function StepPreview({
               {zoneNote}
             </p>
           ) : null}
-          {layersDiffer && (stageNoteSlot
-            ? createPortal(<LayersNote />, stageNoteSlot)
-            : <LayersNote />)}
+          <OldTemplatesNote layers={layersDiffer} projectJson={projectJson} themeJson={themeJson} />
           {error !== null && (bannerSlot
             ? createPortal(<PreviewErrorNotice error={error} testId="preview-error" />, bannerSlot)
             : <PreviewErrorNotice error={error} testId="preview-error" />)}
@@ -864,11 +865,6 @@ export function StepPreview({
       )}
     </section>
   );
-}
-
-/** The player templates are older than `keep_layer`: true as long as they are. */
-function LayersNote() {
-  return <p className="stage-warning" role="status" data-testid="preview-layers-note">{t("preview.oldTemplateLayers")}</p>;
 }
 
 /** The opened effect while its moment is on the stage; null once the author

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BannerSlotContext } from "../components/BannerSlot";
 import type { Theme } from "../api/types";
@@ -14,6 +14,8 @@ import { buildVisualQuery, VISUAL_QUERY_CAPABILITY } from "../visual/protocol";
 import { creditsEntryCount, creditsPartOfOwner, helpPreviewSection, helpSectionIndex, itemIndex, splashEntryIndex } from "../scene/helpRow";
 import { optionsTabCount, optionsTabIndex } from "../scene/optionsTabs";
 import { withoutLayerMarks } from "../scene/layerMarks";
+import { learnPlayer, sentTheme } from "../visual/olderPlayer";
+import { OldTemplatesNote } from "../visual/OldTemplatesNote";
 import { useStage } from "../visual/stageSession";
 import { parseStageCapabilities } from "../visual/stageProtocol";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
@@ -33,13 +35,16 @@ import {
   type PreviewScreenId,
 } from "./preview-intent";
 
-const swapMessage = ({ projectJson, themeJson, screensJson }: { projectJson: string; themeJson: string; screensJson: string }) => ({
-  type: "swap_project",
-  project_json: projectJson,
-  theme_json: themeJson,
-  screens_json: screensJson,
-  asset_credits_json: assetCreditsJson(projectJson, themeJson),
-});
+const swapMessage = ({ projectJson, themeJson, screensJson }: { projectJson: string; themeJson: string; screensJson: string }) => {
+  const theme = sentTheme(themeJson);
+  return {
+    type: "swap_project",
+    project_json: projectJson,
+    theme_json: theme,
+    screens_json: screensJson,
+    asset_credits_json: assetCreditsJson(projectJson, theme),
+  };
+};
 
 let screenGeneration = 0;
 function nextGeneration(): string {
@@ -142,7 +147,8 @@ export function ScreenPreview({
   // As in the scene preview: a player from before `keep_layer` would refuse it.
   const keepsLayers = useStage((state) => state.keepsLayers);
   const projectNow = snapshot?.project ?? null;
-  const projectJson = JSON.stringify(projectNow && keepsLayers === false ? withoutLayerMarks(projectNow) : projectNow);
+  const previewProject = useMemo(() => (projectNow && keepsLayers === false ? withoutLayerMarks(projectNow) : projectNow), [projectNow, keepsLayers]);
+  const projectJson = JSON.stringify(previewProject);
   const theme = tryOn ?? realTheme;
   const [stageRef, gameFrameStyle] = useGameFrame(theme, GAME_WINDOWS[gameWindow]);
   // What the player shows: the tried style, else the project's theme.
@@ -358,6 +364,7 @@ export function ScreenPreview({
             screens_json: screensJson,
             generation: nextGeneration(),
           });
+          await learnPlayer(info);
           if (cancelled || generation.current !== seq) return;
           const sep = info.url.includes("?") ? "&" : "?";
           loadedBase.current = base;
@@ -549,6 +556,7 @@ export function ScreenPreview({
           {t("preview.mockBadge")}
         </div>
       )}
+      <OldTemplatesNote layers={previewProject !== projectNow} projectJson={projectJson} themeJson={themeJson} />
       {error !== null && (bannerSlot
         ? createPortal(<PreviewErrorNotice error={error} className="error" testId="screen-preview-error" />, bannerSlot)
         : <PreviewErrorNotice error={error} className="error" testId="screen-preview-error" />)}
