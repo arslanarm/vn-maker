@@ -644,6 +644,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .visual-resize-handle { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 2px; background: #fff; border: 1px solid #3b82f6; pointer-events: auto; touch-action: none; }
 .visual-handle-nw, .visual-handle-se { cursor: nwse-resize; }
 .visual-handle-ne, .visual-handle-sw { cursor: nesw-resize; }
+.v2-shell .v2-stage .visual-drag-move.grab { outline-color: transparent !important; }
+.v2-shell .v2-stage .visual-drag-move.grab.dragged { outline-color: #c9a2ff !important; }
 .visual-handle-n, .visual-handle-s { cursor: ns-resize; }
 .visual-handle-e, .visual-handle-w { cursor: ew-resize; }
 .visual-snap-guide { position: absolute; pointer-events: none; background: #ff4fd8; }

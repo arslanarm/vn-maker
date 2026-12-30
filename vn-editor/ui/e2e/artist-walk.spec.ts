@@ -59,3 +59,50 @@ test("Enter, Alt+arrows and Esc work in the answers panel as its hint says (15)"
   await page.keyboard.press("Escape");
   await expect(field(0)).not.toBeFocused();
 });
+
+test("the quick menu is dragged at once, also with the dialogue box selected (8)", async ({ page }) => {
+  await openDemo(page);
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("strip-card-game").click();
+  const player = page.locator('iframe[title="player-preview"]');
+  await expect(player).toHaveAttribute("src", /screen=game/);
+  await expect(player).toHaveAttribute("data-preview-ready", "1");
+  const select = (id: string) => page.evaluate((next) => (window as any).__VN_EDITOR_STORE__.getState().setVisualSelectedId(next), id);
+  const selected = page.getByTestId("visual-outline-selected");
+  const theme = () => page.evaluate(() => {
+    const { quick_bar, dialogue } = (window as any).__VN_EDITOR_STORE__.getState().snapshot.theme;
+    return { bar: quick_bar?.positioning ?? null, box: dialogue?.box?.positioning ?? null };
+  });
+  const middle = async () => {
+    const box = (await page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-quick-button="auto"]').boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  await select("game.dialogue.box");
+  await expect(selected).toHaveAttribute("data-visual-element-id", "game.dialogue.box");
+  await expect(page.getByTestId("visual-grab")).toBeVisible();
+  const before = await theme();
+  // A click still selects the button under it.
+  let at = await middle();
+  await page.mouse.click(at.x, at.y);
+  await expect(selected).toHaveAttribute("data-visual-element-id", "game.quick.button.auto");
+  await select("game.dialogue.box");
+  await expect(selected).toHaveAttribute("data-visual-element-id", "game.dialogue.box");
+  // The arrows go on moving the selected box, not the bar.
+  at = await middle();
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 30, at.y - 60, { steps: 5 });
+  await page.mouse.up();
+  await expect(selected).toHaveAttribute("data-visual-element-id", "game.quick.inline");
+  const after = await theme();
+  expect(after.bar).not.toEqual(before.bar);
+  expect(after.box).toEqual(before.box);
+});
+
+test("the tutorial's Show me takes hold of the quick menu itself (8)", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("welcome-start-tutorial").click();
+  await page.getByTestId("tutorial-step-move_quick_bar").getByRole("button").first().click();
+  await page.getByTestId("tutorial-show-move_quick_bar").click();
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.inline");
+});
