@@ -4576,10 +4576,13 @@ thread_local! {
         RefCell::new(crate::ui_blocks::DeferredDrop::new());
 }
 
-/// Grab the current framebuffer and encode a small/large capped JPEG thumbnail.
+/// Everything drawn so far this frame, as GL gives it: rows bottom-up.
 fn capture_screen_image() -> Image {
-    let w = screen_width().round().max(1.0) as u32;
-    let h = screen_height().round().max(1.0) as u32;
+    // The whole framebuffer: on a dense screen it has more pixels than the
+    // layout's `screen_width()`/`screen_height()`.
+    let (w, h) = miniquad::window::screen_size();
+    let w = w.round().max(1.0) as u32;
+    let h = h.round().max(1.0) as u32;
     CAPTURE_RT.with(|cell| {
         let mut slot = cell.borrow_mut();
         let needs_new = slot.as_ref().is_none_or(|(sw, sh, _)| *sw != w || *sh != h);
@@ -4590,11 +4593,15 @@ fn capture_screen_image() -> Image {
             *slot = Some((w, h, render_target(w, h)));
         }
         let rt = &slot.as_ref().unwrap().2;
+        // Everything drawn so far is only queued: without the flush the grab
+        // copies the cleared screen, one flat colour.
+        unsafe { get_internal_gl().flush() };
         rt.texture.grab_screen();
         rt.texture.get_texture_data()
     })
 }
 
+/// Grab the current framebuffer and encode a small/large capped JPEG thumbnail.
 fn capture_thumbnail(size: Thumbnail) -> Option<Vec<u8>> {
     let large = match size {
         Thumbnail::Off => return None,

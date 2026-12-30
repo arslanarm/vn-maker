@@ -9,7 +9,8 @@
 # real pipeline.
 #
 # Linux: unpacks `<Game>-linux.tar.gz`, checks the 0755 mode, runs the player
-# `--headless` for both demo branches (on a non-Linux host the binary is only
+# `--headless` for both demo branches and in a window for the save pictures
+# (scripts/smoke-save-pictures.py; on a non-Linux host the binary is only
 # inspected). Windows: unpacks the zip and runs it natively or under Wine when
 # available. macOS: needs a manually built `dist/templates/macos/vn-player.app`
 # (CI no longer builds macOS templates); runs its binary on macOS, otherwise
@@ -294,6 +295,14 @@ if wants linux; then
     [ "$mode" = "755" ] || { echo "player is not 0755" >&2; exit 1; }
     if [ "$(uname -s)" = "Linux" ]; then
         run_headless "linux" "$GAME_DIR/$BASE"
+        # In a window: the pictures in the save slots and the S screenshot.
+        if command -v xvfb-run >/dev/null 2>&1 && python3 -c 'import Xlib, PIL' >/dev/null 2>&1; then
+            echo "==> run linux in a window: save pictures"
+            xvfb-run -a --server-args="-screen 0 1280x720x24" \
+                python3 scripts/smoke-save-pictures.py "$GAME_DIR/$BASE"
+        else
+            echo "SKIPPED: the save pictures check needs xvfb, python3-xlib and python3-pil"
+        fi
     else
         echo "not on Linux: skipping the Linux binary run (mode/structure checked)"
     fi
