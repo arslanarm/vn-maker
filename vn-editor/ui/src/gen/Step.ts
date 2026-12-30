@@ -16,7 +16,12 @@ export type Step = { "type": "background", id: string, asset: string, transition
 /**
  * Uniform size multiplier (1.0 = original 80% stage height).
  */
-scale?: number, transition?: Transition | null, move_transition?: Transition | null, expression_transition?: Transition | null, } | { "type": "hide", id: string, character: string, transition?: Transition | null, } | { "type": "line", id: string, speaker?: string | null, text: string, presentation?: LinePresentation, caption_style?: string | null, } | { "type": "music", id: string, 
+scale?: number, 
+/**
+ * A character already on the stage stays in their layer (format v11).
+ * Without it, or when they are not on the stage, they come to the front.
+ */
+keep_layer?: boolean, transition?: Transition | null, move_transition?: Transition | null, expression_transition?: Transition | null, } | { "type": "hide", id: string, character: string, transition?: Transition | null, } | { "type": "line", id: string, speaker?: string | null, text: string, presentation?: LinePresentation, caption_style?: string | null, } | { "type": "music", id: string, 
 /**
  * Canonical form always writes this key; `null` stops the music.
  */

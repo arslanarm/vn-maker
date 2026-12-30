@@ -34,8 +34,10 @@ pub use vn_core::bundle::{
 pub fn player_format_version(project_format: u32) -> u32 {
     match project_format {
         // v9 (variable names) and v10 (asset credits) add editor-only data
-        // that `player_facing_project` strips: the player still reads v8.
-        9 | 10 => 8,
+        // that `player_facing_project` strips. v11 (`keep_layer`) has its own
+        // gate, `sprite_layer_version`, asked for only when a step has the
+        // mark. So the player still reads v8.
+        9..=11 => 8,
         other => other,
     }
 }

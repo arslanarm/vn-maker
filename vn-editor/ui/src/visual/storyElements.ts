@@ -5,6 +5,7 @@ import type { Project } from "../gen/Project";
 import type { Step } from "../gen/Step";
 import { freshStepId, positionPoint } from "../scene/model";
 import { answerIndex } from "./stageChoices";
+import { mayStandBefore } from "../scene/mayStand";
 import { groupMoments, isWaitStep, momentForStep } from "../scene/moments";
 import { SPRITE_DEFAULT_SCALE, SPRITE_DEFAULT_Y } from "../scene/spriteLimits";
 import { characterForPicture, type PictureUse } from "./pictureUse";
@@ -193,7 +194,7 @@ function editInMoment<T extends Step>(
   stepIndex: number,
   matches: (step: Step) => step is T,
   patch: (step: T) => T,
-  added: (id: string, earlier: T | undefined) => T | null,
+  added: (id: string, earlier: T | undefined, at: number) => T | null,
 ): SceneEdit | null {
   const scene = project.scenes[sceneId];
   if (!scene) return null;
@@ -209,9 +210,9 @@ function editInMoment<T extends Step>(
   if (origin && from >= start) {
     steps = scene.steps.map((step, index) => (index === from ? patch(origin) : step));
   } else {
-    const step = added(freshStepId(scene), origin);
-    if (!step) return null;
     const at = setupEnd(scene.steps, moment);
+    const step = added(freshStepId(scene), origin, at);
+    if (!step) return null;
     steps = [...scene.steps.slice(0, at), step, ...scene.steps.slice(at)];
     nextIndex = at <= stepIndex && stepIndex < scene.steps.length ? stepIndex + 1 : at;
   }
@@ -251,12 +252,15 @@ export function placeCharacter(
     stepIndex,
     (step): step is ShowStep => step.type === "show" && step.character === character,
     withPlace,
-    (id, earlier) => {
+    (id, earlier, at) => {
       const step: ShowStep = { type: "show", id, character, expression, position: "center" };
       // The character moves the way it always moves: a custom move animation
       // carries over. Its entrance and expression change don't (the
       // character is already there, the expression is the same).
       if (earlier?.move_transition) step.move_transition = earlier.move_transition;
+      // Someone who may already be here changes where they stand among the
+      // others only when the author says so («Поверх остальных», #xnci4j2b).
+      if (mayStandBefore(project, sceneId, at, character)) step.keep_layer = true;
       return withPlace(step);
     },
   );

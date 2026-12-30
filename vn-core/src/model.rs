@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// Current on-disk format version. Bump it when `project.json` changes shape
 /// and add a migration step in [`crate::migrate`].
-pub const FORMAT_VERSION: u32 = 10;
+pub const FORMAT_VERSION: u32 = 11;
 
 /// A complete project: metadata plus characters and scenes keyed by id.
 ///
@@ -77,6 +77,22 @@ impl Project {
     /// Character with this id, if any.
     pub fn character(&self, id: &str) -> Option<&Character> {
         self.characters.get(id)
+    }
+
+    /// Whether a step keeps a character's layer (`keep_layer`): only then the
+    /// player has to know the mark (`sprite_layer_version`).
+    pub fn keeps_layers(&self) -> bool {
+        self.scenes.values().any(|scene| {
+            scene.steps.iter().any(|step| {
+                matches!(
+                    step,
+                    Step::Show {
+                        keep_layer: true,
+                        ..
+                    }
+                )
+            })
+        })
     }
 
     /// Scene with this id, if any.
@@ -337,6 +353,11 @@ pub enum Step {
             skip_serializing_if = "is_default_sprite_scale"
         )]
         scale: f64,
+        /// A character already on the stage stays in their layer (format v11).
+        /// Without it, or when they are not on the stage, they come to the front.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+        keep_layer: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         transition: Option<Transition>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

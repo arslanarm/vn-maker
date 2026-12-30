@@ -78,6 +78,11 @@ pub const SUPPORTED_EMPTY_SLOT_ALIGN_VERSION: u32 = 1;
 #[allow(dead_code)]
 pub const SUPPORTED_CHARACTER_PLACEMENT_VERSION: u32 = 1;
 
+/// Narrow gate for `show` steps that keep a character's layer (`keep_layer`).
+/// Required only when a step has the mark: an older player can't read it.
+#[allow(dead_code)]
+pub const SUPPORTED_SPRITE_LAYER_VERSION: u32 = 1;
+
 /// Narrow gate for the editor's scrub bar: the preview can show a moment's
 /// effects part-way (`vn-preview-scrub`). Preview-only: export never
 /// requires it; an older template shows the settled still instead.

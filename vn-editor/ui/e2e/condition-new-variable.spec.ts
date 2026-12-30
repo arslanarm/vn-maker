@@ -38,6 +38,11 @@ for (const lang of ["en", "ru"] as const) {
     // No variable yet: nothing to compare with.
     await expect(editor.locator(".condition-row select")).toHaveCount(1);
     await expect(editor.locator(".condition-row input")).toHaveCount(0);
+    // WebKitGTK draws no "…" in a native list box: this one has its own look.
+    const list = editor.locator(".variable-select > select");
+    await expect(list).toHaveCSS("appearance", "none");
+    await expect(list).toHaveCSS("text-overflow", "ellipsis");
+    await expect(list).toHaveCSS("background-image", /^url/);
     await expect(editor.getByRole("radio")).toHaveCount(0);
 
     await editor.getByRole("button", { name: words.create, exact: true }).click();

@@ -15,6 +15,7 @@ import type { Theme } from "../api/types";
 import { formatCondition } from "../graph/condition";
 import { variableLabel } from "../variables/variables";
 import { t, tp, type MessageKey } from "../i18n";
+import { mayStandBefore } from "./mayStand";
 import { clampSpriteY, SPRITE_DEFAULT_Y, SPRITE_X_MAX, SPRITE_X_MIN } from "./spriteLimits";
 
 export type Value = boolean | number | string;
@@ -218,6 +219,7 @@ export function createStep(
           ? Object.keys(project.characters[firstCharacter]?.expressions ?? {})[0] ?? "neutral"
           : "neutral",
         position: "center",
+        ...(mayStandBefore(project, scene.id, at, firstCharacter) ? { keep_layer: true } : {}),
       };
     case "hide":
       return { type, id, character: firstCharacter };

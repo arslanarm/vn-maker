@@ -1,0 +1,8 @@
+{
+  "id": "mira",
+  "display_name": "Mira",
+  "expressions": {
+    "neutral": "assets/images/mira_neutral.png",
+    "smile": "assets/images/mira_smile.png"
+  }
+}

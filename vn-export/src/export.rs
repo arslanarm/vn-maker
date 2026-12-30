@@ -64,6 +64,9 @@ pub struct TemplateMeta {
     /// Narrow gate for character free placement (position `y`) and `scale`.
     #[serde(default)]
     pub character_placement_version: u32,
+    /// Narrow gate for `show` steps that keep a character's layer.
+    #[serde(default)]
+    pub sprite_layer_version: u32,
     /// Narrow gate for caption typography (outline, shadow, align, spacing).
     #[serde(default)]
     pub caption_styling_version: u32,
@@ -134,6 +137,7 @@ impl TemplateMeta {
             player_fonts_version: SUPPORTED_PLAYER_FONTS_VERSION,
             placement_version: SUPPORTED_PLACEMENT_VERSION,
             character_placement_version: SUPPORTED_CHARACTER_PLACEMENT_VERSION,
+            sprite_layer_version: SUPPORTED_SPRITE_LAYER_VERSION,
             caption_styling_version: SUPPORTED_CAPTION_STYLING_VERSION,
             drawn_details_version: SUPPORTED_DRAWN_DETAILS_VERSION,
             hotspot_styling_version: SUPPORTED_HOTSPOT_STYLING_VERSION,
@@ -252,6 +256,9 @@ pub enum ExportError {
         target: ExportTarget,
         path: PathBuf,
         message: String,
+        /// The player only lacks the layers the project keeps (`keep_layer`):
+        /// the editor says so in the words of its preview.
+        layers: bool,
     },
 }
 
@@ -262,6 +269,7 @@ impl ExportError {
             ExportError::Validation { .. } => "export.validation",
             ExportError::MissingTemplate { .. } => "export.missing_templates",
             ExportError::Io { .. } | ExportError::Archive { .. } => "export.write",
+            ExportError::OutdatedTemplate { layers: true, .. } => "export.outdated_template_layers",
             ExportError::OutdatedTemplate { .. } => "export.outdated_template",
             ExportError::Project(error) => match error {
                 vn_core::FormatError::MissingProject => "format.missing_project",
@@ -307,9 +315,10 @@ impl ExportError {
                 target,
                 path,
                 message,
+                ..
             } => {
                 let raw = format!("{} ({}): {}", self, path.display(), message);
-                AppError::new("export.outdated_template", raw.clone())
+                AppError::new(self.code(), raw.clone())
                     .with_target(FixTarget::export_target(
                         target.as_str(),
                         Some(template_action()),
@@ -744,6 +753,11 @@ pub fn export(
     } else {
         0
     };
+    let sprite_layer_version = if project.keeps_layers() {
+        SUPPORTED_SPRITE_LAYER_VERSION
+    } else {
+        0
+    };
     let hotspots_version = if project.scenes.values().any(|scene| {
         scene
             .steps
@@ -766,6 +780,7 @@ pub fn export(
         player_fonts_version,
         placement_version,
         character_placement_version,
+        sprite_layer_version,
         caption_styling_version,
         drawn_details_version,
         hotspot_styling_version,
@@ -1354,6 +1369,7 @@ pub fn check_template(
     project_player_fonts: u32,
     project_placement: u32,
     project_character_placement: u32,
+    project_sprite_layer: u32,
     project_caption_styling: u32,
     project_drawn_details: u32,
     project_hotspot_styling: u32,
@@ -1367,6 +1383,7 @@ pub fn check_template(
 ) -> Result<(), ExportError> {
     let template_dir = templates_dir.join(target.as_str());
     let path = template_dir.join(TEMPLATE_META_FILE);
+    let mut layers = false;
     let message = match fs::read_to_string(&path) {
         Ok(text) => match serde_json::from_str::<TemplateMeta>(&text) {
             Ok(meta) if meta.format_version < project_format => Some(format!(
@@ -1406,6 +1423,13 @@ pub fn check_template(
                     "it supports character placement v{} but the project uses character placement v{}; player {}",
                     meta.character_placement_version,
                     project_character_placement,
+                    meta.player_version
+                ))
+            }
+            Ok(meta) if meta.sprite_layer_version < project_sprite_layer => {
+                layers = true;
+                Some(format!(
+                    "it brings a character to the front when their emotion, place or size changes (the project keeps them in their layer); player {}",
                     meta.player_version
                 ))
             }
@@ -1472,6 +1496,7 @@ pub fn check_template(
             target,
             path,
             message,
+            layers,
         }),
         None => Ok(()),
     }
@@ -2581,6 +2606,7 @@ mod app_error_tests {
             target: ExportTarget::Linux,
             path: PathBuf::from("/tmp/templates/linux/template.json"),
             message: "it supports format v7 but the project is v8; player 0.1.0".into(),
+            layers: false,
         };
         let app = outdated.to_app_error();
         assert_eq!(app.code, "export.outdated_template");

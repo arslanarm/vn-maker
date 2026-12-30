@@ -68,6 +68,7 @@ The same settings are in the panel under **Place and size** (Место и ра�
 | **Place** (Место) | Exact numbers, measured at the feet, in percent of the stage. Across: 0 is the left edge, 100 the right edge; it goes from −50 to 150. Down: 0 is the top, 100 the bottom; it goes to 300. |
 | **Size** (Размер) | From 10 to 300%. 100% is the usual height: four fifths of the stage. |
 | **Usual place** (Обычное место) | Puts the character back in the middle at the usual size. |
+| **In front of the others** (Поверх остальных) | Whether the character comes to the front at this moment. See [Who stands in front](#who-stands-in-front). |
 
 While you drag, the character sticks to the usual places. Hold **Alt** to switch
 that off, or press **Esc** to put them back. The arrow keys move them by 1 pixel,
@@ -120,6 +121,30 @@ change** (Смена эмоции) work the same way. See
 A character who is not on the stage yet does not slide in from their last place:
 they come in with their **Entrance** (Появление).
 
+## Who stands in front
+
+Characters stand in layers, and one can cover another. A character who comes onto
+the stage is in front of those already there.
+
+When you change the expression, the place or the size of a character in a later
+moment, they stay in their layer: someone at the back does not jump forward because
+they smiled. To bring them forward:
+
+1. Click the card of the moment, then the character on the stage.
+2. Under **Place and size** (Место и размер), tick **In front of the others**
+   (Поверх остальных).
+
+From this moment on they cover the others. You can tick it without changing
+anything else about the character. Untick it, and they keep their layer.
+
+The setting is there only when the character may already be on the stage at this
+moment, by at least one path through the story. Someone who comes in is always in
+front.
+
+Changes made before the editor had this setting work as they did: there the
+character comes to the front, and the setting is ticked. Untick it if you don't
+want that.
+
 ## Talk animation
 
 A character can move their lips while their line is showing. Each expression has
@@ -137,3 +162,8 @@ its own animation:
 The editor builds games from player templates that come with it. An old set can't
 place characters freely or change their size, so the export stops and says
 "Templates are outdated". Install the current editor and export again.
+
+Templates from before **In front of the others** (Поверх остальных) can't keep a
+character in their layer. If your game needs that, the export stops and says so, and
+a note above the preview says that characters come to the front there. Your project
+does not change: with newer templates the layers are right again.
