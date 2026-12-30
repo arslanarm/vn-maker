@@ -20,6 +20,9 @@ export interface DragGestureOptions {
   others: Rect[];
   iframeRef: RefObject<HTMLIFrameElement>;
   clickThrough?: boolean;
+  /** Off for an element that is dragged without being selected: the arrow keys
+   * move the selected one. */
+  keys?: boolean;
   onDraft?: (patches: ThemePatch[] | null) => void;
   /** Just before a finished drag is written to the theme. */
   onCommit?: (patches: ThemePatch[]) => void;
@@ -43,7 +46,7 @@ interface Gesture {
 
 /** Pointer drag/resize + keyboard nudge controller for the selected element. */
 export function useDragGesture(options: DragGestureOptions) {
-  const { active, paused = false, element, hit, layout, others, iframeRef, onDraft, onCommit, onGuides, clickThrough = false } = options;
+  const { active, paused = false, element, hit, layout, others, iframeRef, onDraft, onCommit, onGuides, clickThrough = false, keys = true } = options;
   const layoutPx = useMemo<VisualLayout | null>(() => {
     if (!layout) return null;
     return {
@@ -193,7 +196,7 @@ export function useDragGesture(options: DragGestureOptions) {
   // new frames, and steps in a row are one undo step.
   const now = useRef({ paused, element, hit, layoutPx, canMove });
   now.current = { paused, element, hit, layoutPx, canMove };
-  const listens = active && Boolean(element && hit && layoutPx) && (canMove || canResize);
+  const listens = keys && active && Boolean(element && hit && layoutPx) && (canMove || canResize);
   const elementId = element?.id;
   useEffect(() => {
     if (!listens) return;

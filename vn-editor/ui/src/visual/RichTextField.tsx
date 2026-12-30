@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import { useEditor } from "../store";
 import { FormatControls, type FormatEdit } from "./StageFormat";
@@ -23,6 +23,8 @@ export function RichTextField({
   caret = null,
   onCaretConsumed,
   onClose,
+  onEnter,
+  onMove,
   onActive,
 }: {
   source: string;
@@ -40,6 +42,9 @@ export function RichTextField({
   caret?: number | null;
   onCaretConsumed?: () => void;
   onClose?: () => void;
+  /** One row of a list: Enter goes on to the next, Alt+arrows move this one. */
+  onEnter?: () => void;
+  onMove?: (by: number) => void;
   onActive?: () => void;
 }) {
   const parsed = parseLine(source);
@@ -49,7 +54,9 @@ export function RichTextField({
   const [selection, setSelection] = useState<[number, number]>([0, 0]);
   const fieldRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
 
-  useEffect(() => {
+  // Before the next key: a letter typed right after an answer moved here would
+  // otherwise be added to the words that stood here, and replace the new ones.
+  useLayoutEffect(() => {
     if (source === writtenRef.current) return;
     const next = parseLine(source);
     writtenRef.current = source;
@@ -141,6 +148,12 @@ export function RichTextField({
     if (event.key === "Escape" && onClose) {
       event.preventDefault();
       onClose();
+    } else if (event.key === "Enter" && onEnter) {
+      event.preventDefault();
+      onEnter();
+    } else if (onMove && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      event.preventDefault();
+      onMove(event.key === "ArrowUp" ? -1 : 1);
     }
   };
   const state = doc

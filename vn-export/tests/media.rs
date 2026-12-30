@@ -360,3 +360,21 @@ fn demo_bundle_font_covers_all_project_text() {
         );
     }
 }
+
+/// The frame of the examples' dialogue box shows the box colour in its whole
+/// middle: a round hole became a ragged oval once stretched (#7auctwe3).
+#[test]
+fn the_examples_box_frame_is_clear_in_its_whole_middle() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples");
+    for project in ["demo", "tutorial/en", "tutorial/ru"] {
+        let path = root.join(project).join("assets/images/theme_panel.png");
+        let picture = image::open(&path).unwrap().to_rgba8();
+        assert_eq!(picture.dimensions(), (384, 384), "{project}");
+        // Its slice margins are 24 units of 4 pixels.
+        for (x, y, pixel) in picture.enumerate_pixels() {
+            if (96..288).contains(&x) && (96..288).contains(&y) {
+                assert_eq!(pixel[3], 0, "{project} at {x},{y}");
+            }
+        }
+    }
+}

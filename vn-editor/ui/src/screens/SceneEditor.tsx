@@ -687,6 +687,7 @@ export function StepForm({ project, scene, step, assets, theme, onChange, fieldP
               }
             />
           </label>
+          {step.variable === "" && <p className="stage-format-hint" data-testid="set-variable-hint">{t("scene.variableUnset")}</p>}
           <ValueField
             field="value"
             variables={variables}

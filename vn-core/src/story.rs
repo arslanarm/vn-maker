@@ -664,6 +664,9 @@ pub struct Story<'a> {
     /// Preview replays only: no jump in this scene before this step fires, so
     /// the replay stays in the scene up to a selected step.
     held_jumps: Option<(String, usize)>,
+    /// Preview replays only: the jump at this step stops the replay when it
+    /// leads back to its own scene, instead of running the scene in a circle.
+    stops_at_own_jump: Option<usize>,
     /// Editor stills only: the choice at this step of this scene offers every
     /// answer, whatever their conditions say (see [`editing_state_from`]).
     all_answers_at: Option<(String, usize)>,
@@ -711,6 +714,7 @@ impl<'a> Story<'a> {
             history_pos: None,
             history_limit: DEFAULT_HISTORY_LIMIT,
             held_jumps: None,
+            stops_at_own_jump: None,
             all_answers_at: None,
             state: StoryState {
                 scene: scene_id,
@@ -748,6 +752,7 @@ impl<'a> Story<'a> {
             history_pos: None,
             history_limit: DEFAULT_HISTORY_LIMIT,
             held_jumps: None,
+            stops_at_own_jump: None,
             all_answers_at: None,
         })
     }
@@ -768,6 +773,7 @@ impl<'a> Story<'a> {
             history_pos: self.history_pos,
             history_limit: self.history_limit,
             held_jumps: self.held_jumps.clone(),
+            stops_at_own_jump: self.stops_at_own_jump,
             all_answers_at: self.all_answers_at.clone(),
         })
     }
@@ -1214,6 +1220,9 @@ impl<'a> Story<'a> {
                                 evaluate_condition(&self.state.variables, condition)
                             })
                         {
+                            if self.stops_at_own_jump == Some(index) && *to == self.state.scene {
+                                return Event::End;
+                            }
                             transitions += 1;
                             if transitions > MAX_TRANSITIONS_PER_ADVANCE {
                                 return self.end_stuck();
@@ -3175,6 +3184,7 @@ fn replay_to(
     if let Some(start) = start {
         story.state.visual = start.clone();
     }
+    story.stops_at_own_jump = Some(step_index);
     if stay {
         story.held_jumps = Some((scene_id.to_string(), step_index));
     }
