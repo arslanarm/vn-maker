@@ -342,6 +342,8 @@ export const en = {
     "Changing the type of \"{id}\" will affect {references}. Continue?",
   "project.deleteConfirm":
     "\"{id}\" is used by {references}. Delete it anyway? Problems will show the broken references.",
+  "project.changeTypeAction": "Change type",
+  "project.deleteAction": "Delete variable",
   "project.dragReorder": "Drag to reorder",
   "project.variableName": "Variable name {id}",
   "project.variableDisplayName": "Variable display name {id}",
@@ -1445,6 +1447,7 @@ export const en = {
   "screens.extra.achievements": "Achievements",
   "screens.extra.credits": "Credits",
   "screens.emptyExtras": "All Extras collections are empty, so Extras is hidden in the game.",
+  "screens.deleteAchievementAction": "Delete achievement",
   "screens.deleteAchievementConfirm": "Delete this achievement?",
   "design.moveUp": "Move up",
   "design.moveDown": "Move down",
@@ -2312,6 +2315,8 @@ export const ru: Record<MessageKey, string> = {
     "Смена типа переменной «{id}» повлияет на {references}. Продолжить?",
   "project.deleteConfirm":
     "Переменная «{id}» используется: {references}. Удалить её? В «Проблемах» появятся сломанные ссылки.",
+  "project.changeTypeAction": "Сменить тип",
+  "project.deleteAction": "Удалить переменную",
   "project.dragReorder": "Перетащите, чтобы изменить порядок",
   "project.variableName": "Имя переменной {id}",
   "project.variableDisplayName": "Отображаемое имя переменной {id}",
@@ -3417,6 +3422,7 @@ export const ru: Record<MessageKey, string> = {
   "screens.extra.achievements": "Достижения",
   "screens.extra.credits": "Титры",
   "screens.emptyExtras": "Все разделы «Дополнительно» пусты, поэтому в игре он скрыт.",
+  "screens.deleteAchievementAction": "Удалить достижение",
   "screens.deleteAchievementConfirm": "Удалить это достижение?",
   "design.moveUp": "Выше",
   "design.moveDown": "Ниже",

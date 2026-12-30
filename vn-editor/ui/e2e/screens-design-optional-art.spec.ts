@@ -30,8 +30,8 @@ test("Screens Design optional hotspot and ADV art settings appear on a clean the
   await page.getByRole("button", { name: "Screens", exact: true }).click();
   await expect(page.getByTestId("v2-empty-design")).toBeVisible();
   await page.getByTestId("open-all-settings").click();
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByTestId("reset-all-theme").click();
+  await page.getByTestId("confirm-accept").click();
 
   // Every optional art setting is reachable on a clean theme (nothing set).
   for (const path of OPTIONAL_ART) {

@@ -12,6 +12,7 @@ import {
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
+import { askConfirm } from "../confirm";
 import { getLocale, t, tp } from "../i18n";
 import type { Variable } from "../gen/Variable";
 import type { VariableKind } from "../gen/VariableKind";
@@ -110,26 +111,29 @@ export function ProjectScreen() {
     }));
   }
 
-  function changeKind(variable: Variable, kind: VariableKind) {
+  async function changeKind(variable: Variable, kind: VariableKind) {
     const references = countVariableReferences(project, variable.id);
     if (
       references > 0 &&
-      !window.confirm(
-        t("project.changeTypeConfirm", { id: variable.id, references: tp("scene.referenceCount", references) }),
-      )
+      !(await askConfirm({
+        message: t("project.changeTypeConfirm", { id: variable.id, references: tp("scene.referenceCount", references) }),
+        action: t("project.changeTypeAction"),
+      }))
     ) {
       return;
     }
     retypeVariable(variable.id, kind);
   }
 
-  function remove(variable: Variable) {
+  async function remove(variable: Variable) {
     const references = countVariableReferences(project, variable.id);
     if (
       references > 0 &&
-      !window.confirm(
-        t("project.deleteConfirm", { id: variable.id, references: tp("scene.referenceCount", references) }),
-      )
+      !(await askConfirm({
+        message: t("project.deleteConfirm", { id: variable.id, references: tp("scene.referenceCount", references) }),
+        action: t("project.deleteAction"),
+        danger: true,
+      }))
     ) {
       return;
     }
@@ -250,14 +254,14 @@ export function ProjectScreen() {
                       variable={variable}
                       onName={(next) => setVariableName(variable.id, next)}
                       onRename={(next) => rename(variable, next)}
-                      onKind={(kind) => changeKind(variable, kind)}
+                      onKind={(kind) => void changeKind(variable, kind)}
                       onDefault={(value) =>
                         setVariableDefault(
                           variable.id,
                           variable.kind === "int" ? coerceValue("int", String(value)) : value,
                         )
                       }
-                      onRemove={() => remove(variable)}
+                      onRemove={() => void remove(variable)}
                       focusName={variable.id === focusNew}
                       onFocused={() => setFocusNew(null)}
                     />

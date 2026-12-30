@@ -544,14 +544,13 @@ test("Reset all lives in All settings and asks before discarding the look", asyn
   const reset = page.getByTestId("reset-all-theme");
   await expect(reset).toBeVisible();
   await expect(reset).toContainText("Reset all");
-  page.once("dialog", async (dialog) => {
-    expect(dialog.message()).toContain("Reset everything to the original look?");
-    await dialog.dismiss();
-  });
   await reset.click();
+  await expect(page.getByTestId("confirm-dialog")).toContainText("Reset everything to the original look?");
+  await page.getByTestId("confirm-cancel").click();
+  await expect(page.getByTestId("confirm-dialog")).toHaveCount(0);
   await expect.poll(async () => (await theme(page)).dialogue?.box?.color).toBe("#2a1420");
-  page.once("dialog", (dialog) => dialog.accept());
   await reset.click();
+  await page.getByTestId("confirm-accept").click();
   await expect.poll(async () => (await theme(page)).dialogue?.box?.color).not.toBe("#2a1420");
 });
 
