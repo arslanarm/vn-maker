@@ -18,20 +18,6 @@
     }
   },
   {
-    "severity": "warning",
-    "kind": "unrenderable_characters",
-    "field": "characters/anna.display_name",
-    "message": "The project uses characters the game font can't show: \"A\", \"n\", \"a\". Add a different font or change the text.",
-    "params": {
-      "chars": "\"A\", \"n\", \"a\"",
-      "field": "characters/anna.display_name"
-    },
-    "target": {
-      "kind": "project_field",
-      "field": "characters/anna.display_name"
-    }
-  },
-  {
     "severity": "error",
     "kind": "invalid_asset_path",
     "field": "characters/anna.expressions.bad",
@@ -77,20 +63,6 @@
     "target": {
       "kind": "project_field",
       "field": "game_id"
-    }
-  },
-  {
-    "severity": "warning",
-    "kind": "unrenderable_characters",
-    "field": "title",
-    "message": "The project uses characters the game font can't show: \"T\", \"e\", \"s\", \"t\". Add a different font or change the text.",
-    "params": {
-      "chars": "\"T\", \"e\", \"s\", \"t\"",
-      "field": "title"
-    },
-    "target": {
-      "kind": "project_field",
-      "field": "title"
     }
   },
   {
@@ -240,28 +212,6 @@
     }
   },
   {
-    "severity": "warning",
-    "kind": "unrenderable_characters",
-    "scene": "loop",
-    "step": 1,
-    "field": "text",
-    "message": "Scene \"Петля\" uses characters the game font can't show: \"n\", \"e\", \"v\", \"r\". Add a different font or change the text.",
-    "params": {
-      "chars": "\"n\", \"e\", \"v\", \"r\"",
-      "field": "text",
-      "scene": "loop",
-      "scene_title": "Петля",
-      "step": "2"
-    },
-    "target": {
-      "kind": "story_field",
-      "sceneId": "loop",
-      "stepId": "never",
-      "stepIndex": 1,
-      "field": "text"
-    }
-  },
-  {
     "severity": "error",
     "kind": "type_mismatch",
     "reason": "value",
@@ -318,24 +268,6 @@
     "target": {
       "kind": "story_scene",
       "sceneId": "loop"
-    }
-  },
-  {
-    "severity": "warning",
-    "kind": "unrenderable_characters",
-    "scene": "loop",
-    "field": "title",
-    "message": "Scene \"Петля\" uses characters the game font can't show: \"П\", \"е\", \"т\", \"л\", \"я\". Add a different font or change the text.",
-    "params": {
-      "chars": "\"П\", \"е\", \"т\", \"л\", \"я\"",
-      "field": "title",
-      "scene": "loop",
-      "scene_title": "Петля"
-    },
-    "target": {
-      "kind": "story_field",
-      "sceneId": "loop",
-      "field": "title"
     }
   },
   {
@@ -522,28 +454,6 @@
       "stepId": "s6",
       "stepIndex": 6,
       "field": "steps"
-    }
-  },
-  {
-    "severity": "warning",
-    "kind": "unrenderable_characters",
-    "scene": "start",
-    "step": 6,
-    "field": "text",
-    "message": "Scene \"Утро\" uses characters the game font can't show: \"П\", \"р\", \"и\", \"в\", \"е\", \"т\". Add a different font or change the text.",
-    "params": {
-      "chars": "\"П\", \"р\", \"и\", \"в\", \"е\", \"т\"",
-      "field": "text",
-      "scene": "start",
-      "scene_title": "Утро",
-      "step": "7"
-    },
-    "target": {
-      "kind": "story_field",
-      "sceneId": "start",
-      "stepId": "s6",
-      "stepIndex": 6,
-      "field": "text"
     }
   },
   {
@@ -784,12 +694,88 @@
   {
     "severity": "warning",
     "kind": "unrenderable_characters",
+    "field": "title",
+    "message": "The ui font can't show T e s t (title). Replace the character or choose another font.",
+    "params": {
+      "chars": "T e s t",
+      "field": "title",
+      "role": "ui"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "title"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "unrenderable_characters",
+    "field": "characters/anna.display_name",
+    "message": "The name font can't show A n a (characters/anna.display_name). Replace the character or choose another font.",
+    "params": {
+      "character": "anna",
+      "character_name": "Anna",
+      "chars": "A n a",
+      "field": "characters/anna.display_name",
+      "role": "name"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "characters/anna.display_name"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "unrenderable_characters",
+    "scene": "loop",
+    "field": "title",
+    "message": "The ui font can't show П е т л я (scene \"Петля\"). Replace the character or choose another font.",
+    "params": {
+      "chars": "П е т л я",
+      "field": "title",
+      "role": "ui",
+      "scene": "loop",
+      "scene_title": "Петля"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "loop",
+      "field": "title"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "unrenderable_characters",
+    "scene": "loop",
+    "step": 1,
+    "field": "text",
+    "message": "The dialogue font can't show n e v r (scene \"Петля\", line 1). Replace the character or choose another font.",
+    "params": {
+      "chars": "n e v r",
+      "field": "text",
+      "line_number": "1",
+      "role": "dialogue",
+      "scene": "loop",
+      "scene_title": "Петля",
+      "step": "2"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "loop",
+      "stepId": "never",
+      "stepIndex": 1,
+      "field": "text"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "unrenderable_characters",
     "scene": "start",
     "field": "title",
-    "message": "Scene \"Утро\" uses characters the game font can't show: \"У\", \"т\", \"р\", \"о\". Add a different font or change the text.",
+    "message": "The ui font can't show У т р о (scene \"Утро\"). Replace the character or choose another font.",
     "params": {
-      "chars": "\"У\", \"т\", \"р\", \"о\"",
+      "chars": "У т р о",
       "field": "title",
+      "role": "ui",
       "scene": "start",
       "scene_title": "Утро"
     },
@@ -797,6 +783,54 @@
       "kind": "story_field",
       "sceneId": "start",
       "field": "title"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "unrenderable_characters",
+    "scene": "start",
+    "step": 6,
+    "field": "text",
+    "message": "The dialogue font can't show П р и в е and 1 more (scene \"Утро\", line 1). Replace the character or choose another font.",
+    "params": {
+      "chars": "П р и в е",
+      "field": "text",
+      "line_number": "1",
+      "more": "1",
+      "role": "dialogue",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "7"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s6",
+      "stepIndex": 6,
+      "field": "text"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "unrenderable_characters",
+    "scene": "start",
+    "step": 8,
+    "field": "options[0].label",
+    "message": "The dialogue font can't show o n l y (scene \"Утро\"). Replace the character or choose another font.",
+    "params": {
+      "chars": "o n l y",
+      "field": "options[0].label",
+      "role": "dialogue",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "9"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s8",
+      "stepIndex": 8,
+      "field": "options[0].label"
     }
   },
   {

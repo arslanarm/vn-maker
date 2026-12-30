@@ -14,6 +14,7 @@ pub mod notices;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use vn_core::letters::{GameLetters, LetterReport, LetterSet};
 use vn_core::model::{Exit, Project, Step};
 
 pub use animations::{animation_frame_png, animation_info};
@@ -24,7 +25,7 @@ pub use export::{
 pub use font::{coverable_codepoints, UI_TEXT};
 pub use vn_core::bundle::{
     Bundle, BundleEntry, BundleError, BundleManifest, BUNDLE_VERSION, FONT_LICENSE_PATH, FONT_PATH,
-    MANIFEST_PATH,
+    MANIFEST_PATH, SECOND_FONT_LICENSE_PATH, SECOND_FONT_PATH,
 };
 
 /// Map an editor project format to the minimum player format required by its
@@ -77,6 +78,14 @@ pub const PLACEHOLDER_FONT_PATH: &str = "vn-player/assets/font/NotoSansCJKsc-sub
 /// Licence text for [`PLACEHOLDER_FONT_PATH`].
 pub const PLACEHOLDER_LICENSE_PATH: &str = "vn-player/assets/font/OFL.txt";
 
+/// Pinned Noto Sans, the second font: letters the game's own fonts lack (also
+/// cached by `scripts/fetch-font.sh`).
+pub const SECOND_FONT_SOURCE_PATH: &str = "assets-cache/fonts/NotoSans-Regular.ttf";
+/// SIL OFL 1.1 text for [`SECOND_FONT_SOURCE_PATH`].
+pub const SECOND_FONT_SOURCE_LICENSE_PATH: &str = "assets-cache/fonts/NotoSans-LICENSE";
+/// The font built into the player: it draws a game that ships no font.
+const PLAYER_FONT: &[u8] = include_bytes!("../../vn-player/assets/font/NotoSansCJKsc-subset.otf");
+
 /// Where the subset font input came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FontSource {
@@ -94,27 +103,120 @@ pub fn export_root() -> std::path::PathBuf {
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
 }
 
-/// Pick the font the exporter should subset under `base`: the cached full font
-/// when available, else the committed placeholder. `None` if neither exists.
-///
-/// Callers pass their repo root (the CLI/e2e use [`export_root`]; the editor in
-/// wave 5 will pass its own path or explicit font bytes).
-pub fn discover_font_paths(base: impl AsRef<Path>) -> Option<(FontSource, PathBuf, PathBuf)> {
+/// The font files an export takes letters from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FontFiles {
+    pub source: FontSource,
+    pub font: PathBuf,
+    pub license: PathBuf,
+    /// The second font and its licence, when they are there.
+    pub second: Option<(PathBuf, PathBuf)>,
+}
+
+/// The contents of [`FontFiles`].
+#[derive(Clone, Debug, Default)]
+pub struct FontBytes {
+    pub font: Option<Vec<u8>>,
+    pub license: Option<Vec<u8>>,
+    pub second: Option<Vec<u8>>,
+    pub second_license: Option<Vec<u8>>,
+}
+
+impl FontFiles {
+    /// The full fonts in `dir`, laid out as `scripts/fetch-font.sh` caches them
+    /// (an installed editor carries a copy). `None` without the main font.
+    pub fn in_dir(dir: &Path) -> Option<FontFiles> {
+        let pair = |font: &str, license: &str| {
+            let name = |path: &str| dir.join(path.rsplit('/').next().unwrap_or(path));
+            let (font, license) = (name(font), name(license));
+            (font.is_file() && license.is_file()).then_some((font, license))
+        };
+        let (font, license) = pair(FULL_FONT_PATH, FULL_FONT_LICENSE_PATH)?;
+        Some(FontFiles {
+            source: FontSource::Full,
+            font,
+            license,
+            second: pair(SECOND_FONT_SOURCE_PATH, SECOND_FONT_SOURCE_LICENSE_PATH),
+        })
+    }
+
+    /// Read every file; the error names the one that can't be read.
+    pub fn read(&self) -> Result<FontBytes, (PathBuf, std::io::Error)> {
+        let read = |path: &Path| std::fs::read(path).map_err(|error| (path.to_path_buf(), error));
+        let (second, second_license) = match &self.second {
+            Some((font, license)) => (Some(read(font)?), Some(read(license)?)),
+            None => (None, None),
+        };
+        Ok(FontBytes {
+            font: Some(read(&self.font)?),
+            license: Some(read(&self.license)?),
+            second,
+            second_license,
+        })
+    }
+}
+
+/// Pick the fonts the exporter should subset under `base`: the cached full
+/// fonts when available, else the committed placeholder. `None` if neither
+/// exists.
+pub fn discover_fonts(base: impl AsRef<Path>) -> Option<FontFiles> {
     let base = base.as_ref();
-    let full_font = base.join(FULL_FONT_PATH);
-    let full_license = base.join(FULL_FONT_LICENSE_PATH);
-    let placeholder_font = base.join(PLACEHOLDER_FONT_PATH);
-    let placeholder_license = base.join(PLACEHOLDER_LICENSE_PATH);
-    if full_font.exists() && full_license.exists() {
-        Some((FontSource::Full, full_font, full_license))
-    } else if placeholder_font.exists() && placeholder_license.exists() {
-        Some((
-            FontSource::Placeholder,
-            placeholder_font,
-            placeholder_license,
-        ))
-    } else {
-        None
+    if let Some(files) = FontFiles::in_dir(&base.join("assets-cache/fonts")) {
+        return Some(files);
+    }
+    let font = base.join(PLACEHOLDER_FONT_PATH);
+    let license = base.join(PLACEHOLDER_LICENSE_PATH);
+    (font.is_file() && license.is_file()).then_some(FontFiles {
+        source: FontSource::Placeholder,
+        font,
+        license,
+        second: None,
+    })
+}
+
+/// The letters of one font file; `None` when it can't be read as a font.
+pub fn font_letters(font: &[u8]) -> Option<LetterSet> {
+    Some(coverable_codepoints(font).ok()?.into_iter().collect())
+}
+
+/// The letters of the default game font: `font`, or the player's built-in one.
+pub fn default_font_letters(font: Option<&[u8]>) -> Option<LetterSet> {
+    font_letters(font.unwrap_or(PLAYER_FONT))
+}
+
+/// [`vn_core::letters::check`] for a game as the exporter packs it. `project`
+/// is the editor project, with its `assets` credits.
+pub fn check_letters(
+    project: &Project,
+    theme: Option<&vn_core::theme::Theme>,
+    screens: Option<&vn_core::screens::Screens>,
+    letters: &GameLetters,
+) -> LetterReport {
+    let mut text = collect_font_text_with_theme(project, theme);
+    if let Some(screens) = screens {
+        text.push_str(&screens.collect_text());
+    }
+    let default_theme = vn_core::theme::Theme::default();
+    let theme = theme.unwrap_or(&default_theme);
+    vn_core::letters::check(project, theme, screens, letters, &text)
+}
+
+/// The letters of every font in `files` the theme names, with the default and
+/// the second font.
+pub(crate) fn packed_letters(
+    files: &BTreeMap<String, Vec<u8>>,
+    theme: Option<&vn_core::theme::Theme>,
+    font: Option<&[u8]>,
+    second: Option<&[u8]>,
+) -> GameLetters {
+    let paths = theme.map(vn_core::letters::font_files).unwrap_or_default();
+    GameLetters {
+        game: default_font_letters(font),
+        second: second.and_then(font_letters),
+        files: paths
+            .into_iter()
+            .filter_map(|path| Some((path.clone(), font_letters(files.get(&path)?)?)))
+            .collect(),
     }
 }
 
@@ -126,6 +228,11 @@ pub struct PackOptions<'a> {
     pub font: Option<&'a [u8]>,
     /// The OFL licence text; required when `font` is set.
     pub font_license: Option<&'a [u8]>,
+    /// Full second font (Noto Sans). Subset to the letters the game's other
+    /// fonts lack and shipped at [`SECOND_FONT_PATH`], only when there are any.
+    pub second_font: Option<&'a [u8]>,
+    /// Its OFL licence text; required when `second_font` is set.
+    pub second_font_license: Option<&'a [u8]>,
     /// Build for the editor's preview: an empty hotspots step is skipped
     /// instead of rejecting the bundle (export keeps it as an error).
     pub preview: bool,
@@ -204,6 +311,39 @@ pub fn pack_project_with(
         }
     }
 
+    let screens = match files.get(vn_core::screens::SCREENS_FILE) {
+        Some(bytes) if options.font.is_some() || options.second_font.is_some() => {
+            let text = std::str::from_utf8(bytes).map_err(|_| {
+                BundleError::Screens(vn_core::FormatError::Parse {
+                    path: vn_core::screens::SCREENS_FILE.into(),
+                    message: "screens.json is not valid UTF-8".into(),
+                })
+            })?;
+            Some(vn_core::screens::Screens::from_json(text).map_err(BundleError::Screens)?)
+        }
+        _ => None,
+    };
+    if let Some(second) = options.second_font {
+        let letters = packed_letters(&files, theme.as_ref(), options.font, Some(second));
+        let needed =
+            check_letters(&full_project, theme.as_ref(), screens.as_ref(), &letters).second;
+        if !needed.is_empty() {
+            let Some(license) = options.second_font_license else {
+                return Err(BundleError::Media {
+                    path: SECOND_FONT_LICENSE_PATH.into(),
+                    message: "the OFL licence text is required when embedding the font".into(),
+                });
+            };
+            let subset =
+                font::subset_font_to(second, needed).map_err(|message| BundleError::Media {
+                    path: SECOND_FONT_PATH.into(),
+                    message,
+                })?;
+            files.insert(SECOND_FONT_PATH.into(), subset);
+            files.insert(SECOND_FONT_LICENSE_PATH.into(), license.to_vec());
+        }
+    }
+
     if let Some(font_bytes) = options.font {
         let Some(license) = options.font_license else {
             return Err(BundleError::Media {
@@ -212,15 +352,7 @@ pub fn pack_project_with(
             });
         };
         let mut text = collect_font_text_with_theme(&full_project, theme.as_ref());
-        if let Some(bytes) = files.get(vn_core::screens::SCREENS_FILE) {
-            let text_screens = std::str::from_utf8(bytes).map_err(|_| {
-                BundleError::Screens(vn_core::FormatError::Parse {
-                    path: vn_core::screens::SCREENS_FILE.into(),
-                    message: "screens.json is not valid UTF-8".into(),
-                })
-            })?;
-            let screens =
-                vn_core::screens::Screens::from_json(text_screens).map_err(BundleError::Screens)?;
+        if let Some(screens) = &screens {
             text.push_str(&screens.collect_text());
         }
         let subset = font::subset_font_for_text(font_bytes, &text).map_err(|message| {
@@ -422,8 +554,9 @@ fn append_json_strings(value: &serde_json::Value, out: &mut String) {
     }
 }
 
-/// [`collect_font_text`] plus the theme's UI strings and, when the theme turns
-/// it on, the asset authors page. `project` is the editor project, with its
+/// [`collect_font_text`] plus every other text with a place in the project
+/// (hotspot tooltips, lines behind a hotspot), the theme's UI strings and, when
+/// the theme turns it on, the asset authors page. `project` is the editor project, with its
 /// `assets` credits.
 pub fn collect_font_text_with_theme(
     project: &Project,
@@ -433,6 +566,12 @@ pub fn collect_font_text_with_theme(
     if let Some(theme) = theme {
         text.push_str(&collect_theme_text(theme));
         text.push_str(&asset_credits_text(project, theme));
+    }
+    let default_theme = vn_core::theme::Theme::default();
+    let theme = theme.unwrap_or(&default_theme);
+    for drawn in vn_core::letters::drawn_texts(project, theme, None) {
+        text.push_str(&drawn.text);
+        text.push('\n');
     }
     text
 }

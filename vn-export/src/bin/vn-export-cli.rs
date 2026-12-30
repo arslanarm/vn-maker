@@ -158,6 +158,14 @@ fn run_export(args: &[String]) -> Result<(), String> {
         return Err("--font needs --license (the OFL text ships with the font)".into());
     }
 
+    // `--font` replaces the main font only: the second one is still the cached.
+    let second = match vn_export::discover_fonts(vn_export::export_root()) {
+        Some(files) if font_bytes.is_some() => files
+            .read()
+            .map_err(|(path, error)| format!("cannot read {}: {error}", path.display()))?,
+        _ => vn_export::FontBytes::default(),
+    };
+
     let progress = |message: &str| println!("==> {message}");
     let report = export(
         &project,
@@ -167,6 +175,8 @@ fn run_export(args: &[String]) -> Result<(), String> {
         ExportOptions {
             font: font_bytes.as_deref(),
             font_license: license_bytes.as_deref(),
+            second_font: second.second.as_deref(),
+            second_font_license: second.second_license.as_deref(),
             progress: Some(&progress),
         },
     )

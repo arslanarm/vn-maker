@@ -9,7 +9,7 @@
 
 use std::process::ExitCode;
 
-use vn_export::{discover_font_paths, FontSource};
+use vn_export::{discover_fonts, FontSource};
 
 fn usage() -> ExitCode {
     eprintln!("usage: pack <project-dir> <game.vnb> [font.otf ofl.txt]");
@@ -26,16 +26,17 @@ fn main() -> ExitCode {
     if args.next().is_some() || font_path.is_some() != licence_path.is_some() {
         return usage();
     }
+    let found = discover_fonts(vn_export::export_root());
     if font_path.is_none() {
-        if let Some((source, font, licence)) = discover_font_paths(vn_export::export_root()) {
-            if source == FontSource::Placeholder {
+        if let Some(files) = &found {
+            if files.source == FontSource::Placeholder {
                 eprintln!(
                     "warning: full Noto CJK font not found; using the small placeholder subset.\n\
                      Run `scripts/fetch-font.sh` so exported games can show arbitrary CJK text."
                 );
             }
-            font_path = Some(font.to_string_lossy().into_owned());
-            licence_path = Some(licence.to_string_lossy().into_owned());
+            font_path = Some(files.font.to_string_lossy().into_owned());
+            licence_path = Some(files.license.to_string_lossy().into_owned());
         }
     }
 
@@ -60,9 +61,19 @@ fn main() -> ExitCode {
         None => None,
     };
 
+    let second = match found.map(|files| files.read()) {
+        Some(Err((path, error))) => {
+            eprintln!("cannot read {}: {error}", path.display());
+            return ExitCode::from(1);
+        }
+        Some(Ok(bytes)) => bytes,
+        None => vn_export::FontBytes::default(),
+    };
     let options = vn_export::PackOptions {
         font: font.as_deref(),
         font_license: licence.as_deref(),
+        second_font: second.second.as_deref(),
+        second_font_license: second.second_license.as_deref(),
         preview: false,
     };
     match vn_export::pack_project_dir_with(&input, options) {

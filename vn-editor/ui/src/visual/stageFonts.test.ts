@@ -44,6 +44,18 @@ describe("stage fonts", () => {
     expect(page).toEqual(["vn-stage-2 400 normal", "vn-stage-2 700 normal"]);
   });
 
+  it("lists the fonts the player takes missing letters from after the game's own", async () => {
+    const content = { "assets/r.ttf": { hash: "1" }, "assets/g.otf": { hash: "2" }, "assets/l.ttf": { hash: "3" } };
+    const { client, page, fonts } = setup(content);
+    const more = { ...faces, bold: null, fallbacks: ["assets/g.otf", "assets/lost.ttf", "assets/l.ttf"] };
+    expect(await fonts.family(client, more)).toBe(`vn-stage-1, vn-stage-1-0, vn-stage-1-2, ${STAGE_FALLBACK_FONT}`);
+    expect(page).toEqual(["vn-stage-1 400 normal", "vn-stage-1-0 400 normal", "vn-stage-1-2 400 normal"]);
+    // A new letter in the line changes the packed font, not its name.
+    content["assets/l.ttf"] = { hash: "9" };
+    expect(await fonts.family(client, more)).toContain("vn-stage-2-2");
+    expect(page).toEqual(["vn-stage-2 400 normal", "vn-stage-2-0 400 normal", "vn-stage-2-2 400 normal"]);
+  });
+
   it("asks once more when the player did not answer in time", async () => {
     const { client, page, fonts } = setup({ "assets/r.ttf": { hash: "1" } });
     const asked: string[] = [];

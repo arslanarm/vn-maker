@@ -10,6 +10,9 @@ export interface StageFontFaces {
   bold: string | null;
   italic: string | null;
   bold_italic: string | null;
+  /** Fonts the player takes a letter from when these lack it, in order.
+   * Missing from players that leave such a letter blank. */
+  fallbacks?: string[];
 }
 
 export interface StageTextSpan {

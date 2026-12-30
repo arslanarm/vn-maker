@@ -15,6 +15,13 @@ Upstream: `macroquad 0.4.16` (crates.io).
   at the start of each frame in `run_loaded`.
 - `src/text.rs`: new public `Font::line_metrics` (font-wide ascent/descent for
   the editor's text overlay); nothing upstream calls it.
+- `src/text.rs`: new `Font::set_fallbacks` and the private `glyph_font` it
+  feeds: a letter the font lacks is rasterised from the first fallback that has
+  it. The only changed upstream line is the `rasterize` call in `cache_glyph`,
+  which both `measure_text` and `draw_text_ex` go through, so a letter is
+  measured and drawn from the same font. Ascent, descent and line metrics are
+  always the main font's. Without fallbacks, and for letters the main font has,
+  nothing changes (task #zf5y8y9e).
 - `src/lib.rs`: `#![allow(warnings)]` (warnings are denied in CI for path
   dependencies) and `cfg(one_screenshot)` disabled (`cfg(any())`) so no
   check-cfg warning is emitted.

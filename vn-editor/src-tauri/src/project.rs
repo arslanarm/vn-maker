@@ -364,7 +364,7 @@ pub fn validate_project_with_credits(
         texts: anim_texts,
         dims: Default::default(),
     };
-    let issues = vn_core::validate::validate_with_animations(project, &assets, None, &anim_sources);
+    let mut issues = vn_core::validate::validate_with_animations(project, &assets, &anim_sources);
     let theme_issues = theme
         .as_ref()
         .map(|theme| vn_core::theme::validate(theme, &assets))
@@ -372,6 +372,8 @@ pub fn validate_project_with_credits(
     let screens_issues = screens
         .map(|screens| vn_core::screens::validate(screens, project, &assets))
         .unwrap_or_default();
+    let letters = crate::fonts::game_letters(root, theme.as_ref());
+    issues.extend(vn_export::check_letters(project, theme.as_ref(), screens, &letters).issues);
     Ok(ValidationReport {
         issues,
         theme_issues,

@@ -1,6 +1,6 @@
 //! Generates the editor's real validator fixture. `UPDATE_FIXTURES=1 cargo test -p vn-core --test issues_fixture` rewrites it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use vn_core::animation::AnimationSources;
@@ -11,8 +11,7 @@ use vn_core::animation::{
 use vn_core::issues::FixTarget;
 use vn_core::theme::{OptionGroup, OptionsLayout, PlayerFontChoice, TabItem, Theme, Thumbnail};
 use vn_core::{
-    validate, validate_with_animations, validate_with_coverage, AssetIndex, Issue, IssueKind,
-    Project, Severity,
+    validate, validate_with_animations, AssetIndex, Issue, IssueKind, Project, Severity,
 };
 
 fn fixture_issues() -> Vec<Issue> {
@@ -63,8 +62,20 @@ fn fixture_issues() -> Vec<Issue> {
     );
     let project = Project::from_files(files).unwrap();
     let assets = AssetIndex::from_paths(["assets/images/bg.png"]);
-    let empty: BTreeSet<u32> = BTreeSet::new();
-    let mut issues = validate_with_coverage(&project, &assets, Some(&empty));
+    let mut issues = validate(&project, &assets);
+    // A game font without letters: every text of the story has a warning.
+    let no_letters = vn_core::letters::GameLetters {
+        game: Some(Default::default()),
+        ..Default::default()
+    };
+    let default_theme = vn_core::theme::Theme::default();
+    let letters = vn_core::letters::check(&project, &default_theme, None, &no_letters, "");
+    issues.extend(
+        letters
+            .issues
+            .into_iter()
+            .filter(|issue| !issue.field.starts_with("strings.")),
+    );
     // Invalid ids cannot be loaded from files (from_files rejects them), so
     // construct them in memory for the remaining reason variants.
     let mut bad = project.clone();
@@ -88,16 +99,12 @@ fn fixture_issues() -> Vec<Issue> {
             break;
         }
     }
-    issues.extend(
-        validate_with_coverage(&bad, &assets, Some(&empty))
-            .into_iter()
-            .filter(|issue| {
-                matches!(
-                    issue.kind,
-                    IssueKind::InvalidId | IssueKind::MissingStartScene
-                )
-            }),
-    );
+    issues.extend(validate(&bad, &assets).into_iter().filter(|issue| {
+        matches!(
+            issue.kind,
+            IssueKind::InvalidId | IssueKind::MissingStartScene
+        )
+    }));
     let theme = vn_core::theme::Theme::from_json(
         r##"{"dialogue":{"box":{"color":"red","image":"assets/images/missing.png"}},
         "title":{"background":"../bad.png"},
@@ -459,7 +466,6 @@ fn fixture_issues() -> Vec<Issue> {
         validate_with_animations(
             &sidecar_project,
             &sidecar_assets,
-            None,
             &AnimationSources::default(),
         )
         .into_iter()

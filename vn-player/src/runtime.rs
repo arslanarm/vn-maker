@@ -19,7 +19,7 @@ use macroquad::audio::{
     load_sound_from_bytes, play_sound, set_sound_volume, stop_sound, PlaySoundParams, Sound,
 };
 use macroquad::prelude::*;
-use vn_core::bundle::{Bundle, FONT_PATH};
+use vn_core::bundle::{Bundle, FONT_PATH, SECOND_FONT_PATH};
 use vn_core::save::{Persistent, SaveSlot, Settings};
 use vn_core::story::{BacklogLine, ChoiceView, Event, Story};
 use vn_core::theme::{
@@ -1470,8 +1470,10 @@ impl FontRoles {
     }
 }
 
-/// Load the role fonts from the theme, each with whole-font fallback to the
-/// built-in subset (macroquad has no per-glyph fallback).
+/// Load the role fonts from the theme. A font that can't be read is replaced by
+/// the game's default font. A letter a font lacks comes from the default font,
+/// then from the second font (`SECOND_FONT_PATH`): the same order as
+/// `vn_core::letters`, which tells the artist what stays blank.
 fn load_font_roles(bundle: &Bundle, theme: Option<&Theme>) -> Result<FontRoles, String> {
     let builtin = || {
         load_ttf_font_from_bytes(FONT_BYTES)
@@ -1495,17 +1497,35 @@ fn load_font_roles(bundle: &Bundle, theme: Option<&Theme>) -> Result<FontRoles, 
         }
         builtin()
     };
-    let load_role = |spec: Option<&vn_core::theme::FontSpec>| -> Result<Font, String> {
+    let second = asset(SECOND_FONT_PATH).and_then(|bytes| match load_ttf_font_from_bytes(&bytes) {
+        Ok(font) => Some(font),
+        Err(error) => {
+            eprintln!("bundle font `{SECOND_FONT_PATH}` failed to load ({error})");
+            None
+        }
+    });
+    let mut game_font = bundle_font()?;
+    if let Some(second) = &second {
+        game_font.set_fallbacks(&[second]);
+    }
+    let load_own = |bytes: &[u8]| {
+        load_ttf_font_from_bytes(bytes).map(|mut font| {
+            let others: Vec<&Font> = std::iter::once(&game_font).chain(&second).collect();
+            font.set_fallbacks(&others);
+            font
+        })
+    };
+    let load_role = |spec: Option<&vn_core::theme::FontSpec>| -> Font {
         match spec {
             Some(spec) => match asset(&spec.path) {
-                Some(bytes) => match load_ttf_font_from_bytes(&bytes) {
-                    Ok(font) => Ok(font),
+                Some(bytes) => match load_own(&bytes) {
+                    Ok(font) => font,
                     Err(error) => {
                         eprintln!(
                             "theme font `{}` failed to load ({error}); falling back to the bundled subset",
                             spec.path
                         );
-                        bundle_font()
+                        game_font.clone()
                     }
                 },
                 None => {
@@ -1513,10 +1533,10 @@ fn load_font_roles(bundle: &Bundle, theme: Option<&Theme>) -> Result<FontRoles, 
                         "theme font `{}` is missing from the bundle; falling back to the bundled subset",
                         spec.path
                     );
-                    bundle_font()
+                    game_font.clone()
                 }
             },
-            None => bundle_font(),
+            None => game_font.clone(),
         }
     };
 
@@ -1526,7 +1546,7 @@ fn load_font_roles(bundle: &Bundle, theme: Option<&Theme>) -> Result<FontRoles, 
     let load_face = |face: Option<&vn_core::theme::FontFace>| -> Option<Font> {
         let face = face?;
         let bytes = asset(&face.path)?;
-        match load_ttf_font_from_bytes(&bytes) {
+        match load_own(&bytes) {
             Ok(font) => Some(font),
             Err(error) => {
                 eprintln!(
@@ -1547,14 +1567,14 @@ fn load_font_roles(bundle: &Bundle, theme: Option<&Theme>) -> Result<FontRoles, 
             None => [None, None, None],
         }
     };
-    let dialogue = load_role(dialogue_spec)?;
+    let dialogue = load_role(dialogue_spec);
     // name/ui inherit dialogue when null.
     let name = match name_spec {
-        Some(_) => load_role(name_spec)?,
+        Some(_) => load_role(name_spec),
         None => dialogue.clone(),
     };
     let ui = match ui_spec {
-        Some(_) => load_role(ui_spec)?,
+        Some(_) => load_role(ui_spec),
         None => dialogue.clone(),
     };
     let faces = [
@@ -1586,7 +1606,7 @@ fn load_font_roles(bundle: &Bundle, theme: Option<&Theme>) -> Result<FontRoles, 
             let Some(bytes) = asset(path) else {
                 continue;
             };
-            let Ok(font) = load_ttf_font_from_bytes(&bytes) else {
+            let Ok(font) = load_own(&bytes) else {
                 continue;
             };
             let mut set = base.clone();
@@ -5706,6 +5726,18 @@ fn font_faces(bundle: &Bundle) -> [[Option<String>; 4]; 3] {
     })
 }
 
+/// Files a letter comes from when a text's own font lacks it, in order: the
+/// editor's text field lists them after the font (see `load_font_roles`).
+#[cfg(target_arch = "wasm32")]
+fn fallback_font_files(bundle: &Bundle) -> Vec<String> {
+    let exists = |path: &str| bundle.entry_hash(path).is_some();
+    let game = Some(FONT_PATH).filter(|path| exists(path));
+    std::iter::once(game.unwrap_or(BUILTIN_FONT))
+        .chain(Some(SECOND_FONT_PATH).filter(|path| exists(path)))
+        .map(str::to_string)
+        .collect()
+}
+
 /// Metrics of the line on screen (dialogue box or caption); `None` for
 /// anything else.
 #[cfg(target_arch = "wasm32")]
@@ -5826,6 +5858,7 @@ fn text_overlay(
         descent,
         lines,
         faces,
+        fallbacks: fallback_font_files(bundle),
         spans,
     })
 }
@@ -5847,6 +5880,7 @@ fn service_font_requests(bundle: &Bundle) {
             "file": file,
         });
         let is_font = file == FONT_PATH
+            || file == SECOND_FONT_PATH
             || bundle
                 .theme()
                 .is_some_and(|theme| crate::stage::theme_font_files(theme).any(|f| f == file));
@@ -11629,6 +11663,7 @@ fn choice_overlay(
         descent,
         lines,
         faces,
+        fallbacks: fallback_font_files(bundle),
         spans,
     })
 }

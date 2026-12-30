@@ -5,10 +5,11 @@ import { useI18n } from "../I18nProvider";
 import { errorMessage, errorPresentation } from "../errors";
 import { exportProblemsActionLabel, presentError, targetActionLabel } from "../problems/present";
 import { navigateToTarget } from "../state/navigate";
-import { exportWarningLines, exportWarnings } from "../problems/exportWarnings";
+import { exportWarningLines, exportLetterWarnings, exportWarnings } from "../problems/exportWarnings";
 import { presentIssue } from "../problems/present";
 import { DetailsFold } from "../components/DetailsFold";
 import type { FixTarget } from "../gen/FixTarget";
+import type { Issue } from "../gen/Issue";
 import { useEditor } from "../store";
 import { exportStepText, formatFileSize } from "../project/exportSteps";
 
@@ -16,6 +17,33 @@ const LABELS: Record<TargetInfo["target"], Parameters<typeof t>[0]> = {
   linux: "export.targetName.linux", windows: "export.targetName.windows", web: "export.targetName.web", macos: "export.targetName.macos",
 };
 
+/** Warnings in the words of «Problems», each with its button to the place. */
+function ExportWarningList({ issues, testId, title }: { issues: Issue[]; testId: string; title?: string }) {
+  const { locale } = useI18n();
+  const snapshot = useEditor((state) => state.snapshot);
+  return (
+    <div className="v2-export-warning" role="note" data-testid={testId}>
+      {title && <strong>{title}</strong>}
+      <ul>
+        {issues.map((issue, index) => {
+          const presented = presentIssue(issue, locale);
+          const scene = issue.scene ? snapshot?.project.scenes[issue.scene] : undefined;
+          return (
+            <li key={`${issue.kind}-${issue.scene ?? ""}-${index}`} data-testid="export-warning" data-kind={issue.kind}>
+              <span className="v2-export-warning-text">{presented.message}</span>
+              {exportWarningLines(issue, scene?.title).map((line) => <span key={line} className="muted">{line}</span>)}
+              {presented.action && presented.action.target.kind !== "none" && (
+                <button type="button" className="link" data-testid="export-warning-fix" onClick={() => navigateToTarget(presented.action!.target)}>
+                  {targetActionLabel(presented.action.target, locale)}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
 
 export function ExportScreen({ onClose, active = true }: { onClose?: () => void; active?: boolean }) {
   const { api, snapshot, addIssues, saveIfDirty } = useEditor();
@@ -63,6 +91,7 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
   const targetName = target ? t(LABELS[target]) : t("export.targetName.web");
   const checkAssets = !snapshot.issues.some((issue) => issue.kind === "missing_asset" || issue.kind === "theme_missing_asset" || issue.kind === "insert_missing_asset");
   const warnings = exportWarnings(snapshot.issues);
+  const letterWarnings = exportLetterWarnings(report?.warnings ?? []);
   const checkScenes = !snapshot.issues.some((issue) => issue.kind === "unreachable_scene" || issue.kind === "dead_end");
   const reason = errors > 0 ? t("export.needProblems", { count: errors }) : !selected?.available ? t("export.needTarget") : outDir.trim() === "" ? t("export.needFolder") : "";
 
@@ -122,26 +151,7 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
             <section className="v2-export-checks" aria-label={t("export.checks")}>
               <h3>{t("export.checks")}</h3>
               {warnings.length > 0 && (
-                <div className="v2-export-warning" role="note" data-testid="export-warnings">
-                  <strong>{tp("export.warnings", warnings.length)}</strong>
-                  <ul>
-                    {warnings.map((issue, index) => {
-                      const presented = presentIssue(issue, locale);
-                      const scene = issue.scene ? snapshot.project.scenes[issue.scene] : undefined;
-                      return (
-                        <li key={`${issue.kind}-${issue.scene ?? ""}-${index}`} data-testid="export-warning" data-kind={issue.kind}>
-                          <span className="v2-export-warning-text">{presented.message}</span>
-                          {exportWarningLines(issue, scene?.title).map((line) => <span key={line} className="muted">{line}</span>)}
-                          {presented.action && presented.action.target.kind !== "none" && (
-                            <button type="button" className="link" data-testid="export-warning-fix" onClick={() => navigateToTarget(presented.action!.target)}>
-                              {targetActionLabel(presented.action.target, locale)}
-                            </button>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
+                <ExportWarningList issues={warnings} testId="export-warnings" title={tp("export.warnings", warnings.length)} />
               )}
               <ul>
                 <li className={checkAssets ? "ok" : "bad"}>{checkAssets ? "✓" : "✕"} {checkAssets ? t("export.check.assets") : t("export.check.assetsMissing")}</li>
@@ -186,6 +196,7 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
             <strong>{t("export.finished")}</strong>
             <p>{report.output}</p>
             <p className="muted">{t(("export.targetLabel." + report.target) as Parameters<typeof t>[0])} · <span data-testid="export-size">{formatFileSize(report.output_size ?? report.bundle_size, locale)}</span>{report.warnings.length > 0 && ` · ${tp("export.warningCount", report.warnings.length)}`}{report.credits && report.credits.toLowerCase() !== "none" ? <> · <span data-testid="export-credits">{t("export.credits", { credits: report.credits })}</span></> : null}</p>
+            {letterWarnings.length > 0 && <ExportWarningList issues={letterWarnings} testId="export-result-warnings" />}
             <div className="row">
               <button type="button" className="primary" onClick={() => void api.revealExport()}>{t("export.openFolder")}</button>
               <button type="button" data-testid="export-again" onClick={() => { setReport(null); setLog([]); setError(null); }}>{t("export.again")}</button>
