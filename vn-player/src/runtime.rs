@@ -3238,6 +3238,10 @@ fn save_page_label(page: SavePage) -> String {
     }
 }
 
+/// A list row shares its width between the title and the line, so a long title
+/// leaves some of it to the line. A card's title has a line of its own.
+const LIST_TITLE_CHARS: usize = 28;
+
 fn slot_items(slots: &[Option<SaveSlot>], load: bool, theme: &Theme) -> Vec<(String, bool)> {
     slots
         .iter()
@@ -3247,7 +3251,7 @@ fn slot_items(slots: &[Option<SaveSlot>], load: bool, theme: &Theme) -> Vec<(Str
                 format!(
                     "{}. {} — {} ({})",
                     i + 1,
-                    clip(&slot.scene_title, 28),
+                    clip(&slot.scene_title, LIST_TITLE_CHARS),
                     clip(
                         &crate::display_text(slot.line_preview.as_deref().unwrap_or("")),
                         36
@@ -7490,7 +7494,7 @@ fn prewarm_slot_pages_text(menu: &Menu, fonts: &FontRoles, theme: &Theme, layout
     for local in 0..slot_count {
         let slot = page_slot_at(page_kind, local, slots, auto_slot, quick_slot, theme);
         let title = slot
-            .map(|slot| clip(&slot.scene_title, 28))
+            .map(|slot| format!("{}…", slot.scene_title))
             .unwrap_or_else(|| theme.strings.menu.empty_slot.clone());
         measure(
             &title,
@@ -13398,6 +13402,10 @@ fn draw_save_card(
         }
     }
     let dim = if enabled { 1.0 } else { 0.4 };
+    let title = match slot {
+        Some(_) => clip_to_width(&title, title_font, title_size, parts.title.w),
+        None => title,
+    };
     draw_text_ex(
         &title,
         parts.title.x,
@@ -13464,7 +13472,7 @@ fn draw_slot_grid_cards(
         let enabled = !load || slot.is_some();
         let active = index == selected && enabled;
         let title = slot
-            .map(|slot| format!("{}. {}", index + 1, clip(&slot.scene_title, 28)))
+            .map(|slot| format!("{}. {}", index + 1, slot.scene_title))
             .unwrap_or_else(|| format!("{}. {}", index + 1, theme.strings.menu.empty_slot));
         let thumb = thumbs.get(index).and_then(Option::as_ref);
         draw_save_card(
@@ -13597,7 +13605,7 @@ fn draw_save_pages_body(
         let enabled = page_slot_enabled(load, page_kind, present, theme, local);
         let active = local == selected.min(geom.cards.len().saturating_sub(1)) && enabled;
         let title = slot
-            .map(|slot| clip(&slot.scene_title, 28))
+            .map(|slot| slot.scene_title.clone())
             .unwrap_or_else(|| theme.strings.menu.empty_slot.clone());
         draw_save_card(
             to_mq_rect(*card_area),
@@ -13811,55 +13819,43 @@ fn draw_slots_overlay(
         }
         let pad = indent.unwrap_or(pad);
         let baseline = rect.y + rect.h / 2.0 + ui_size as f32 / 3.0;
-        let prefix = format!("{}. {} — ", index + 1, clip(&slot.scene_title, 28));
-        let prefix_w = measure_text(&prefix, Some(ui_font), ui_size, 1.0).width;
-        draw_text_ex(
-            &prefix,
-            rect.x + pad,
-            baseline,
-            TextParams {
-                font: Some(ui_font),
-                font_size: ui_size,
-                color,
-                ..Default::default()
+        let measure = |text: &str, font: &Font| measure_text(text, Some(font), ui_size, 1.0).width;
+        let words = crate::slot_list::row_words(
+            crate::slot_list::RowText {
+                number: index + 1,
+                title: &clip(&slot.scene_title, LIST_TITLE_CHARS),
+                line: &clip(
+                    &crate::display_text(slot.line_preview.as_deref().unwrap_or("")),
+                    80,
+                ),
+                time: &storage::format_timestamp(slot.timestamp),
             },
+            rect.w - pad * 2.0,
+            |text| measure(text, ui_font),
+            |text| measure(text, line_font),
         );
-        let tail = format!(" ({})", storage::format_timestamp(slot.timestamp));
-        let tail_w = measure_text(&tail, Some(ui_font), ui_size, 1.0).width;
-        let available = (rect.w - pad * 2.0 - prefix_w - tail_w).max(1.0);
-        let preview_source = clip(
-            &crate::display_text(slot.line_preview.as_deref().unwrap_or("")),
-            80,
-        );
-        let preview = clip_to_width(&preview_source, line_font, ui_size, available);
-        let preview_w = if preview.is_empty() {
-            0.0
-        } else {
-            let width = measure_text(&preview, Some(line_font), ui_size, 1.0).width;
+        let mut x = rect.x + pad;
+        for (text, font) in [
+            (&words.head, ui_font),
+            (&words.line, line_font),
+            (&words.time, ui_font),
+        ] {
+            if text.is_empty() {
+                continue;
+            }
             draw_text_ex(
-                &preview,
-                rect.x + pad + prefix_w,
+                text,
+                x,
                 baseline,
                 TextParams {
-                    font: Some(line_font),
+                    font: Some(font),
                     font_size: ui_size,
                     color,
                     ..Default::default()
                 },
             );
-            width
-        };
-        draw_text_ex(
-            &tail,
-            rect.x + pad + prefix_w + preview_w,
-            baseline,
-            TextParams {
-                font: Some(ui_font),
-                font_size: ui_size,
-                color,
-                ..Default::default()
-            },
-        );
+            x += measure(text, font);
+        }
     }
     draw_slot_scroll_bar(&rects, scroll, items.len(), color, layout);
 
@@ -15901,22 +15897,9 @@ fn parse_hex_color(value: &str) -> Option<Color> {
 }
 
 fn clip_to_width(text: &str, font: &Font, size: u16, max_width: f32) -> String {
-    if text.is_empty() || measure_text(text, Some(font), size, 1.0).width <= max_width {
-        return text.to_string();
-    }
-    let ellipsis = "…";
-    let mut out = String::new();
-    for character in text.chars() {
-        let mut trial = out.clone();
-        trial.push(character);
-        trial.push_str(ellipsis);
-        if measure_text(&trial, Some(font), size, 1.0).width > max_width {
-            break;
-        }
-        out.push(character);
-    }
-    out.push_str(ellipsis);
-    out
+    crate::slot_list::cut_to_width(text, max_width, |text| {
+        measure_text(text, Some(font), size, 1.0).width
+    })
 }
 
 fn clip(text: &str, max_chars: usize) -> String {

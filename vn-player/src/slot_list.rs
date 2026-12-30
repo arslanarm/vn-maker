@@ -162,6 +162,84 @@ pub fn label_x(row: Area, width: f32, indent: Option<f32>) -> f32 {
     }
 }
 
+/// `text` when it is at most `max` wide, else as much of it as fits before an
+/// "…". `width` measures a text in the font it is drawn with.
+pub fn cut_to_width(text: &str, max: f32, width: impl Fn(&str) -> f32) -> String {
+    if text.is_empty() || width(text) <= max {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    for character in text.chars() {
+        let mut trial = out.clone();
+        trial.push(character);
+        trial.push('…');
+        if width(&trial) > max {
+            break;
+        }
+        out.push(character);
+    }
+    out.push('…');
+    out
+}
+
+/// What a used row of the save list says, in the order it is drawn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowWords {
+    /// Number, title and the dash before the line.
+    pub head: String,
+    pub line: String,
+    pub time: String,
+}
+
+/// What a used row has to say, before it is cut.
+#[derive(Clone, Copy, Debug)]
+pub struct RowText<'a> {
+    pub number: usize,
+    pub title: &'a str,
+    pub line: &'a str,
+    pub time: &'a str,
+}
+
+/// The fewest letters of a cut line worth showing before its "…" (agreed with
+/// @designer).
+const LEAST_LINE: usize = 3;
+
+/// Shares `room` between the words of a used row (#jdas5hwp). The number and
+/// the time always stay. A title that fits beside them is whole and the line
+/// gets the rest. A line cut to less than [`LEAST_LINE`] letters says nothing:
+/// it goes, dash and all; a title that is still too wide is cut. `ui` measures the head and the
+/// time, `story` the line.
+pub fn row_words(
+    text: RowText,
+    room: f32,
+    ui: impl Fn(&str) -> f32,
+    story: impl Fn(&str) -> f32,
+) -> RowWords {
+    let time = format!(" ({})", text.time);
+    let room = (room - ui(&time)).max(0.0);
+    let head = format!("{}. {} — ", text.number, text.title);
+    let left = room - ui(&head);
+    let line = cut_to_width(text.line, left, &story);
+    let says = line == text.line || line.chars().count() > LEAST_LINE;
+    if says && left >= 0.0 && story(&line) <= left {
+        return RowWords { head, line, time };
+    }
+    let number = format!("{}. ", text.number);
+    let title = cut_to_width(text.title, room - ui(&number), &ui);
+    let whole = format!("{number}{title}");
+    // Without room for even the title's "…" only the number and time are left.
+    let head = if ui(&whole) > room {
+        number.trim_end().to_string()
+    } else {
+        whole
+    };
+    RowWords {
+        head,
+        line: String::new(),
+        time,
+    }
+}
+
 /// Sizes of the bar beside a list (agreed with @designer).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BarSize {
@@ -493,5 +571,76 @@ mod tests {
         };
         let (track, _) = bar(wide, 0, 6, 9).unwrap();
         assert_eq!(track.x + track.w, 1275.0);
+    }
+
+    /// Ten per letter, twenty for a wide one.
+    fn ten(text: &str) -> f32 {
+        let wide = |c: char| ('\u{4e00}'..='\u{9fff}').contains(&c);
+        text.chars()
+            .map(|c| if wide(c) { 20.0 } else { 10.0 })
+            .sum()
+    }
+
+    fn row(title: &str, line: &str, room: f32) -> (String, String, String) {
+        let text = RowText {
+            number: 3,
+            title,
+            line,
+            time: "12:00",
+        };
+        let words = row_words(text, room, ten, ten);
+        let all = ten(&words.head) + ten(&words.line) + ten(&words.time);
+        assert!(all <= room, "{words:?} is {all} wide in {room}");
+        (words.head, words.line, words.time)
+    }
+
+    fn said(head: &str, line: &str) -> (String, String, String) {
+        (head.into(), line.into(), " (12:00)".into())
+    }
+
+    #[test]
+    fn a_title_that_fits_is_whole_and_the_line_gets_the_rest() {
+        assert_eq!(row("Roof", "Hello", 230.0), said("3. Roof — ", "Hello"));
+        assert_eq!(row("Roof", "Hello", 220.0), said("3. Roof — ", "Hel…"));
+        // A short line that is whole stays.
+        assert_eq!(row("Roof", "Ah", 200.0), said("3. Roof — ", "Ah"));
+        // A save without a line keeps its dash, as before.
+        assert_eq!(row("Roof", "", 180.0), said("3. Roof — ", ""));
+    }
+
+    #[test]
+    fn without_room_for_the_line_it_goes_with_its_dash() {
+        assert_eq!(row("Roof", "Hello", 219.0), said("3. Roof", ""));
+        assert_eq!(row("Roof", "Hello", 189.0), said("3. Roof", ""));
+        assert_eq!(row("Roof", "Hello", 150.0), said("3. Roof", ""));
+    }
+
+    #[test]
+    fn a_long_title_is_cut_and_the_time_stays_in_the_row() {
+        assert_eq!(
+            row("Rooftop at night", "Hello", 180.0),
+            said("3. Roofto…", "")
+        );
+    }
+
+    #[test]
+    fn wide_letters_are_cut_by_their_width() {
+        assert_eq!(row("第一章漫长的", "Hello", 180.0), said("3. 第一章…", ""));
+    }
+
+    #[test]
+    fn a_very_narrow_row_keeps_the_number_and_the_time() {
+        assert_eq!(row("Roof", "Hello", 120.0), said("3. …", ""));
+        assert_eq!(row("Roof", "Hello", 119.0), said("3.", ""));
+        assert_eq!(row("Roof", "Hello", 100.0), said("3.", ""));
+    }
+
+    #[test]
+    fn a_text_is_cut_only_when_it_is_too_wide() {
+        assert_eq!(cut_to_width("Rooftop", 70.0, ten), "Rooftop");
+        assert_eq!(cut_to_width("Rooftop", 69.0, ten), "Rooft…");
+        assert_eq!(cut_to_width("第一章", 50.0, ten), "第一…");
+        assert_eq!(cut_to_width("", 0.0, ten), "");
+        assert_eq!(cut_to_width("Rooftop", 1.0, ten), "…");
     }
 }
