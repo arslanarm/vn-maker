@@ -165,7 +165,9 @@ it goes where there are the fewest characters, in front of them. A click on
 another expression of a character who is on the stage changes only the picture:
 the place, the size and the layer stay (see
 [Who stands in front](authoring-characters.md#who-stands-in-front)). While a moment has no background yet, the stage says **Drag a
-picture here from the shelf** (Перетащите сюда картинку с полки). **Import**
+picture here from the shelf** (Перетащите сюда картинку с полки). In a moment with
+answers these words go over or under them, or are left out when there is no
+room; you can drop a picture anywhere on the stage all the same. **Import**
 (Импорт) at the top of the shelf opens the file dialog right there: the files go
 onto the shelf (and into the Library), and a note says how many, for example
 "Added 3 files" («Добавлено 3 файла»). The shelf never shows the game's own

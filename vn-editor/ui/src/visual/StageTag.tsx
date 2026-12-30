@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import type { Box } from "./stageMenuPlace";
-import { namePlace } from "./stageTagPlace";
+import { hintPlace, namePlace } from "./stageTagPlace";
 
 /** Runs `place` with the stage around `ref` after every render and whenever
  * the stage changes its size. */
@@ -56,4 +56,17 @@ export function StageTag({ text, end, answer, row }: { text: string; end: boolea
     node.style.top = `${top - item.top}px`;
   });
   return <span ref={tag} className="stage-tag">{text}</span>;
+}
+
+/** What to do first on an empty stage, while answers are on it: clear of them
+ * and their tags, or not at all. */
+export function ChoiceHint({ text }: { text: string }) {
+  const hint = useRef<HTMLParagraphElement>(null);
+  usePlaced(hint, (node, stage) => {
+    const spot = hintPlace(stage.getBoundingClientRect(), sizeOf(node), boxes(stage, `${ANSWERS}, ${DESTINATIONS}, .stage-outline.selected .stage-tag:not([data-place="none"])`));
+    node.style.visibility = spot ? "visible" : "hidden";
+    node.style.left = `${spot?.left ?? 0}px`;
+    node.style.top = `${spot?.top ?? 0}px`;
+  });
+  return <p ref={hint} className="stage-empty-hint placed" data-testid="stage-empty-hint">{text}</p>;
 }

@@ -164,4 +164,41 @@ for (const lang of ["en", "ru"] as const) {
     await page.locator('[data-stage-item="game.dialogue.text"]').focus();
     await expect(name(page)).toBeVisible();
   });
+
+  test(`${lang}: the hint of an empty stage keeps clear of the answers, and a picture can be dropped on one`, async ({ page }) => {
+    await open(page, lang, { css: column("20%", "20%", "12%"), answers: 3, empty: true });
+    const hint = page.getByTestId("stage-empty-hint");
+    // Without answers it is in the middle, as before.
+    await page.getByTestId("moment-0").click();
+    await expect(hint).toHaveText(w.hint);
+    const stage = await box(page.getByTestId("story-stage"));
+    const middle = await box(hint);
+    expect(middle.x + middle.width / 2 - stage.x).toBeCloseTo(stage.width / 2, 0);
+    expect((middle.y + middle.height / 2 - stage.y) / stage.height).toBeCloseTo(0.42, 2);
+    await openChoice(page, 3);
+    await expect(hint).toBeVisible();
+    await expect(hint).toHaveText(w.hint);
+    const { placed, answers } = await expectClear(page, 3, [0, 1, 2].map((at) => destination(page, at)).concat(hint));
+    expect(placed[3].y).toBeGreaterThan(answers[2].y + answers[2].height);
+    expect(placed[3].height).toBeCloseTo(middle.height, 0);
+
+    // Dropped right on an answer.
+    const shelf = page.getByTestId("stage-shelf");
+    await shelf.getByRole("radio", { name: w.pictures }).click();
+    const tile = await box(shelf.getByTestId("shelf-tile").first());
+    await page.mouse.move(tile.x + tile.width / 2, tile.y + tile.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(answers[1].x + 40, answers[1].y + 10, { steps: 6 });
+    await expect(page.getByTestId("stage-drop")).toBeVisible();
+    await page.mouse.up();
+    const backgrounds = () => page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().snapshot.project.scenes.rooftop.steps.filter((step: any) => step.type === "background").length);
+    await expect.poll(backgrounds).toBe(1);
+    await expect(hint).toHaveCount(0);
+  });
+
+  test(`${lang}: the hint is not shown where it does not fit whole`, async ({ page }) => {
+    await open(page, lang, { css: column("20%", "20%", "4%"), answers: 10, label: LONG[lang], empty: true });
+    await openChoice(page, 10);
+    await expect(page.getByTestId("stage-empty-hint")).toBeHidden();
+  });
 }

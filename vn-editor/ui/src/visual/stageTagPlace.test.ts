@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Box } from "./stageMenuPlace";
-import { answersInRow, cutWords, destinationsUnder, freeSpot, namePlace } from "./stageTagPlace";
+import { answersInRow, cutWords, destinationsUnder, freeSpot, hintPlace, namePlace } from "./stageTagPlace";
 
 const stage = { width: 750, height: 422 };
 const tag = { width: 60, height: 19 };
@@ -81,6 +81,22 @@ describe("a row of answers", () => {
   it("has its destination tags under it, over it at the bottom of the stage", () => {
     expect(destinationsUnder([at(0, 0.4), at(0.5, 0.4)], stage)).toBe(true);
     expect(destinationsUnder([at(0, 0.88), at(0.5, 0.88)], stage)).toBe(false);
+  });
+});
+
+describe("hintPlace", () => {
+  const hint = { width: 260, height: 34 };
+
+  it("goes to the middle of the taller free strip, the one under the answers when both are as tall", () => {
+    expect(hintPlace(stage, hint, [box(152, 60, 445, 200)])).toEqual({ left: 245, top: 324 });
+    expect(hintPlace(stage, hint, [box(152, 222, 445, 140)])).toEqual({ left: 245, top: 94 });
+    expect(hintPlace(stage, hint, [box(152, 111, 445, 200)])).toEqual({ left: 245, top: 349.5 });
+  });
+
+  it("counts the tags as taken, and is not shown where it does not fit whole", () => {
+    expect(hintPlace(stage, hint, [box(152, 100, 445, 200), box(152, 304, 60, 22)])?.top).toBe(33);
+    expect(hintPlace(stage, hint, column(20, 9))).toBeNull();
+    expect(hintPlace({ width: 250, height: 422 }, hint, [box(0, 0, 100, 40)])).toBeNull();
   });
 });
 

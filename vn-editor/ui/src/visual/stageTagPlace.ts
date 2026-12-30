@@ -76,6 +76,23 @@ export function destinationsUnder(rects: VisualRect[], stage: Size): boolean {
   return bottom + takes <= stage.height || top < takes;
 }
 
+/** The hint of an empty stage while answers are on it: in the middle of the
+ * free strip over or under all of `taken`: the taller strip first, the one
+ * under them when both are as tall. Null: it fits in neither. */
+export function hintPlace(stage: Size, hint: Size, taken: Box[]): Spot | null {
+  const top = Math.min(...taken.map((box) => box.top));
+  const bottom = Math.max(...taken.map((box) => box.top + box.height));
+  const left = (stage.width - hint.width) / 2;
+  const strips = [
+    { from: bottom, height: stage.height - bottom },
+    { from: 0, height: top },
+  ].sort((a, b) => (Math.abs(a.height - b.height) <= 1 ? 0 : b.height - a.height));
+  const spots = strips
+    .filter((strip) => strip.height >= hint.height + 2 * TAG_SPACE)
+    .map((strip) => ({ left, top: strip.from + (strip.height - hint.height) / 2 }));
+  return freeSpot(stage, hint, spots, taken);
+}
+
 /** `text` in at most `max` pixels, cut with "…" as the player cuts a title in
  * a save slot (`cut_words` in vn-player's `slot_list.rs`): no space, comma or
  * dash hangs before the "…". */

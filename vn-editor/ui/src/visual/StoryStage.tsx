@@ -21,7 +21,7 @@ import { loadVisualElements } from "./registry";
 import { parseStageCapabilities, StageClient, stageMode } from "./stageProtocol";
 import { choiceKey } from "./answerFit";
 import { homeOnStage, StageAnswers } from "./StageAnswers";
-import { StageTag } from "./StageTag";
+import { ChoiceHint, StageTag } from "./StageTag";
 import { answersInRow } from "./stageTagPlace";
 import { answers, buttonsOf, choiceHome, removeAnswer, setAnswerText } from "./stageChoices";
 import { lineStep, removeStep } from "./stageLines";
@@ -1127,7 +1127,9 @@ export function StoryStage({
       )}
       {!dropLabel && !dropBox && !emptyHotspots && stateAt && !stateAt.visual.background && mode === "live" && (
         // An empty stage says what to do first (QA minor); gone once there is a background.
-        <p className="stage-empty-hint" data-testid="stage-empty-hint">{t("stage.emptyHint")}</p>
+        answerButtons.length > 0
+          ? <ChoiceHint text={t("stage.emptyHint")} />
+          : <p className="stage-empty-hint" data-testid="stage-empty-hint">{t("stage.emptyHint")}</p>
       )}
       {dropLabel && (
         <div className={`stage-drop${dropFill ? " fill" : ""}`} data-testid="stage-drop" data-files={filePlan?.kind}>
