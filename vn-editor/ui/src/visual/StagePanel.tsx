@@ -44,8 +44,9 @@ import { themeForEditing } from "../theme/defaults";
 import { ControlRow, FreePlacePad, HintLine, NumberField, ScopeNote, Segments, SliderNumber, Switch, TimeSlider } from "../v2/controls";
 import { LineForm, type LineStepData } from "./LineForm";
 import { RichTextField } from "./RichTextField";
+import { inFrontAt } from "./inFront";
 import { swallowNextClick } from "./clickGuard";
-import { answerRemovedNote, openInScene, openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, importToShelf, renameCharacter, moveCharacter, moveInsert, pictureUseOf, undoNote, useStage, type ShelfTab } from "./stageSession";
+import { answerRemovedNote, openInScene, openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, importToShelf, renameCharacter, moveCharacter, moveInsert, pictureUseOf, putInFront, undoNote, useStage, type ShelfTab } from "./stageSession";
 import { guessPictureUse } from "./pictureUse";
 import { shapeOfPicture } from "./pictureShape";
 import { AddExpression, MorePictures, useOfferLife } from "./ExpressionTools";
@@ -452,6 +453,7 @@ function CharacterPanel({ character, sceneId, stepIndex }: { character: string; 
   if (!project || !current) return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
   const placement = dragged?.character === character ? dragged.place : current.box.placement;
   const name = characterName(project, character);
+  const inFront = inFrontAt(project, sceneId, stepIndex, character);
   const expressions = Object.entries(project.characters[character]?.expressions ?? {});
   const position = positionFor(placement);
   const column = typeof position === "string" ? position : "free";
@@ -543,6 +545,17 @@ function CharacterPanel({ character, sceneId, stepIndex }: { character: string; 
           onChange={(size) => moveCharacter(character, scaleKeepingFeet(current.box, size / 100))}
         />
       </ControlRow>
+      {inFront !== null && (
+        <ControlRow label={t("stage.inFront")} scope="here" hint={{ title: t("stage.inFront"), text: t("stage.hint.inFront") }}>
+          <input
+            type="checkbox"
+            aria-label={t("stage.inFront")}
+            data-testid="stage-in-front"
+            checked={inFront}
+            onChange={(event) => putInFront(character, event.target.checked)}
+          />
+        </ControlRow>
+      )}
       <HintLine />
     </section>
   );

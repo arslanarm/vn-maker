@@ -75,10 +75,15 @@ fn credit_issues(project: &Project, index: &AssetIndex) -> Vec<vn_core::Issue> {
         .collect()
 }
 
+/// The version line every saved project gets, whatever version it had.
+fn current_version() -> String {
+    format!("\"format_version\": {FORMAT_VERSION},")
+}
+
 const EXAMPLES: [&str; 4] = ["demo", "last-sunbeam", "tutorial/en", "tutorial/ru"];
 
 #[test]
-fn every_example_migrates_to_v10_changing_only_the_version_and_gets_no_credit_warning() {
+fn every_example_migrates_changing_only_the_version_and_gets_no_credit_warning() {
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples");
     for name in EXAMPLES {
         let root = examples.join(name);
@@ -93,7 +98,7 @@ fn every_example_migrates_to_v10_changing_only_the_version_and_gets_no_credit_wa
         let saved = project.to_files().unwrap();
         assert_eq!(
             saved["project.json"],
-            on_disk["project.json"].replace("\"format_version\": 9,", "\"format_version\": 10,"),
+            on_disk["project.json"].replace("\"format_version\": 9,", &current_version()),
             "{name}: project.json changes only its version line"
         );
         // Scenes and characters keep their data (last-sunbeam's hand-ordered
@@ -118,14 +123,14 @@ fn every_example_migrates_to_v10_changing_only_the_version_and_gets_no_credit_wa
 }
 
 #[test]
-fn v9_fixture_loads_as_v10_with_no_assets_and_saves_only_the_new_version() {
+fn v9_fixture_loads_with_no_assets_and_saves_only_the_new_version() {
     let v9 = fixture("v9-credits");
     let project = Project::from_files(v9.clone()).unwrap();
-    assert_eq!(project.meta.format_version, 10);
+    assert_eq!(project.meta.format_version, FORMAT_VERSION);
     let saved = project.to_files().unwrap();
     assert_eq!(
         saved["project.json"],
-        v9["project.json"].replace("\"format_version\": 9,", "\"format_version\": 10,")
+        v9["project.json"].replace("\"format_version\": 9,", &current_version())
     );
     assert_eq!(saved["scenes/s.json"], v9["scenes/s.json"]);
 }
@@ -146,9 +151,12 @@ fn v10_fixture_with_every_licence_is_canonical_and_round_trips() {
     for licence in vn_core::credits::LICENCES {
         assert!(licences.contains(&licence), "fixture covers {licence:?}");
     }
+    let mut canonical = v10;
+    let version = canonical.get_mut("project.json").unwrap();
+    *version = version.replace("\"format_version\": 10,", &current_version());
     assert_eq!(
         project.to_files().unwrap(),
-        v10,
+        canonical,
         "the fixture is the canonical form"
     );
     assert_eq!(

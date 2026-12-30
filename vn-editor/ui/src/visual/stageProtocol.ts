@@ -24,6 +24,9 @@ export interface StageCapabilities {
   /** A still opens on the stage the scenes leading in left (`lead_in`,
    * `still_lead_in_version`). */
   stillLeadIn: number;
+  /** A `show` step may keep the character's layer (`keep_layer`,
+   * `sprite_layer_version`). */
+  spriteLayer: number;
 }
 
 export function parseStageCapabilities(data: unknown): StageCapabilities | null {
@@ -45,6 +48,7 @@ export function parseStageCapabilities(data: unknown): StageCapabilities | null 
     effectScrub: version("effect_scrub"),
     sceneScrub: version("scene_transition_scrub"),
     stillLeadIn: version("still_lead_in"),
+    spriteLayer: version("sprite_layer"),
   };
 }
 

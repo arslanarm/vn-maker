@@ -1,0 +1,59 @@
+{
+  "id": "s",
+  "title": "Start",
+  "graph_pos": {
+    "x": 0.0,
+    "y": 0.0
+  },
+  "steps": [
+    {
+      "type": "show",
+      "id": "a1",
+      "character": "anna",
+      "expression": "neutral",
+      "position": "center"
+    },
+    {
+      "type": "show",
+      "id": "m1",
+      "character": "mira",
+      "expression": "neutral",
+      "position": {
+        "x": 0.55
+      }
+    },
+    {
+      "type": "line",
+      "id": "l1",
+      "text": "Both are here"
+    },
+    {
+      "type": "show",
+      "id": "a2",
+      "character": "anna",
+      "expression": "smile",
+      "position": "center",
+      "keep_layer": true
+    },
+    {
+      "type": "line",
+      "id": "l2",
+      "text": "Anna smiles behind Mira"
+    },
+    {
+      "type": "show",
+      "id": "a3",
+      "character": "anna",
+      "expression": "neutral",
+      "position": "center"
+    },
+    {
+      "type": "line",
+      "id": "l3",
+      "text": "Anna comes to the front"
+    }
+  ],
+  "exit": {
+    "type": "end"
+  }
+}

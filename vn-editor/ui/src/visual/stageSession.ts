@@ -25,6 +25,7 @@ import {
   type SceneEdit,
   type ShelfItem,
 } from "./storyElements";
+import { setInFront } from "./inFront";
 import { answerInNote } from "./stageChoices";
 import { boxAt, newCharacterBox, USUAL_PLACE, type Placement, type SpriteBox } from "./storyPlacement";
 import { characterForPicture, chosenUse, guessPictureUse, pictureName, siblingPictures, type OfferedPicture, type PictureUse } from "./pictureUse";
@@ -102,6 +103,9 @@ interface StageSession {
   sceneScrub: boolean;
   /** Stills open on the stage the scenes leading in left (`still_lead_in`). */
   stillLeadIn: boolean;
+  /** The preview's player knows `keep_layer` (`sprite_layer`); null until one
+   * has answered. Every preview has the same templates, so this stays. */
+  keepsLayers: boolean | null;
   /** A camera chip: `aim` shows the whole picture with the frame on it,
    * `watch` shows the move from the scrub bar. */
   cameraView: "aim" | "watch";
@@ -138,6 +142,7 @@ export const useStage = create<StageSession>(() => ({
   effectScrub: false,
   sceneScrub: false,
   stillLeadIn: false,
+  keepsLayers: null,
   cameraView: "aim",
   cameraDraft: null,
   shelfTab: "pictures",
@@ -299,6 +304,16 @@ export async function moveCharacter(character: string, place: Placement): Promis
     placeCharacter(data, sceneId, stepIndex, character, current.expression, place),
   );
   if (done) await useStage.getState().client?.patch({ sprites: { [character]: place } });
+}
+
+/** «Поверх остальных» in the character's panel: one undo step. */
+export function putInFront(character: string, inFront: boolean) {
+  const data = project();
+  const current = currentCharacter(character);
+  if (!data || !current) return;
+  commit((sceneId, stepIndex) =>
+    setInFront(data, sceneId, stepIndex, character, inFront, { expression: current.expression, place: current.box.placement }),
+  );
 }
 
 export async function moveInsert(insert: string, position: { x: number; y: number }): Promise<void> {

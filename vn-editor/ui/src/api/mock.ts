@@ -57,6 +57,8 @@ import type {
 } from "./types";
 import { localizeStyleError, MAX_STYLE_IMPORT_BYTES } from "./style";
 
+/** The newest project format the mock opens: vn-core's `FORMAT_VERSION`. */
+const FORMAT_VERSION = 11;
 const DEMO_PATH = "demo";
 const TUTORIAL_PATH = "tutorial";
 const TUTORIAL_STATE_KEY = "vn-editor-mock-tutorial-state";
@@ -384,7 +386,7 @@ async function emptySnapshot(
   const starter = JSON.parse(wasmStarterProject(lang, baseWidth, baseHeight)) as { scene_title: string; theme: Theme };
   const project: Project = {
     meta: {
-      format_version: 10,
+      format_version: FORMAT_VERSION,
       title: title.trim() || "Untitled",
       game_id: `mock_${id}`,
       start_scene: "start",
@@ -642,9 +644,9 @@ export const mockApi: EditorApi = {
         });
       }
       const found = parsed?.meta?.format_version ?? 0;
-      if (found > 9) {
-        failApp("format.unsupported_version", `project format version ${found} is newer than supported version 9`, {
-          params: { found: String(found), supported: "9" },
+      if (found > FORMAT_VERSION) {
+        failApp("format.unsupported_version", `project format version ${found} is newer than supported version ${FORMAT_VERSION}`, {
+          params: { found: String(found), supported: String(FORMAT_VERSION) },
           target: projectFolderTarget(),
           details: rawDisk,
         });

@@ -104,6 +104,12 @@ if "character_placement_version" not in template:
 if int(template["character_placement_version"]) != 1:
     print(f"template.json declares character placement v{template['character_placement_version']}, expected 1")
     sys.exit(1)
+if "sprite_layer_version" not in template:
+    print("template.json has no sprite_layer_version")
+    sys.exit(1)
+if int(template["sprite_layer_version"]) != 1:
+    print(f"template.json declares sprite layer v{template['sprite_layer_version']}, expected 1")
+    sys.exit(1)
 if "caption_styling_version" not in template:
     print("template.json has no caption_styling_version")
     sys.exit(1)

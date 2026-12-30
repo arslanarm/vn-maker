@@ -66,7 +66,7 @@ describe("selecting on the stage", () => {
 });
 
 function project(steps: Step[]): Project {
-  return { scenes: { s: { id: "s", title: "S", steps, exit: { type: "end" } } } } as unknown as Project;
+  return { meta: { start_scene: "s" }, scenes: { s: { id: "s", title: "S", steps, exit: { type: "end" } } } } as unknown as Project;
 }
 const show: Step = { type: "show", id: "s1", character: "mars", expression: "calm", position: "left", scale: 2 };
 const line = (id: string): Step => ({ type: "line", id, text: "Hi" });

@@ -112,8 +112,35 @@ fn pack_error_message(error: vn_export::BundleError) -> String {
     format!("cannot pack the preview: {error}")
 }
 
+/// Whether the web player keeps a character's layer (`sprite_layer_version`).
+/// A template without readable metadata is an old one.
+fn player_keeps_layers(templates_dir: &Path) -> bool {
+    let path = templates_dir
+        .join("web")
+        .join(vn_export::TEMPLATE_META_FILE);
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<vn_export::TemplateMeta>(&text).ok())
+        .is_some_and(|meta| meta.sprite_layer_version >= 1)
+}
+
+/// The scene file without its `keep_layer` marks, which an older player can't
+/// read; `None` when it has none.
+fn without_layer_marks(scene: &[u8]) -> Option<Vec<u8>> {
+    let mut scene: serde_json::Value = serde_json::from_slice(scene).ok()?;
+    let mut dropped = false;
+    for step in scene.get_mut("steps")?.as_array_mut()? {
+        if let Some(step) = step.as_object_mut() {
+            dropped |= step.remove("keep_layer").is_some();
+        }
+    }
+    dropped.then(|| serde_json::to_vec(&scene).ok()).flatten()
+}
+
 /// Like [`prepare`], but replaces project/theme JSON files with unsaved bytes
 /// from the editor snapshot. Assets stay on disk; the project is not written.
+/// For a player from before `sprite_layer_version` the preview's copy goes
+/// without `keep_layer`, so there is a picture; the editor says what differs.
 pub fn prepare_from_snapshot(
     project_root: &Path,
     templates_dir: &Path,
@@ -133,10 +160,21 @@ pub fn prepare_from_snapshot(
     }
     std::fs::create_dir_all(&tmp).map_err(|error| start_error(error.to_string()))?;
 
+    let mut overrides = overrides.clone();
+    if !player_keeps_layers(templates_dir) {
+        for (path, bytes) in &mut overrides {
+            if path.starts_with("scenes/") {
+                if let Some(plain) = without_layer_marks(bytes) {
+                    *bytes = plain;
+                }
+            }
+        }
+    }
+
     let options = font_options();
     let bundle = vn_export::pack_project_dir_with_overrides(
         project_root,
-        overrides,
+        &overrides,
         vn_export::PackOptions {
             font: options.font.as_deref(),
             font_license: options.font_license.as_deref(),
@@ -616,6 +654,64 @@ mod tests {
         assert_eq!(still_missing.status(), 404);
         let full = response_for(&data_dir, "/player.html");
         assert_eq!(full.status(), 200);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn an_older_player_gets_the_preview_without_layer_marks() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("vn-preview-layers-{}-{unique}", std::process::id()));
+        let project_root = dir.join("project");
+        let templates = dir.join("templates");
+        std::fs::create_dir_all(project_root.join("assets/images")).unwrap();
+        std::fs::create_dir_all(templates.join("web")).unwrap();
+        std::fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../examples/demo/assets/images/anna_neutral.png"),
+            project_root.join("assets/images/anna.png"),
+        )
+        .unwrap();
+        for name in TEMPLATE_FILES {
+            std::fs::write(templates.join("web").join(name), b"stub").unwrap();
+        }
+        std::fs::write(templates.join("web/index.html"), "<title>x</title>").unwrap();
+        let project = vn_core::files::from_files([
+            (
+                "project.json",
+                r#"{"format_version":11,"title":"P","start_scene":"s"}"#,
+            ),
+            (
+                "characters/anna.json",
+                r#"{"id":"anna","display_name":"Anna","expressions":{"neutral":"assets/images/anna.png"}}"#,
+            ),
+            (
+                "scenes/s.json",
+                r#"{"id":"s","title":"S","graph_pos":{"x":0,"y":0},"steps":[{"type":"show","id":"a","character":"anna","expression":"neutral","position":"center","keep_layer":true}],"exit":{"type":"end"}}"#,
+            ),
+        ])
+        .unwrap();
+        let overrides = snapshot_overrides(&project, None, None).unwrap();
+        let mut meta = serde_json::to_value(vn_export::TemplateMeta::current()).unwrap();
+        for (version, kept) in [(Some(1), true), (Some(0), false), (None, false)] {
+            let fields = meta.as_object_mut().unwrap();
+            match version {
+                Some(version) => fields.insert("sprite_layer_version".into(), version.into()),
+                None => fields.remove("sprite_layer_version"),
+            };
+            std::fs::write(templates.join("web/template.json"), meta.to_string()).unwrap();
+            let cache = dir.join(format!("cache-{version:?}"));
+            prepare_from_snapshot(&project_root, &templates, &cache, &overrides).unwrap();
+            let packed = std::fs::read(cache.join("game.vnb")).unwrap();
+            let bundle = vn_core::bundle::Bundle::open(&packed).unwrap();
+            let scene = String::from_utf8(bundle.read("scenes/s.json").unwrap().unwrap()).unwrap();
+            assert!(scene.contains("anna"));
+            assert_eq!(scene.contains("keep_layer"), kept, "{version:?}");
+        }
+        assert!(project.keeps_layers(), "the project keeps its mark");
         std::fs::remove_dir_all(&dir).ok();
     }
 

@@ -408,6 +408,10 @@ describe("plain error catalog coverage", () => {
       "ru",
     );
     expect(exportError.message).toContain("Файлы плеера устарели");
+    const layers = { code: "export.outdated_template_layers", target: { kind: "export_target", target: "linux", action: "build_templates" } } as const;
+    expect(presentError(layers, "ru").message).toContain("в игре персонаж выходил бы вперёд, когда меняется эмоция, место или размер");
+    expect(presentError(layers, "en").message).toContain("a character would come to the front when their emotion, place or size changes");
+    expect(presentError(layers, "en").action?.label).toBe("Build templates");
     expect(exportError.details.code).toBe("export.outdated_template");
     expect(exportError.details.raw).toContain("Templates are outdated");
     expect(exportError.action).toBeUndefined();

@@ -1661,6 +1661,10 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
     IssueCodeSpec::app("preview.internal", FixTargetKind::None),
     IssueCodeSpec::app("export.validation", FixTargetKind::None),
     IssueCodeSpec::app("export.outdated_template", FixTargetKind::ExportTarget),
+    IssueCodeSpec::app(
+        "export.outdated_template_layers",
+        FixTargetKind::ExportTarget,
+    ),
     IssueCodeSpec::app("export.missing_templates", FixTargetKind::ExportTarget),
     IssueCodeSpec::app("export.write", FixTargetKind::None),
     IssueCodeSpec::app("template.build_unavailable", FixTargetKind::None),

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { InfoNotice } from "../components/InfoNotice";
-import { BannerSlotContext } from "../components/BannerSlot";
+import { BannerSlotContext, StageNoteSlotContext } from "../components/BannerSlot";
 import { TruncatedTitle } from "../components/TruncatedTitle";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
@@ -313,6 +313,7 @@ export function Shell() {
 
   const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null);
   const [bannerSlot, setBannerSlot] = useState<HTMLDivElement | null>(null);
+  const [stageNoteSlot, setStageNoteSlot] = useState<HTMLDivElement | null>(null);
   const [bannerRect, setBannerRect] = useState<{ left: number; top: number; width: number; maxHeight: number } | null>(null);
   const [sceneStep] = useSceneStepIndex();
   const [themeScreen, setThemeScreen] = useThemeScreen<PreviewScreenId>();
@@ -416,12 +417,14 @@ export function Shell() {
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(stageEl);
+    // A note above the stage moves it without changing its size.
+    if (stageNoteSlot) observer.observe(stageNoteSlot);
     window.addEventListener("resize", measure);
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [stageEl, tab]);
+  }, [stageEl, stageNoteSlot, tab]);
 
   const sceneMarks = activeScene ? allIssues.filter((issue: Issue) => issue.scene === activeScene.id).flatMap((issue: Issue) => {
     const moments = groupSceneMoments(activeScene.steps, activeScene.exit);
@@ -464,6 +467,7 @@ export function Shell() {
   }
   return (
     <BannerSlotContext.Provider value={bannerSlot}>
+    <StageNoteSlotContext.Provider value={stageNoteSlot}>
     <div className={`shell v2-shell${tutorialDocked ? " with-tutorial-panel" : ""}`} data-tab={tab}>
       <header className="topbar">
         <div>
@@ -607,6 +611,7 @@ export function Shell() {
           ) : (
             <>
               <section className="v2-center">
+                <div className="v2-stage-note-slot" ref={setStageNoteSlot} />
                 <div className={`v2-stage${previewInTab ? "" : " v2-stage-fallback"}`} ref={setStageEl} data-testid="v2-stage">
                   {tab === "problems" && problemIssue && missingVisual && (
                     <div className="v2-stage-problem" data-testid="stage-problem">
@@ -742,6 +747,7 @@ export function Shell() {
         </div>
       </div>
     </div>
+    </StageNoteSlotContext.Provider>
     </BannerSlotContext.Provider>
   );
 }

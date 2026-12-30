@@ -42,6 +42,8 @@ pub enum Event {
         scale: f64,
         /// Resolved image path from the character library, if known.
         asset: Option<String>,
+        /// A character already on the stage stays in their layer.
+        keep_layer: bool,
         transition: crate::transitions::ResolvedTransition,
         move_transition: crate::transitions::ResolvedTransition,
         expression_transition: crate::transitions::ResolvedTransition,
@@ -1061,6 +1063,7 @@ impl<'a> Story<'a> {
                         expression,
                         position,
                         scale,
+                        keep_layer,
                         transition: show_transition,
                         move_transition,
                         expression_transition,
@@ -1069,15 +1072,17 @@ impl<'a> Story<'a> {
                         let asset = project
                             .character(character)
                             .and_then(|known| known.expressions.get(expression).cloned());
-                        self.state.visual.show_sprite(
-                            character.clone(),
-                            SpriteState {
-                                expression: expression.clone(),
-                                position: position.clone(),
-                                scale: *scale,
-                                asset: asset.clone(),
-                            },
-                        );
+                        let sprite = SpriteState {
+                            expression: expression.clone(),
+                            position: position.clone(),
+                            scale: *scale,
+                            asset: asset.clone(),
+                        };
+                        let kept = *keep_layer
+                            && self.state.visual.replace_sprite(character, sprite.clone());
+                        if !kept {
+                            self.state.visual.show_sprite(character.clone(), sprite);
+                        }
                         self.state.visual.current_line = None;
                         return Event::Show {
                             character: character.clone(),
@@ -1085,6 +1090,7 @@ impl<'a> Story<'a> {
                             position: position.clone(),
                             scale: *scale,
                             asset,
+                            keep_layer: *keep_layer,
                             transition: crate::transitions::resolve(
                                 &[show_transition.as_ref()],
                                 self.theme_patch(|d| &d.show),
