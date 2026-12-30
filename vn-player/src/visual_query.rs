@@ -139,6 +139,9 @@ pub struct QueryEnv<'a> {
     /// `screens_ui::draw_extras` measures them. Without it the query falls
     /// back to a deterministic estimate (unit tests without a player).
     pub extras_tab_widths: Option<&'a [f32]>,
+    /// The answer buttons on show, grown to their words. Without them, or for
+    /// another choice, every answer counts as one row.
+    pub choice_areas: Option<&'a [Area]>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1314,8 +1317,14 @@ fn game_screen(
     let choice_count = choice.map_or(0, |choice| choice.options.len());
     let line_step = view.and_then(|view| origin_step(project, view, StagePart::Line));
     if choice_count > 0 {
-        let rects = crate::runtime::choice_rects(theme, layout, choice_count);
-        let areas: Vec<Area> = rects.iter().map(|r| rect_from_mq(*r)).collect();
+        let shown = env.choice_areas.filter(|areas| areas.len() == choice_count);
+        let areas: Vec<Area> = shown.map_or_else(
+            || {
+                let rects = crate::runtime::choice_rects(theme, layout, choice_count);
+                rects.iter().map(|r| rect_from_mq(*r)).collect()
+            },
+            <[Area]>::to_vec,
+        );
         if !areas.is_empty() {
             push(
                 out,
@@ -2562,6 +2571,9 @@ pub struct TextOverlay {
     pub quote_close: String,
     /// A caption line drawn on the scene, not in the dialogue box.
     pub caption: bool,
+    /// An answer of a choice too long for the screen: its letters are smaller
+    /// than the theme's.
+    pub crowded: bool,
     /// Font role the line is drawn in (`FontRole` as JSON).
     pub font_role: vn_core::theme::FontRole,
     /// Colour of the line's own letters.
@@ -2731,6 +2743,7 @@ pub fn choice_text_response(
         })
     };
     value["source"] = serde_json::json!(overlay.text);
+    value["crowded"] = serde_json::json!(overlay.crowded);
     value["quote_open"] = serde_json::json!("");
     value["quote_close"] = serde_json::json!("");
     value["font"] = serde_json::json!({
@@ -5143,6 +5156,7 @@ mod tests {
             quote_open: String::new(),
             quote_close: String::new(),
             caption: true,
+            crowded: false,
             font_role: vn_core::theme::FontRole::Name,
             color: "#abcdef".into(),
             align: Some("left"),
@@ -5266,6 +5280,7 @@ mod tests {
             quote_open: String::new(),
             quote_close: String::new(),
             caption: false,
+            crowded: false,
             font_role: vn_core::theme::FontRole::Dialogue,
             color: "#ffffff".into(),
             align: None,
@@ -5309,6 +5324,7 @@ mod tests {
             quote_open: "«".into(),
             quote_close: "»".into(),
             caption: false,
+            crowded: false,
             font_role: vn_core::theme::FontRole::Dialogue,
             color: "#abcdef".into(),
             align: None,
@@ -5427,6 +5443,7 @@ mod tests {
             quote_open: String::new(),
             quote_close: String::new(),
             caption: false,
+            crowded: false,
             font_role: vn_core::theme::FontRole::Dialogue,
             color: "#ffe3b0".into(),
             align: None,
@@ -5447,6 +5464,15 @@ mod tests {
         let text = choice_text_response(&theme, &snap, 1, Some(&overlay));
         assert_eq!(text["align"], "center");
         assert_eq!(text["choice"], 1);
+        assert_eq!(text["crowded"], false);
+        let crowded = TextOverlay {
+            crowded: true,
+            ..overlay.clone()
+        };
+        assert_eq!(
+            choice_text_response(&theme, &snap, 1, Some(&crowded))["crowded"],
+            true
+        );
         assert_eq!(text["source"], "Run {b}away{/b}");
         assert_eq!(text["font"]["color"], "#ffe3b0");
         assert_eq!(text["font_file"], "assets/b.ttf");

@@ -768,6 +768,7 @@ async fn run_loaded(
                     &persistent.settings,
                     &theme,
                     &layout,
+                    &fonts,
                     dt,
                     &mut ui.auto_wait,
                     &mut ui.skip_mode,
@@ -794,6 +795,7 @@ async fn run_loaded(
             &ui,
             &theme,
             &layout,
+            &fonts,
             bundle.screens(),
             &quick_enabled,
             quick_shown,
@@ -1088,6 +1090,16 @@ async fn run_loaded(
                 crate::preview::emit_visual_result(&ack.to_string());
             }
             let view = (visual_screen == "game").then(|| stage_view(&story, &ui));
+            let choice_areas = match &ui.story_screen {
+                StoryScreen::Choice { options, .. } => {
+                    choice_geometry(options, &fonts, &theme, &layout, ANSWER_TEXT_SCALE)
+                        .rects
+                        .iter()
+                        .map(|rect| area_of_rect(*rect))
+                        .collect()
+                }
+                _ => Vec::new(),
+            };
             let asset_dims = |path: &str| {
                 if let Some(cached) = visual_asset_dims_cache.borrow().get(path) {
                     return *cached;
@@ -1171,6 +1183,7 @@ async fn run_loaded(
                     insert_dims: Some(&insert_dims),
                     credit_blocks: credit_blocks.as_deref(),
                     extras_tab_widths: extras_tab_widths.as_deref(),
+                    choice_areas: Some(&choice_areas),
                 },
                 &|| {
                     text_overlay(
@@ -1182,7 +1195,17 @@ async fn run_loaded(
                         persistent.settings.text_scale as f64,
                     )
                 },
-                &|index| choice_overlay(&ui.story_screen, &fonts, bundle, &theme, &layout, index),
+                &|index| {
+                    choice_overlay(
+                        &ui.story_screen,
+                        &fonts,
+                        bundle,
+                        &theme,
+                        &layout,
+                        ANSWER_TEXT_SCALE,
+                        index,
+                    )
+                },
             );
             if crate::preview::visual_edit_enabled() {
                 service_font_requests(bundle);
@@ -1377,6 +1400,14 @@ pub(crate) struct FontRoles {
     faces: [[Option<Font>; 3]; 3],
     base: FontRoleSet,
     choices: std::collections::BTreeMap<String, FontRoleSet>,
+    /// Another number for every other set of faces: what is measured with them
+    /// may be kept while it stays.
+    revision: u64,
+}
+
+fn next_font_revision() -> u64 {
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 impl FontRoles {
@@ -1389,6 +1420,7 @@ impl FontRoles {
         self.name = set.name;
         self.ui = set.ui;
         self.faces = set.faces;
+        self.revision = next_font_revision();
     }
 }
 
@@ -1596,6 +1628,7 @@ fn load_font_roles(bundle: &Bundle, theme: Option<&Theme>) -> Result<FontRoles, 
         faces,
         base,
         choices,
+        revision: next_font_revision(),
     })
 }
 
@@ -2044,6 +2077,7 @@ fn story_input(
     settings: &Settings,
     theme: &Theme,
     layout: &UiLayout,
+    fonts: &FontRoles,
     dt: f32,
     auto_wait: &mut f64,
     skip_mode: &mut bool,
@@ -2273,11 +2307,11 @@ fn story_input(
             if is_key_pressed(KeyCode::Up) {
                 *selected = (*selected + options.len() - 1) % options.len();
             }
-            let rects = choice_rects(theme, &layout.scaled(settings.text_scale), options.len());
-            if let Some(index) = hovered(&rects) {
+            let geometry = choice_geometry(options, fonts, theme, layout, ANSWER_TEXT_SCALE);
+            if let Some(index) = hovered(&geometry.rects) {
                 *selected = index;
             }
-            if let Some(index) = clicked(&rects) {
+            if let Some(index) = clicked(&geometry.rects) {
                 *skip_mode = skip_after_choice(*skip_mode, settings.skip_after_choices);
                 return Intent::Choose(index);
             }
@@ -5767,6 +5801,7 @@ fn text_overlay(
         quote_open,
         quote_close,
         caption,
+        crowded: false,
         font_role: role,
         color,
         align,
@@ -9872,7 +9907,17 @@ fn draw_story_ui(
                 hidden,
                 selected,
             } => draw_choice(
-                options, hidden, *selected, fonts, theme, layout, bundle, textures, sw, sh,
+                options,
+                hidden,
+                *selected,
+                fonts,
+                theme,
+                layout,
+                bundle,
+                textures,
+                sw,
+                sh,
+                ANSWER_TEXT_SCALE,
             ),
             StoryScreen::End { stuck } => draw_end(stuck.as_deref(), fonts, theme, layout, sw, sh),
             StoryScreen::Blank => {
@@ -11302,44 +11347,186 @@ struct ChoiceLabel {
     laid: crate::rich_layout::LaidRich,
 }
 
+/// Answers keep the theme's size whatever text scale the player sets.
+const ANSWER_TEXT_SCALE: f64 = 1.0;
+
 /// Room kept on each side of an answer's words inside its button, in theme
 /// pixels.
 const CHOICE_LABEL_INSET: f64 = 20.0;
 
-fn choice_label(
-    text: &str,
-    rect: Rect,
-    fonts: &FontRoles,
-    theme: &Theme,
-    layout: &UiLayout,
-) -> ChoiceLabel {
-    let role = theme
+fn choice_role(theme: &Theme) -> vn_core::theme::FontRole {
+    theme
         .choices
         .button
         .text
         .font
-        .unwrap_or(vn_core::theme::FontRole::Dialogue);
-    let size = layout.font_size(theme.choices.button.text.size) as f32;
-    let laid = crate::rich_layout::layout(
+        .unwrap_or(vn_core::theme::FontRole::Dialogue)
+}
+
+/// An answer's words in rows on a button `width` wide, in letters `size` tall.
+/// They are measured `measured` tall and scaled: trying smaller letters would
+/// otherwise fill the font's texture with every size on the way.
+fn choice_rows(
+    text: &str,
+    width: f32,
+    size: f32,
+    measured: f32,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> crate::rich_layout::LaidRich {
+    let role = choice_role(theme);
+    crate::rich_layout::layout(
         text,
         1.0,
         size,
-        choice_wrap_width(rect.w, layout),
+        choice_wrap_width(width, layout),
         |ch, glyph, sz| {
             let (gfont, _, _) = fonts.resolve_rich(role, glyph.bold, glyph.italic);
             let mut buf = [0u8; 4];
-            measure_text(
-                ch.encode_utf8(&mut buf),
-                Some(gfont),
-                sz.round().max(1.0) as u16,
-                1.0,
-            )
-            .width
+            let drawn = sz.round().max(1.0);
+            let known = if size == measured {
+                drawn
+            } else {
+                (sz * measured / size).round().max(1.0)
+            };
+            let advance =
+                measure_text(ch.encode_utf8(&mut buf), Some(gfont), known as u16, 1.0).width;
+            if drawn == known {
+                advance
+            } else {
+                advance * drawn / known
+            }
         },
-    );
-    let line_height = size * 1.25;
+    )
+}
+
+/// The buttons of the answers on show and their letters. Drawing, input,
+/// sounds and the editor's frames and typing all take it from
+/// `choice_geometry`.
+#[derive(Clone, Debug, PartialEq)]
+struct ChoiceGeometry {
+    rects: Vec<Rect>,
+    /// Letter size in window pixels, and the one the widths are measured at.
+    size: f32,
+    measured: f32,
+    /// The theme's letters are too large for the screen (`is_crowded`).
+    crowded: bool,
+}
+
+#[derive(Clone, PartialEq)]
+struct ChoiceGeometryKey {
+    texts: Vec<String>,
+    choices: vn_core::theme::Choices,
+    layout: UiLayout,
+    text_scale: f64,
+    fonts: u64,
+}
+
+/// Choices measured at once: the one on show and the editor's stills.
+const CHOICE_GEOMETRIES: usize = 4;
+
+/// Measured once for a set of answers, window, font and text scale.
+fn choice_geometry(
+    options: &[ChoiceView],
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+    text_scale: f64,
+) -> std::rc::Rc<ChoiceGeometry> {
+    thread_local! {
+        static KNOWN: std::cell::RefCell<Vec<(ChoiceGeometryKey, std::rc::Rc<ChoiceGeometry>)>> =
+            const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let key = ChoiceGeometryKey {
+        texts: options.iter().map(|option| option.text.clone()).collect(),
+        choices: theme.choices.clone(),
+        layout: *layout,
+        text_scale,
+        fonts: fonts.revision,
+    };
+    let known = KNOWN.with(|known| {
+        let known = known.borrow();
+        let found = known.iter().find(|(other, _)| *other == key);
+        found.map(|(_, geometry)| geometry.clone())
+    });
+    if let Some(geometry) = known {
+        return geometry;
+    }
+    let geometry = std::rc::Rc::new(measure_choice(options, fonts, theme, layout, text_scale));
+    KNOWN.with(|known| {
+        let mut known = known.borrow_mut();
+        if known.len() == CHOICE_GEOMETRIES {
+            known.remove(0);
+        }
+        known.push((key, geometry.clone()));
+    });
+    geometry
+}
+
+fn measure_choice(
+    options: &[ChoiceView],
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+    text_scale: f64,
+) -> ChoiceGeometry {
+    let fit = |text_scale: f64| {
+        let mut measured = 0.0;
+        let stack = crate::choice_stack::fit(
+            &theme.choices,
+            layout,
+            text_scale,
+            options.len(),
+            |size, width| {
+                let size = layout.font_size(size) as f32;
+                if measured == 0.0 {
+                    measured = size;
+                }
+                let rows = |option: &ChoiceView| {
+                    choice_rows(&option.text, width, size, measured, fonts, theme, layout)
+                        .lines
+                        .len()
+                };
+                options.iter().map(rows).collect()
+            },
+        );
+        (stack, measured)
+    };
+    let (stack, measured) = fit(text_scale);
+    let crowded = if text_scale <= 1.0 {
+        crate::choice_stack::is_crowded(&theme.choices, &stack)
+    } else {
+        crate::choice_stack::is_crowded(&theme.choices, &fit(1.0).0)
+    };
+    let size = layout.font_size(stack.size) as f32;
+    if size != measured {
+        // Letters of the size that is drawn, before anything is.
+        for (option, rect) in options.iter().zip(&stack.rects) {
+            choice_rows(&option.text, rect.w, size, size, fonts, theme, layout);
+        }
+    }
+    ChoiceGeometry {
+        rects: stack.rects.into_iter().map(to_mq_rect).collect(),
+        size,
+        measured,
+        crowded,
+    }
+}
+
+fn choice_label(
+    text: &str,
+    index: usize,
+    geometry: &ChoiceGeometry,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> ChoiceLabel {
+    let (rect, size) = (geometry.rects[index], geometry.size);
+    let laid = choice_rows(text, rect.w, size, geometry.measured, fonts, theme, layout);
+    let line_height = size * crate::choice_stack::ROW_STEP;
     ChoiceLabel {
-        role,
+        role: choice_role(theme),
         size,
         line_height,
         first_baseline: choice_first_baseline(rect, laid.lines.len(), size, line_height),
@@ -11383,14 +11570,15 @@ fn choice_overlay(
     bundle: &Bundle,
     theme: &Theme,
     layout: &UiLayout,
+    text_scale: f64,
     index: usize,
 ) -> Option<crate::visual_query::TextOverlay> {
     let StoryScreen::Choice { options, .. } = screen else {
         return None;
     };
     let option = options.get(index)?;
-    let rect = *choice_rects(theme, layout, options.len()).get(index)?;
-    let label = choice_label(&option.text, rect, fonts, theme, layout);
+    let geometry = choice_geometry(options, fonts, theme, layout, text_scale);
+    let label = choice_label(&option.text, index, &geometry, fonts, theme, layout);
     let (ascent, descent) = fonts.for_role(label.role).line_metrics(label.size)?;
     let mut end = 0;
     let lines = label
@@ -11425,6 +11613,7 @@ fn choice_overlay(
     });
     Some(crate::visual_query::TextOverlay {
         text: option.text.clone(),
+        crowded: geometry.crowded,
         quote_open: String::new(),
         quote_close: String::new(),
         caption: false,
@@ -11455,11 +11644,12 @@ fn draw_choice(
     textures: &mut Textures,
     sw: f32,
     sh: f32,
+    text_scale: f64,
 ) {
     draw_rectangle(0.0, 0.0, sw, sh, Color::from_rgba(4, 6, 12, 170));
-    let rects = choice_rects(theme, layout, options.len());
+    let geometry = choice_geometry(options, fonts, theme, layout, text_scale);
     for (index, option) in options.iter().enumerate() {
-        let rect = rects[index];
+        let rect = geometry.rects[index];
         let dim = choice_opacity(hidden, index);
         let state = if button_is_pressed(index) {
             ButtonState::Pressed
@@ -11484,7 +11674,7 @@ fn draw_choice(
             line_height: line_h,
             first_baseline,
             laid,
-        } = choice_label(&option.text, rect, fonts, theme, layout);
+        } = choice_label(&option.text, index, &geometry, fonts, theme, layout);
         let faded = |color: Color| with_opacity(color, dim as f64);
         let color = faded(theme_color(&theme.choices.button.text.color));
         let mut y = first_baseline;
@@ -15197,6 +15387,7 @@ fn hover_target(
     ui: &Ui,
     theme: &Theme,
     layout: &UiLayout,
+    fonts: &FontRoles,
     screens: Option<&vn_core::screens::Screens>,
     quick_enabled: &[bool],
     quick_shown: bool,
@@ -15337,8 +15528,8 @@ fn hover_target(
     }
     match &ui.story_screen {
         StoryScreen::Choice { options, .. } => {
-            let rects = choice_rects(theme, layout, options.len());
-            hovered(&rects).map(|index| (SOUND_CHOICES, index))
+            let geometry = choice_geometry(options, fonts, theme, layout, ANSWER_TEXT_SCALE);
+            hovered(&geometry.rects).map(|index| (SOUND_CHOICES, index))
         }
         _ => None,
     }
@@ -15683,48 +15874,14 @@ fn draw_toast(
     );
 }
 
+/// The answer buttons for answers of one row each: a frame for the editor when
+/// no choice has been measured (`choice_geometry`).
 pub(crate) fn choice_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
-    let choices = &theme.choices;
-    let area = layout.area;
-    let h = layout.h(choices.height);
-    let gap = layout.h(choices.gap);
-    let block_w = (area.w * choices.width as f32).min(layout.w(choices.max_width));
-    let mut rects = Vec::with_capacity(count);
-    if matches!(choices.layout, LayoutDirection::Vertical) {
-        let total = count as f32 * h + (count.saturating_sub(1)) as f32 * gap;
-        let desired_x = area.x + area.w * choices.position.x as f32 - block_w / 2.0;
-        let x = desired_x.clamp(area.x, (area.x + area.w - block_w).max(area.x));
-        let desired_y = area.y + area.h * choices.position.y as f32 - total / 2.0;
-        let mut y = desired_y.clamp(area.y, (area.y + area.h - total).max(area.y));
-        for _ in 0..count {
-            rects.push(Rect {
-                x,
-                y,
-                w: block_w,
-                h,
-            });
-            y += h + gap;
-        }
-    } else {
-        let gap_total = (count.saturating_sub(1)) as f32 * gap;
-        let mut w = block_w;
-        if w * count as f32 + gap_total > area.w * 0.92 {
-            w = ((area.w * 0.92 - gap_total) / count as f32).max(1.0);
-        }
-        let total = w * count as f32 + gap_total;
-        let desired = area.x + area.w * choices.position.x as f32 - total / 2.0;
-        let x0 = desired.clamp(area.x, (area.x + area.w - total).max(area.x));
-        let y = area.y + area.h * choices.position.y as f32 - h / 2.0;
-        for index in 0..count {
-            rects.push(Rect {
-                x: x0 + index as f32 * (w + gap),
-                y,
-                w,
-                h,
-            });
-        }
-    }
-    rects
+    crate::choice_stack::fit(&theme.choices, layout, 1.0, count, |_, _| vec![1; count])
+        .rects
+        .into_iter()
+        .map(to_mq_rect)
+        .collect()
 }
 
 fn hovered(rects: &[Rect]) -> Option<usize> {
