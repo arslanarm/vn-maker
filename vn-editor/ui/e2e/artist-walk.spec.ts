@@ -214,6 +214,23 @@ for (const { locale, words } of [
   });
 }
 
+test("a plain way on has an arrow without an empty name tag (16)", async ({ page }) => {
+  await openDemo(page);
+  const edge = await page.evaluate(() => {
+    const { sceneId, mutateProject, setTab } = (window as any).__VN_EDITOR_STORE__.getState();
+    mutateProject((project: any) => {
+      const other = Object.keys(project.scenes).find((id) => id !== sceneId)!;
+      return { ...project, scenes: { ...project.scenes, [sceneId]: { ...project.scenes[sceneId], exit: { type: "goto", scene: other } } } };
+    });
+    setTab("map");
+    return `${sceneId}:goto`;
+  });
+  await expect(page.locator(`.react-flow__edge[data-id="${edge}"]`)).toHaveCount(1);
+  await expect(page.locator(".graph-edge-text").first()).toBeVisible();
+  await expect(page.getByTestId(`edge-label-${edge}`)).toHaveCount(0);
+  expect((await page.locator(".graph-edge-text").allTextContents()).filter((name) => !name.trim())).toEqual([]);
+});
+
 test("the Map opened right after an edit draws its arrows, every time", async ({ page }) => {
   await openDemo(page);
   for (let times = 0; times < 8; times += 1) {

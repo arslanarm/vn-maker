@@ -169,6 +169,8 @@ function SceneEdgeView({
     }
     return false;
   });
+  // A plain way on has no name: no empty tag for it.
+  if (!data?.full && !data?.transitionLabel) return <BaseEdge id={id} path={path} markerEnd={markerEnd} />;
   return (
     <>
       <BaseEdge id={id} path={path} markerEnd={markerEnd} />
