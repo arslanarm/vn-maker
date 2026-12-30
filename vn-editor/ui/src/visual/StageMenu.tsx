@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { swallowNextClick } from "./clickGuard";
 import { stageMenuPlace } from "./stageMenuPlace";
+import { revealOnPage } from "./pageScroll";
 
 /** A list opened by a button on the stage; put it next to that button, in the
  * same positioned element. It stays inside the stage, over everything on it
@@ -43,6 +44,8 @@ export function StageMenu({ role, label, testId, end = false, onClose, children 
 
   useEffect(() => {
     const owner = list.current?.parentElement;
+    // The stage can be partly under the bars of a narrow window.
+    if (list.current) revealOnPage(list.current);
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       // Only the menu closes: the selection and the typing under it stay.

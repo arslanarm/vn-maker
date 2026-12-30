@@ -2770,14 +2770,35 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 @container (max-width: 640px) { .stage-note.stage-note-top { top: 42px; } }
 
 /* Windows up to 900 px wide: one column under a row of sections, the same in
-   every section (#b62xj78i). Last in the file: the rules above for wider
-   windows set the same properties. */
+   every section, and all of it scrolls as one page between the top bar and the
+   status line (#b62xj78i). `.body` is what scrolls: see visual/pageScroll.ts.
+   Last in the file: the rules above for wider windows set the same properties. */
 @media (max-width: 900px) {
-  .v2-shell .body, .v2-shell .body.v2-body-full { display: flex; flex-direction: column; }
-  .v2-shell .rail { flex: none; flex-direction: row; overflow-x: auto; padding: 4px; border-right: 0; border-bottom: 1px solid #000; }
+  .v2-shell { --rail-row: 49px; }
+  .v2-shell .body, .v2-shell .body.v2-body-full { display: flex; flex-direction: column; overflow: hidden auto; scroll-padding: calc(var(--rail-row) + 8px) 0 8px; }
+  .v2-shell .rail { flex: none; height: var(--rail-row); box-sizing: border-box; flex-direction: row; overflow: auto hidden; padding: 4px; border-right: 0; border-bottom: 1px solid #000; position: sticky; top: 0; z-index: 1; }
   .v2-shell .rail button { flex: none; width: auto; min-width: 56px; }
-  .v2-shell .v2-full-surface { flex: 1; }
-  .v2-shell .v2-panel { flex: 1; border-left: 0; border-top: 1px solid #000; }
-  .v2-shell .v2-center { flex: none; max-height: 60%; }
-  .v2-shell .v2-stage { max-width: none; }
+  /* What lies high inside a part stays under the row of sections. */
+  .v2-shell .v2-center, .v2-shell .v2-panel, .v2-shell .v2-full-surface { isolation: isolate; }
+  .v2-shell .v2-center { flex: none; }
+  .v2-shell .v2-stage, .v2-stage-note-slot { max-width: none; }
+  .v2-shell .v2-panel { flex: 1 0 auto; overflow: visible; border-left: 0; border-top: 1px solid #000; }
+  .v2-shell .v2-panel .content { flex: 1 0 auto; overflow: visible; }
+  .v2-shell .v2-panel .tutorial-panel { position: sticky; bottom: 0; max-height: 40vh; }
+  .v2-shell .body:has(.tutorial-panel) { scroll-padding-bottom: calc(40vh + 8px); }
+  /* A dialog covers the row too, and the page under it stays where it is. */
+  .v2-shell .body:has(.modal, .asset-modal, .preview-overlay) { overflow: hidden; }
+  .v2-shell .body:has(.modal, .asset-modal, .preview-overlay) > .rail { z-index: auto; }
+
+  /* The Map fills what is left and moves by itself: nothing to scroll. */
+  .v2-shell .v2-map-surface { flex: 1; }
+  .v2-shell .v2-library-surface { flex: 1 0 auto; overflow: visible; }
+  .library-layout, .library-main { overflow: visible; }
+  /* The chosen one's card stays beside the list it was chosen from. */
+  .library-detail-panel { position: sticky; top: var(--rail-row); align-self: start; max-height: calc(100vh - 40px - var(--rail-row) - 22px); }
+}
+/* Too narrow for the card beside even one column of the list. */
+@media (max-width: 460px) {
+  .library-layout { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .library-detail-panel { position: static; max-height: none; border-left: 0; border-top: 1px solid #000; }
 }

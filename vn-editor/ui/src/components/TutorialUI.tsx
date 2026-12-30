@@ -8,6 +8,7 @@ import { groupMoments, momentForStep, stepForMoment } from "../scene/moments";
 import { setScenePanel } from "../v2/stage";
 import type { TypeAsk } from "../visual/stageAsk";
 import { openEffect, useStage } from "../visual/stageSession";
+import { pageScrolls, revealShift } from "../visual/pageScroll";
 
 export function TutorialController() {
   const { locale } = useI18n();
@@ -142,7 +143,13 @@ export function TutorialPanel() {
   useEffect(() => {
     if (!open) return;
     const el = document.querySelector<HTMLElement>(".tutorial-steps li.active");
-    el?.scrollIntoView({ block: "nearest" });
+    const panel = el?.closest<HTMLElement>(".tutorial-panel");
+    if (!el || !panel || !pageScrolls()) {
+      el?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    // On a narrow window's page only the list moves, not the page to it.
+    panel.scrollTop += revealShift(el.getBoundingClientRect(), panel.getBoundingClientRect());
   }, [open, active]);
   if (!info?.available || !isTutorialProjectPath(path, info)) return null;
   const doneEarly = info.completed.filter((id) => TUTORIAL_STEP_IDS.includes(id));

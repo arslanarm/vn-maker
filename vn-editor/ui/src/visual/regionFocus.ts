@@ -1,5 +1,6 @@
 /** Finding and focusing the parts of the window named in keyboardRegions. */
 import { REGION_ORDER, type Region } from "./keyboardRegions";
+import { revealOnStage } from "./pageScroll";
 
 const REGION_SELECTOR: Record<Region, string> = {
   stage: ".v2-stage",
@@ -57,6 +58,7 @@ export function focusStage(selectedId: string | null): boolean {
     : null;
   const target = item ?? stage.querySelector<HTMLElement>("[data-testid=story-stage]") ?? firstFocusable(stage);
   target?.focus({ preventScroll: true });
+  if (target) revealOnStage(target);
   return Boolean(target);
 }
 

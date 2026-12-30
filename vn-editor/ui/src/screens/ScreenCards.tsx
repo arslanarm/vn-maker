@@ -7,6 +7,7 @@ import { stills } from "../visual/stills";
 import { wheelPixels } from "../wheel";
 import { hoverPreviewDelay, hoverPreviewPlace, stillCard } from "../visual/stillRules";
 import { PREVIEW_SCREENS, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
+import { closeWhenPageMoves, pageScrolls } from "../visual/pageScroll";
 
 /** Width of a large still. */
 const PREVIEW_WIDTH = 320;
@@ -60,7 +61,9 @@ export function ScreenCards({ selected, state, label, onSelect, testIds = false 
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") dismiss(); };
     window.addEventListener("keydown", onKey);
     window.addEventListener("resize", dismiss);
+    const still = closeWhenPageMoves(hover.element, dismiss);
     return () => {
+      still();
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", dismiss);
     };
@@ -86,7 +89,8 @@ export function ScreenCards({ selected, state, label, onSelect, testIds = false 
     const element = row.current;
     if (!element) return;
     const onWheel = (event: WheelEvent) => {
-      if (event.deltaX || event.shiftKey || event.ctrlKey) return;
+      // On a narrow window's page the wheel over the cards is the page's.
+      if (event.deltaX || event.shiftKey || event.ctrlKey || pageScrolls()) return;
       const before = element.scrollLeft;
       element.scrollLeft += wheelPixels(event.deltaY, event.deltaMode, element.clientWidth);
       if (element.scrollLeft !== before) event.preventDefault();

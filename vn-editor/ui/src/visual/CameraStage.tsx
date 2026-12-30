@@ -10,6 +10,7 @@ import { aimText, cameraFrameRect, cameraOfStep, clampToView, moveFrame, nudgeCa
 import { useEditor } from "../store";
 import { visualStateAt } from "../scene/visual-state";
 import { useStage } from "./stageSession";
+import { pageY } from "./pageScroll";
 
 const CORNERS: Corner[] = ["nw", "ne", "sw", "se"];
 /** How often the stage is asked again to show the whole picture after it was
@@ -69,16 +70,16 @@ export function CameraStage({ camera, background, frame, revision, onChange }: {
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    drag.current = { kind, start: camera, x: event.clientX, y: event.clientY, id: event.pointerId, moved: false };
+    drag.current = { kind, start: camera, x: event.clientX, y: pageY(event), id: event.pointerId, moved: false };
   };
   const move = (event: ReactPointerEvent<HTMLElement>) => {
     const now = drag.current;
     if (!now || now.id !== event.pointerId || !box.current) return;
     const area = box.current.getBoundingClientRect();
-    if (!now.moved && Math.hypot(event.clientX - now.x, event.clientY - now.y) < 3) return;
+    if (!now.moved && Math.hypot(event.clientX - now.x, pageY(event) - now.y) < 3) return;
     now.moved = true;
     const next = now.kind.kind === "move"
-      ? moveFrame(now.start, ((event.clientX - now.x) / area.width) * frame.width, ((event.clientY - now.y) / area.height) * frame.height, background, frame)
+      ? moveFrame(now.start, ((event.clientX - now.x) / area.width) * frame.width, ((pageY(event) - now.y) / area.height) * frame.height, background, frame)
       : zoomFromCorner(now.start, now.kind.corner, toFrame(event.clientX, event.clientY), background, frame);
     setDraft(next);
     onChange(next, false);
