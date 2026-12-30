@@ -30,6 +30,65 @@ const steps = (page: Page) =>
 
 const settled = (page: Page) => expect(page.locator('iframe[data-testid="preview-frame"]')).toHaveAttribute("data-still-settled", "1");
 
+for (const { locale, hint, note } of [
+  { locale: "en" as const, hint: "Choose a variable or make a new one.", note: "Shown: at moment 2, answer 2 is picked." },
+  { locale: "ru" as const, hint: "Выберите переменную или создайте новую.", note: "Показано: в моменте 2 выбран ответ 2." },
+]) {
+  test(`a value step without a variable is a hint, not a broken preview (${locale}, 13)`, async ({ page }) => {
+    await openDemo(page, locale);
+    await setSteps(page, [
+      { type: "line", id: "l1", text: "First" },
+      { type: "set", id: "v", variable: "", value: false },
+      { type: "line", id: "l2", text: "Second" },
+    ]);
+    await page.getByTestId("moment-1").click();
+    await settled(page);
+    await expect(page.getByTestId("preview-error")).toHaveCount(0);
+    await expect(page.frameLocator('iframe[data-testid="preview-frame"]').locator("#still-line")).toContainText("Second");
+    await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().setTab("problems"));
+    await expect(page.getByText(locale === "ru" ? "Здесь не выбрана переменная." : "No variable is chosen here.").first()).toBeVisible();
+  });
+
+  test(`a new value step in a game without variables asks for one (${locale}, 13)`, async ({ page }) => {
+    await openDemo(page, locale);
+    await page.evaluate(() => {
+      const store = (window as any).__VN_EDITOR_STORE__;
+      // The demo's screens ask for its variables too.
+      store.setState({ snapshot: { ...store.getState().snapshot, screens: null } });
+    });
+    await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().mutateProject((project: any) => ({
+      ...project,
+      meta: { ...project.meta, variables: [] },
+      scenes: Object.fromEntries(Object.entries(project.scenes).map(([id, scene]: any) => [id, { ...scene, steps: [{ type: "line", id: "l1", text: "First" }], exit: { type: "end" } }])),
+    })));
+    await settled(page);
+    await page.getByTestId("moment-strip").getByRole("button", { name: locale === "ru" ? "Новый момент" : "New moment" }).click();
+    await page.getByTestId("moment-add-type-set").click();
+    await expect(page.getByTestId("set-variable-hint")).toHaveText(hint);
+    await expect.poll(async () => (await steps(page)).map((step) => step.type)).toEqual(["line", "set"]);
+    await settled(page);
+    await expect(page.getByTestId("preview-error")).toHaveCount(0);
+    await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().addVariable({ id: "key", kind: "bool", default: false }));
+    await page.locator('select[data-issue-field="variable"]').selectOption("key");
+    await expect(page.getByTestId("set-variable-hint")).toHaveCount(0);
+  });
+
+  test(`a scene that jumps to itself names each choice once (${locale}, 12)`, async ({ page }) => {
+    await openDemo(page, locale);
+    await setSteps(page, [
+      { type: "line", id: "l1", text: "First" },
+      { type: "choice", id: "c", options: [{ label: "Leave", then: { goto: "@other" } }, { label: "Look", then: "continue" }] },
+      { type: "line", id: "l2", text: "Found it" },
+      { type: "jump", id: "j", to: "@self" },
+    ]);
+    await page.getByTestId("moment-3").click();
+    await settled(page);
+    await expect(page.getByTestId("preview-assumed")).toHaveText(note);
+    await expect(page.getByTestId("preview-assumed")).toHaveAttribute("title", note);
+    await expect(page.frameLocator('iframe[data-testid="preview-frame"]').locator("#still-line")).toContainText("Found it");
+  });
+}
+
 test("a long note about the still keeps to two rows (12)", async ({ page }) => {
   await openDemo(page);
   const choices = Array.from({ length: 12 }, (_, n) => [

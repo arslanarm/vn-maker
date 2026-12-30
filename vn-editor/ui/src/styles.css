@@ -644,11 +644,11 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 /* Wave 8 C-editor drag/resize handles and snap guides (inside the overlay). */
 .visual-drag-root { position: absolute; inset: 0; pointer-events: none; }
 .visual-drag-move { position: absolute; pointer-events: auto; cursor: move; outline: 2px solid var(--vn-visual-hover, #6ea8ff); }
+.v2-shell .v2-stage .visual-drag-move.grab { outline-color: transparent !important; }
+.v2-shell .v2-stage .visual-drag-move.grab.dragged { outline-color: #c9a2ff !important; }
 .visual-resize-handle { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 2px; background: #fff; border: 1px solid #3b82f6; pointer-events: auto; touch-action: none; }
 .visual-handle-nw, .visual-handle-se { cursor: nwse-resize; }
 .visual-handle-ne, .visual-handle-sw { cursor: nesw-resize; }
-.v2-shell .v2-stage .visual-drag-move.grab { outline-color: transparent !important; }
-.v2-shell .v2-stage .visual-drag-move.grab.dragged { outline-color: #c9a2ff !important; }
 .visual-handle-n, .visual-handle-s { cursor: ns-resize; }
 .visual-handle-e, .visual-handle-w { cursor: ew-resize; }
 .visual-snap-guide { position: absolute; pointer-events: none; background: #ff4fd8; }
@@ -1835,12 +1835,12 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 /* Edge labels paint below scene cards so tight/legacy spacing never hides or steals a click. */
 .v2-shell .react-flow__edgelabel-renderer { z-index: 2; pointer-events: none; }
 .v2-shell .react-flow__nodes { z-index: 1; }
-.library-detail-panel .name-colour-unset { display: block; min-width: 0; max-width: 100%; font-size: 11px; line-height: 1.15; white-space: normal; overflow-wrap: anywhere; }
-.library-detail-panel .character-head-fields .name-colour-field label { min-width: 0; }
-
 /* A tag of its own, also over a card's picture (#7auctwe3). */
 .v2-shell .graph-edge-label:not(.conditional):not(.back):not(.missing) { border: 1px solid var(--v2-line); }
 .graph-edge-label.over-card { pointer-events: none; }
+.library-detail-panel .name-colour-unset { display: block; min-width: 0; max-width: 100%; font-size: 11px; line-height: 1.15; white-space: normal; overflow-wrap: anywhere; }
+.library-detail-panel .character-head-fields .name-colour-field label { min-width: 0; }
+
 /* R7 design QA round 3 */
 .v2-shell .v2-panel .theme-layout.v2-design-layout { height: 100%; align-items: stretch; min-height: 0; }
 .v2-shell .v2-panel .theme-layout.v2-design-layout > .v2-design-panel { height: 100%; }

@@ -8,4 +8,11 @@ describe("preview-blocking issues", () => {
     expect(issueBlocksPreview({ kind: "missing_start_scene" })).toBe(true);
     expect(issueBlocksPreview({ kind: "rich_text_unknown_tag", reason: null })).toBe(true);
   });
+
+  it("lets a step without a chosen variable through, but not a deleted variable or an answer's effect", () => {
+    const unset = { kind: "unknown_variable", step: 2, field: "variable", reason: "unset" } as const;
+    expect(issueBlocksPreview(unset)).toBe(false);
+    expect(issueBlocksPreview({ ...unset, reason: null })).toBe(true);
+    expect(issueBlocksPreview({ ...unset, field: "options[0].condition" })).toBe(true);
+  });
 });

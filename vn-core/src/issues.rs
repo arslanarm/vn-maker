@@ -370,6 +370,12 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
         "unknown_variable",
         FixTargetKind::StoryField,
     ),
+    IssueCodeSpec::reason(
+        IssueKind::UnknownVariable,
+        "unknown_variable.unset",
+        "unset",
+        FixTargetKind::StoryField,
+    ),
     IssueCodeSpec::kind(
         IssueKind::VariableName,
         "variable_name",

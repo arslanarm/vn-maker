@@ -718,6 +718,10 @@ in a condition or in **Remember something** (Запомнить значение
 any language, choose what it holds and press **Add** (Добавить). The editor
 makes the ID from the name; you can change both later in **Project**.
 
+A **Remember something** step with no variable chosen yet doesn't stop the
+preview, which goes past it. **Problems** (Проблемы) lists it, and the game
+can't be exported until you choose one.
+
 A new project starts with the game's own words (menus, headings, hints, the
 first scene «Начало») in the editor's language, so a project made in Russian
 gives a game in Russian. They are ordinary settings of the game: change them

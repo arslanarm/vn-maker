@@ -95,7 +95,9 @@ addFamily("unknown_expression", "A character expression used here isn’t define
   ["talk", "A talk animation uses an expression that isn’t defined. Choose an existing expression or create it.", "Анимация речи использует неопределённую эмоцию. Выберите существующую эмоцию или создайте её."],
   ["insert_expression", "An insert uses a character expression that isn’t defined. Choose an existing expression.", "Вставка использует неопределённую эмоцию персонажа. Выберите существующую эмоцию."],
 ]);
-add("unknown_variable", "A condition uses variable “{variable}”, which isn’t defined. Choose an existing variable or create it.", "Условие использует переменную «{variable}», которой нет. Выберите существующую переменную или создайте её.");
+addFamily("unknown_variable", "Variable “{variable}” is used here, but it isn’t defined. Choose an existing variable or create it.", "Здесь используется переменная «{variable}», которой нет. Выберите существующую переменную или создайте её.", [
+  ["unset", "No variable is chosen here. Choose a variable or make a new one.", "Здесь не выбрана переменная. Выберите переменную или создайте новую."],
+]);
 addFamily("variable_name", "A variable has an invalid name. Give it a name from 1 to 60 characters.", "У переменной недопустимое имя. Укажите имя длиной от 1 до 60 символов.", [
   ["empty", "The variable “{variable}” has an empty name. Give it a name or remove the name.", "У переменной «{variable}» пустое имя. Укажите имя или уберите его."],
   ["too_long", "The name of variable “{variable}” is too long ({length} characters; limit {max}). Shorten it.", "Имя переменной «{variable}» слишком длинное ({length} символов; предел {max}). Сократите его."],

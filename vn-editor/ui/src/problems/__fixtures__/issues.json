@@ -454,6 +454,31 @@
   },
   {
     "severity": "error",
+    "kind": "unknown_variable",
+    "reason": "unset",
+    "scene": "start",
+    "step": 4,
+    "field": "variable",
+    "message": "Scene \"Утро\" has a place where no variable is chosen. Choose one or declare a new one.",
+    "params": {
+      "field": "variable",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "5",
+      "variable": "",
+      "variable_name": "",
+      "reason": "unset"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s4",
+      "stepIndex": 4,
+      "field": "variable"
+    }
+  },
+  {
+    "severity": "error",
     "kind": "dead_end",
     "reason": "missing_target",
     "scene": "start",
