@@ -20,7 +20,7 @@ import {
   type Destination,
 } from "./stageChoices";
 import { answerFits, choiceKey, inParts } from "./answerFit";
-import { editorTextWidth, hiddenTag } from "./hiddenTag";
+import { editorTextWidth, shownCondition } from "./hiddenTag";
 import { StageFonts } from "./stageFonts";
 import { measureAnswer, type StageClient } from "./stageProtocol";
 import { parseLine, retype, writeLine } from "./stageRich";
@@ -30,7 +30,7 @@ import type { StageFrame } from "./gameFrame";
 import { StageTextField, type FieldSelection, type TextFieldApi } from "./StageTextField";
 import { StageFormatBar } from "./StageFormat";
 import { StageMenu } from "./StageMenu";
-import { answersInRow, cutWords, destinationsUnder, TAG_SPACE } from "./stageTagPlace";
+import { answersInRow, columnRoom, columnSide, columnTagHeight, cutWords, destinationsUnder, leastName, TAG_GAP, TAG_SPACE, tagShows } from "./stageTagPlace";
 import { physicalLetter } from "./formatKeys";
 import type { VisualElementHit, VisualRect } from "./types";
 
@@ -39,6 +39,11 @@ const fonts = new StageFonts();
 /** Pause after the last change before the answers are measured again: the
  * warning follows typing without flickering at every letter. */
 const FIT_DEBOUNCE_MS = 400;
+
+/** Pause before asking again about answers the player did not measure in time;
+ * twice as long after every attempt, up to the second. */
+const MEASURE_AGAIN_MS = 1000;
+const MEASURE_AGAIN_MAX_MS = 10_000;
 
 /** Answers asked about together; leaves room for the pointer's questions. */
 const MEASURED_AT_ONCE = 4;
@@ -52,8 +57,11 @@ export type AnswerButton = { index: number; place: number; rect: VisualRect; hid
 /** Measures every answer of the choice on the stage and tells the panel and
  * the tags which ones spill over their button (`useStage().unfit`). Words
  * being typed stay hidden: the question leaves `hide` out. An old template
- * answers nothing, so nothing is flagged. */
-function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFrame) {
+ * answers nothing, so nothing is flagged. Returns how wide an answer's longest
+ * row is, in the stage's pixels: undefined until the words now on it are
+ * measured, null when this player can't measure at all. */
+function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFrame): (button: AnswerButton) => number | null | undefined {
+  const [widths, setWidths] = useState<Record<string, number>>({});
   const measures = useStage((state) => state.choiceText);
   const live = useStage((state) => state.mode === "live");
   const client = useStage((state) => (measures ? state.client : null));
@@ -61,6 +69,7 @@ function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFra
   const key = choiceKey(home);
   const texts = project ? answers(project, home).map((answer) => answer.text) : [];
   const shape = buttons.map(({ index, place, rect }) => `${index}:${place}:${rect.w.toFixed(4)}:${rect.h.toFixed(4)}`).join(",");
+  const wordsKey = ({ index, rect }: AnswerButton) => `${rect.w.toFixed(4)}:${rect.h.toFixed(4)}|${frame.width}x${frame.height}@${frame.scale}|${texts[index]}`;
   const watch = `${key}|${JSON.stringify(texts)}|${shape}|${frame.width}x${frame.height}@${frame.scale}`;
   useEffect(() => {
     if (!client) {
@@ -70,24 +79,34 @@ function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFra
     }
     let cancelled = false;
     let crowded = false;
-    const timer = window.setTimeout(() => {
-      void inParts(
-        buttons,
+    const known = new Map<AnswerButton, { width: number; fits: boolean }>();
+    const measure = async (pause: number) => {
+      const left = buttons.filter((button) => texts[button.index] !== undefined && !known.has(button));
+      await inParts(
+        left,
         MEASURED_AT_ONCE,
-        async ({ index, place, rect }) => {
-          const text = texts[index];
-          if (text === undefined) return null;
-          const metrics = await measureAnswer(client, place, text, undefined);
-          crowded ||= metrics?.crowded === true;
-          return answerFits(metrics, (rect.w * frame.width) / frame.scale) ? null : index;
+        async (button) => {
+          const { index, place, rect } = button;
+          const metrics = await measureAnswer(client, place, texts[index]!, undefined);
+          if (!metrics) return;
+          crowded ||= metrics.crowded === true;
+          known.set(button, {
+            width: Math.max(0, ...metrics.lines.map((line) => line.width)) * frame.scale,
+            fits: answerFits(metrics, (rect.w * frame.width) / frame.scale),
+          });
         },
         () => cancelled,
-      ).then((found) => {
-        if (cancelled) return;
-        const unfit = found.filter((index): index is number => index !== null);
-        useStage.setState({ unfit: { choice: key, answers: unfit, crowded } });
-      });
-    }, FIT_DEBOUNCE_MS);
+      );
+      if (cancelled) return;
+      const unfit = buttons.filter((button) => known.get(button)?.fits === false).map((button) => button.index);
+      useStage.setState({ unfit: { choice: key, answers: unfit, crowded } });
+      setWidths(Object.fromEntries(Array.from(known, ([button, { width }]) => [wordsKey(button), width])));
+      // A busy machine: the player did not answer in time. It still can.
+      if (left.some((button) => !known.has(button))) {
+        timer = window.setTimeout(() => void measure(Math.min(2 * pause, MEASURE_AGAIN_MAX_MS)), pause);
+      }
+    };
+    let timer = window.setTimeout(() => void measure(MEASURE_AGAIN_MS), FIT_DEBOUNCE_MS);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -98,15 +117,18 @@ function useAnswerFit(home: ChoiceHome, buttons: AnswerButton[], frame: StageFra
   useEffect(() => () => {
     if (useStage.getState().unfit?.choice === key) useStage.setState({ unfit: null });
   }, [key]);
+  return (button) => (measures ? widths[wordsKey(button)] : null);
 }
 
-/** Between a button and its tag, and between the tag and the stage's edge. */
-const TAG_GAP = 8;
+/** The widest tag beside a button, unless it says why the answer is hidden. */
+const TAG_MAX = 180;
+/** A tag with no room for the scene's name. */
+const ARROW = "→";
 
 /** Width of an answer's tag (`.stage-destination-button`): its padding, border
  * and gaps, the mark ("hidden · if …") at 10.5 px, the destination at 12 px. */
 function tagWidth(mark: string | null, lead: string, spills: boolean): number {
-  return Math.ceil(16 + 2 + (mark === null ? 0 : 8 + 4 + editorTextWidth(mark, 10.5)) + (spills ? 16 : 0) + editorTextWidth(lead, 12)) + 2;
+  return Math.ceil((lead === ARROW ? 10 : 16) + 2 + (mark === null ? 0 : 8 + 4 + editorTextWidth(mark, 10.5)) + (spills ? 16 : 0) + editorTextWidth(lead, 12)) + 2;
 }
 
 const percent = (rect: VisualRect): CSSProperties => ({
@@ -157,7 +179,7 @@ export function StageAnswers({
 }) {
   const project = useEditor((state) => state.snapshot?.project);
   const [menu, setMenu] = useState<number | null>(null);
-  useAnswerFit(home, buttons, frame);
+  const wordsWidth = useAnswerFit(home, buttons, frame);
   const unfit = useStage((state) => (state.unfit?.choice === choiceKey(home) ? state.unfit.answers : null));
   if (!project) return null;
   const list = answers(project, home);
@@ -185,6 +207,21 @@ export function StageAnswers({
   const row = answersInRow(rects);
   const under = row && destinationsUnder(rects, frame);
 
+  /** What the tag of an answer says, whole and without its condition. */
+  const tagOf = ({ index, hidden = false }: AnswerButton) => {
+    const answer = list[index];
+    if (!answer) return null;
+    const unset = answer.to !== "continue" && !project.scenes[answer.to.scene];
+    const label = answer.to === "continue" ? t("stage.goesOn") : unset ? t("stage.whereTo") : titleOf(answer.to.scene);
+    const leadTo = (name: string) => (unset ? name : `${ARROW} ${name}`);
+    const mark = hidden ? t("stage.hidden") : answer.conditional ? t("stage.conditional") : null;
+    const spills = unfit?.includes(index) ?? false;
+    return { answer, unset, label, lead: leadTo(label), mark, spills, least: tagWidth(mark, leadTo(leastName(label)), spills) };
+  };
+  const items = rects.map((rect) => ({ left: rect.x * frame.width, top: rect.y * frame.height, width: rect.w * frame.width, height: rect.h * frame.height }));
+  const side = row ? "right" : columnSide(frame, items, buttons.map((button) => tagOf(button)?.least ?? 0));
+  const tagHeight = row ? undefined : columnTagHeight(items);
+
   const remove = (index: number) => {
     const latest = useEditor.getState().snapshot?.project;
     const text = (latest && answers(latest, home)[index]?.text) ?? "";
@@ -194,27 +231,38 @@ export function StageAnswers({
 
   return (
     <>
-      {buttons.map(({ index, place, rect, hidden = false }, at) => {
-        const answer = list[index];
-        if (!answer) return null;
-        const right = row || rect.x + rect.w < 0.8;
-        const unset = answer.to !== "continue" && !project.scenes[answer.to.scene];
-        const label = answer.to === "continue" ? t("stage.goesOn") : unset ? t("stage.whereTo") : titleOf(answer.to.scene);
+      {buttons.map((button, at) => {
+        const { index, place, rect, hidden = false } = button;
+        const said = tagOf(button);
+        const item = items[at];
+        if (!said || !item) return null;
+        const { answer, unset, label, lead: fullLead, spills } = said;
         const where = answer.to === "continue" || unset ? label : t("stage.leadsToScene", { name: label });
-        const spills = unfit?.includes(index) ?? false;
         const condition = hidden ? formatCondition(answerCondition(project, home, index), project) : "";
         const why = (shown: string | null) => (shown ? t("stage.hiddenIf", { condition: shown }) : t("stage.hidden"));
-        const leadText = (arrow: boolean) => (arrow && !unset ? `→ ${label}` : label);
-        const room = row ? rect.w * frame.width : (right ? 1 - rect.x - rect.w : rect.x) * frame.width - 2 * TAG_GAP;
-        const measured = hidden ? hiddenTag(condition, room, (shown, arrow) => tagWidth(why(shown), leadText(arrow), spills)) : null;
-        // In a row the arrow stays and the scene's name is cut instead.
-        const tag = measured && row && !(measured.fits && measured.arrow) ? { fits: false, condition: null, arrow: true } : measured;
-        const mark = tag ? why(tag.condition) : answer.conditional ? t("stage.conditional") : null;
-        const fullLead = leadText(tag?.arrow ?? true);
-        const shownLead = row ? cutWords(fullLead, room - tagWidth(mark, "", spills), (text) => editorTextWidth(text, 12)) : fullLead;
+        // The words being typed change faster than they are measured.
+        const words = side !== "inside" ? null : typing === index ? undefined : wordsWidth(button);
+        const free = row ? item.width : words === undefined ? 0 : columnRoom(frame, item, side, words);
+        const shows = row ? "name" : tagShows(free, { least: said.least, marked: tagWidth(said.mark, ARROW, spills), arrow: tagWidth(null, ARROW, false) });
+        const room = !row && side !== "inside" && !hidden ? Math.min(TAG_MAX, free ?? 0) : free ?? 0;
+        // The condition goes first, then the end of the scene's name; on a
+        // button also the name and the mark, and the tag itself.
+        const named = shows === "name";
+        const marked = named || shows === "marks";
+        const mark = !marked ? null : hidden && named ? why(shownCondition(condition, room, (text) => tagWidth(why(text), fullLead, spills))) : said.mark;
+        const shownLead = named ? cutWords(fullLead, room - tagWidth(mark, "", spills), (text) => editorTextWidth(text, 12)) : ARROW;
+        const title = [
+          !marked && spills ? t("stage.answerSpills") : null,
+          !marked && !hidden && answer.conditional ? t("stage.conditionalHint") : null,
+          hidden ? `${why(condition)} ${fullLead}` : shownLead !== fullLead ? fullLead : null,
+        ].filter(Boolean).join("\n");
         const destinationPlace: CSSProperties = row
           ? { left: `${(rect.x + rect.w / 2) * 100}%`, maxWidth: `${rect.w * 100}%`, ...(under ? { top: `calc(${(rect.y + rect.h) * 100}% + ${TAG_SPACE}px)` } : { bottom: `calc(${(1 - rect.y) * 100}% + ${TAG_SPACE}px)` }) }
-          : { top: `${(rect.y + rect.h / 2) * 100}%`, ...(right ? { left: `calc(${(rect.x + rect.w) * 100}% + ${TAG_GAP}px)` } : { right: `calc(${(1 - rect.x) * 100}% + ${TAG_GAP}px)` }) };
+          : {
+              top: `${(rect.y + rect.h / 2) * 100}%`,
+              ...(side === "right" ? { left: `calc(${(rect.x + rect.w) * 100}% + ${TAG_GAP}px)` }
+                : { right: `calc(${(1 - rect.x - (side === "inside" ? rect.w : 0)) * 100}% + ${TAG_GAP}px)` }),
+            };
         return (
           <div key={index}>
             {typing === index && (
@@ -257,31 +305,32 @@ export function StageAnswers({
               />
             )}
             {hidden && <div className="stage-answer-hidden" style={percent(rect)} data-testid={`stage-answer-hidden-${index}`} />}
-            <div
+            {shows && <div
               className={`stage-destination${row ? " row" : ""}`}
               style={destinationPlace}
               data-testid={`stage-destination-${index}`}
             >
               <button
                 type="button"
-                title={hidden ? `${why(condition)} ${leadText(true)}` : shownLead !== fullLead ? fullLead : undefined}
-                className={`stage-destination-button${tag?.fits || row ? " fitted" : ""}${answer.to === "continue" ? " here" : ""}${unset ? " unset" : ""}`}
+                title={title || undefined}
+                style={tagHeight === undefined ? undefined : { height: tagHeight }}
+                className={`stage-destination-button${shownLead === ARROW ? " arrow" : ""}${answer.to === "continue" ? " here" : ""}${unset ? " unset" : ""}`}
                 aria-haspopup="menu"
                 aria-expanded={menu === index}
                 aria-label={`${t("stage.answer", { n: index + 1 })}: ${where}${hidden ? `. ${why(condition)}` : ""}${spills ? `. ${t("stage.answerSpills")}` : ""}`}
                 onClick={() => setMenu(menu === index ? null : index)}
               >
-                {spills && (
+                {spills && marked && (
                   <i className="stage-fit-mark" role="img" aria-label={t("stage.answerSpills")} title={t("stage.answerSpills")} data-testid={`stage-answer-spills-${index}`}>
                     ⚠
                   </i>
                 )}
-                {tag && <em data-testid={`stage-answer-hidden-if-${index}`}>{why(tag.condition)}</em>}
-                {!hidden && answer.conditional && <em title={t("stage.conditionalHint")}>{t("stage.conditional")}</em>}
+                {hidden && marked && <em data-testid={`stage-answer-hidden-if-${index}`}>{mark}</em>}
+                {!hidden && marked && answer.conditional && <em title={t("stage.conditionalHint")}>{t("stage.conditional")}</em>}
                 <span>{shownLead}</span>
               </button>
               {menu === index && (
-                <StageMenu role="menu" label={t("stage.leadsTo")} testId="stage-destination-menu" end={!right} onClose={() => setMenu(null)}>
+                <StageMenu role="menu" label={t("stage.leadsTo")} testId="stage-destination-menu" end={side !== "right"} onClose={() => setMenu(null)}>
                   {home.kind === "step" && (
                     <li><button type="button" role="menuitemradio" aria-checked={answer.to === "continue"} onClick={() => lead(index, "continue")}>{t("stage.goesOn")}</button></li>
                   )}
@@ -295,7 +344,7 @@ export function StageAnswers({
                   <li className="separated"><button type="button" role="menuitem" onClick={() => lead(index, "new")} data-testid="stage-new-scene">+ {t("stage.newScene")}</button></li>
                 </StageMenu>
               )}
-            </div>
+            </div>}
           </div>
         );
       })}

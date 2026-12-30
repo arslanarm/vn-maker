@@ -166,7 +166,7 @@ another expression of a character who is on the stage changes only the picture:
 the place, the size and the layer stay (see
 [Who stands in front](authoring-characters.md#who-stands-in-front)). While a moment has no background yet, the stage says **Drag a
 picture here from the shelf** (Перетащите сюда картинку с полки). In a moment with
-answers these words go over or under them, or are left out when there is no
+answers these words go above or below the answers, or are left out when there is no
 room; you can drop a picture anywhere on the stage all the same. **Import**
 (Импорт) at the top of the shelf opens the file dialog right there: the files go
 onto the shelf (and into the Library), and a note says how many, for example
@@ -301,7 +301,10 @@ over the button instead.
 The tags beside the answers belong to the editor: players never see them. A
 small **if** (если) on a tag means the answer has a condition. When the answers
 stand side by side, each tag is under its own answer; a scene name that does not
-fit is cut with **…**, and pointing at the tag shows all of it.
+fit is cut with **…**, and pointing at the tag shows all of it. When a column of
+answers leaves no room beside it, the tags are on the buttons, right of the
+words; with little room only **→** is left, and with none there is no tag. The
+scene is then chosen in the list under the answer in the panel.
 
 While you edit, the stage shows every answer in its own place, also one that its
 condition hides from the player at this moment. Such an answer is dimmed, has a
