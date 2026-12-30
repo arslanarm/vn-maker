@@ -117,6 +117,48 @@ describe("stills", () => {
     expect(dropped).toEqual(["A"]);
   });
 
+  it("does not ask a player about to be replaced, only the one after it", async () => {
+    const old = fakePlayer({ a: "A", b: "B" });
+    const { stills } = setup();
+    stills.attach(old, 2);
+    await stills.request("a", step("a"));
+    stills.hold();
+    await Promise.all([stills.request("a", step("a")), stills.request("b", step("b"))]);
+    expect(old.log).toEqual(["a sent"]);
+    expect(stills.peek("a")).toBe("A");
+    const next = fakePlayer({ a: "A2", b: "B2" });
+    stills.release();
+    stills.attach(next, 2);
+    await Promise.all([stills.request("a", step("a")), stills.request("b", step("b"))]);
+    expect([stills.peek("a"), stills.peek("b")]).toEqual(["A2", "B2"]);
+    expect([old.log, next.log]).toEqual([["a sent"], ["a sent", "b sent"]]);
+  });
+
+  it("goes on waiting when the player that came in is out of date itself", async () => {
+    const { stills } = setup();
+    stills.hold();
+    const between = fakePlayer({ a: "A" });
+    stills.attach(between, 2);
+    await stills.request("a", step("a"));
+    expect(between.log).toEqual([]);
+  });
+
+  it("lets the cards ask again when the player stays, and only if one was turned away", async () => {
+    const player = fakePlayer({ a: "A" });
+    const { stills } = setup();
+    stills.attach(player, 2);
+    const round = stills.getRound();
+    stills.hold();
+    stills.release();
+    expect(stills.getRound()).toBe(round);
+    stills.hold();
+    await stills.request("a", step("a"));
+    stills.release();
+    expect(stills.getRound()).toBeGreaterThan(round);
+    await stills.request("a", step("a"));
+    expect(player.log).toEqual(["a sent"]);
+  });
+
   it("ignores a late answer of a replaced player", async () => {
     const { stills } = setup();
     let answer!: (value: { key: string; bytes: ArrayBuffer }) => void;

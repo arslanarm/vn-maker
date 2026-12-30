@@ -21,6 +21,10 @@ export class StageStills {
   private client: StillClient | null = null;
   private version = 0;
   private leadIn = 0;
+  /** The player is about to be replaced: nothing is asked of it. */
+  private held = false;
+  /** A card was turned away meanwhile. */
+  private missed = false;
   private listeners = new Set<() => void>();
   private round = 0;
 
@@ -43,6 +47,22 @@ export class StageStills {
     this.client = null;
     this.version = 0;
     this.leadIn = 0;
+  }
+
+  /** The player is on its way out: its answers would go with it, and its
+   * successor would draw the same pictures again. Cards keep what they have
+   * until `release`. */
+  hold(): void {
+    this.held = true;
+  }
+
+  /** The player on the stage stays (a new one came in, or none did): the cards
+   * turned away meanwhile ask again. */
+  release(): void {
+    this.held = false;
+    if (!this.missed) return;
+    this.missed = false;
+    this.refresh();
   }
 
   /** The player shows other content now: every visible card asks again. */
@@ -99,6 +119,10 @@ export class StageStills {
   }
 
   private async fetch(card: string, request: StillRequest): Promise<void> {
+    if (this.held) {
+      this.missed = true;
+      return;
+    }
     const client = this.client;
     if (!client || this.version < stillVersion(request)) return;
     const known = this.keys.get(card);
