@@ -2785,7 +2785,7 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
   .v2-shell .v2-stage, .v2-stage-note-slot { max-width: none; }
   .v2-shell .v2-panel { flex: 1 0 auto; overflow: visible; border-left: 0; border-top: 1px solid #000; }
   .v2-shell .v2-panel .content { flex: 1 0 auto; overflow: visible; }
-  /* The shelf keeps its own short scroll: its tiles stay near the stage. */
+  /* Unlike the shelf, whose own short scroll keeps its tiles near the stage. */
   .stage-theme .v2-inspector-scroll { max-height: none; overflow: visible; }
   .v2-shell .v2-panel .tutorial-panel { position: sticky; bottom: 0; max-height: 40vh; }
   .v2-shell .v2-panel .tutorial-panel.one-row { padding-bottom: 0; }

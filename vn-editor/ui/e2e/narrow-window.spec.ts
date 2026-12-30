@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
 // Windows up to 900 px wide: one column that scrolls as a whole (#b62xj78i).
@@ -355,6 +357,30 @@ for (const locale of LOCALES) {
       expect((await stands()).x).toBeCloseTo((x - stage.x) / stage.width, 2);
     });
   }
+}
+
+for (const size of SIZES) {
+  test(`a file from the computer goes where it is let go on a scrolled page at ${size.width}×${size.height}`, async ({ page }) => {
+    await openDemo(page, "en", size);
+    await sceneToEdit(page);
+    await scrollTo(page, 120);
+    await expect.poll(() => scrolled(page)).toBe(120);
+    const picture = fileURLToPath(new URL("../../../examples/demo/assets/images/mira_neutral.png", import.meta.url));
+    const files = await page.evaluateHandle((bytes) => {
+      const data = new DataTransfer();
+      data.items.add(new File([new Uint8Array(bytes)], "kai_wave.png", { type: "image/png" }));
+      return data;
+    }, [...readFileSync(picture)]);
+    const target = page.getByTestId("story-stage");
+    const stage = (await target.boundingBox())!;
+    const at = { clientX: stage.x + stage.width * 0.7, clientY: stage.y + stage.height * 0.6 };
+    await target.dispatchEvent("dragover", { dataTransfer: files, ...at });
+    await expect(page.getByTestId("stage-drop")).toBeVisible();
+    await target.dispatchEvent("drop", { dataTransfer: files, ...at });
+    const stands = async () => (await sceneSteps(page)).find((step) => step.type === "show")?.position;
+    await expect.poll(stands).toBeTruthy();
+    expect((await stands()).x).toBeCloseTo(0.7, 2);
+  });
 }
 
 test("the tutorial stays at hand, and what it shows on the stage comes into view", async ({ page }) => {

@@ -162,7 +162,7 @@ export function usePageMovesDrags(): void {
   useEffect(() => {
     let held: PointerEvent | null = null;
     const down = (event: PointerEvent) => { held = event; };
-    const move = (event: PointerEvent) => { if (held?.pointerId === event.pointerId) held = event; };
+    const move = (event: PointerEvent) => { if (held?.pointerId === event.pointerId) held = event.buttons ? event : null; };
     const up = () => { held = null; };
     const scroll = (event: Event) => {
       if (!held || event.target !== pageElement() || !(held.target instanceof Element)) return;
