@@ -4,6 +4,10 @@ import { shapeOfPixels, type PictureShape } from "./pictureUse";
 
 const shapes = new Map<string, Promise<PictureShape | null>>();
 
+export function forgetPictureShapes() {
+  shapes.clear();
+}
+
 export function shapeOfImage(image: HTMLImageElement): PictureShape | null {
   const width = image.naturalWidth;
   const height = image.naturalHeight;

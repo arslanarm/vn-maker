@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { reopenDemo } from "./reopen";
 
 type ScreensState = {
   dirty: boolean;
@@ -62,11 +63,7 @@ test("screens content: edit help, add achievement with condition and jukebox tra
     .toBe(false);
 
   // Reopen the project from the mock store and check the data is unchanged.
-  await page.evaluate(async () => {
-    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => ScreensState } })
-      .__VN_EDITOR_STORE__;
-    await store.getState().openPath("demo");
-  });
+  await reopenDemo(page);
   await page.getByRole("button", { name: "Screens", exact: true }).click();
   await page.getByRole("button", { name: "Content", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();

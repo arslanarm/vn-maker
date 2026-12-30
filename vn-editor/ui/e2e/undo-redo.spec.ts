@@ -3,6 +3,7 @@ import { saveAndWait } from "./preview";
 import { searchAllSettings } from "./design";
 import { dragSceneToFreeSpot } from "./map";
 import { addStep, lineField, selectStepByText } from "./v2";
+import { reopenDemo } from "./reopen";
 
 type EditorState = {
   canUndo: boolean;
@@ -281,11 +282,7 @@ test("Save then undo re-dirties, new edit clears redo, opening resets history", 
   await page.keyboard.press("Escape");
   await expect(redo(page)).toBeDisabled();
 
-  await page.evaluate(async () => {
-    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => EditorState } })
-      .__VN_EDITOR_STORE__;
-    await store.getState().openPath("demo");
-  });
+  await reopenDemo(page);
   await expect(undo(page)).toBeDisabled();
   await expect(redo(page)).toBeDisabled();
   expect((await state(page)).canUndo).toBe(false);

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { saveAndWait } from "./preview";
 import { addAnswerCondition, addStep, answerConditionEditor, answerConditionField, panel, selectStepByText } from "./v2";
+import { reopenDemo } from "./reopen";
 
 test("declare a variable, use it in a choice condition and rename it", async ({ page }) => {
   await page.goto("/");
@@ -74,12 +75,7 @@ test("variable display name shows in the condition picker and survives save and 
   await expect(select).toHaveValue("met_anna");
 
   await saveAndWait(page, () => page.getByRole("button", { name: "Save", exact: true }).click());
-  await page.evaluate(async () => {
-    const store = (window as unknown as {
-      __VN_EDITOR_STORE__: { getState: () => { openPath: (path: string) => Promise<void> } };
-    }).__VN_EDITOR_STORE__;
-    await store.getState().openPath("demo");
-  });
+  await reopenDemo(page);
   await page.getByRole("button", { name: "Project", exact: true }).click();
   await expect(page.getByLabel("Variable display name met_anna")).toHaveValue(
     "Познакомились с Анной",

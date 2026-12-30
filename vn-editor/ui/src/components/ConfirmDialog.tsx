@@ -79,6 +79,11 @@ export function ConfirmDialog() {
           >
             {question.action}
           </button>
+          {question.other && (
+            <button type="button" data-testid="confirm-other" onClick={() => answer("other")}>
+              {question.other}
+            </button>
+          )}
           <button ref={cancelRef} type="button" data-testid="confirm-cancel" onClick={() => answer(false)}>
             {t("common.cancel")}
           </button>

@@ -246,6 +246,14 @@ export function openInScene(sceneId: string, open: SceneOpen) {
   editor.selectScene(sceneId);
 }
 
+/** Another project: only what the previews' player has said about itself stays
+ * (the templates are the same). */
+export function resetStageSession() {
+  pendingOpen = null;
+  const { keepsLayers, themeGatesBehind, effectScrub, sceneScrub, stillLeadIn } = useStage.getState();
+  useStage.setState({ ...useStage.getInitialState(), keepsLayers, themeGatesBehind, effectScrub, sceneScrub, stillLeadIn }, true);
+}
+
 /** Called once a scene is shown: finish an `openInScene` that waited for it. */
 export function takePendingOpen(sceneId: string | null) {
   if (!pendingOpen || pendingOpen.sceneId !== sceneId) return;

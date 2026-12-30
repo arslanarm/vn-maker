@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { saveAndWait } from "./preview";
 import { addAnswerCondition, addStep, answerConditionEditor, answerConditionField, panel, selectStepByText } from "./v2";
+import { reopenDemo } from "./reopen";
 
 const NAME = "Нашла ключ";
 const ID = "nashla_klyuch";
@@ -90,10 +91,7 @@ for (const lang of ["en", "ru"] as const) {
     await inProject();
 
     await saveAndWait(page, () => page.getByRole("button", { name: words.save, exact: true }).click());
-    await page.evaluate(async () => {
-      const state = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState();
-      await state.openPath(state.snapshot.path);
-    });
+    await reopenDemo(page);
     await inProject();
     await expect.poll(() => answerCondition(page)).toEqual(condition);
     await page.locator(".rail").getByRole("button", { name: words.scenes, exact: true }).click();

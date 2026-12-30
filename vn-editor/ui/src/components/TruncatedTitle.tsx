@@ -19,7 +19,7 @@ export function TruncatedTitle({ text, testId }: { text: string; testId?: string
       const range = document.createRange();
       range.selectNodeContents(element);
       const whole = range.getBoundingClientRect?.().width;
-      if (whole) element.style.setProperty("--title-whole", `${Math.ceil(whole)}px`);
+      if (whole) (element.closest<HTMLElement>(".project-menu-wrap") ?? element).style.setProperty("--title-whole", `${Math.ceil(whole)}px`);
     };
     measure();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
@@ -31,10 +31,7 @@ export function TruncatedTitle({ text, testId }: { text: string; testId?: string
     <strong
       ref={ref}
       data-testid={testId}
-      role="heading"
-      aria-level={1}
       title={truncated ? text : undefined}
-      tabIndex={truncated ? 0 : undefined}
     >
       {text}
     </strong>

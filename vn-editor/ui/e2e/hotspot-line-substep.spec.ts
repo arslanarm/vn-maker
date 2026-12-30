@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { saveAndWait } from "./preview";
 import { addStep, panel } from "./v2";
+import { reopenDemo } from "./reopen";
 
 const TEXT = {
   en: {
@@ -80,9 +81,7 @@ for (const locale of ["en", "ru"] as const) {
     await expect.poll(() => substep(page)).toEqual({ speaker: "mira", text: "Examine the lock" });
 
     await saveAndWait(page, () => page.getByRole("button", { name: text.save, exact: true }).click());
-    await page.evaluate(async () => {
-      await (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().openPath("demo");
-    });
+    await reopenDemo(page);
     await expect.poll(() => substep(page)).toEqual({ speaker: "mira", text: "Examine the lock" });
   });
 

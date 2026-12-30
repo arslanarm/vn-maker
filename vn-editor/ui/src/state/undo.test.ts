@@ -60,6 +60,8 @@ function api(snapshot: ProjectSnapshot = makeSnapshot()): EditorApi {
     projectReveal: vi.fn(async () => undefined),
     recoveryRead: vi.fn(async () => null),
     windowRestarted: vi.fn(async () => null),
+    projectClose: vi.fn(async () => undefined),
+    previewClose: vi.fn(async () => undefined),
     recoveryWrite: vi.fn(async (req) => ({
       saved_at_ms: 1,
       base_hash: "fnv1a64:0000000000000000",
@@ -455,12 +457,14 @@ describe("saved baseline, dirty and lifecycle", () => {
     const store = await open(client);
     store.getState().renameScene("start", "A");
     expect(store.getState().canUndo).toBe(true);
-    await store.getState().openPath("demo");
+    await store.getState().save();
+    await store.getState().openPath("other");
     expect(store.getState().canUndo).toBe(false);
     expect(store.getState().canRedo).toBe(false);
     expect(store.getState().dirty).toBe(false);
 
     store.getState().renameScene("start", "B");
+    await store.getState().save();
     await store.getState().create({
       parent_dir: "/tmp",
       title: "New",

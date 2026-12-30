@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openAllSettingsFor, searchAllSettings } from "./design";
+import { reopenDemo } from "./reopen";
 
 type DesignState = {
   dirty: boolean;
@@ -100,10 +101,7 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   expect(saved.menus.chrome.close_button.label_key).toBe("menu.back");
 
   // Reopen: the edits survive and missing decoration image is reported inline.
-  await page.evaluate(async () => {
-    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => DesignState } }).__VN_EDITOR_STORE__;
-    await store.getState().openPath("demo");
-  });
+  await reopenDemo(page);
   await page.getByRole("button", { name: "Screens", exact: true }).click();
   await expect(page.getByTestId("v2-empty-design")).toBeVisible();
   all = await openAllSettingsFor(page, "title.buttons");

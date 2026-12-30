@@ -74,6 +74,8 @@ export interface ProjectSnapshot {
   issues: Issue[];
   /** Canonical hash of the disk snapshot this snapshot was opened/saved from. */
   disk_hash?: string;
+  /** The project's own folder. */
+  path?: string;
   /** The credits file the editor edits (Project → Credits and licences). */
   credits?: CreditsText | null;
 }
@@ -287,7 +289,12 @@ export interface EditorApi {
   projectReveal(): Promise<void>;
   recoveryRead(): Promise<RecoveryReadResult | null>;
   recoveryWrite(req: RecoverySlices): Promise<RecoveryWriteResult>;
-  recoveryClear(): Promise<void>;
+  /** Of the open project, or of the one in `path` that was just left. */
+  recoveryClear(path?: string): Promise<void>;
+  /** The project is left for the start screen: nothing is open any more. */
+  projectClose(): Promise<void>;
+  /** Close the window of "Play from here". */
+  previewClose(): Promise<void>;
   /** Asked once as the page starts: is it here again after a crash, and with
    * which project? */
   windowRestarted(): Promise<{ project_path: string | null } | null>;

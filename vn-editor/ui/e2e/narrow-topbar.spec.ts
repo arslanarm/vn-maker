@@ -33,7 +33,7 @@ const longNames = (page: Page, names = [LONG_SCENE, LONG_PROJECT]) => page.evalu
 const barFaults = (page: Page) => page.evaluate(() => {
   const bar = document.querySelector(".v2-shell .topbar")!;
   const parts = [...bar.querySelectorAll<HTMLElement>("strong, .dirty, .badge, select, button")]
-    .filter((part) => !part.closest(".help-menu"))
+    .filter((part) => !part.closest(".help-menu") && !part.matches("button strong"))
     .map((part) => ({ name: part.dataset.testid ?? (part.textContent!.trim().slice(0, 20) || part.className), part, box: part.getBoundingClientRect() }));
   const edge = bar.getBoundingClientRect();
   const faults: string[] = [];
