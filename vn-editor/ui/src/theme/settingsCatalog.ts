@@ -143,6 +143,9 @@ const pick = (options: Record<string, Text>, search = W.mode): Kind => ({
 
 const ALIGN = { left: tx("Left", "Слева"), center: tx("Centre", "По центру"), right: tx("Right", "Справа") };
 const SIDE = { left: tx("Left", "Слева"), right: tx("Right", "Справа") };
+const ARRANGED_AS = tx("Arranged as", "Раскладка");
+/** Found by its old Russian name too, the one the section above it keeps. */
+const ARRANGED_FIND: Extra = { find: ["arranged", "расположение"] };
 const FLOW = { vertical: tx("Column", "Столбиком"), horizontal: tx("Row", "В ряд") };
 const PLACES = {
   top_left: tx("Top left", "Вверху слева"),
@@ -425,7 +428,7 @@ function grid(root: string, owner: string, of: Of, limits: boolean) {
 
 function tabs(root: string, owner: string, o: { items: boolean }) {
   const add = scope(root, owner, tx("Tabs", "Вкладки"));
-  add("orientation", tx("Arranged as", "Расположение"), tx("Tabs in a row along the top, or in a column at the side", "Вкладки в ряд сверху или столбиком сбоку"), pick(FLOW));
+  add("orientation", ARRANGED_AS, tx("Tabs in a row along the top, or in a column at the side", "Вкладки в ряд сверху или столбиком сбоку"), pick(FLOW), ARRANGED_FIND);
   add("gap", tx("Space between tabs", "Между вкладками"), tx("Gap between neighbouring tabs", "Расстояние между соседними вкладками"), px(0, 80, W.space));
   place(add, "position", tx("the row of tabs", "полоса вкладок"), { whenEmpty: USUAL_PLACE });
   if (o.items) {
@@ -605,7 +608,7 @@ const under = scope("title", "title.subtitle");
 letters(under, "subtitle_text", tx("the line under the title", "строки под названием"));
 sticks(under, "subtitle_positioning", tx("the line under the title", "строка под названием"));
 const titleButtons = scope("title", "title.buttons", tx("Arrangement", "Расположение"));
-titleButtons("button_layout", tx("Arranged as", "Расположение"), tx("Buttons under each other or side by side", "Кнопки друг под другом или рядом"), pick(FLOW));
+titleButtons("button_layout", ARRANGED_AS, tx("Buttons under each other or side by side", "Кнопки друг под другом или рядом"), pick(FLOW), ARRANGED_FIND);
 place(titleButtons, "button_position", tx("the group of buttons", "группа кнопок"));
 titleButtons("button_width", tx("Button width", "Ширина кнопок"), tx("All buttons have the same width. Small windows make them narrower", "У всех кнопок одна ширина. В маленьком окне они становятся уже"), px(80, 2000));
 titleButtons("button_gap", tx("Space between buttons", "Между кнопками"), tx("Gap between neighbouring buttons", "Расстояние между соседними кнопками"), px(0, 100, W.space));
@@ -803,7 +806,7 @@ button("quick_bar.drawer.handle.style", HANDLE, tx("the handle", "язычка")
 // ---------------------------------------------------------------------------
 
 const choices = scope("choices", "game.choices", tx("Arrangement", "Расположение"));
-choices("layout", tx("Arranged as", "Расположение"), tx("Answers under each other or side by side", "Ответы друг под другом или рядом"), pick(FLOW));
+choices("layout", ARRANGED_AS, tx("Answers under each other or side by side", "Ответы друг под другом или рядом"), pick(FLOW), ARRANGED_FIND);
 place(choices, "position", tx("the group of answers", "группа ответов"));
 choices("width", tx("Width", "Ширина"), tx("How much of the screen width an answer takes", "Какую часть ширины экрана занимает ответ"), percent(0.1, 1));
 choices("max_width", tx("Widest size", "Предел ширины"), tx("On wide screens an answer stops growing here", "На широком экране ответ не станет шире"), px(120, 1400));
@@ -831,7 +834,8 @@ sticks(scope("toasts", "game.toast", tx("Place", "Место")), "positioning", 
 const SLOTS = "save.slots";
 const saves = scope("save_slots", SLOTS, tx("Arrangement", "Расположение"));
 saves("thumbnail", tx("Pictures of the scene", "Картинки сцены"), tx("Each save shows where the player stopped. Large pictures take more space in the browser", "Каждое сохранение показывает, где остановился игрок. Крупные картинки занимают больше места в браузере"), pick({ off: tx("None", "Нет"), small: tx("Small", "Маленькие"), large: tx("Large", "Крупные") }), { find: ["thumbnail screenshot preview", "миниатюра скриншот"] });
-saves("layout", tx("Arranged as", "Расположение"), tx("One save per line, or cards in a grid", "Сохранения строками или карточками в сетке"), pick({ list: tx("List", "Список"), grid: tx("Cards", "Карточки") }));
+saves("layout", ARRANGED_AS, tx("One save per line, or cards in a grid", "Сохранения строками или карточками в сетке"), pick({ list: tx("List", "Список"), grid: tx("Cards", "Карточки") }), ARRANGED_FIND);
+saves("empty_align", tx("Empty slot label", "Подпись пустого слота"), tx("Where “— empty —” sits in the slot list. Filled slots are always left-aligned.", "Где стоит «— пусто —» в списке слотов. Занятые слоты всегда выровнены слева."), pick({ center: tx("Centered", "По центру"), left: tx("Left", "Слева") }, W.align), { find: ["empty label", "пусто пустой подпись"] });
 saves("columns", tx("Saves per page, across", "На странице по ширине"), tx("With the number of rows it sets how many saves one page holds. Only when there are pages", "Вместе с числом рядов задаёт, сколько сохранений на странице. Только если есть страницы"), count(1, 3));
 saves("rows", tx("Saves per page, down", "На странице по высоте"), tx("With the number across it sets how many saves one page holds. Only when there are pages", "Вместе с числом по ширине задаёт, сколько сохранений на странице. Только если есть страницы"), count(1, 6));
 grid("save_slots.grid", SLOTS, tx("saves", "сохранений"), false);

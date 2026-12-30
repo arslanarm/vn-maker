@@ -164,6 +164,12 @@ if "quick_tooltip_strings_version" not in template:
 if int(template["quick_tooltip_strings_version"]) != 1:
     print(f"template.json declares quick tooltip strings v{template['quick_tooltip_strings_version']}, expected 1")
     sys.exit(1)
+if "empty_slot_align_version" not in template:
+    print("template.json has no empty_slot_align_version")
+    sys.exit(1)
+if int(template["empty_slot_align_version"]) != 1:
+    print(f"template.json declares empty slot align v{template['empty_slot_align_version']}, expected 1")
+    sys.exit(1)
 if "effect_scrub_version" not in template:
     print("template.json has no effect_scrub_version")
     sys.exit(1)
@@ -545,6 +551,56 @@ print("game.vnb theme carries the Russian quick menu tooltips: ok")
 PYEOF
     echo "quick menu tooltips: older template refuses changed words, exports defaults; built template packs them"
     rm -rf "$QT_DIR"
+fi
+
+# The left edge of a save list (`empty_slot_align_version`): needed only when
+# the theme sets it. An older template refuses it in plain words and still
+# exports a theme without the field; the built template packs the field.
+if [ -n "$OLD_TARGET" ]; then
+    echo "==> save list edge with a $OLD_TARGET template from before empty_slot_align_version"
+    SA_DIR="$OUT/slot-align"
+    rm -rf "$SA_DIR"
+    mkdir -p "$SA_DIR/templates" "$SA_DIR/out-old" "$SA_DIR/out-new" "$SA_DIR/out-default"
+    cp -R examples/demo "$SA_DIR/project"
+    cp -R "dist/templates/$OLD_TARGET" "$SA_DIR/templates/$OLD_TARGET"
+    "$PY" - "$SA_DIR/templates/$OLD_TARGET/template.json" "$SA_DIR/project/theme.json" <<'PYEOF'
+import json, sys
+path, theme = sys.argv[1:]
+meta = json.load(open(path, encoding="utf-8"))
+assert meta.pop("empty_slot_align_version", None) == 1, "built template should declare empty_slot_align_version 1"
+json.dump(meta, open(path, "w", encoding="utf-8"))
+assert "empty_align" not in open(theme, encoding="utf-8").read(), "the demo should not set empty_align"
+PYEOF
+    "$CLI" "$SA_DIR/project" --target "$OLD_TARGET" --templates "$SA_DIR/templates" --out "$SA_DIR/out-default"
+    echo "older template without save_slots.empty_align: export ok"
+    "$PY" - "$SA_DIR/project/theme.json" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+theme = json.load(open(path, encoding="utf-8"))
+theme.setdefault("save_slots", {})["empty_align"] = "left"
+json.dump(theme, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+    if "$CLI" "$SA_DIR/project" --target "$OLD_TARGET" --templates "$SA_DIR/templates" --out "$SA_DIR/out-old" >"$SA_DIR/old.log" 2>&1; then
+        echo "an older template exported a game with save_slots.empty_align" >&2; exit 1
+    fi
+    grep -q "empty save slots" "$SA_DIR/old.log" || { echo "older template refused without the plain message:" >&2; cat "$SA_DIR/old.log" >&2; exit 1; }
+    echo "older template refused: $(grep -o 'it cannot line up the empty save slots[^;]*' "$SA_DIR/old.log" | head -n 1)"
+    "$CLI" "$SA_DIR/project" --target "$OLD_TARGET" --templates dist/templates --out "$SA_DIR/out-new"
+    SA_GAME=$(find "$SA_DIR/out-new" -maxdepth 1 \( -name "*-$OLD_TARGET.zip" -o -name "*-$OLD_TARGET.tar.gz" \) | head -n 1)
+    "$PY" - "$SA_GAME" <<'PYEOF'
+import io, json, sys, tarfile, zipfile
+archive = sys.argv[1]
+if archive.endswith(".zip"):
+    with zipfile.ZipFile(archive) as z:
+        bundle = z.read(next(n for n in z.namelist() if n.endswith("game.vnb")))
+else:
+    with tarfile.open(archive) as t:
+        bundle = t.extractfile(next(m for m in t.getmembers() if m.name.endswith("game.vnb"))).read()
+theme = json.loads(zipfile.ZipFile(io.BytesIO(bundle)).read("theme.json").decode("utf-8"))
+assert theme["save_slots"]["empty_align"] == "left", theme["save_slots"]
+PYEOF
+    echo "save list edge: older template refuses it, exports themes without it; built template packs it"
+    rm -rf "$SA_DIR"
 fi
 
 echo "==> e2e export passed: ${TARGETS[*]}"

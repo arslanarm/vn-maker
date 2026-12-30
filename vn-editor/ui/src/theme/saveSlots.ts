@@ -1,11 +1,16 @@
 import type { Theme } from "../api/types";
 import { saveSlotsForEditing } from "./designMapping";
+import type { InspectorRow } from "./inspector";
+import { settingFor } from "./settingsCatalog";
 
 /** The setting the note about pages belongs to. */
 export const SLOT_LAYOUT_PATH = "save_slots.layout";
 
+/** Where an empty slot's label stands. Only a list uses it. */
+export const EMPTY_ALIGN_PATH = "save_slots.empty_align";
+
 /** What a save list shows of the slot settings (vn-core's popover for a list). */
-export const LIST_SLOT_PATHS: readonly string[] = [SLOT_LAYOUT_PATH, "save_slots.thumbnail"];
+export const LIST_SLOT_PATHS: readonly string[] = [SLOT_LAYOUT_PATH, "save_slots.thumbnail", EMPTY_ALIGN_PATH];
 
 /** `save.slots` or one of its slots. */
 export function isSlotOwner(owner: string | null | undefined): boolean {
@@ -21,4 +26,13 @@ export function slotsHavePages(theme: Theme): boolean {
 export function slotsShowList(theme: Theme): boolean {
   const slots = saveSlotsForEditing(theme) as { layout?: string };
   return !slotsHavePages(theme) && slots.layout === "list";
+}
+
+/** The panel's rows for a save list: the label of an empty slot stands under
+ * the choice of list or cards. The panel of cards does not have it. */
+export function withListRows(rows: InspectorRow[]): InspectorRow[] {
+  const align = settingFor(EMPTY_ALIGN_PATH);
+  if (!align || rows.some((row) => row.key === EMPTY_ALIGN_PATH)) return rows;
+  const at = rows.findIndex((row) => row.key === SLOT_LAYOUT_PATH) + 1;
+  return [...rows.slice(0, at), { key: EMPTY_ALIGN_PATH, settings: [align] }, ...rows.slice(at)];
 }

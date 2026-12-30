@@ -52,6 +52,9 @@ pub fn starter_theme(lang: &str, base_width: u32, base_height: u32) -> Theme {
     // choice do not show between its buttons. Old themes keep 0/0.
     theme.menus.chrome.backdrop.game_frame_blur = 8.0;
     theme.menus.chrome.backdrop.game_frame_dim = 0.25;
+    // New projects start every row of the save list at one left edge. Old
+    // themes keep the empty slots' label centred.
+    theme.save_slots.empty_align = crate::theme::EmptySlotAlign::Left;
     theme
 }
 
@@ -319,12 +322,31 @@ mod tests {
     }
 
     #[test]
-    fn applying_a_style_keeps_the_blur_behind_menus() {
+    fn new_projects_line_up_the_save_list_and_old_themes_do_not() {
+        use crate::theme::EmptySlotAlign;
+        for lang in ["en", "ru"] {
+            let theme = starter_theme(lang, 1280, 720);
+            assert_eq!(theme.save_slots.empty_align, EmptySlotAlign::Left, "{lang}");
+            assert!(theme.save_slots.shows_list(), "{lang}");
+        }
+        assert_eq!(
+            Theme::default().save_slots.empty_align,
+            EmptySlotAlign::Center
+        );
+    }
+
+    #[test]
+    fn applying_a_style_keeps_the_blur_behind_menus_and_the_save_list_edge() {
         let theme = starter_theme("en", 1280, 720);
         for preset in crate::style::bundled_presets() {
             let styled = preset.apply(&theme, &crate::AssetIndex::new()).unwrap();
             assert_eq!(
                 styled.theme.menus.chrome.backdrop, theme.menus.chrome.backdrop,
+                "{}",
+                preset.name
+            );
+            assert_eq!(
+                styled.theme.save_slots.empty_align, theme.save_slots.empty_align,
                 "{}",
                 preset.name
             );

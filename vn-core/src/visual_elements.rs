@@ -821,6 +821,7 @@ pub fn base_elements() -> Vec<VisualElement> {
         &[
             "save_slots.thumbnail",
             "save_slots.layout",
+            "save_slots.empty_align",
             "save_slots.columns",
             "save_slots.rows",
             "save_slots.grid",
@@ -1441,7 +1442,11 @@ pub const MAX_LIST_SLOTS: usize = 9;
 
 /// What a save list shows of the slot settings. The card, the grid and its free
 /// place act only on cards.
-const LIST_SLOT_POPOVER: [&str; 2] = ["save_slots.layout", "save_slots.thumbnail"];
+const LIST_SLOT_POPOVER: [&str; 3] = [
+    "save_slots.layout",
+    "save_slots.thumbnail",
+    "save_slots.empty_align",
+];
 
 /// `save.slots` of a list (`SaveSlots::shows_list`): the game places the rows,
 /// so nothing moves or resizes.
@@ -2100,7 +2105,11 @@ mod tests {
                 for element in [&slots, &slot] {
                     assert_eq!(
                         element.popover,
-                        ["save_slots.layout", "save_slots.thumbnail"]
+                        [
+                            "save_slots.layout",
+                            "save_slots.thumbnail",
+                            "save_slots.empty_align"
+                        ]
                     );
                     assert!(element.popover.iter().all(|p| owns_theme_path(element, p)));
                 }

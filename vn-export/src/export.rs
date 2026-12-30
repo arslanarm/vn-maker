@@ -95,6 +95,9 @@ pub struct TemplateMeta {
     /// Narrow gate for quick-menu tooltips in the game's words.
     #[serde(default)]
     pub quick_tooltip_strings_version: u32,
+    /// Narrow gate for the left edge of a save list's empty slots.
+    #[serde(default)]
+    pub empty_slot_align_version: u32,
     /// Preview-only gate for the editor's scrub bar (effects part-way).
     /// Export never refuses a template for it.
     #[serde(default)]
@@ -144,6 +147,7 @@ impl TemplateMeta {
             title_divider_version: SUPPORTED_TITLE_DIVIDER_VERSION,
             asset_credits_screen_version: SUPPORTED_ASSET_CREDITS_SCREEN_VERSION,
             quick_tooltip_strings_version: SUPPORTED_QUICK_TOOLTIP_STRINGS_VERSION,
+            empty_slot_align_version: SUPPORTED_EMPTY_SLOT_ALIGN_VERSION,
             effect_scrub_version: SUPPORTED_EFFECT_SCRUB_VERSION,
             scene_transition_scrub_version: SUPPORTED_SCENE_TRANSITION_SCRUB_VERSION,
             still_lead_in_version: SUPPORTED_STILL_LEAD_IN_VERSION,
@@ -729,6 +733,14 @@ pub fn export(
     } else {
         0
     };
+    let empty_slot_align_version = if theme
+        .as_ref()
+        .is_some_and(|theme| theme.has_empty_slot_align())
+    {
+        SUPPORTED_EMPTY_SLOT_ALIGN_VERSION
+    } else {
+        0
+    };
     let character_placement_version = if project.scenes.values().any(|scene| {
         scene.steps.iter().any(|step| match step {
             vn_core::Step::Show {
@@ -778,6 +790,7 @@ pub fn export(
         title_divider_version,
         asset_credits_screen_version,
         quick_tooltip_strings_version,
+        empty_slot_align_version,
     )?;
 
     say("Packing the game bundle");
@@ -1366,6 +1379,7 @@ pub fn check_template(
     project_title_divider: u32,
     project_asset_credits_screen: u32,
     project_quick_tooltip_strings: u32,
+    project_empty_slot_align: u32,
 ) -> Result<(), ExportError> {
     let template_dir = templates_dir.join(target.as_str());
     let path = template_dir.join(TEMPLATE_META_FILE);
@@ -1460,6 +1474,12 @@ pub fn check_template(
             Ok(meta) if meta.quick_tooltip_strings_version < project_quick_tooltip_strings => {
                 Some(format!(
                     "it shows the quick menu tooltips only in English (the project changes their words); player {}",
+                    meta.player_version
+                ))
+            }
+            Ok(meta) if meta.empty_slot_align_version < project_empty_slot_align => {
+                Some(format!(
+                    "it cannot line up the empty save slots on the left (the project sets \"Empty slot label\" to Left); player {}",
                     meta.player_version
                 ))
             }
