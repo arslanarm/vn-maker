@@ -809,7 +809,7 @@ export function StepPreview({
       {visible && (
         <>
           {assumedLine && !play ? (
-            <p className="muted preview-assumed" data-testid="preview-assumed">
+            <p className="muted preview-assumed" title={assumedLine} data-testid="preview-assumed">
               {assumedLine}
             </p>
           ) : null}

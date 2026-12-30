@@ -402,6 +402,9 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .step-preview-stage { width: 100%; max-width: 720px; background: #000; border: 1px solid #2a354b; border-radius: 6px; overflow: hidden; display: grid; place-items: center; }
 .step-preview-frame { width: 100%; height: 100%; border: 0; display: block; }
 .preview-assumed { margin: 0; font-size: 0.85rem; }
+/* Never over the picture: two rows, whole in the tooltip. The rows are of the
+   text only, so a third one does not show through the padding. */
+.v2-shell .v2-stage .preview-assumed { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; border: solid #1f1f21e8; border-width: 3px 5px; padding: 0 !important; background-clip: padding-box; }
 .camera-focus { display: grid; gap: 0.4rem; }
 .camera-focus-image { position: relative; width: 100%; max-width: 360px; aspect-ratio: 16 / 9; background-size: cover; background-position: center; border: 1px solid #33415c; border-radius: 6px; cursor: crosshair; overflow: hidden; }
 .camera-focus-dot { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid #fff; background: rgba(255, 207, 138, 0.6); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45); pointer-events: none; }

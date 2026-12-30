@@ -30,6 +30,22 @@ const steps = (page: Page) =>
 
 const settled = (page: Page) => expect(page.locator('iframe[data-testid="preview-frame"]')).toHaveAttribute("data-still-settled", "1");
 
+test("a long note about the still keeps to two rows (12)", async ({ page }) => {
+  await openDemo(page);
+  const choices = Array.from({ length: 12 }, (_, n) => [
+    { type: "choice", id: `c${n}`, options: [{ label: "Leave", then: { goto: "@other" } }, { label: "Stay", then: "continue" }] },
+    { type: "line", id: `l${n}`, text: `Line ${n}` },
+  ]).flat();
+  await setSteps(page, choices);
+  await page.getByTestId("moment-23").click();
+  await settled(page);
+  const note = page.getByTestId("preview-assumed");
+  await expect(note).toHaveAttribute("title", /moment 1,.*moment 23,/);
+  const rows = await note.evaluate((node) => ({ inner: node.clientHeight, row: parseFloat(getComputedStyle(node).lineHeight) || parseFloat(getComputedStyle(node).fontSize) * 1.2, all: node.scrollHeight }));
+  expect(rows.inner).toBeLessThan(rows.row * 2.6);
+  expect(rows.all).toBeGreaterThan(rows.inner);
+});
+
 test("Enter, Alt+arrows and Esc work in the answers panel as its hint says (15)", async ({ page }) => {
   await openDemo(page);
   await setSteps(page, [

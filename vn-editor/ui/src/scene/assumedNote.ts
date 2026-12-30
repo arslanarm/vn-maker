@@ -25,7 +25,8 @@ export function assumedParts(
 ): string[] {
   const moments = groupSceneMoments(scene.steps, scene.exit);
   const moment = (step: string) => String(momentForStep(moments, Number(step)) + 1);
-  return assumed.map((entry) => {
+  // One fact is said once, however many times the replay met it.
+  return [...new Set(assumed)].map((entry) => {
     if (entry === STAYED) return t("preview.stay.jumps");
     const answer = ANSWER.exec(entry);
     if (answer) return t("preview.stay.answer", { moment: moment(answer[1]), answer: answer[2] });
