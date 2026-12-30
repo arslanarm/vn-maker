@@ -7,14 +7,14 @@ afterEach(() => setCurrentLocale("en"));
 describe("export steps (D2)", () => {
   it("speaks every vn-export step in first person in ru", () => {
     setCurrentLocale("ru");
-    expect(exportStepText("Reading the project")).toBe("Читаю проект");
-    expect(exportStepText("Checking the story")).toBe("Проверяю историю");
-    expect(exportStepText("Packing animations")).toBe("Упаковываю анимации");
-    expect(exportStepText("Packing the game bundle")).toBe("Упаковываю файлы");
-    expect(exportStepText("Writing the Linux build")).toBe("Собираю версию для Linux");
-    expect(exportStepText("Writing the Windows build")).toBe("Собираю версию для Windows");
-    expect(exportStepText("Writing the web build")).toBe("Собираю версию для браузера");
-    expect(exportStepText("Writing the macOS build")).toBe("Собираю версию для macOS");
+    expect(exportStepText("Reading the project")).toBe("Чтение проекта");
+    expect(exportStepText("Checking the story")).toBe("Проверка истории");
+    expect(exportStepText("Packing animations")).toBe("Упаковка анимаций");
+    expect(exportStepText("Packing the game bundle")).toBe("Упаковка файлов");
+    expect(exportStepText("Writing the Linux build")).toBe("Сборка версии для Linux");
+    expect(exportStepText("Writing the Windows build")).toBe("Сборка версии для Windows");
+    expect(exportStepText("Writing the web build")).toBe("Сборка версии для браузера");
+    expect(exportStepText("Writing the macOS build")).toBe("Сборка версии для macOS");
     expect(exportStepText("Export finished")).toBe("Экспорт завершён");
   });
 

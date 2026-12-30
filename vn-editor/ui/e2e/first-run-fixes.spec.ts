@@ -227,11 +227,13 @@ for (const locale of ["en", "ru"] as const) {
   test(`D2: the export window speaks the steps in the editor's language and shows the written size (${locale})`, async ({ page }) => {
     await openDemo(page, locale);
     await page.getByRole("button", { name: locale === "ru" ? "Экспорт" : "Export", exact: true }).click();
+    // No installer has the macOS player: reinstalling is no advice.
+    await expect(page.locator(".v2-export-target", { hasText: "macOS" })).toContainText(locale === "ru" ? "Эта версия VN-Maker не экспортирует для macOS." : "This version of VN-Maker can’t export for macOS.");
     await page.getByRole("button", { name: locale === "ru" ? "Выбрать папку…" : "Choose folder…" }).click();
     await page.getByRole("button", { name: locale === "ru" ? "Экспортировать для браузера" : "Export for browser" }).click();
     const progress = page.getByTestId("export-progress");
     const steps = locale === "ru"
-      ? ["Читаю проект", "Проверяю историю", "Упаковываю файлы", "Собираю версию для браузера", "Экспорт завершён"]
+      ? ["Чтение проекта", "Проверка истории", "Упаковка файлов", "Сборка версии для браузера", "Экспорт завершён"]
       : ["Reading the project", "Checking the story", "Packing the files", "Building the browser version", "Export finished"];
     await expect(progress.locator("li")).toHaveText(steps);
     // The mock's zip is 3.2 MB (the host measures the real file).
