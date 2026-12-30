@@ -45,9 +45,9 @@ describe("buildGraph", () => {
     const { edges } = buildGraph(project, issues);
     expect(edges).toEqual([
       { id: "a:choice:0", source: "a", target: "b", label: "Go b", kind: "choice", conditional: false },
-      { id: "a:choice:1", source: "a", target: "missing", label: "Option 2", kind: "choice", conditional: false },
+      { id: "a:choice:1", source: "a", target: "missing", label: "Answer 2", kind: "choice", conditional: false },
       { id: "b:cases:0", source: "b", target: "a", label: "case 1", kind: "case", conditional: false },
-      { id: "b:default", source: "b", target: "b", label: "default", kind: "default", conditional: false },
+      { id: "b:default", source: "b", target: "b", label: "Otherwise", kind: "default", conditional: false },
     ]);
   });
 

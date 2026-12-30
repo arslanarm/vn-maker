@@ -16,6 +16,9 @@ import {
   type Node,
   type NodeProps,
   type ReactFlowInstance,
+  type ReactFlowState,
+  useStore,
+  useUpdateNodeInternals,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { keepMeasured } from "../graph/measured";
@@ -26,6 +29,7 @@ import { groupSceneMoments, momentThumbnail } from "../scene/moments";
 import { variableLabel } from "../variables/variables";
 import { scenePictureAsset } from "../graph/picture";
 import { t, tp } from "../i18n";
+import { useI18n } from "../I18nProvider";
 import {
   resolveTransition,
   transitionThemePatch,
@@ -152,12 +156,26 @@ function SceneEdgeView({
   });
   const labelX = sourceX + 6;
   const labelY = sourceY + (data?.labelOffset ?? 0);
+  // The label is read over a scene card that stands close, but a press there is
+  // for the card: a click on a label goes to the scene it leads to.
+  const labelRef = useRef<HTMLDivElement>(null);
+  const overCard = useStore((state: ReactFlowState) => {
+    const w = labelRef.current?.offsetWidth ?? 0;
+    const h = labelRef.current?.offsetHeight ?? 0;
+    for (const node of state.nodeLookup.values()) {
+      const { x, y } = node.internals.positionAbsolute;
+      const box = { w: node.measured.width ?? 0, h: node.measured.height ?? 0 };
+      if (labelX < x + box.w && labelX + w > x && labelY - h / 2 < y + box.h && labelY + h / 2 > y) return true;
+    }
+    return false;
+  });
   return (
     <>
       <BaseEdge id={id} path={path} markerEnd={markerEnd} />
       <EdgeLabelRenderer>
         <div
-          className={`graph-edge-label nodrag nopan ${data?.kind ?? ""}${
+          ref={labelRef}
+          className={`graph-edge-label${overCard ? " over-card" : ""} nodrag nopan ${data?.kind ?? ""}${
             data?.conditional ? " conditional" : ""
           }${data?.missing ? " missing" : ""}${data?.back ? " back" : ""}${
             data?.selected ? " selected" : ""
@@ -196,6 +214,21 @@ function SceneEdgeView({
       </EdgeLabelRenderer>
     </>
   );
+}
+
+/** Cards that React Flow has not measured, or whose measurement was lost to an
+ * update that came in the middle (the Map opened right after an edit), are
+ * measured again: without it their arrows are never drawn. */
+function MeasureCards() {
+  const missing = useStore((state: ReactFlowState) =>
+    [...state.nodeLookup.values()].filter((node) => !node.measured.width || !node.internals.handleBounds).map((node) => node.id).join("\n"));
+  const measure = useUpdateNodeInternals();
+  useEffect(() => {
+    if (!missing) return;
+    const timer = window.setInterval(() => measure(missing.split("\n")), 60);
+    return () => window.clearInterval(timer);
+  }, [missing, measure]);
+  return null;
 }
 
 function plainText(value: string): string {
@@ -422,9 +455,12 @@ function GraphCanvas({
     });
   }, [connectDrag]);
 
+  const { locale } = useI18n();
   const model = useMemo(
     () => buildGraph(snapshot.project, snapshot.issues),
-    [snapshot.project, snapshot.issues],
+    // Labels without the author's words are in the editor's language.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [snapshot.project, snapshot.issues, locale],
   );
   const [edgeTransitions, setEdgeTransitions] = useState<Record<string, ResolvedTransition>>({});
   useEffect(() => {
@@ -876,6 +912,7 @@ function GraphCanvas({
               nodeStrokeColor="#c8c8ce"
             />
           )}
+          <MeasureCards />
         </ReactFlow>
         <div className="graph-controls" role="group" aria-label={t("graph.controls")}>
           <button

@@ -106,3 +106,41 @@ test("the tutorial's Show me takes hold of the quick menu itself (8)", async ({ 
   await page.getByTestId("tutorial-show-move_quick_bar").click();
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.inline");
 });
+
+for (const { locale, words } of [
+  { locale: "en" as const, words: ["Jump", "Zone 1", "Answer 1", "Otherwise"] },
+  { locale: "ru" as const, words: ["Переход", "Зона 1", "Ответ 1", "Иначе"] },
+]) {
+  test(`arrows on the Map are named in the editor's language (${locale}, 16)`, async ({ page }) => {
+    await openDemo(page, locale);
+    await setSteps(page, [
+      { type: "hotspots", id: "h", complete: "manual", hotspots: [{ id: "hotspot_1", area: { type: "rect", x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, then: { goto: "@other" } }] },
+      { type: "choice", id: "c", options: [{ label: "", then: { goto: "@other" } }] },
+      { type: "jump", id: "j", to: "@other" },
+    ]);
+    await page.evaluate(() => {
+      const { sceneId, mutateProject } = (window as any).__VN_EDITOR_STORE__.getState();
+      mutateProject((project: any) => {
+        const other = Object.keys(project.scenes).find((id) => id !== sceneId)!;
+        return { ...project, scenes: { ...project.scenes, [sceneId]: { ...project.scenes[sceneId], exit: { type: "branch", cases: [], default: other } } } };
+      });
+    });
+    await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().setTab("map"));
+    for (const word of words) await expect(page.locator(".graph-edge-text", { hasText: word }).first()).toBeVisible();
+    await expect(page.locator(".graph-edge-text", { hasText: /jump|default|hotspot|Option/ })).toHaveCount(0);
+  });
+}
+
+test("the Map opened right after an edit draws its arrows, every time", async ({ page }) => {
+  await openDemo(page);
+  for (let times = 0; times < 8; times += 1) {
+    await page.evaluate((n) => {
+      const { sceneId, mutateProject, setTab } = (window as any).__VN_EDITOR_STORE__.getState();
+      mutateProject((project: any) => ({ ...project, scenes: { ...project.scenes, [sceneId]: { ...project.scenes[sceneId], title: `Rooftop ${n}` } } }));
+      setTab("map");
+    }, times);
+    await expect(page.locator(".graph-edge-text", { hasText: "Leave now" })).toBeVisible();
+    await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().setTab("scenes"));
+    await expect(page.locator(".graph-edge-text")).toHaveCount(0);
+  }
+});

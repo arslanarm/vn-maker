@@ -574,7 +574,9 @@ says so in plain words, with the moment's number as on its card, for example
 
 The map shows every scene as a card and every way from one scene to another as
 an arrow. It reads from left to right. Amber dashed arrows lead back to an
-earlier scene.
+earlier scene. An arrow is named after the answer or zone it belongs to; the
+others say **Jump** (Переход) or **Otherwise** (Иначе), for when no condition
+fits. Click a name to select the scene the arrow leads to.
 
 | To do this | Do this |
 | --- | --- |

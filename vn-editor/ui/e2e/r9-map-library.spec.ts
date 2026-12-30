@@ -192,7 +192,7 @@ test("R9 map: Russian controls and edge labels are translated; minimap readable"
   await expect(page.locator(".react-flow__minimap")).toHaveCount(0);
 });
 
-test("R9 map: edge labels stay below scene cards with old tight spacing", async ({ page }) => {
+test("R9 map: edge labels are read over close scene cards, but presses there are for the card", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openDemo(page);
   await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
@@ -234,7 +234,8 @@ test("R9 map: edge labels stay below scene cards with old tight spacing", async 
       })(),
     };
   });
-  expect(stacking.labelZ).toBeLessThan(stacking.nodeZ);
+  expect(stacking.labelZ).toBeGreaterThan(stacking.nodeZ);
+  await expect(page.locator(".graph-edge-label.over-card").first()).toBeVisible();
   expect(stacking.stolen).toBe(false);
   await page.getByTestId("scene-node-talk").click();
   await expect(page.getByTestId("map-scene-card")).toContainText("Talking with Anna");

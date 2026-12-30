@@ -1830,11 +1830,14 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .library-layout .library-empty-links button { background: var(--v2-raise); color: var(--v2-ink); border: 1px solid var(--v2-line); }
 .library-layout .add-expression-toggle { justify-self: start; }
 /* Edge labels paint below scene cards so tight/legacy spacing never hides or steals a click. */
-.v2-shell .react-flow__edgelabel-renderer { z-index: 0; }
+.v2-shell .react-flow__edgelabel-renderer { z-index: 2; pointer-events: none; }
 .v2-shell .react-flow__nodes { z-index: 1; }
 .library-detail-panel .name-colour-unset { display: block; min-width: 0; max-width: 100%; font-size: 11px; line-height: 1.15; white-space: normal; overflow-wrap: anywhere; }
 .library-detail-panel .character-head-fields .name-colour-field label { min-width: 0; }
 
+/* A tag of its own, also over a card's picture (#7auctwe3). */
+.v2-shell .graph-edge-label:not(.conditional):not(.back):not(.missing) { border: 1px solid var(--v2-line); }
+.graph-edge-label.over-card { pointer-events: none; }
 /* R7 design QA round 3 */
 .v2-shell .v2-panel .theme-layout.v2-design-layout { height: 100%; align-items: stretch; min-height: 0; }
 .v2-shell .v2-panel .theme-layout.v2-design-layout > .v2-design-panel { height: 100%; }
