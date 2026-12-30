@@ -796,6 +796,7 @@ async fn run_loaded(
             &theme,
             &layout,
             &fonts,
+            persistent.settings.text_scale as f64,
             bundle.screens(),
             &quick_enabled,
             quick_shown,
@@ -1091,13 +1092,17 @@ async fn run_loaded(
             }
             let view = (visual_screen == "game").then(|| stage_view(&story, &ui));
             let choice_areas = match &ui.story_screen {
-                StoryScreen::Choice { options, .. } => {
-                    choice_geometry(options, &fonts, &theme, &layout, ANSWER_TEXT_SCALE)
-                        .rects
-                        .iter()
-                        .map(|rect| area_of_rect(*rect))
-                        .collect()
-                }
+                StoryScreen::Choice { options, .. } => choice_geometry(
+                    options,
+                    &fonts,
+                    &theme,
+                    &layout,
+                    persistent.settings.text_scale as f64,
+                )
+                .rects
+                .iter()
+                .map(|rect| area_of_rect(*rect))
+                .collect(),
                 _ => Vec::new(),
             };
             let asset_dims = |path: &str| {
@@ -1202,7 +1207,7 @@ async fn run_loaded(
                         bundle,
                         &theme,
                         &layout,
-                        ANSWER_TEXT_SCALE,
+                        persistent.settings.text_scale as f64,
                         index,
                     )
                 },
@@ -2307,7 +2312,8 @@ fn story_input(
             if is_key_pressed(KeyCode::Up) {
                 *selected = (*selected + options.len() - 1) % options.len();
             }
-            let geometry = choice_geometry(options, fonts, theme, layout, ANSWER_TEXT_SCALE);
+            let geometry =
+                choice_geometry(options, fonts, theme, layout, settings.text_scale as f64);
             if let Some(index) = hovered(&geometry.rects) {
                 *selected = index;
             }
@@ -9907,17 +9913,8 @@ fn draw_story_ui(
                 hidden,
                 selected,
             } => draw_choice(
-                options,
-                hidden,
-                *selected,
-                fonts,
-                theme,
-                layout,
-                bundle,
-                textures,
-                sw,
-                sh,
-                ANSWER_TEXT_SCALE,
+                options, hidden, *selected, fonts, theme, layout, bundle, textures, sw, sh,
+                text_scale,
             ),
             StoryScreen::End { stuck } => draw_end(stuck.as_deref(), fonts, theme, layout, sw, sh),
             StoryScreen::Blank => {
@@ -11346,9 +11343,6 @@ struct ChoiceLabel {
     first_baseline: f32,
     laid: crate::rich_layout::LaidRich,
 }
-
-/// Answers keep the theme's size whatever text scale the player sets.
-const ANSWER_TEXT_SCALE: f64 = 1.0;
 
 /// Room kept on each side of an answer's words inside its button, in theme
 /// pixels.
@@ -15388,6 +15382,7 @@ fn hover_target(
     theme: &Theme,
     layout: &UiLayout,
     fonts: &FontRoles,
+    text_scale: f64,
     screens: Option<&vn_core::screens::Screens>,
     quick_enabled: &[bool],
     quick_shown: bool,
@@ -15528,7 +15523,7 @@ fn hover_target(
     }
     match &ui.story_screen {
         StoryScreen::Choice { options, .. } => {
-            let geometry = choice_geometry(options, fonts, theme, layout, ANSWER_TEXT_SCALE);
+            let geometry = choice_geometry(options, fonts, theme, layout, text_scale);
             hovered(&geometry.rects).map(|index| (SOUND_CHOICES, index))
         }
         _ => None,
