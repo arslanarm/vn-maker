@@ -359,6 +359,34 @@ for (const locale of LOCALES) {
   }
 }
 
+test("a button let go outside the window ends the drag: the page scrolls without moving it", async ({ page }) => {
+  await openDemo(page, "en", SIZES[1]);
+  // The page hears the press but never the release.
+  const at = (await page.locator(".v2-strip").boundingBox())!;
+  const x = at.x + at.width - 5;
+  const y = at.y + 3;
+  await page.mouse.move(x, y);
+  await page.evaluate(([clientX, clientY]) => {
+    const seen = window as unknown as { __told: number };
+    seen.__told = 0;
+    window.addEventListener("pointermove", (event) => { if (!event.isTrusted) seen.__told += 1; });
+    document.querySelector(".v2-strip")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, pointerType: "mouse", isPrimary: true, clientX, clientY, button: 0, buttons: 1 }));
+  }, [x, y]);
+  const told = () => page.evaluate(() => (window as unknown as { __told: number }).__told);
+  /** Scroll and wait until the page has told of it. */
+  const scrollBy = (by: number) => page.evaluate((by) => new Promise<void>((done) => {
+    const body = document.querySelector(".v2-shell > .body")!;
+    body.addEventListener("scroll", () => requestAnimationFrame(() => done()), { once: true });
+    body.scrollTop += by;
+  }), by);
+  await scrollBy(20);
+  expect(await told()).toBe(1);
+  // Back in the window with no button held.
+  await page.mouse.move(x - 10, y);
+  await scrollBy(20);
+  expect(await told()).toBe(1);
+});
+
 for (const size of SIZES) {
   test(`a file from the computer goes where it is let go on a scrolled page at ${size.width}×${size.height}`, async ({ page }) => {
     await openDemo(page, "en", size);
