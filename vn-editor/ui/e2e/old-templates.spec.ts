@@ -20,20 +20,20 @@ const TEXT = {
     screens: "Screens",
     scenes: "Scenes",
     theme: (settings: string) => `The player templates are older than the editor, so the preview doesn't show these style settings: ${settings}.`,
-    layers: "The player templates are older than the editor, so in the preview a character comes to the front when their emotion, place or size changes.",
+    both: (settings: string) => `The player templates are older than the editor, so in the preview a character comes to the front when their emotion, place or size changes, and these style settings don't show: ${settings}.`,
     install: "Install newer templates: export won't work without them.",
-    slot: "Empty slot label",
-    four: "Title screen line, Button sounds, Quick menu tooltips and 1 more",
+    slot: "empty slot label",
+    four: "title screen line, button sounds, quick menu tooltips and 1 more",
   },
   ru: {
     open: "Открыть демо-проект",
     screens: "Экраны",
     scenes: "Сцены",
     theme: (settings: string) => `Шаблоны плеера старше редактора, поэтому превью не показывает эти настройки оформления: ${settings}.`,
-    layers: "Шаблоны плеера старше редактора, поэтому в превью персонаж выходит вперёд, когда меняется эмоция, место или размер.",
+    both: (settings: string) => `Шаблоны плеера старше редактора, поэтому в превью персонаж выходит вперёд, когда меняется эмоция, место или размер, а эти настройки оформления не видны: ${settings}.`,
     install: "Установите новые шаблоны: без них экспорт не пройдёт.",
-    slot: "Подпись пустого слота",
-    four: "Линия на титульном экране, Звуки кнопок, Подсказки быстрого меню и ещё 1",
+    slot: "подпись пустого слота",
+    four: "линия на титульном экране, звуки кнопок, подсказки быстрого меню и ещё 1",
   },
 } as const;
 
@@ -110,7 +110,7 @@ for (const locale of ["en", "ru"] as const) {
       });
     });
     await page.getByRole("button", { name: text.screens, exact: true }).click();
-    const both = `${text.layers} ${text.theme(text.four)} ${text.install}`;
+    const both = `${text.both(text.four)} ${text.install}`;
     await expect(screen(page)).toHaveAttribute("data-preview-ready", "1");
     await expect(note(page)).toHaveText(both);
     await expect(note(page)).toHaveCSS("background-color", "rgb(43, 35, 20)");

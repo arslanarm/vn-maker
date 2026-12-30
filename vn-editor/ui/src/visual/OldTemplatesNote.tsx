@@ -9,9 +9,12 @@ import { useStage } from "./stageSession";
 /** Setting groups named before «and N more». */
 const NAMED = 3;
 
-/** The settings of these gates in one line. */
+/** The settings of these gates as they stand inside the sentence. */
 export function leftOutSettings(gates: string[]): string {
-  const names = gates.slice(0, NAMED).map((gate) => t(`preview.oldTemplates.gate.${gate}` as MessageKey)).join(", ");
+  const names = gates.slice(0, NAMED).map((gate) => {
+    const name = t(`preview.oldTemplates.gate.${gate}` as MessageKey);
+    return name.charAt(0).toLowerCase() + name.slice(1);
+  }).join(", ");
   const more = gates.length - NAMED;
   return more > 0 ? `${names} ${tp("preview.oldTemplates.more", more)}` : names;
 }
@@ -32,14 +35,9 @@ export function OldTemplatesNote({ layers, projectJson, themeJson }: {
     [themeJson, behind, projectJson],
   );
   if (!layers && leftOut.length === 0) return null;
-  const note = (
-    <p className="stage-warning" role="status" data-testid="old-templates-note">
-      {[
-        layers && t("preview.oldTemplates.layers"),
-        leftOut.length > 0 && t("preview.oldTemplates.theme", { settings: leftOutSettings(leftOut) }),
-        t("preview.oldTemplates.install"),
-      ].filter(Boolean).join(" ")}
-    </p>
-  );
+  const why = leftOut.length === 0
+    ? t("preview.oldTemplates.layers")
+    : t(layers ? "preview.oldTemplates.both" : "preview.oldTemplates.theme", { settings: leftOutSettings(leftOut) });
+  const note = <p className="stage-warning" role="status" data-testid="old-templates-note">{why} {t("preview.oldTemplates.install")}</p>;
   return slot ? createPortal(note, slot) : note;
 }

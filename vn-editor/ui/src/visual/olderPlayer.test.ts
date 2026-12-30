@@ -56,11 +56,11 @@ describe("the names of the settings left out", () => {
 
   it("names three and counts the rest", () => {
     const all = gates();
-    expect(leftOutSettings(all.slice(0, 1))).toBe("Fonts the player can choose");
-    expect(leftOutSettings(all.slice(8, 11))).toBe("Button sounds, Quick menu tooltips, Asset credits screen");
-    expect(leftOutSettings(all.slice(8, 12))).toBe("Button sounds, Quick menu tooltips, Asset credits screen and 1 more");
+    expect(leftOutSettings(all.slice(0, 1))).toBe("fonts the player can choose");
+    expect(leftOutSettings(all.slice(8, 11))).toBe("button sounds, quick menu tooltips, asset credits screen");
+    expect(leftOutSettings(all.slice(8, 12))).toBe("button sounds, quick menu tooltips, asset credits screen and 1 more");
     setCurrentLocale("ru");
-    expect(leftOutSettings(all.slice(7, 12))).toBe("Линия на титульном экране, Звуки кнопок, Подсказки быстрого меню и ещё 2");
-    expect(leftOutSettings(all.slice(4))).toBe("Оформление титров, Рамка достижения, переключатели и ползунки, Прокрутка титров и ещё 5");
+    expect(leftOutSettings(all.slice(7, 12))).toBe("линия на титульном экране, звуки кнопок, подсказки быстрого меню и ещё 2");
+    expect(leftOutSettings(all.slice(4))).toBe("оформление титров, рамка достижения, переключатели и ползунки, прокрутка титров и ещё 5");
   });
 });
