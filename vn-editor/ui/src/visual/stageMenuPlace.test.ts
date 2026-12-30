@@ -27,4 +27,20 @@ describe("a menu on the stage", () => {
     const over = stageMenuPlace({ stage: low, button: button(300, 140), menu: long });
     expect(over).toEqual({ left: 300, top: 4, maxHeight: 132 });
   });
+
+  it("stays in the part of the stage a narrow window shows", () => {
+    // At the lower end there is room over the button, but under the bars.
+    const seen = { top: 380, bottom: 650 };
+    expect(stageMenuPlace({ stage: { width: 900, height: 700 }, button: button(300, 400), menu, seen }).top).toBe(426);
+    // Under it is stage, but not on screen.
+    expect(stageMenuPlace({ stage, button: button(300, 250), menu, seen: { top: 0, bottom: 300 } }).top).toBe(250 - 4 - 110);
+    // Room for a part of a long one only.
+    const long = { width: 170, height: 400 };
+    expect(stageMenuPlace({ stage, button: button(300, 150), menu: long, seen: { top: 140, bottom: 300 } })).toEqual({ left: 300, top: 176, maxHeight: 120 });
+  });
+
+  it("opens as in a wide window where too little of the stage is seen", () => {
+    const seen = { top: 90, bottom: 140 };
+    expect(stageMenuPlace({ stage, button: button(300, 100), menu, seen })).toEqual(stageMenuPlace({ stage, button: button(300, 100), menu }));
+  });
 });

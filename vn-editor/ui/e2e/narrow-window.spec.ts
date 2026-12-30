@@ -227,6 +227,13 @@ for (const locale of LOCALES) {
       await page.mouse.click(place.x + place.width / 2, place.y + place.height / 2);
       const list = page.getByTestId("stage-destination-menu");
       await expect(list).toBeVisible();
+      // No room over the tag, by the bar: down from it, and the page stays.
+      const drop = await page.evaluate(() => {
+        const list = document.querySelector('[data-testid="stage-destination-menu"]')!;
+        return list.getBoundingClientRect().top - list.parentElement!.getBoundingClientRect().bottom;
+      });
+      expect(drop).toBeGreaterThanOrEqual(0);
+      expect((await tag.boundingBox())!.y).toBeCloseTo(place.y, 0);
       await expectWhole(page, '[data-testid="stage-destination-menu"]');
       const gap = () => page.evaluate(() => {
         const list = document.querySelector('[data-testid="stage-destination-menu"]')!;
@@ -239,6 +246,21 @@ for (const locale of LOCALES) {
       await expect(list).toBeVisible();
       expect(await gap()).toBeCloseTo(near, 0);
       await page.keyboard.press("Escape");
+
+      // The tag by the status line: up from it, though the stage goes on below.
+      const low = (await tag.boundingBox())!;
+      const stageEnd = async () => { const box = (await page.getByTestId("story-stage").boundingBox())!; return box.y + box.height; };
+      await page.setViewportSize({ width: size.width, height: Math.round(low.y + low.height + 60) });
+      await scrollTo(page, 0);
+      const last = (await tag.boundingBox())!;
+      await page.setViewportSize({ width: size.width, height: Math.round(last.y + last.height + 40) });
+      expect(await stageEnd()).toBeGreaterThan((await pageSpan(page)).bottom);
+      await page.mouse.click(last.x + last.width / 2, last.y + last.height / 2);
+      await expect(list).toBeVisible();
+      await expectWhole(page, '[data-testid="stage-destination-menu"]');
+      expect((await list.boundingBox())!.y).toBeLessThan(last.y);
+      await page.keyboard.press("Escape");
+      await page.setViewportSize(size);
 
       // A window lies in the middle of the screen, and the page under it rests.
       await scrollTo(page, 200);
