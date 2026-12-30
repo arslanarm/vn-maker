@@ -239,6 +239,31 @@
     }
   },
   {
+    "severity": "error",
+    "kind": "unknown_variable",
+    "reason": "unset",
+    "scene": "loop",
+    "step": 3,
+    "field": "variable",
+    "message": "Scene \"Петля\" has a place where no variable is chosen. Choose one or declare a new one.",
+    "params": {
+      "field": "variable",
+      "reason": "unset",
+      "scene": "loop",
+      "scene_title": "Петля",
+      "step": "4",
+      "variable": "",
+      "variable_name": ""
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "loop",
+      "stepId": "novar",
+      "stepIndex": 3,
+      "field": "variable"
+    }
+  },
+  {
     "severity": "warning",
     "kind": "cycle",
     "scene": "loop",

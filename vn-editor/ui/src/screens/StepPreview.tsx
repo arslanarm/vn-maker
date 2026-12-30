@@ -104,6 +104,10 @@ export function StepPreview({
   const swapSupported = useRef(false);
   const swapCapabilities = useRef<{ max: number } | null>(null);
   const loadedAssetSignature = useRef("");
+  // The project a refused swap is being reloaded for ("" when none is), and
+  // the last one that was: the reload settles it, or says what is wrong.
+  const reloading = useRef("");
+  const reloadedFor = useRef("");
   const [reloadTick, setReloadTick] = useState(0);
   const hotspotEdit = useHotspotEdit();
   const frameA = useRef<HTMLIFrameElement>(null);
@@ -306,6 +310,7 @@ export function StepPreview({
     const url = slotUrlsRef.current[slot];
     if (slot !== previous) {
       visibleSlotRef.current = slot;
+      reloading.current = "";
       setVisibleSlot(slot);
       setError(null);
       // Drop the old frame (and its generation) once the preloaded one is shown.
@@ -369,15 +374,21 @@ export function StepPreview({
         return;
       }
       if (data.type === "vn-preview-error" && data.message) {
-        setError(data.message);
-        // Any failed hot-swap falls back to one bundle reload so a stale
-        // bundle/asset set cannot wedge the preview until a manual reload.
-        if (swapSupported.current) {
+        // Any refused hot-swap (also the player's limit of them) falls back to
+        // one bundle reload so a stale bundle/asset set cannot wedge the
+        // preview until a manual reload. What goes away by itself is not said
+        // (#7auctwe3); what the reload meets is.
+        if (reloading.current) return;
+        if (swapSupported.current && reloadedFor.current !== latestKey.current) {
+          reloading.current = latestKey.current;
+          reloadedFor.current = latestKey.current;
           swapSupported.current = false;
           contentKey.current = "";
           setSlotTheme(visibleSlotRef.current, "");
           setReloadTick((tick) => tick + 1);
+          return;
         }
+        setError(data.message);
         return;
       }
       if (data.type === "hotspot_nav" && step?.type === "hotspots" && !exitRef.current) {
@@ -613,6 +624,7 @@ export function StepPreview({
         } catch (cause) {
           if (cancelled || generation.current !== seq) return;
           contentKey.current = key;
+          reloading.current = "";
           releaseCards();
           setError(cause);
         }
@@ -797,7 +809,7 @@ export function StepPreview({
       {visible && (
         <>
           {assumedLine && !play ? (
-            <p className="muted preview-assumed" data-testid="preview-assumed">
+            <p className="muted preview-assumed" title={assumedLine} data-testid="preview-assumed">
               {assumedLine}
             </p>
           ) : null}

@@ -71,7 +71,9 @@ function runStepAction(step: TutorialStepId) {
       state.setVisualSelectedId("game.dialogue.box");
       break;
     case "move_quick_bar":
+      // The bar itself, ready to drag: not the box it stands in (#7auctwe3).
       state.requestThemeView({ workspace: "design", previewScreen: "game" });
+      state.setVisualSelectedId("game.quick.inline");
       break;
     case "apply_style":
       state.requestThemeView({ workspace: "styles", previewScreen: "game" });

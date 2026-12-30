@@ -710,6 +710,11 @@ export function VisualEditOverlay({
   const listHintAt = listDragged && !paused
     ? selected && isSlotOwner(selected.hit.id) ? selected.hit.rect : rects.find((hit) => hit.id === "save.slots")?.rect ?? null
     : null;
+  // The quick menu is taken hold of at once: over the dialogue box it stands in,
+  // from one of its own buttons, or with nothing selected (#7auctwe3).
+  const quick = selected && selected.element.id !== "game.dialogue.box" && !selected.element.id.startsWith("game.quick.button.")
+    ? null
+    : resolveHit(rects.find((hit) => hit.id === "game.quick.inline") ?? null, registryRef.current, rects);
   const reverseHit = reverse
     ? rects.find((hit) => hit.id === reverse.id) ?? null
     : null;
@@ -788,7 +793,8 @@ export function VisualEditOverlay({
         <DragHandles
           active={active}
           paused={paused}
-          clickThrough={selected.element.id === "options.tabs"}
+          // A plain click on the selected quick menu chooses the button under it.
+          clickThrough={selected.element.id === "options.tabs" || selected.element.id === "game.quick.inline"}
           element={selected.element}
           hit={selected.hit}
           layout={layout}
@@ -798,6 +804,23 @@ export function VisualEditOverlay({
           onCommit={(patches) => {
             const theme = useEditor.getState().snapshot?.theme;
             if (takesQuickBarOutOfBox(selected.element.id, theme as never, patches)) setOutOfBox(true);
+          }}
+        />
+      )}
+      {quick && (
+        <DragHandles
+          active={active}
+          paused={paused}
+          grabOnly
+          element={quick.element}
+          hit={quick.hit}
+          layout={layout}
+          others={rects.filter((hit) => hit.id !== quick.hit.id && !hit.id.startsWith("game.quick.button.") && hit.source !== "scene").map((hit) => hit.rect)}
+          iframeRef={iframeRef}
+          onCommit={(patches) => {
+            const theme = useEditor.getState().snapshot?.theme;
+            if (takesQuickBarOutOfBox(quick.element.id, theme as never, patches)) setOutOfBox(true);
+            selectResolved(quick);
           }}
         />
       )}

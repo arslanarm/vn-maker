@@ -394,11 +394,18 @@ pub fn validate_with_context(
     issues
 }
 
-/// Whether an issue blocks starting the editor's preview. An empty hotspots
-/// step is only a problem for export: the preview skips it and lets the artist
-/// draw the first zone on the stage.
+/// Whether an issue blocks starting the editor's preview. A step that is not
+/// filled in yet is only a problem for export: the preview goes past it. That
+/// is an empty hotspots step (the artist draws the first zone on the stage)
+/// and a `set` step whose variable is not chosen.
 pub fn issue_blocks_preview(issue: &Issue) -> bool {
-    !(issue.kind == IssueKind::HotspotInvalid && issue.reason.as_deref() == Some("empty_hotspots"))
+    let empty_zones = issue.kind == IssueKind::HotspotInvalid
+        && issue.reason.as_deref() == Some("empty_hotspots");
+    let unset_variable = issue.kind == IssueKind::UnknownVariable
+        && issue.step.is_some()
+        && issue.field == "variable"
+        && issue.reason.as_deref() == Some("unset");
+    !(empty_zones || unset_variable)
 }
 
 /// Every animation asset referenced by the story frame (expressions + backgrounds;
@@ -2839,6 +2846,21 @@ impl<'a> Validator<'a> {
         variable: &str,
         value: Option<(&str, &Value)>,
     ) -> Option<VariableKind> {
+        if variable.is_empty() {
+            self.push(
+                Severity::Error,
+                IssueKind::UnknownVariable,
+                Some(scene),
+                step,
+                field,
+                format!(
+                    "Scene \"{}\" has a place where no variable is chosen. Choose one or declare a new one.",
+                    self.label(scene)
+                ),
+                &[("variable", variable), ("reason", "unset")],
+            );
+            return None;
+        }
         let Some(kind) = self.variables.get(variable).copied() else {
             self.push(
                 Severity::Error,

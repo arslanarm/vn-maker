@@ -1184,4 +1184,28 @@ mod tests {
             .any(|issue| !crate::validate::issue_blocks_preview(issue)));
         assert!(pack_preview(&files).is_ok());
     }
+
+    #[test]
+    fn preview_allows_a_set_step_without_a_variable_but_not_a_deleted_one() {
+        let with_set = |variable: &str| {
+            BTreeMap::from([
+                (
+                    "project.json".to_string(),
+                    br#"{"format_version":10,"title":"T","start_scene":"s"}"#.to_vec(),
+                ),
+                (
+                    "scenes/s.json".to_string(),
+                    format!(
+                        r#"{{"id":"s","title":"S","graph_pos":{{"x":0.0,"y":0.0}},"steps":[
+                            {{"type":"set","id":"v","variable":"{variable}","value":false}}
+                        ],"exit":{{"type":"end"}}}}"#
+                    )
+                    .into_bytes(),
+                ),
+            ])
+        };
+        assert!(pack(&with_set("")).is_err());
+        assert!(pack_preview(&with_set("")).is_ok());
+        assert!(pack_preview(&with_set("gone")).is_err());
+    }
 }

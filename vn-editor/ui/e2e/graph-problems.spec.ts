@@ -110,7 +110,7 @@ test("problems: jump to a step field and to the Theme tab, plus runtime issues",
   await expect(page.locator(".v2-problem-card", { hasText: "colour “red” isn’t valid" }).locator(".v2-repair")).toBeVisible();
 
   // Jump to the step's text field.
-  await page.locator(".v2-problem-card", { hasText: "condition uses variable" }).locator(".v2-repair").click();
+  await page.locator(".v2-problem-card", { hasText: "Variable “flag” is used here" }).locator(".v2-repair").click();
   await expect(page.getByLabel("Scene title")).toHaveValue("Rooftop");
   await expect
     .poll(() =>

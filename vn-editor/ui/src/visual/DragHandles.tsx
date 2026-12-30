@@ -26,6 +26,7 @@ export function DragHandles({
   iframeRef,
   clickThrough = false,
   showReset = true,
+  grabOnly = false,
   onDraft,
   onCommit,
 }: {
@@ -42,11 +43,13 @@ export function DragHandles({
   clickThrough?: boolean;
   /** Off while a note offers its own way back (the quick bar's "Put back in the box"). */
   showReset?: boolean;
+  /** Only the place to take hold of, for an element that is not selected. */
+  grabOnly?: boolean;
   onDraft?: (patches: import("./gesture").ThemePatch[] | null) => void;
   /** Just before a finished drag is written to the theme. */
   onCommit?: (patches: import("./gesture").ThemePatch[]) => void;
 }) {
-  const drag = useDragGesture({ active, paused, element, hit, layout, others, iframeRef, onDraft, onCommit, clickThrough });
+  const drag = useDragGesture({ active, paused, element, hit, layout, others, iframeRef, onDraft, onCommit, clickThrough: clickThrough || grabOnly, keys: !grabOnly });
   const theme = useEditor((store) => store.snapshot?.theme);
   const moveRef = useRef<HTMLDivElement>(null);
   const [frameSize, setFrameSize] = useState({ w: 0, h: 0 });
@@ -69,6 +72,23 @@ export function DragHandles({
     };
   }, [iframeRef, layout]);
   if (!active || !element || !hit || !layout || !(drag.canMove || drag.canResize)) return null;
+  if (grabOnly) {
+    if (paused && !drag.draftRect) return null;
+    return (
+      <div className="visual-drag-root">
+        <div
+          className={`visual-drag-move grab${drag.draftRect ? " dragged" : ""}`}
+          style={place(drag.draftRect ?? hit.rect)}
+          data-testid="visual-grab"
+          data-element-id={element.id}
+          onPointerDown={drag.startMove}
+          onPointerMove={drag.update}
+          onPointerUp={drag.finish}
+          onPointerCancel={drag.cancel}
+        />
+      </div>
+    );
+  }
   if (paused && !drag.draftRect) {
     // The keys go on moving it: the frame that has the focus stays for them.
     if (!moveRef.current || document.activeElement !== moveRef.current) return null;

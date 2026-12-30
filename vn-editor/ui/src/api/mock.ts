@@ -1894,7 +1894,7 @@ export async function mockValidateSwap(projectJson: string, themeJson: string): 
   const unknown = mockUnknownThemeField(themeJson);
   if (unknown) return unknown;
   const report = await validate(project, themeValue, null, snapshot?.assets ?? []);
-  const first = [...report.issues, ...report.theme_issues].find((issue) => issue.severity === "error");
+  const first = [...report.issues, ...report.theme_issues].find((issue) => issue.severity === "error" && issueBlocksPreview(issue));
   return first ? first.message : null;
 }
 

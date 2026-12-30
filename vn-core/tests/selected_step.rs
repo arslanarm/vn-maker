@@ -206,3 +206,23 @@ fn an_empty_hotspots_step_is_shown_as_its_own_frame_without_later_assumptions() 
     assert_eq!(at.visual.background.as_deref(), Some("assets/bg.png"));
     assert!(reaches_step(&p, "s", 2, &at, None));
 }
+
+#[test]
+fn a_jump_back_to_its_own_scene_stops_the_replay_there() {
+    // The QA walk's scene: an answer that stays, a line, then the scene again.
+    let p = project(
+        r#"{"type":"line","id":"l1","text":"First"},
+           {"type":"choice","id":"c1","options":[{"label":"Leave","then":{"goto":"other"}},{"label":"Look","then":"continue"}]},
+           {"type":"line","id":"l2","text":"Found it"},
+           {"type":"jump","id":"j","to":"s"}"#,
+    );
+    let at = visual_state_at(&p, "s", 3).unwrap();
+    assert_eq!(at.scene, "s");
+    assert_eq!(at.assumed, ["step 1: took answer 2 to stay in this scene"]);
+    assert_eq!(
+        at.line.as_ref().map(|line| line.text.as_str()),
+        Some("Found it"),
+        "the stage stays as the jump finds it"
+    );
+    assert!(!at.finished);
+}

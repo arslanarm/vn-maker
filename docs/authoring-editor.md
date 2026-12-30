@@ -312,7 +312,7 @@ over the button instead.
 
 | To do this | Do this |
 | --- | --- |
-| Add the next answer | **Enter** while typing an answer. |
+| Add the next answer | **Enter** while typing an answer, on the stage or in the panel. |
 | Move an answer up or down | **Alt+↑** or **Alt+↓** while typing it, or drag its **⠿** handle in the panel, or **↑** and **↓** there. |
 | Remove an answer | Delete all its words and press **Backspace** once more (or **Esc**), or focus it with **Tab** and press **Delete**. An answer left without words goes when you stop typing; **Undo** (Отменить) brings it back. A choice keeps at least one answer; with only one, the player just clicks it to go on. |
 | Choose where it leads | Click the tag beside the answer, then a scene, or **Continue here** (Продолжить здесь). A dashed **Where? Choose** (Куда? Выбрать) tag means the answer leads nowhere yet. |
@@ -574,7 +574,9 @@ says so in plain words, with the moment's number as on its card, for example
 
 The map shows every scene as a card and every way from one scene to another as
 an arrow. It reads from left to right. Amber dashed arrows lead back to an
-earlier scene.
+earlier scene. An arrow is named after the answer or zone it belongs to; the
+others say **Jump** (Переход) or **Otherwise** (Иначе), for when no condition
+fits. Click a name to select the scene the arrow leads to.
 
 | To do this | Do this |
 | --- | --- |
@@ -715,6 +717,10 @@ You can also add one where you need it: **+ New** (+ Новая) next to a varia
 in a condition or in **Remember something** (Запомнить значение). Type a name in
 any language, choose what it holds and press **Add** (Добавить). The editor
 makes the ID from the name; you can change both later in **Project**.
+
+A **Remember something** step with no variable chosen yet doesn't stop the
+preview, which goes past it. **Problems** (Проблемы) lists it, and the game
+can't be exported until you choose one.
 
 A new project starts with the game's own words (menus, headings, hints, the
 first scene «Начало») in the editor's language, so a project made in Russian

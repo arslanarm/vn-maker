@@ -4,6 +4,7 @@ import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 
 type HotspotData = NonNullable<Extract<Step, { type: "hotspots" }>["hotspots"]>[number];
+import { t } from "../i18n";
 import { caseLabel, choiceLabel, formatCondition } from "./condition";
 
 export interface GraphNode {
@@ -81,7 +82,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
           id: `${scene.id}:jump:${step.id || index}`,
           source: scene.id,
           target: step.to,
-          label: condition || "jump",
+          label: condition || t("graph.jump"),
           kind: "jump",
           conditional: condition !== "",
           ...((meta) => (meta ? { transition: meta } : {}))(edgeTransition(project, scene, step.to, step.transition)),
@@ -100,7 +101,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
               id: `${scene.id}:hotspot:${step.id || index}:${group.prefix}:${hotspot.id || hotspotIndex}`,
               source: scene.id,
               target,
-              label: hotspot.tooltip || hotspot.id || "hotspot",
+              label: hotspot.tooltip || t("hotspots.zoneNumber", { number: hotspotIndex + 1 }),
               kind: "hotspot",
               conditional: condition !== "",
               transition: edgeTransition(project, scene, target, null),
@@ -116,7 +117,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
             id: `${scene.id}:stepchoice:${step.id || index}:${optionIndex}`,
             source: scene.id,
             target: option.then.goto,
-            label: choiceLabel(option.label, option.condition, project),
+            label: choiceLabel(option.label || t("stage.answer", { n: optionIndex + 1 }), option.condition, project),
             kind: "choice",
             conditional: condition !== "",
           ...((meta) => (meta ? { transition: meta } : {}))(edgeTransition(project, scene, option.then.goto, option.transition)),
@@ -140,7 +141,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
           id: `${scene.id}:choice:${index}`,
           source: scene.id,
           target: option.target,
-          label: choiceLabel(option.text || `Option ${index + 1}`, option.condition, project),
+          label: choiceLabel(option.text || t("stage.answer", { n: index + 1 }), option.condition, project),
           kind: "choice",
           conditional: formatCondition(option.condition, project) !== "",
           ...((meta) => (meta ? { transition: meta } : {}))(edgeTransition(project, scene, option.target, option.transition)),
@@ -162,7 +163,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
         id: `${scene.id}:default`,
         source: scene.id,
         target: exit.default,
-        label: "default",
+        label: t("graph.otherwise"),
         kind: "default",
         conditional: false,
           ...((meta) => (meta ? { transition: meta } : {}))(edgeTransition(project, scene, exit.default, null)),

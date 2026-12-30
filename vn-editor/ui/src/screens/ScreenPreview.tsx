@@ -343,6 +343,8 @@ export function ScreenPreview({
     });
     // The swap effect below sends the tried style to the same player.
     if (plan === "swap") {
+      // The project is again the one the player shows (an undo): it runs.
+      setError(null);
       // An edit taken back before its page was asked for: the player stays.
       if (!incoming.current && loadedUrl.current === urlRef.current) stills.release();
       return;

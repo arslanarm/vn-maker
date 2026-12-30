@@ -374,7 +374,10 @@ pub fn validate_swap(
     let assets = vn_core::AssetIndex::from_paths(bundle.paths().map(str::to_string));
     if let Some(issue) = vn_core::validate(&project, &assets)
         .into_iter()
-        .find(|issue| issue.severity == vn_core::validate::Severity::Error)
+        .find(|issue| {
+            issue.severity == vn_core::validate::Severity::Error
+                && vn_core::validate::issue_blocks_preview(issue)
+        })
     {
         return Err(format!("Preview swap failed: {}", issue.message));
     }

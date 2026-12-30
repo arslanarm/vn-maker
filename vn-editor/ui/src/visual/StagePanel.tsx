@@ -682,6 +682,14 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
   const [openConditions, setOpenConditions] = useState<Record<number, boolean>>({});
   const [formatting, setFormatting] = useState<number | null>(null);
   useEffect(() => setFormatting(null), [sceneId, stepIndex, ending]);
+  // The answer the keys went on to: its field takes the caret once it is there.
+  const listRef = useRef<HTMLOListElement>(null);
+  const [typeNext, setTypeNext] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (typeNext === null) return;
+    listRef.current?.querySelector<HTMLInputElement>(`[data-testid="stage-answer-input-${typeNext}"]`)?.focus();
+    setTypeNext(null);
+  }, [typeNext]);
   const [exitSelected] = useSceneExitSelected();
   const home = project ? (ending ? { kind: "exit" as const, sceneId } : homeOnStage(project, sceneId, stepIndex, undefined, exitSelected)) : null;
   // The scene's ending, however it was opened (its panel, or its own card's
@@ -734,7 +742,7 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
           </span>
         </div>
       )}
-      <ol className="stage-answers">
+      <ol className="stage-answers" ref={listRef}>
         {list.map((answer, index) => {
           const doc = parseLine(answer.text);
           const unset = answer.to !== "continue" && !project.scenes[answer.to.scene];
@@ -790,6 +798,18 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
                 context="answer"
                 formatHint={null}
                 onActive={() => setFormatting(index)}
+                onEnter={() => {
+                  useEditor.getState().endHistoryGroup();
+                  change((current) => addAnswer(current, home, index));
+                  setTypeNext(index + 1);
+                }}
+                onMove={(by) => {
+                  const next = index + by;
+                  if (next < 0 || next >= list.length) return;
+                  change((current) => moveAnswer(current, home, index, next));
+                  setTypeNext(next);
+                }}
+                onClose={() => (document.activeElement as HTMLElement | null)?.blur()}
               />
               {unfit?.includes(index) && (
                 <p className="stage-fit-note" role="status" data-testid={`stage-answer-fit-${index}`}>

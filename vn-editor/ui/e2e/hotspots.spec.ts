@@ -42,5 +42,5 @@ test("hotspots step: required/goto, preview overlay, views/nav and graph edge", 
 
   // Graph shows hotspot goto edge.
   await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
-  await expect(page.locator('[data-testid^="edge-label-"]').filter({ hasText: /hotspot_1|Open/ }).first()).toBeVisible();
+  await expect(page.locator('[data-testid^="edge-label-"]').filter({ hasText: /Zone 1|Open/ }).first()).toBeVisible();
 });

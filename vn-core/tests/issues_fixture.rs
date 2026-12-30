@@ -56,7 +56,8 @@ fn fixture_issues() -> Vec<Issue> {
         r#"{"id":"loop","title":"Петля","graph_pos":{"x":1.0,"y":0.0},"steps":[
         {"type":"jump","id":"j","to":"loop"},
         {"type":"line","id":"never","text":"never"},
-        {"type":"set","id":"badval","variable":"flag","value":1}
+        {"type":"set","id":"badval","variable":"flag","value":1},
+        {"type":"set","id":"novar","variable":"","value":true}
     ],"exit":{"type":"end"}}"#
             .to_string(),
     );
