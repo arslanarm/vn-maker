@@ -2760,6 +2760,11 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
   .v2-shell .v2-stage .step-preview-aspects select { display: block; }
 }
 .v2-shell .v2-stage:has(.v2-window) .step-preview-bar { display: none; }
+/* In one column the strip has no height left to take: it is as high as its
+   cards, or the card pressed is scrolled under the row above (#uiv5zrc5). */
+@media (max-width: 900px) {
+  .v2-shell .v2-strip { flex: none; }
+}
 /* A warning in its own row above the stage (#xnci4j2b): it covers nothing, and
    the stage gives up the height of its two lines. */
 .v2-stage-note-slot { flex: none; width: 100%; max-width: calc((100vh - 236px) * 16 / 9); margin: 0 auto; }
