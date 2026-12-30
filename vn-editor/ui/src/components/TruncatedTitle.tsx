@@ -12,7 +12,15 @@ export function TruncatedTitle({ text, testId }: { text: string; testId?: string
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const measure = () => setTruncated(titleIsTruncated(element.scrollWidth, element.clientWidth));
+    const measure = () => {
+      setTruncated(titleIsTruncated(element.scrollWidth, element.clientWidth));
+      // How wide the text is uncut: the narrow top bar never leaves it less than a
+      // part of that, nor more. (jsdom has no such measure.)
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const whole = range.getBoundingClientRect?.().width;
+      if (whole) element.style.setProperty("--title-whole", `${Math.ceil(whole)}px`);
+    };
     measure();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(element);

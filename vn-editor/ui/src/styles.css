@@ -784,6 +784,8 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-shell .topbar button.primary { background: var(--v2-ink); color: #171717; font-weight: 600; }
 .v2-shell .topbar button:disabled { opacity: 0.38; cursor: default; }
 .v2-shell .topbar button.active { background: var(--v2-raise2); }
+/* Words in a wide window, icons in a narrow one (the last block of this file). */
+.topbar-icon img, .v2-scene-name { display: none; }
 .v2-shell .v2-scene-switch { display: flex; align-items: center; min-width: 0; }
 .v2-shell .v2-scene-switch select { max-width: 150px; }
 .v2-shell .v2-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -2776,6 +2778,23 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
    Last in the file: the rules above for wider windows set the same properties. */
 @media (max-width: 900px) {
   .v2-shell { --rail-row: 49px; }
+  /* The buttons keep their place, the names take the room that is left. When it
+     is short the novel's name gives way first, down to 90 px, then the scene's. */
+  .v2-shell .topbar > div:first-child { display: contents; }
+  .v2-shell .topbar strong { flex: 0 99999 auto; min-width: min(90px, var(--title-whole, 90px)); max-width: none; white-space: nowrap; }
+  .v2-shell .topbar .dirty, .v2-shell .topbar .badge { flex: none; }
+  .v2-shell .topbar select { appearance: none; -webkit-appearance: none; padding: 0 18px 0 7px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23a8a8ad'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 6px center; background-size: 8px 5px; }
+  /* As wide as the chosen scene's name, not as the longest one in the list. */
+  .v2-shell .v2-scene-switch { flex: 0 1 auto; position: relative; }
+  .v2-shell .v2-scene-switch select { position: absolute; inset: 0; width: 100%; min-width: 0; max-width: none; }
+  .v2-shell .v2-scene-name { display: block; position: relative; z-index: 1; margin: 2px 18px 2px 7px; min-width: 0; background: var(--v2-raise); font: 500 11.5px/20px var(--v2-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+  .v2-shell .topbar .actions { flex: none; margin-left: auto; }
+  .v2-shell .topbar .topbar-icon { width: 28px; padding: 0; display: grid; place-items: center; }
+  .v2-shell .topbar .topbar-icon img { display: block; width: 16px; height: 16px; filter: invert(0.82); }
+  .v2-shell .topbar .topbar-icon span { display: none; }
+  /* The menu opens to the right: there is no room for it on the left. */
+  .v2-shell .help-menu { left: 0; right: auto; }
+
   .v2-shell .body, .v2-shell .body.v2-body-full { display: flex; flex-direction: column; overflow: hidden auto; scroll-padding: calc(var(--rail-row) + 8px) 0 8px; }
   .v2-shell .rail { flex: none; height: var(--rail-row); box-sizing: border-box; flex-direction: row; overflow: auto hidden; padding: 4px; border-right: 0; border-bottom: 1px solid #000; position: sticky; top: 0; z-index: 1; }
   .v2-shell .rail button { flex: none; width: auto; min-width: 56px; }
@@ -2785,7 +2804,7 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
   .v2-shell .v2-stage, .v2-stage-note-slot { max-width: none; }
   .v2-shell .v2-panel { flex: 1 0 auto; overflow: visible; border-left: 0; border-top: 1px solid #000; }
   .v2-shell .v2-panel .content { flex: 1 0 auto; overflow: visible; }
-  /* The shelf keeps its own short scroll: its tiles stay near the stage. */
+  /* Unlike the shelf, whose own short scroll keeps its tiles near the stage. */
   .stage-theme .v2-inspector-scroll { max-height: none; overflow: visible; }
   .v2-shell .v2-panel .tutorial-panel { position: sticky; bottom: 0; max-height: 40vh; }
   .v2-shell .v2-panel .tutorial-panel.one-row { padding-bottom: 0; }
