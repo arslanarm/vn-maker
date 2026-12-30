@@ -2249,8 +2249,13 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .stage-text-field { position: absolute; pointer-events: auto; outline: none; caret-color: transparent; user-select: text; cursor: text; overflow-wrap: normal; }
 .stage-text-field::selection, .stage-text-field *::selection { background: rgb(91 182 255 / 0.45); }
 .stage-caret, .stage-composing { position: absolute; pointer-events: none; }
-.stage-text-field::before { content: var(--stage-quote-open, ""); }
-.stage-text-field::after { content: var(--stage-quote-close, ""); }
+.stage-text-field:not(:has(> stage-word[data-first]))::before, .stage-text-field > stage-word[data-first]::before { content: var(--stage-quote-open, ""); }
+.stage-text-field:not(:has(> stage-word[data-last]))::after, .stage-text-field > stage-word[data-last]::after { content: var(--stage-quote-close, ""); }
+/* Rows break at spaces only, as in the game (`stageWords.ts`); a word longer
+ * than a row starts its own row and breaks after any letter. */
+.stage-text-field stage-word { white-space: pre; }
+.stage-text-field stage-word[data-long] { white-space: pre-wrap; line-break: anywhere; word-break: break-all; overflow-wrap: anywhere; }
+.stage-text-field > stage-word[data-row]::before { content: "\a"; white-space: pre; margin-left: calc(-1 * var(--stage-space, 0px)); }
 .stage-text-hint { position: absolute; pointer-events: none; opacity: 0.55; font-style: italic; white-space: nowrap; }
 .stage-text-hint::before, .stage-text-hint::after { content: none; }
 .stage-caret { animation: stage-caret 1.06s steps(1) infinite; }

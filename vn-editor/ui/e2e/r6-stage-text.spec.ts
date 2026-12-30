@@ -369,7 +369,11 @@ test("an ADV line keeps the player's quotes around the field, outside the typed 
   await openScene(page);
   const field = await typeInLine(page);
   await expect(field).toHaveText("One two three");
-  const quotes = await field.evaluate((node) => [getComputedStyle(node, "::before").content, getComputedStyle(node, "::after").content]);
+  const quotes = await field.evaluate((node) => {
+    // Each quote is drawn with the word it touches, so no row breaks between them.
+    const content = (word: string, side: string) => getComputedStyle(node.querySelector(word)!, side).content;
+    return [content("stage-word[data-first]", "::before"), content("stage-word[data-last]", "::after")];
+  });
   expect(quotes).toEqual(['"«"', '"»"']);
   // The first letter of the field sits on the player's first letter, after its quote.
   const editor = await field.evaluate((node) => {
