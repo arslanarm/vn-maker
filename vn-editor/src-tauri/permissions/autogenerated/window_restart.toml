@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-window-restart"
+description = "Enables the window_restart command without any pre-configured scope."
+commands.allow = ["window_restart"]
+
+[[permission]]
+identifier = "deny-window-restart"
+description = "Denies the window_restart command without any pre-configured scope."
+commands.deny = ["window_restart"]

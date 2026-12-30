@@ -6,6 +6,7 @@ pub mod assets;
 pub mod audio_probe;
 pub mod commands;
 pub mod export;
+pub mod page_crash;
 pub mod preview;
 pub mod project;
 pub mod recovery;
@@ -69,9 +70,11 @@ pub fn run() {
             let data_dir = commands::data_dir();
             let _ = std::fs::remove_dir_all(data_dir.join("preview-still"));
             recovery::prune_stale_recoveries(&data_dir, recovery::now_ms());
+            page_crash::watch(_app.handle())?;
             Ok(())
         })
         .manage(AppState::default())
+        .manage(page_crash::PageCrash::default())
         .invoke_handler(tauri::generate_handler![
             commands::editor_info,
             commands::audio_preview_support,
@@ -85,6 +88,9 @@ pub fn run() {
             commands::recovery_read,
             commands::recovery_write,
             commands::recovery_clear,
+            page_crash::window_restarted,
+            page_crash::window_restart,
+            page_crash::editor_close,
             commands::assets_list,
             commands::assets_import,
             commands::animation_import,

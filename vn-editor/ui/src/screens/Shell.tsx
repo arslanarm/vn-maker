@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { InfoNotice } from "../components/InfoNotice";
 import { BannerSlotContext, StageNoteSlotContext } from "../components/BannerSlot";
 import { TruncatedTitle } from "../components/TruncatedTitle";
+import { WindowRestartedNote } from "../components/WindowRestartedNote";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { LanguageSwitch } from "../components/LanguageSwitch";
@@ -556,6 +557,7 @@ export function Shell() {
           transform: "none",
         } : undefined}
       >
+        <WindowRestartedNote />
         <div className="v2-banner-slot" ref={setBannerSlot} />
         {error && (
           <StoreErrorBanner

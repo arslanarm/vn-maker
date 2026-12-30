@@ -15,6 +15,7 @@ function AppInner() {
   const refreshAssets = useEditor((state) => state.refreshAssets);
 
   useEffect(() => {
+    void useEditor.getState().reopenAfterRestart();
     void loadRecent();
   }, [loadRecent]);
 

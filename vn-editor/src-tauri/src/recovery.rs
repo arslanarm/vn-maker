@@ -13,6 +13,8 @@ use vn_core::screens::Screens;
 use vn_core::theme::Theme;
 use vn_core::{AppError, FixTarget, Project};
 
+use crate::project::CreditsText;
+
 pub const RECOVERY_VERSION: u32 = 1;
 pub const MAX_RECOVERY_BYTES: usize = 2 * 1024 * 1024;
 pub const STALE_AFTER_MS: u64 = 30 * 24 * 60 * 60 * 1000;
@@ -27,6 +29,9 @@ pub struct RecoverySlices {
     pub theme: Option<Theme>,
     #[serde(default)]
     pub screens: Option<Screens>,
+    /// The credits file's text, only when it was edited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credits: Option<CreditsText>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -55,6 +60,8 @@ pub struct RecoveryReadResult {
     pub recovery: RecoverySnapshot,
     pub disk_changed: bool,
     pub other_instance_alive: bool,
+    /// Written by this very editor: its page has restarted, nobody else edited.
+    pub own: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub other_instance_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -110,6 +117,7 @@ pub struct RecoveryWriteInput<'a> {
     pub project: &'a Project,
     pub theme: Option<&'a Theme>,
     pub screens: Option<&'a Screens>,
+    pub credits: Option<&'a CreditsText>,
     pub base_hash: &'a str,
     pub editor_instance_id: &'a str,
     pub pid: Option<u32>,
@@ -393,6 +401,7 @@ pub fn write_recovery(input: RecoveryWriteInput<'_>) -> Result<RecoveryWriteResu
             project: input.project.clone(),
             theme: input.theme.cloned(),
             screens: input.screens.cloned(),
+            credits: input.credits.cloned(),
         },
     };
     let mut text = serde_json::to_string_pretty(&recovery)
@@ -457,6 +466,7 @@ pub fn read_recovery(
         disk_changed: recovery.base_hash != disk_hash,
         recovery,
         other_instance_alive,
+        own: owner == RecoveryOwner::Current,
         other_instance_id,
         other_pid,
     })
@@ -621,6 +631,7 @@ mod tests {
             project,
             theme,
             screens,
+            credits: None,
             base_hash: hash,
             editor_instance_id: instance,
             pid,
@@ -716,6 +727,8 @@ mod tests {
         let result = read_recovery(&data_dir, &root, &hash, &instance).unwrap();
         assert!(!result.disk_changed);
         assert!(!result.other_instance_alive);
+        assert!(result.own);
+        assert_eq!(result.recovery.snapshot.credits, None);
         assert_eq!(result.recovery.recovery_version, 1);
         assert_eq!(result.recovery.project_path, root.to_string_lossy());
         assert_eq!(result.recovery.project_title, "Recovery Test");
@@ -932,8 +945,37 @@ mod tests {
         );
         let result = read_recovery(&data_dir, &root, &hash, "current-instance-5678").unwrap();
         assert!(!result.other_instance_alive);
+        assert!(!result.own);
         assert_eq!(result.other_instance_id, None);
         assert_eq!(result.other_pid, None);
+    }
+
+    #[test]
+    fn edited_credits_come_back() {
+        let work = temp_root("credits");
+        let data_dir = work.join("data");
+        let (root, project, _, _) = sample_project(&work);
+        let hash = snapshot_hash(&project, None, None).unwrap();
+        let instance = new_editor_instance_id();
+        let credits = CreditsText {
+            file: "CREDITS.md".into(),
+            text: "Music: Anna\n".into(),
+        };
+        write_recovery(RecoveryWriteInput {
+            data_dir: &data_dir,
+            project_root: &root,
+            project: &project,
+            theme: None,
+            screens: None,
+            credits: Some(&credits),
+            base_hash: &hash,
+            editor_instance_id: &instance,
+            pid: Some(std::process::id()),
+            saved_at_ms: 5,
+        })
+        .unwrap();
+        let result = read_recovery(&data_dir, &root, &hash, &instance).unwrap();
+        assert_eq!(result.recovery.snapshot.credits, Some(credits));
     }
 
     #[test]

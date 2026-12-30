@@ -105,6 +105,7 @@ impl AppState {
         project: &Project,
         theme: Option<&Theme>,
         screens: Option<&Screens>,
+        credits: Option<&project::CreditsText>,
         saved_at_ms: u64,
     ) -> CommandResult<RecoveryWriteResult> {
         let (root, disk_hash, instance_id) = self.recovery_context()?;
@@ -114,6 +115,7 @@ impl AppState {
             project,
             theme,
             screens,
+            credits,
             base_hash: &disk_hash,
             editor_instance_id: &instance_id,
             pid: Some(std::process::id()),
@@ -604,12 +606,14 @@ pub fn recovery_write(
     project: Project,
     theme: Option<Theme>,
     screens: Option<Screens>,
+    credits: Option<project::CreditsText>,
 ) -> CommandResult<RecoveryWriteResult> {
     state.write_recovery(
         &data_dir(),
         &project,
         theme.as_ref(),
         screens.as_ref(),
+        credits.as_ref(),
         recovery::now_ms(),
     )
 }
@@ -1576,7 +1580,7 @@ mod recovery_command_tests {
         let mut edited = snapshot.project.clone();
         edited.meta.title = "Edited".into();
         state
-            .write_recovery(&data_dir, &edited, None, None, 100)
+            .write_recovery(&data_dir, &edited, None, None, None, 100)
             .unwrap();
         let path = recovery::recovery_path(&data_dir, &root);
         assert!(path.is_file());

@@ -267,6 +267,12 @@
           "markdownDescription": "Enables the dialog_pick_save_folder command without any pre-configured scope."
         },
         {
+          "description": "Enables the editor_close command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-editor-close",
+          "markdownDescription": "Enables the editor_close command without any pre-configured scope."
+        },
+        {
           "description": "Enables the editor_info command without any pre-configured scope.",
           "type": "string",
           "const": "allow-editor-info",
@@ -453,6 +459,18 @@
           "markdownDescription": "Enables the validate_project command without any pre-configured scope."
         },
         {
+          "description": "Enables the window_restart command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-window-restart",
+          "markdownDescription": "Enables the window_restart command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the window_restarted command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-window-restarted",
+          "markdownDescription": "Enables the window_restarted command without any pre-configured scope."
+        },
+        {
           "description": "Denies the animation_frame command without any pre-configured scope.",
           "type": "string",
           "const": "deny-animation-frame",
@@ -541,6 +559,12 @@
           "type": "string",
           "const": "deny-dialog-pick-save-folder",
           "markdownDescription": "Denies the dialog_pick_save_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the editor_close command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-editor-close",
+          "markdownDescription": "Denies the editor_close command without any pre-configured scope."
         },
         {
           "description": "Denies the editor_info command without any pre-configured scope.",
@@ -727,6 +751,18 @@
           "type": "string",
           "const": "deny-validate-project",
           "markdownDescription": "Denies the validate_project command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the window_restart command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-window-restart",
+          "markdownDescription": "Denies the window_restart command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the window_restarted command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-window-restarted",
+          "markdownDescription": "Denies the window_restarted command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

@@ -74,7 +74,8 @@ export type SceneView = "editor" | "graph";
 export type NoticeTone = "info" | "error";
 
 export const RECOVERY_FIRST_DELAY_MS = 2000;
-export const RECOVERY_INTERVAL_MS = 10000;
+/** A crash takes the edits since the last copy with it, so not much longer. */
+export const RECOVERY_INTERVAL_MS = 2000;
 
 export interface RecoveryPromptState {
   savedAtMs: number;
@@ -122,6 +123,8 @@ export interface EditorState {
   visualSelectedPlace: { fields: string[]; anchor: string } | null;
   /// Non-null while the crash-recovery Restore/Discard prompt blocks editing.
   recoveryPrompt: RecoveryPromptState | null;
+  /// The page is here again after a crash; `restored`: with its unsaved changes.
+  windowRestarted: { restored: boolean } | null;
   saving: boolean;
   /// Set by a blocking modal (e.g. the recovery prompt): disables editing history.
   editingBlocked: boolean;
@@ -199,6 +202,8 @@ export interface EditorState {
   joinNextEdit(): void;
   flushRecovery(): Promise<void>;
   restoreRecovery(): void;
+  /** After a crash of the page: opens the project it had, with its edits. */
+  reopenAfterRestart(): Promise<void>;
   discardRecovery(): Promise<void>;
   selectScene(id: string): void;
   openSceneInEditor(id: string): void;
@@ -408,8 +413,9 @@ export function createEditorStore(api: EditorApi) {
     let recoveryFailed = false;
     let recoveryNeedsEditAfterFailure = false;
     let projectGeneration = 0;
+    let restarting: { restored: boolean } | null = null;
     const refsEqual = (a: SnapshotSlices, b: SnapshotSlices) =>
-      a.project === b.project && a.theme === b.theme && a.screens === b.screens;
+      a.project === b.project && a.theme === b.theme && a.screens === b.screens && a.credits?.text === b.credits?.text;
     const clearRecoveryTimer = () => {
       if (recoveryTimer) {
         clearTimeout(recoveryTimer);
@@ -444,6 +450,7 @@ export function createEditorStore(api: EditorApi) {
         project: slices.project,
         theme: slices.theme,
         screens: slices.screens,
+        ...(slices.credits && slices.credits.text !== savedBaseline?.credits?.text ? { credits: slices.credits } : {}),
       };
       const write = (async () => {
         try {
@@ -518,6 +525,7 @@ export function createEditorStore(api: EditorApi) {
         project: result.recovery.snapshot.project,
         theme: result.recovery.snapshot.theme,
         screens: result.recovery.snapshot.screens,
+        ...(result.recovery.snapshot.credits ? { credits: result.recovery.snapshot.credits } : {}),
       };
       const disk = sliceOf(state.snapshot);
       if (slicesEqual(disk, recovered)) {
@@ -538,6 +546,11 @@ export function createEditorStore(api: EditorApi) {
           otherPid: result.other_pid ?? null,
         },
       });
+      // Edits this very editor kept a moment ago: nothing to ask about.
+      if (restarting && result.own && !result.disk_changed) {
+        get().restoreRecovery();
+        restarting.restored = true;
+      }
     }
     const tutorialLocale = () => getLocale();
     const tutorialActive = () => {
@@ -614,6 +627,7 @@ export function createEditorStore(api: EditorApi) {
     historyRevision: 0,
     visualEditMode: false,
     visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualOptionsTab: 0, visualSelectedPlace: null,
+    windowRestarted: null,
     recoveryPrompt: null,
     saving: false,
     editingBlocked: false,
@@ -957,6 +971,7 @@ export function createEditorStore(api: EditorApi) {
           project: recovered.project,
           theme: recovered.theme,
           screens: recovered.screens,
+          ...(recovered.credits ? { credits: recovered.credits } : {}),
         },
         screens: recovered.screens,
         sceneId: clampSceneId(recovered.project, state.sceneId),
@@ -977,6 +992,17 @@ export function createEditorStore(api: EditorApi) {
       });
       scheduleRecovery(RECOVERY_FIRST_DELAY_MS);
       scheduleValidation(get);
+    },
+    async reopenAfterRestart() {
+      const restart = await api.windowRestarted().catch(() => null);
+      if (!restart) return;
+      const mine = { restored: false };
+      if (restart.project_path) {
+        restarting = mine;
+        await get().openPath(restart.project_path);
+        restarting = null;
+      }
+      set({ windowRestarted: mine });
     },
     async discardRecovery() {
       const prompt = get().recoveryPrompt;

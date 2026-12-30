@@ -107,6 +107,8 @@ let lastStyleDownload: { file_name: string; text: string } | null = null;
 const mockDiskProjects = new Map<string, string>();
 const mockMissingProjects = new Set<string>();
 let mockRecoveryWriteFailure: string | null = null;
+const MOCK_RESTARTED_KEY = "vn-mock-window-restarted";
+let afterRestart = false;
 
 export function mockFailRecoveryWrite(message: string | null) {
   mockRecoveryWriteFailure = message;
@@ -800,6 +802,7 @@ export const mockApi: EditorApi = {
       },
       disk_changed: parsed.base_hash !== diskHash,
       other_instance_alive: otherAlive,
+      own: sameInstance || (afterRestart && !otherAlive),
       ...(otherAlive
         ? { other_instance_id: parsed.editor_instance_id, other_pid: pid }
         : {}),
@@ -820,6 +823,7 @@ export const mockApi: EditorApi = {
         project: req.project,
         theme: req.theme,
         screens: req.screens,
+        ...(req.credits ? { credits: req.credits } : {}),
       },
     };
     const text = JSON.stringify(recovery, null, 2) + "\n";
@@ -854,6 +858,14 @@ export const mockApi: EditorApi = {
   async recoveryClear() {
     if (!lastPath) return;
     storageRemove(recoveryKey(lastPath));
+  },
+  async windowRestarted() {
+    // A reload stands for the crash when a test has left the project's path here.
+    const path = typeof sessionStorage === "undefined" ? null : sessionStorage.getItem(MOCK_RESTARTED_KEY);
+    if (path === null) return null;
+    sessionStorage.removeItem(MOCK_RESTARTED_KEY);
+    afterRestart = true;
+    return { project_path: path || null };
   },
   async projectReveal() {
     /* no filesystem in the browser mock */

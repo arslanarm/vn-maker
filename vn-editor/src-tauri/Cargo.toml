@@ -18,6 +18,13 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 image = { version = "0.24", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 
+# Both come with tauri itself; used directly to hear of the page's process dying.
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = "3"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+
 [lib]
 name = "vn_editor_lib"
 path = "src/lib.rs"
