@@ -20,14 +20,14 @@ async function openDemo(page: Page, locale: Locale, size: { width: number; heigh
   await expect(page.locator(".v2-shell .topbar")).toBeVisible();
 }
 
-const longNames = (page: Page) => page.evaluate(([scene, title]) => {
+const longNames = (page: Page, names = [LONG_SCENE, LONG_PROJECT]) => page.evaluate(([scene, title]) => {
   const { sceneId, mutateProject } = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
   mutateProject((project: any) => ({
     ...project,
     meta: { ...project.meta, title },
     scenes: { ...project.scenes, [sceneId]: { ...project.scenes[sceneId], title: scene } },
   }));
-}, [LONG_SCENE, LONG_PROJECT]);
+}, names);
 
 /** What is wrong with the bar: parts that overlap, leave the window or are covered. */
 const barFaults = (page: Page) => page.evaluate(() => {
@@ -48,6 +48,11 @@ const barFaults = (page: Page) => page.evaluate(() => {
     }
   });
   if ([...bar.querySelectorAll(".actions"), bar].some((part) => part.scrollWidth > part.clientWidth)) faults.push("the bar scrolls");
+  // A name is cut only when there is no room left, the scene's after the novel's.
+  const cut = (selector: string) => { const name = bar.querySelector(selector)!; return name.scrollWidth > name.clientWidth; };
+  const [title, scene, help] = ["strong", ".v2-scene-switch", ".help-menu-wrap"].map((selector) => bar.querySelector(selector)!.getBoundingClientRect());
+  if ((cut("strong") || cut(".v2-scene-name")) && help.left - scene.right > 5) faults.push(`a name is cut beside ${help.left - scene.right} px of room`);
+  if (cut(".v2-scene-name") && title.width > 91) faults.push(`the scene's name is cut, the novel's has ${title.width} px`);
   return faults;
 });
 
@@ -68,6 +73,13 @@ for (const locale of ["en", "ru"] as const) {
         }
       };
       await everySection("as opened");
+      // The novel's name gives way to the scene's: at 900 px that one is whole.
+      await longNames(page, ["The scene at the old station", LONG_PROJECT]);
+      await expect(page.locator(".v2-scene-name")).toHaveText("The scene at the old station");
+      expect(await barFaults(page), "a long novel's name").toEqual([]);
+      const cut = (selector: string) => page.locator(selector).evaluate((name) => name.scrollWidth > name.clientWidth);
+      expect(await cut(".topbar strong")).toBe(true);
+      if (size.width === 900) expect(await cut(".v2-scene-name")).toBe(false);
       await longNames(page);
       await expect(page.locator(".topbar .dirty")).toBeVisible();
       await everySection("long names, unsaved");

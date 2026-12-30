@@ -2778,14 +2778,16 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
    Last in the file: the rules above for wider windows set the same properties. */
 @media (max-width: 900px) {
   .v2-shell { --rail-row: 49px; }
-  /* The buttons keep their place; the names before them give way and are cut. */
-  .v2-shell .topbar > div:first-child { flex: 0 1 auto; }
-  .v2-shell .topbar strong { min-width: 0; }
+  /* The buttons keep their place, the names take the room that is left. When it
+     is short the novel's name gives way first, down to 90 px, then the scene's. */
+  .v2-shell .topbar > div:first-child { display: contents; }
+  .v2-shell .topbar strong { flex: 0 99999 auto; min-width: min(90px, var(--title-whole, 90px)); max-width: none; white-space: nowrap; }
   .v2-shell .topbar .dirty, .v2-shell .topbar .badge { flex: none; }
   .v2-shell .topbar select { appearance: none; -webkit-appearance: none; padding: 0 18px 0 7px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23a8a8ad'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 6px center; background-size: 8px 5px; }
+  /* As wide as the chosen scene's name, not as the longest one in the list. */
   .v2-shell .v2-scene-switch { flex: 0 1 auto; position: relative; }
-  .v2-shell .v2-scene-switch select { width: 100%; min-width: 0; }
-  .v2-shell .v2-scene-name { display: block; position: absolute; inset: 2px 18px 2px 7px; background: var(--v2-raise); font: 500 11.5px/20px var(--v2-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+  .v2-shell .v2-scene-switch select { position: absolute; inset: 0; width: 100%; min-width: 0; max-width: none; }
+  .v2-shell .v2-scene-name { display: block; position: relative; z-index: 1; margin: 2px 18px 2px 7px; min-width: 0; background: var(--v2-raise); font: 500 11.5px/20px var(--v2-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
   .v2-shell .topbar .actions { flex: none; margin-left: auto; }
   .v2-shell .topbar .topbar-icon { width: 28px; padding: 0; display: grid; place-items: center; }
   .v2-shell .topbar .topbar-icon img { display: block; width: 16px; height: 16px; filter: invert(0.82); }
