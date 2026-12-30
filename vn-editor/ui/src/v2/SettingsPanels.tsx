@@ -6,7 +6,7 @@ import type { Screens } from "../gen/Screens";
 import type { Setting, Text } from "../theme/settingsCatalog";
 import { settingFor, shownValue } from "../theme/settingsCatalog";
 import { settingScope, settingScopeLabel } from "../theme/settingScope";
-import { LIST_SLOT_PATHS, SLOT_LAYOUT_PATH, isSlotOwner, slotsHavePages, slotsShowList } from "../theme/saveSlots";
+import { EMPTY_ALIGN_PATH, LIST_SLOT_PATHS, SLOT_LAYOUT_PATH, isSlotOwner, slotsHavePages, slotsShowList, withListRows } from "../theme/saveSlots";
 import { getLocale, t } from "../i18n";
 import { emptyScreens } from "../project/screens";
 import {
@@ -1205,7 +1205,8 @@ export function InspectorPanel({
   const captionFrame = captionFrameOwner(owner, theme);
   // A save list shows only what acts on its rows; a field a problem points at stays.
   const slotList = isSlotOwner(owner) && slotsShowList(theme);
-  const rows = inspectorRows(owner, screen).filter((row) =>
+  const ownerRows = inspectorRows(owner, screen);
+  const rows = (slotList ? withListRows(ownerRows) : ownerRows).filter((row) =>
     (!slotList || row.settings.some((setting) =>
       LIST_SLOT_PATHS.includes(setting.path) || setting.path === activeFocusPath || settingHasError(setting, theme, snapshotIssues, owner, activeFocusPath))) &&
     !row.settings.some((setting) => LIST_BLOCK_PATHS.has(setting.path)) &&
@@ -1568,13 +1569,15 @@ export function AllSettingsPanel({
         const tab = helpSectionIndex(sections.length, helpTabFromPath(concrete) ?? 0);
         part = helpTabGroupTitle(tab, sections.length, ru);
       }
+      // Cards have no centred label: the setting waits for a list.
+      const listOnly = first.path === EMPTY_ALIGN_PATH && !slotsShowList(theme);
       const showPart = !query.trim() && part && part !== lastPart;
       if (showPart) lastPart = part;
       return (
         <div key={`${group.key}:${first.path}`} className="v2-all-row-wrap">
           {showPart && <h4 className="v2-all-part">{part}</h4>}
           <div
-            className={`v2-all-row${first.inactive ? " v2-inactive" : ""}`}
+            className={`v2-all-row${first.inactive || listOnly ? " v2-inactive" : ""}`}
             data-testid={`all-setting-${first.path}`}
             data-all-owner={first.owner ?? ""}
           >
@@ -1596,6 +1599,7 @@ export function AllSettingsPanel({
               highlighted={focusKey === (first.join ?? first.path)}
             />
             <SlotPagesNote settings={group.settings} theme={theme} />
+            {listOnly && <p className="v2-inactive-note" data-testid="slot-list-only-note">{t("save.slots.listOnlyNote")}</p>}
             {first.inactive && <p className="v2-inactive-note">{ru ? first.inactive.ru : first.inactive.en}</p>}
           </div>
           {captionFrame && group.key === lastFrameKey && <CaptionFrameControl theme={theme} id={captionFrame.id} onTheme={onTheme} />}

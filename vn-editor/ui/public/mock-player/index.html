@@ -1209,11 +1209,11 @@
           const strings = theme.strings || {};
           return { theme, screens, project, strings, menu: strings.menu || {} };
         }
-        function buttonHtml(id, label, x, y, w, h, theme, extra) {
+        function buttonHtml(id, label, x, y, w, h, theme, extra, indent) {
           const style = (theme.menus && theme.menus.button) || {};
           const text = style.text || {};
           const face = style.normal || {};
-          return `<div data-mock-el="${id}"${extra || ""} style="${at(x, y, w, h)};display:flex;align-items:center;justify-content:center;border-radius:${u(6)};background:${color(face.color, "#1b2740")};border:1px solid #6f8fc9;white-space:nowrap;overflow:hidden;font-size:${u(Number(text.size) || 24)};color:${color(text.color, "#fff")}">${esc(label)}</div>`;
+          return `<div data-mock-el="${id}"${extra || ""} style="${at(x, y, w, h)};display:flex;align-items:center;${indent == null ? "justify-content:center" : `box-sizing:border-box;padding-left:${u(indent)}`};border-radius:${u(6)};background:${color(face.color, "#1b2740")};border:1px solid #6f8fc9;white-space:nowrap;overflow:hidden;font-size:${u(Number(text.size) || 24)};color:${color(text.color, "#fff")}">${esc(label)}</div>`;
         }
         // The menu frame: dimmed backdrop, heading, hint (`menu_text_areas`).
         // `hint` null: the player reports the hint line but draws nothing.
@@ -1450,7 +1450,9 @@
           const paged = Boolean((slots.pages || {}).enabled);
           const frame = (inner) => menuFrame(c, which === "load" ? headings.load_game || "Load" : headings.save_game || "Save", (which === "load" ? hints.load : hints.save) || "", inner);
           if (!paged && slots.layout !== "grid") {
-            const list = Array.from({ length: 9 }, (_, i) => buttonHtml(`save.slot.${i}`, `${i + 1}. ${empty}`, 230, 95.4 + i * 64, 820, 52, c.theme, ` data-mock-item data-mock-child-of="save.slots" data-mock-extra='{"kind":"slot"}'`)).join("");
+            // `slot_list::words_indent`: one left edge for all rows.
+            const indent = slots.empty_align !== "left" ? null : ["small", "large"].includes(slots.thumbnail) ? 8 + (44 * 16) / 9 + 10 : 12;
+            const list = Array.from({ length: 9 }, (_, i) => buttonHtml(`save.slot.${i}`, `${i + 1}. ${empty}`, 230, 95.4 + i * 64, 820, 52, c.theme, ` data-mock-item data-mock-child-of="save.slots" data-mock-extra='{"kind":"slot"}'`, indent)).join("");
             return frame(`<div data-mock-el="save.slots" data-mock-union style="position:absolute;inset:0">${list}</div>`);
           }
           const cards = Array.from({ length: paged ? columns * rows : Math.min(9, columns * rows) }, (_, i) => `<div data-mock-item data-mock-el="save.slot.${i}" data-mock-child-of="save.slots" data-mock-extra='{"kind":"slot"}' style="display:flex;gap:${u(12)};align-items:center;padding:${u(10)};box-sizing:border-box;background:${color(card.background, "#1b2740")};border:${u(Number(border.width) || 1)} solid ${color(border.color, "#36507d")};border-radius:${u(8)};overflow:hidden;font-size:${u(18)}"><div data-mock-el="save.thumbnail" data-mock-child-of="save.slot.${i}" style="flex:0 0 ${u(128)};height:${u(72)};background:linear-gradient(#405a86,#1c2942);border-radius:${u(4)}"></div><div>${i + 1}. ${esc(empty)}</div></div>`).join("");

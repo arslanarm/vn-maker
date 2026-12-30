@@ -98,7 +98,7 @@ for (const lang of ["en", "ru"] as const) {
       await expect(inspector.locator("h3")).toHaveText(l.slots);
       await expect(page.getByTestId("visual-outline-selected-label")).toHaveText(l.slots);
       const shown = await inspector.locator('[data-testid^="inspector-setting-"]').evaluateAll((rows) => rows.map((r) => r.getAttribute("data-testid")));
-      expect(shown.sort()).toEqual(["inspector-setting-save_slots.layout", "inspector-setting-save_slots.thumbnail"]);
+      expect(shown).toEqual(["thumbnail", "layout", "empty_align"].map((key) => `inspector-setting-save_slots.${key}`));
       await expect(page.getByTestId("slot-pages-note")).toHaveCount(0);
 
       // Nothing to take hold of.
@@ -194,4 +194,79 @@ for (const lang of ["en", "ru"] as const) {
     await expect(page.getByTestId("v2-inspector")).toBeVisible();
     await expect(page.getByTestId("slot-pages-note")).toHaveCount(0);
   });
+}
+
+// #5yss4mb5: where "— empty —" stands in a list.
+const ALIGN = {
+  en: {
+    label: "Empty slot label",
+    left: "Left",
+    centered: "Centered",
+    note: "Only applies to a list without pages. On cards the label is always on the left.",
+    arranged: "Arranged as",
+  },
+  ru: {
+    label: "Подпись пустого слота",
+    left: "Слева",
+    centered: "По центру",
+    note: "Действует только в списке без страниц. На карточках подпись всегда слева.",
+    arranged: "Раскладка",
+  },
+} as const;
+const EMPTY_ALIGN = "save_slots.empty_align";
+
+/** From the left edge of the first row to its words, in parts of the row. */
+const indent = (page: Page) =>
+  page.frameLocator('iframe[title="player-preview"]').locator('[data-mock-el="save.slot.0"]').evaluate((row) => {
+    const words = document.createRange();
+    words.selectNodeContents(row);
+    const box = row.getBoundingClientRect();
+    return (words.getBoundingClientRect().left - box.left) / box.width;
+  });
+const savedAlign = (page: Page) =>
+  page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().snapshot.theme.save_slots?.empty_align ?? null);
+
+for (const lang of ["en", "ru"] as const) {
+  const l = ALIGN[lang];
+
+  test(`the label of an empty slot moves to the left from the list panel, undo puts it back (${lang})`, async ({ page }) => {
+    await openScreen(page, lang, "save", { layout: "list", pages: false, thumbnail: "off" });
+    const row = await onSlot(page, 2);
+    await page.mouse.click(row.x, row.y);
+    const setting = page.getByTestId("v2-inspector").getByTestId(`inspector-setting-${EMPTY_ALIGN}`);
+    await expect(setting).toContainText(l.label);
+    await expect(page.getByTestId("v2-inspector").getByTestId("inspector-setting-save_slots.layout")).toContainText(l.arranged);
+    expect(await indent(page)).toBeGreaterThan(0.3);
+
+    await setting.getByText(l.left, { exact: true }).click();
+    await expect.poll(() => savedAlign(page)).toBe("left");
+    await expect.poll(() => indent(page)).toBeLessThan(0.05);
+
+    await page.getByTestId("history-undo").click();
+    await expect.poll(() => indent(page)).toBeGreaterThan(0.3);
+    expect(await savedAlign(page)).not.toBe("left");
+  });
+
+  for (const [name, slots] of [
+    ["cards", { layout: "grid", pages: false }],
+    ["pages", { layout: "list", pages: true }],
+  ] as const) {
+    test(`${name} have no empty label setting in the panel and say why in All settings (${lang})`, async ({ page }) => {
+      await openScreen(page, lang, "save", slots);
+      const card = await onSlot(page, 0);
+      await page.mouse.click(card.x, card.y);
+      const inspector = page.getByTestId("v2-inspector");
+      await expect(inspector.getByTestId("inspector-setting-save_slots.layout")).toBeVisible();
+      await expect(inspector.getByTestId(`inspector-setting-${EMPTY_ALIGN}`)).toHaveCount(0);
+
+      await page.getByTestId("open-all-settings").click();
+      const row = page.getByTestId("v2-all-settings").getByTestId(`all-setting-${EMPTY_ALIGN}`);
+      await expect(row).toHaveClass(/v2-inactive/);
+      await expect(row.getByTestId("slot-list-only-note")).toHaveText(l.note);
+      await setSlots(page, { layout: "list", pages: false });
+      await expect(row).not.toHaveClass(/v2-inactive/);
+      await expect(row.getByTestId("slot-list-only-note")).toHaveCount(0);
+      await expect(row.getByText(l.centered, { exact: true })).toBeVisible();
+    });
+  }
 }

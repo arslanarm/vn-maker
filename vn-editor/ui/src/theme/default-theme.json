@@ -776,6 +776,7 @@
   "save_slots": {
     "thumbnail": "off",
     "layout": "list",
+    "empty_align": "center",
     "columns": 1,
     "rows": 3,
     "grid": {

@@ -23,8 +23,8 @@ use vn_core::bundle::{Bundle, FONT_PATH};
 use vn_core::save::{Persistent, SaveSlot, Settings};
 use vn_core::story::{BacklogLine, ChoiceView, Event, Story};
 use vn_core::theme::{
-    DialogueMode, LayoutDirection, QuickAction, QuickButton, QuickMode, SaveLayout, Theme,
-    Thumbnail, TitleAction,
+    DialogueMode, EmptySlotAlign, LayoutDirection, QuickAction, QuickButton, QuickMode, SaveLayout,
+    Theme, Thumbnail, TitleAction,
 };
 
 use crate::animation::{
@@ -12664,6 +12664,36 @@ fn draw_button(
     bundle: &Bundle,
     textures: &mut Textures,
 ) {
+    draw_button_indented(
+        rect,
+        label,
+        None,
+        button,
+        state,
+        enabled,
+        fonts,
+        default_role,
+        layout,
+        bundle,
+        textures,
+    );
+}
+
+/// A button whose label starts `indent` from its left edge; `None` centres it.
+#[allow(clippy::too_many_arguments)]
+fn draw_button_indented(
+    rect: Rect,
+    label: &str,
+    indent: Option<f32>,
+    button: &vn_core::theme::ButtonStyle,
+    state: ButtonState,
+    enabled: bool,
+    fonts: &FontRoles,
+    default_role: vn_core::theme::FontRole,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) {
     use crate::ui_blocks::{button_state_style, button_visual_state, ButtonVisualState};
     let visual = button_visual_state(
         enabled,
@@ -12683,7 +12713,7 @@ fn draw_button(
     } else {
         1.0
     };
-    let text_x = rect.x + (rect.w - width) / 2.0;
+    let text_x = crate::slot_list::label_x(area_of_rect(rect), width, indent);
     let text_y = rect.y + rect.h / 2.0 + font_size as f32 / 3.0;
     draw_text_ex(
         label,
@@ -13683,7 +13713,24 @@ fn draw_slots_overlay(
     let ui_size = layout.font_size(theme.menus.button.text.size);
     let color = theme_color(&theme.menus.button.text.color);
     let show_thumbs = theme.save_slots.thumbnail != Thumbnail::Off;
+    // One left edge for the words of the whole list; `None` draws it as before
+    // the setting: empty slots centred, used ones after their own picture.
+    let one_edge = theme.save_slots.empty_align == EmptySlotAlign::Left;
+    let aspect = theme.screen.base_width.max(1) as f32 / theme.screen.base_height.max(1) as f32;
+    let space = crate::slot_list::RowSpace {
+        plain: layout.w(12.0),
+        picture_x: layout.w(8.0),
+        picture_y: layout.h(4.0),
+        after_picture: layout.w(10.0),
+    };
     for (local, rect) in rects.iter().enumerate() {
+        let indent = one_edge.then(|| {
+            crate::slot_list::words_indent(
+                area_of_rect(*rect),
+                show_thumbs.then_some(aspect),
+                space,
+            )
+        });
         let index = scroll + local;
         let Some(slot) = slots.get(index) else {
             break;
@@ -13697,9 +13744,10 @@ fn draw_slots_overlay(
                 } else {
                     ButtonState::Normal
                 };
-                draw_button(
+                draw_button_indented(
                     *rect,
                     label,
+                    indent,
                     &theme.menus.button,
                     state,
                     !load,
@@ -13730,19 +13778,31 @@ fn draw_slots_overlay(
             if let Some(Some(texture)) = thumbs.get(index) {
                 let height = rect.h - layout.h(8.0);
                 let width = height * texture.width() / texture.height();
+                let picture = if one_edge {
+                    let place = crate::slot_list::picture_place(area_of_rect(*rect), aspect, space);
+                    crate::slot_list::picture_in(place, texture.width(), texture.height())
+                } else {
+                    Area {
+                        x: rect.x + layout.w(8.0),
+                        y: rect.y + layout.h(4.0),
+                        w: width,
+                        h: height,
+                    }
+                };
                 draw_texture_ex(
                     texture,
-                    rect.x + layout.w(8.0),
-                    rect.y + layout.h(4.0),
+                    picture.x,
+                    picture.y,
                     WHITE,
                     DrawTextureParams {
-                        dest_size: Some(vec2(width, height)),
+                        dest_size: Some(vec2(picture.w, picture.h)),
                         ..Default::default()
                     },
                 );
                 pad = layout.w(8.0) + width + layout.w(10.0);
             }
         }
+        let pad = indent.unwrap_or(pad);
         let baseline = rect.y + rect.h / 2.0 + ui_size as f32 / 3.0;
         let prefix = format!("{}. {} — ", index + 1, clip(&slot.scene_title, 28));
         let prefix_w = measure_text(&prefix, Some(ui_font), ui_size, 1.0).width;

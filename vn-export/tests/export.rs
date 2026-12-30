@@ -50,7 +50,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"player_version":"test"}"#,
+            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -2826,7 +2826,7 @@ fn caption_styling_and_drawn_details_gates_are_narrow() {
     let out = dir.join("out");
     let meta = |caption: u32, drawn: u32| {
         format!(
-            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"player_version":"test"}}"#
+            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"player_version":"test"}}"#
         )
     };
     // A plain v4 theme needs neither narrow gate.
@@ -3111,6 +3111,61 @@ fn control_sounds_gate_applies_only_when_turned_on() {
     assert!(err.to_string().contains("control sounds v1"), "{err}");
 
     old["control_sounds_version"] = serde_json::json!(1);
+    std::fs::write(&template, old.to_string()).unwrap();
+    run().unwrap();
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn empty_slot_align_gate_applies_only_when_set_to_left() {
+    let dir = temp_dir("empty-slot-align-gate");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    minimal_project(&project, "");
+    fake_templates(&templates);
+    let out = dir.join("out");
+    let template = templates.join("linux/template.json");
+    let run = || {
+        export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            &out,
+            ExportOptions::default(),
+        )
+    };
+    // A template made before the setting: the key is missing.
+    let mut old: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&template).unwrap()).unwrap();
+    assert!(old
+        .as_object_mut()
+        .unwrap()
+        .remove("empty_slot_align_version")
+        .is_some());
+    std::fs::write(&template, old.to_string()).unwrap();
+
+    // Without the field, or centred as before: any template will do.
+    for theme in [
+        r#"{"theme_version":4}"#,
+        r#"{"theme_version":4,"save_slots":{"layout":"list","thumbnail":"small"}}"#,
+        r#"{"theme_version":4,"save_slots":{"empty_align":"center"}}"#,
+    ] {
+        write(&project.join("theme.json"), theme.as_bytes());
+        run().unwrap();
+    }
+
+    write(
+        &project.join("theme.json"),
+        br#"{"theme_version":4,"save_slots":{"empty_align":"left"}}"#,
+    );
+    let err = run().unwrap_err();
+    assert!(
+        matches!(err, ExportError::OutdatedTemplate { .. }),
+        "{err:?}"
+    );
+    assert!(err.to_string().contains("empty save slots"), "{err}");
+
+    old["empty_slot_align_version"] = serde_json::json!(1);
     std::fs::write(&template, old.to_string()).unwrap();
     run().unwrap();
     std::fs::remove_dir_all(dir).ok();

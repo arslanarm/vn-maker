@@ -216,6 +216,13 @@ impl Theme {
         self.menus.control_sounds
     }
 
+    /// True when the save list has one left edge and needs the
+    /// `empty_slot_align_version` template gate. Also for cards, which ignore
+    /// the setting: an older player refuses the unknown key.
+    pub fn has_empty_slot_align(&self) -> bool {
+        self.save_slots.empty_align != EmptySlotAlign::default()
+    }
+
     /// True when the theme uses placement features that need a template's
     /// `placement_version`: any `positioning` or a non-default `toasts` style.
     pub fn has_placement(&self) -> bool {
@@ -2047,6 +2054,17 @@ pub enum SaveLayout {
     Grid,
 }
 
+/// Where the label of an empty slot stands in a save list. No field in a theme
+/// is `Center`, so themes made before the setting keep their look (#5yss4mb5).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EmptySlotAlign {
+    #[default]
+    Center,
+    /// At the left edge of the used slots' words: one edge for the whole list.
+    Left,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ThumbFit {
@@ -2142,6 +2160,7 @@ impl Default for SavePages {
 pub struct SaveSlots {
     pub thumbnail: Thumbnail,
     pub layout: SaveLayout,
+    pub empty_align: EmptySlotAlign,
     pub columns: u32,
     pub rows: u32,
     #[serde(default)]
@@ -2164,6 +2183,7 @@ impl Default for SaveSlots {
         SaveSlots {
             thumbnail: Thumbnail::Off,
             layout: SaveLayout::List,
+            empty_align: EmptySlotAlign::Center,
             columns: 1,
             rows: 3,
             grid: GridSpec::default(),

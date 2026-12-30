@@ -108,6 +108,60 @@ pub fn into_view(index: usize, scroll: usize, visible: usize) -> usize {
     scroll.clamp((index + 1).saturating_sub(visible), index)
 }
 
+/// Spaces inside a row of the save list, in pixels of the screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RowSpace {
+    /// Row's left edge to the words when the list has no pictures.
+    pub plain: f32,
+    /// Row's left edge to the picture, and the row's top and bottom to it.
+    pub picture_x: f32,
+    pub picture_y: f32,
+    /// Picture to the words.
+    pub after_picture: f32,
+}
+
+/// The place for a scene picture at the left of a row, the same in every row
+/// of a list with one left edge (`save_slots.empty_align: left`). `aspect` is
+/// the game's own width / height, not that of a picture.
+pub fn picture_place(row: Area, aspect: f32, space: RowSpace) -> Area {
+    let h = (row.h - space.picture_y * 2.0).max(0.0);
+    Area {
+        x: row.x + space.picture_x,
+        y: row.y + space.picture_y,
+        w: h * aspect,
+        h,
+    }
+}
+
+/// The whole picture in the middle of its place: not stretched, not cut.
+pub fn picture_in(place: Area, width: f32, height: f32) -> Area {
+    let (x, y, w, h) = crate::inserts::contain_rect(place.w, place.h, width, height);
+    Area {
+        x: place.x + x,
+        y: place.y + y,
+        w,
+        h,
+    }
+}
+
+/// Where the words start in every row of a list with one left edge, from the
+/// row's own edge. `pictures` is the game's aspect when the list shows them.
+pub fn words_indent(row: Area, pictures: Option<f32>, space: RowSpace) -> f32 {
+    match pictures {
+        Some(aspect) => space.picture_x + picture_place(row, aspect, space).w + space.after_picture,
+        None => space.plain,
+    }
+}
+
+/// The x of a label `width` wide: `indent` from the row's left edge, or in the
+/// middle of the row.
+pub fn label_x(row: Area, width: f32, indent: Option<f32>) -> f32 {
+    match indent {
+        Some(indent) => row.x + indent,
+        None => row.x + (row.w - width) / 2.0,
+    }
+}
+
 /// Sizes of the bar beside a list (agreed with @designer).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BarSize {
@@ -326,6 +380,76 @@ mod tests {
         }
         assert_eq!(now, at(8, 3));
         assert_eq!(step(now, to(0), 6, &[true; 9]), at(0, 0));
+    }
+
+    const ROW: Area = Area {
+        x: 230.0,
+        y: 100.0,
+        w: 820.0,
+        h: 52.0,
+    };
+    const SPACE: RowSpace = RowSpace {
+        plain: 12.0,
+        picture_x: 8.0,
+        picture_y: 4.0,
+        after_picture: 10.0,
+    };
+
+    #[test]
+    fn a_label_without_an_indent_is_centred_as_before() {
+        for width in [0.0, 97.0, 133.5, 900.0] {
+            assert_eq!(
+                label_x(ROW, width, None),
+                ROW.x + (ROW.w - width) / 2.0,
+                "{width}"
+            );
+        }
+        assert_eq!(label_x(ROW, 120.0, None), 580.0);
+        for width in [0.0, 97.0, 900.0] {
+            assert_eq!(label_x(ROW, width, Some(12.0)), 242.0);
+        }
+    }
+
+    #[test]
+    fn the_words_of_all_rows_start_at_one_edge() {
+        assert_eq!(words_indent(ROW, None, SPACE), 12.0);
+        let wide = words_indent(ROW, Some(16.0 / 9.0), SPACE);
+        assert!((wide - (8.0 + 44.0 * 16.0 / 9.0 + 10.0)).abs() < 0.01);
+        // The same for a row anywhere in the list.
+        let other = Area { y: 420.0, ..ROW };
+        assert_eq!(words_indent(other, Some(16.0 / 9.0), SPACE), wide);
+        // The game's shape sets the place, also for a tall game.
+        assert!((words_indent(ROW, Some(0.5), SPACE) - 40.0).abs() < 0.01);
+    }
+
+    /// A player who stretched the window saved pictures of another shape.
+    #[test]
+    fn a_picture_of_any_shape_stays_whole_and_off_the_words() {
+        let place = picture_place(ROW, 16.0 / 9.0, SPACE);
+        let words = ROW.x + words_indent(ROW, Some(16.0 / 9.0), SPACE);
+        for (width, height) in [
+            (320.0, 180.0),
+            (320.0, 100.0),
+            (320.0, 240.0),
+            (90.0, 320.0),
+        ] {
+            let drawn = picture_in(place, width, height);
+            assert!(
+                (drawn.w / drawn.h - width / height).abs() < 0.01,
+                "{width}x{height}: {drawn:?}"
+            );
+            assert!(drawn.x >= place.x - 0.01 && drawn.y >= place.y - 0.01);
+            assert!(drawn.x + drawn.w <= place.x + place.w + 0.01);
+            assert!(drawn.y + drawn.h <= place.y + place.h + 0.01);
+            assert!((words - (place.x + place.w) - SPACE.after_picture).abs() < 0.01);
+            // In the middle of the place, touching it on one pair of sides.
+            let (left, top) = (drawn.x - place.x, drawn.y - place.y);
+            assert!((place.w - drawn.w - 2.0 * left).abs() < 0.01);
+            assert!((place.h - drawn.h - 2.0 * top).abs() < 0.01);
+            assert!(left.min(top) < 0.01);
+        }
+        let same = picture_in(place, 1600.0, 900.0);
+        assert!((same.w - place.w).abs() < 0.01 && (same.h - place.h).abs() < 0.01);
     }
 
     #[test]
