@@ -170,7 +170,6 @@ export interface EditorState {
   requestedPreviewScreen: string | null;
   tutorialInfo: TutorialInfo | null;
   tutorialPanelOpen: boolean;
-  tutorialResetConfirm: boolean;
   runtimeIssues: Issue[];
   preview: PreviewInfo | null;
   previewEnded: boolean;
@@ -280,7 +279,6 @@ export interface EditorState {
   recordTutorialAction(step: TutorialStepId): Promise<void>;
   recordTutorialStyle(beforeTheme: Theme, afterTheme: Theme): Promise<void>;
   setTutorialPanelOpen(open: boolean): void;
-  setTutorialResetConfirm(open: boolean): void;
   requestThemeView(req: { workspace?: "design" | "content" | "styles"; previewScreen?: string }): void;
   clearThemeViewRequest(): void;
   focusTutorialStep(sceneId: string, stepId: string, field?: string | null): void;
@@ -585,7 +583,6 @@ export function createEditorStore(api: EditorApi) {
         graphFocus: null,
         tutorialInfo: info,
         tutorialPanelOpen: tutorialFoldFor(path) ?? panelOpen,
-        tutorialResetConfirm: false,
       });
       await checkRecoveryOnOpen(generation);
     };
@@ -637,7 +634,6 @@ export function createEditorStore(api: EditorApi) {
     requestedPreviewScreen: null,
     tutorialInfo: null,
     tutorialPanelOpen: false,
-    tutorialResetConfirm: false,
     runtimeIssues: [],
     preview: null,
     previewEnded: false,
@@ -702,10 +698,10 @@ export function createEditorStore(api: EditorApi) {
         const snapshot = await api.tutorialReset(tutorialLocale());
         const info = await api.tutorialInfo(tutorialLocale());
         await adoptTutorialSnapshot(snapshot, info.working_project ?? "tutorial", info, true);
-        set({ notice: t("tutorial.resetDone"), noticeKey: "tutorial.resetDone", noticeTone: "info", tutorialResetConfirm: false });
+        set({ notice: t("tutorial.resetDone"), noticeKey: "tutorial.resetDone", noticeTone: "info" });
         await get().loadRecent();
       } catch (error) {
-        set({ saving: false, ...apiErrorFields(error), errorProblems: false, errorPreviewSource: null, tutorialResetConfirm: false });
+        set({ saving: false, ...apiErrorFields(error), errorProblems: false, errorPreviewSource: null });
       }
     },
     async openExample() {
@@ -745,9 +741,6 @@ export function createEditorStore(api: EditorApi) {
     setTutorialPanelOpen(open) {
       rememberTutorialFold(get().path, open);
       set({ tutorialPanelOpen: open });
-    },
-    setTutorialResetConfirm(open) {
-      set({ tutorialResetConfirm: open });
     },
     requestThemeView(req) {
       set({
@@ -795,7 +788,6 @@ export function createEditorStore(api: EditorApi) {
           visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualOptionsTab: 0, visualSelectedPlace: null,
           requestedThemeWorkspace: null,
           requestedPreviewScreen: null,
-          tutorialResetConfirm: false,
           recoveryPrompt: null,
           editingBlocked: true,
           sceneId: snapshot.project.meta.start_scene,
@@ -830,7 +822,6 @@ export function createEditorStore(api: EditorApi) {
           visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualOptionsTab: 0, visualSelectedPlace: null,
           requestedThemeWorkspace: null,
           requestedPreviewScreen: null,
-          tutorialResetConfirm: false,
           recoveryPrompt: null,
           sceneId: snapshot.project.meta.start_scene,
           tab: "scenes",

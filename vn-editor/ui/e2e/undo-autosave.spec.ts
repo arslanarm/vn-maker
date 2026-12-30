@@ -268,8 +268,8 @@ test("Design: decorations, row reset, reset all and validation refresh undo clea
   await width.fill("1200");
   await width.blur();
   await expect.poll(async () => (await state(page)).snapshot.theme.screen.base_width).toBe(1200);
-  page.once("dialog", (dialog) => dialog.accept());
   await all.getByTestId("reset-all-theme").click();
+  await page.getByTestId("confirm-accept").click();
   await expect.poll(async () => (await state(page)).snapshot.theme.screen?.base_width ?? 1280).toBe(1280);
   await undo(page).click();
   await expect.poll(async () => (await state(page)).snapshot.theme.screen.base_width).toBe(1200);

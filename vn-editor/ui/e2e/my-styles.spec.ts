@@ -5,9 +5,9 @@ import { expect, test, type Page } from "@playwright/test";
 
 const TEXT = {
   en: { open: "Open demo project", screens: "Screens", styles: "Styles", saveDialog: "Save my style…", kept: "is in My styles", newer: "newer",
-    deleteQuestion: "Delete “Night Shift” from My styles? It will be gone in every project. This can't be undone.", trying: "Trying on style “Night Shift”" },
+    deleteQuestion: "Delete \"Night Shift\" from My styles?", trying: "Trying on style “Night Shift”" },
   ru: { open: "Открыть демо-проект", screens: "Экраны", styles: "Стили", saveDialog: "Сохранить мой стиль…", kept: "в «Моих стилях»", newer: "нов",
-    deleteQuestion: "Удалить «Night Shift» из «Моих стилей»? Он пропадёт во всех проектах. Это нельзя отменить.", trying: "Примеряем стиль «Night Shift»" },
+    deleteQuestion: "Удалить «Night Shift» из «Моих стилей»?", trying: "Примеряем стиль «Night Shift»" },
 } as const;
 
 async function openGallery(page: Page, locale: "en" | "ru") {
@@ -46,9 +46,9 @@ for (const locale of ["en", "ru"] as const) {
     await page.getByTestId("style-delete-night_shift").click();
     const ask = page.getByRole("alertdialog");
     await expect(page.getByRole("alertdialog", { name: text.deleteQuestion, exact: true })).toBeVisible();
-    await expect(page.getByTestId("style-delete-cancel")).toBeFocused();
+    await expect(page.getByTestId("confirm-cancel")).toBeFocused();
     // Delete can't be undone, so it looks dangerous: red text and outline, red fill when pointed at.
-    const danger = page.getByTestId("style-delete-confirm");
+    const danger = page.getByTestId("confirm-accept");
     const look = () => danger.evaluate((node) => {
       const css = getComputedStyle(node);
       return { color: css.color, border: css.borderTopColor, background: css.backgroundColor, height: Math.round(node.getBoundingClientRect().height) };
@@ -56,8 +56,8 @@ for (const locale of ["en", "ru"] as const) {
     expect(await look()).toMatchObject({ color: "rgb(255, 117, 102)", border: "rgb(255, 117, 102)", height: 26 });
     await danger.hover();
     await expect.poll(async () => (await look()).background).toBe("rgb(74, 33, 29)");
-    expect(await page.getByTestId("style-delete-cancel").evaluate((node) => getComputedStyle(node).color)).not.toBe("rgb(255, 117, 102)");
-    await page.getByTestId("style-delete-cancel").click();
+    expect(await page.getByTestId("confirm-cancel").evaluate((node) => getComputedStyle(node).color)).not.toBe("rgb(255, 117, 102)");
+    await page.getByTestId("confirm-cancel").click();
     await expect(ask).toHaveCount(0);
     await expect(page.getByTestId("style-card-night_shift")).toBeVisible();
     await expect(page.getByTestId("style-delete-night_shift")).toBeFocused();
@@ -75,7 +75,7 @@ for (const locale of ["en", "ru"] as const) {
     await expect(page.getByTestId("style-card-night_shift")).toBeVisible();
 
     await page.getByTestId("style-delete-night_shift").click();
-    await page.getByTestId("style-delete-confirm").click();
+    await page.getByTestId("confirm-accept").click();
     await expect(ask).toHaveCount(0);
     await expect(page.getByTestId("style-card-night_shift")).toHaveCount(0);
     await page.reload();

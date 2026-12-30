@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { askConfirm } from "../confirm";
 import { contentActionsNow } from "../project/screensContentNow";
 import { storedScreens } from "../v2/storedNow";
 import type { AssetEntry } from "../api/types";
@@ -927,13 +928,16 @@ export function ScreensContentScreen() {
                   <button
                     type="button"
                     className="small danger"
-                    onClick={() => {
+                    onClick={async () => {
                       const references = achievementReferenceCount(current, achievement.id);
                       if (
                         references > 0 &&
-                        !window.confirm(
-                          `${tp("screens.deleteAchievementRefs", references)} ${t("screens.deleteAchievementConfirm")}`,
-                        )
+                        !(await askConfirm({
+                          title: t("screens.deleteAchievementConfirm", { name: achievement.title || achievement.id }),
+                          message: tp("screens.deleteAchievementRefs", references),
+                          action: t("screens.deleteAchievementAction"),
+                          danger: true,
+                        }))
                       ) {
                         return;
                       }

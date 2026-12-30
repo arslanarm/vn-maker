@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { askConfirm } from "../confirm";
 import type { BranchCase } from "../gen/BranchCase";
 import type { CompareOp } from "../gen/CompareOp";
 import type { Comparison } from "../gen/Comparison";
@@ -265,13 +266,16 @@ export function SceneEditor() {
                     ? t("scene.deleteStartFirst")
                     : t("scene.deleteTitle")
                 }
-                onClick={() => {
+                onClick={async () => {
                   const references = sceneReferences(snapshot.project, scene.id);
                   if (
                     references.length > 0 &&
-                    !window.confirm(
-                      t("scene.deleteConfirm", { references: references.join("\n") }),
-                    )
+                    !(await askConfirm({
+                      title: t("scene.deleteQuestion", { scene: scene.title || scene.id }),
+                      message: t("scene.deleteConfirm", { references: references.join("\n") }),
+                      action: t("scene.delete"),
+                      danger: true,
+                    }))
                   ) {
                     return;
                   }
