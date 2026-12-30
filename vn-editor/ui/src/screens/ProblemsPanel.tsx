@@ -11,7 +11,7 @@ import { DetailsFold } from "../components/DetailsFold";
 import { cleanAssetName, groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
 import { placeLabel, stepKindName } from "../project/references";
 import { setSceneStepIndex } from "../v2/stage";
-import { t } from "../i18n";
+import { t, tp } from "../i18n";
 import { exportWarningLines } from "../problems/exportWarnings";
 
 const CREDITS_FIELD: FixTarget = { kind: "project_field", field: "credits" };
@@ -68,7 +68,10 @@ function consequence(issue: Issue, project: any): string | null {
   return null;
 }
 
+/** The file an issue is about; one that is about several says how many. */
 function fileLabel(issue: Issue): string {
+  const count = (issue.params?.assets ?? "").split("\n").filter(Boolean).length;
+  if (count > 1) return tp("problems.files", count);
   const params = (issue.params ?? {}) as Record<string, unknown>;
   const raw = params.asset ?? params.file ?? params.path ?? params.image;
   return typeof raw === "string" ? (raw.split("/").pop() ?? raw) : "";

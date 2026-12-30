@@ -175,3 +175,19 @@ test("the mouse wheel reaches the last card beside the switch, and back", async 
   await page.mouse.wheel(0, -1200);
   await expect.poll(() => row.evaluate((element) => element.scrollLeft)).toBe(0);
 });
+
+test("a wheel that counts in lines or pages moves the cards as far as one in pixels (#vahqgpkx)", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await openScreens(page);
+  const row = page.locator(".v2-strip-cards");
+  const moved = (deltaY: number, deltaMode: number) => row.evaluate((element, turn) => {
+    element.scrollLeft = 0;
+    element.dispatchEvent(new WheelEvent("wheel", { ...turn, bubbles: true, cancelable: true }));
+    return element.scrollLeft;
+  }, { deltaY, deltaMode });
+  const room = await row.evaluate((element) => ({ most: element.scrollWidth - element.clientWidth, page: element.clientWidth }));
+  expect(room.most).toBeGreaterThan(120);
+  expect(await moved(120, 0)).toBe(120);
+  expect(await moved(3, 1)).toBe(120);
+  expect(await moved(1, 2)).toBeCloseTo(Math.min(room.page, room.most), 0);
+});

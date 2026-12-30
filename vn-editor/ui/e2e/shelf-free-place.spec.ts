@@ -167,15 +167,20 @@ for (const locale of ["en", "ru"] as const) {
       await at.dispatchEvent("dragover", { dataTransfer: transfer });
       await at.dispatchEvent("drop", { dataTransfer: transfer });
     };
-    await drop("story-stage", "olga_wave.png");
+    // The Characters shelf has no place to point at, so the free one is taken.
+    // On the stage a picture stands where it was let go: native-walk-polish.spec.ts.
+    const dropOnShelf = async (name: string) => {
+      await page.getByTestId("stage-shelf").getByRole("radio", { name: TEXT[locale].characters }).click();
+      await drop("shelf-scroll", name);
+    };
+    await dropOnShelf("olga_wave.png");
     await expect.poll(() => shown(page)).toEqual([["olga_wave", "center"]]);
-    await drop("story-stage", "pavel_wave.png");
+    await page.getByTestId("stage-back").click();
+    await dropOnShelf("pavel_wave.png");
     await expect.poll(() => shown(page)).toEqual([["olga_wave", "center"], ["pavel_wave", "right"]]);
     await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-character", "pavel_wave");
-    // The same on the Characters shelf.
     await page.getByTestId("stage-back").click();
-    await page.getByTestId("stage-shelf").getByRole("radio", { name: TEXT[locale].characters }).click();
-    await drop("shelf-scroll", "rita_wave.png");
+    await dropOnShelf("rita_wave.png");
     await expect.poll(async () => (await shown(page)).at(-1)).toEqual(["rita_wave", "left"]);
   });
 }

@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { useEditor } from "../store";
 import { StillImage } from "../visual/StillImage";
 import { stills } from "../visual/stills";
+import { wheelPixels } from "../wheel";
 import { hoverPreviewDelay, hoverPreviewPlace, stillCard } from "../visual/stillRules";
 import { PREVIEW_SCREENS, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 
@@ -87,7 +88,7 @@ export function ScreenCards({ selected, state, label, onSelect, testIds = false 
     const onWheel = (event: WheelEvent) => {
       if (event.deltaX || event.shiftKey || event.ctrlKey) return;
       const before = element.scrollLeft;
-      element.scrollLeft += event.deltaY;
+      element.scrollLeft += wheelPixels(event.deltaY, event.deltaMode, element.clientWidth);
       if (element.scrollLeft !== before) event.preventDefault();
     };
     // React's own wheel listener is passive and could not keep the page still.

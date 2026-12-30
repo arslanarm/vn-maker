@@ -639,6 +639,8 @@ export function StepPreview({
 
   const canAnimate = step?.type === "camera" || step?.type === "camera_shake";
   const canPlayTransition = stepIndex > 0;
+  /** Under the preview: where the stage says that every scene changed. */
+  const [noteSlot, setNoteSlot] = useState<HTMLDivElement | null>(null);
   const [stageRef, gameFrameStyle] = useGameFrame(snapshot?.theme);
   const ratio = useMemo(() => aspectRatio(aspect, projectWidth, projectHeight), [aspect, projectWidth, projectHeight]);
   // Where the carried-over stage comes from, while the stage still shows some
@@ -659,8 +661,12 @@ export function StepPreview({
     ? hotspotClickNote(clickedZone, scene.steps[zoneVisit.step] as unknown as ZonesStepLike, zoneVisit, (id) => titles[id] || id, (id) => (project ? variableLabel(project, id) : id))
     : null;
 
+  const aspectLabel = (item: (typeof ASPECTS)[number]) => (item.id === "project" ? t("preview.projectAspect") : item.label);
+
   return (
     <section className={`panel step-preview-panel${visible ? "" : " collapsed"}`} data-testid="step-preview">
+      {/* One row, so its parts share the room and never lie over each other. */}
+      <div className="step-preview-bar">
       <div className="row spread step-preview-head">
         <strong>{t("preview.title")}</strong>
         <div className="row">
@@ -699,22 +705,36 @@ export function StepPreview({
           )}
           </div>
       </div>
+      {visible && <div ref={setNoteSlot} className="step-preview-note" data-testid="step-preview-note" />}
+      {visible && (
+        <div className="row step-preview-aspects" role="group" aria-label={t("preview.aspect")}>
+          <span className="muted">{t("preview.aspect")}</span>
+          {ASPECTS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`small${aspect === item.id ? " active" : ""}`}
+              data-aspect={item.id}
+              onClick={() => setAspect(item.id)}
+            >
+              {aspectLabel(item)}
+            </button>
+          ))}
+          {/* Where the buttons have no room (styles.css shows one or the other). */}
+          <select
+            aria-label={t("preview.aspect")}
+            title={t("preview.aspect")}
+            value={aspect}
+            data-testid="preview-aspect-select"
+            onChange={(event) => setAspect(event.target.value as typeof aspect)}
+          >
+            {ASPECTS.map((item) => <option key={item.id} value={item.id}>{aspectLabel(item)}</option>)}
+          </select>
+        </div>
+      )}
+      </div>
       {visible && (
         <>
-          <div className="row step-preview-aspects" role="group" aria-label={t("preview.aspect")}>
-            <span className="muted">{t("preview.aspect")}</span>
-            {ASPECTS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`small${aspect === item.id ? " active" : ""}`}
-                data-aspect={item.id}
-                onClick={() => setAspect(item.id)}
-              >
-                {item.id === "project" ? t("preview.projectAspect") : item.label}
-              </button>
-            ))}
-          </div>
           {assumedLine && !play ? (
             <p className="muted preview-assumed" data-testid="preview-assumed">
               {assumedLine}
@@ -756,6 +776,7 @@ export function StepPreview({
             )}
             {!zonesShown && (
               <StoryStage
+                noteSlot={noteSlot}
                 sceneId={scene.id}
                 stepIndex={stepIndex}
                 stateAt={stateAt}

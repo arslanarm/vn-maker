@@ -27,7 +27,7 @@ import {
 } from "./storyElements";
 import { answerInNote } from "./stageChoices";
 import { boxAt, newCharacterBox, USUAL_PLACE, type Placement, type SpriteBox } from "./storyPlacement";
-import { characterForPicture, chosenUse, guessPictureUse, siblingPictures, type OfferedPicture, type PictureUse } from "./pictureUse";
+import { characterForPicture, chosenUse, guessPictureUse, pictureName, siblingPictures, type OfferedPicture, type PictureUse } from "./pictureUse";
 import { uniqueSlug } from "../project/slug";
 import { shapeOfPicture } from "./pictureShape";
 import { fileKind, planFileDrop } from "./fileDrop";
@@ -308,6 +308,17 @@ export async function moveInsert(insert: string, position: { x: number; y: numbe
   if (done) await useStage.getState().client?.patch({ inserts: { [insert]: position } });
 }
 
+/** A character was just made from this picture: the panel puts the cursor in
+ * the name and offers the character's other pictures. */
+function newCharacter(character: string, asset: string) {
+  const pictures = siblingPictures(project()!, library(), asset);
+  const { sceneId } = useEditor.getState();
+  useStage.setState({
+    madeCharacter: character,
+    offer: sceneId && pictures.length > 0 ? { character, sceneId, moment: currentMoment(), pictures } : null,
+  });
+}
+
 /** Puts a shelf item on this moment. Says which character came in, if one did.
  * `place` is null when nobody pointed at one: see `placeWithoutPointing`. */
 export function addFromShelf(item: ShelfItem, place: Placement | null): { character: string | null } | null {
@@ -321,14 +332,7 @@ export function addFromShelf(item: ShelfItem, place: Placement | null): { charac
     return dropOnMoment(data, sceneId, stepIndex, item, at, library());
   });
   if (!done) return null;
-  if (made?.created && item.kind === "picture") {
-    const pictures = siblingPictures(project()!, library(), item.asset);
-    const { sceneId } = useEditor.getState();
-    useStage.setState({
-      madeCharacter: made.character,
-      offer: sceneId && pictures.length > 0 ? { character: made.character, sceneId, moment: currentMoment(), pictures } : null,
-    });
-  }
+  if (made?.created && item.kind === "picture") newCharacter(made.character, item.asset);
   if (character) useEditor.getState().setVisualSelectedId(`game.sprite.${character}`);
   if (item.kind === "sound") soundNote(item.asset);
   return { character };
@@ -439,14 +443,55 @@ export async function importToShelf(files: Array<File | string>): Promise<string
   return imported;
 }
 
+/** Of several files dropped at once, those that look like characters come onto
+ * this moment, in one undo step: the first where it was let go, the others at
+ * free usual places. More pictures of one of them are offered as its
+ * expressions, not made a second character. The rest stays on the shelf.
+ * False: no character. */
+async function placeCharacters(assets: string[], place: Placement | null): Promise<boolean> {
+  const uses = await Promise.all(assets.map((asset) => (fileKind({ name: asset }) === "image" ? pictureUseOf(asset, false) : null)));
+  const pictures = assets.filter((_, index) => uses[index] === "character");
+  const { sceneId } = useEditor.getState();
+  const before = project();
+  if (!before || !sceneId || pictures.length === 0) return false;
+  const leadIn = playerLeadIn(before, sceneId, playerTakesLeadIn());
+  const came: Array<{ character: string; asset: string; made: boolean }> = [];
+  const whose = new Set<string>();
+  const done = commit((scene, stepIndex) => {
+    let edit: SceneEdit = { project: before, stepIndex };
+    for (const asset of pictures) {
+      const { who } = pictureName(asset, library());
+      if (whose.has(who)) continue;
+      whose.add(who);
+      const { character, created } = characterForPicture(edit.project, asset, library());
+      const at = (came.length === 0 && place) || placeWithoutPointing(edit.project, scene, edit.stepIndex, character, leadIn);
+      const next = dropOnMoment(edit.project, scene, edit.stepIndex, { kind: "picture", asset, use: "character" }, at, library());
+      if (!next) return null;
+      edit = next;
+      came.push({ character, asset, made: created !== null });
+    }
+    return edit;
+  });
+  if (!done) return false;
+  const last = came[came.length - 1];
+  if (last.made) newCharacter(last.character, last.asset);
+  useEditor.getState().setVisualSelectedId(`game.sprite.${last.character}`);
+  undoNote(() => t("stage.note.filesOnStage", {
+    files: tp("assets.addedFiles", assets.length),
+    names: came.map(({ character }) => characterName(project() ?? {}, character)).join(", "),
+  }));
+  return true;
+}
+
 /** Copy files into the project. One file then goes on this moment like a
- * shelf item; several only go to the shelf. The desktop app gives paths. */
+ * shelf item; of several, only the characters. The desktop app gives paths. */
 export async function importOntoStage(files: Array<File | string>, place: Placement | null, shift = false): Promise<void> {
   const named = files.map((file) => ({ file, name: typeof file === "string" ? file : file.name }));
   const plan = planFileDrop(named);
   if (plan.kind === "none") return;
   const imported = await importFiles(files, ["image", "audio"]);
   if (plan.kind === "import") {
+    if (await placeCharacters(imported, place)) return;
     // An import can't be undone, so the note has no Undo.
     useStage.setState({ note: { text: tp("stage.note.imported", imported.length) } });
     return;

@@ -63,6 +63,8 @@ describe("a step card says what the step holds, in words (QA P2-3)", () => {
     setCurrentLocale("ru");
     expect(stepCardLabel(steps[4][0])).toMatchObject({ kind: "Выбор", detail: "2 ответа" });
     expect(stepCardLabel(steps[0][0], [], names)).toMatchObject({ kind: "Реплика", detail: "Анна: Nice view" });
+    // The kind says "Line" already; "Пустая реплика" had no room at 1280.
+    expect(stepCardLabel({ id: "4", type: "line", text: "" } as Step)).toEqual({ kind: "Реплика", detail: "Пустая", text: "Пустая реплика" });
   });
   it("cuts a long line near 40 letters at a word boundary", () => {
     const long = "The lighthouse had not been lit for ten years, and nobody remembered why.";

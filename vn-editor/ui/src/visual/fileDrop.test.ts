@@ -15,8 +15,9 @@ describe("files dropped on the stage", () => {
     expect(planFileDrop([{ name: "bg_park.png" }])).toEqual({ kind: "picture" });
     expect(planFileDrop([{ name: "/home/a/sfx/door_close.ogg" }])).toEqual({ kind: "sound", name: "door_close" });
     expect(planFileDrop([{ type: "audio/ogg" }])).toEqual({ kind: "sound", name: null });
-    expect(planFileDrop([{ name: "a.png" }, { name: "b.ogg" }])).toEqual({ kind: "import", count: 2 });
-    expect(planFileDrop([{ name: "a.png" }, { name: "b.png" }, { name: "c.png" }])).toEqual({ kind: "import", count: 3 });
+    expect(planFileDrop([{ name: "a.png" }, { name: "b.ogg" }])).toEqual({ kind: "import", count: 2, pictures: true });
+    expect(planFileDrop([{ name: "a.ogg" }, { name: "b.ogg" }])).toEqual({ kind: "import", count: 2, pictures: false });
+    expect(planFileDrop([{ name: "a.png" }, { name: "b.png" }, { name: "c.png" }])).toEqual({ kind: "import", count: 3, pictures: true });
   });
 
   it("leaves out files a game can't use", () => {

@@ -142,7 +142,7 @@ for (const lang of ["en", "ru"] as const) {
       [{ id: "s1b", type: "background", asset: "" }, d["strip.add.background"], d["card.notChosen"]],
       [{ id: "s2", type: "show", character: "anna", expression: "smile", position: "center" }, d["strip.add.show"], "· smile"],
       [{ id: "s3", type: "line", speaker: "anna", text: "Nice view" }, d["strip.add.line"], ": Nice view"],
-      [{ id: "s3b", type: "line", text: "" }, d["strip.add.line"], d["card.emptyLine"]],
+      [{ id: "s3b", type: "line", text: "" }, d["strip.add.line"], d["card.empty"]],
       [{ id: "s3c", type: "line", text: long }, d["strip.add.line"], "This line is much too long to fit on a…"],
       [{ id: "s4", type: "line", text: "Chapter one", presentation: "caption" }, d["strip.add.caption"], "Chapter one"],
       [{ id: "s5", type: "music", asset: "assets/audio/theme.ogg", loop: true }, d["strip.add.music"], `theme ${d["summary.loop"]}`],
