@@ -84,6 +84,8 @@ pub fn run() {
             commands::project_create,
             commands::default_projects_dir,
             commands::project_open,
+            commands::project_close,
+            commands::preview_close,
             commands::project_save,
             commands::project_reveal,
             commands::recovery_read,

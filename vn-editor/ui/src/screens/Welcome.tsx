@@ -19,7 +19,7 @@ export function Welcome() {
   const [title, setTitle] = useState("");
   const [parent, setParent] = useState("");
   const [resolution, setResolution] = useState(0);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(useEditor.getState().startsNew);
   // Documents/VN-Maker on every system, asked from the app (QA M6).
   useEffect(() => {
     if (!creating) return;

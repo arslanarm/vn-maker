@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useConfirm, type ConfirmAnswer } from "../confirm";
 import type {
+  AssetEntry,
   EditorApi,
   ProjectSnapshot,
   RecoveryReadResult,
@@ -16,6 +18,8 @@ import {
   RECOVERY_REST,
   createEditorStore,
 } from "./editor";
+
+type Store = ReturnType<typeof createEditorStore>;
 
 function makeSnapshot(overrides: Partial<ProjectSnapshot> = {}): ProjectSnapshot {
   return {
@@ -64,6 +68,8 @@ function api(snapshot: ProjectSnapshot = makeSnapshot()): EditorApi {
     projectReveal: vi.fn(async () => undefined),
     recoveryRead: vi.fn(async () => null),
     windowRestarted: vi.fn(async () => null),
+    projectClose: vi.fn(async () => undefined),
+    previewClose: vi.fn(async () => undefined),
     recoveryWrite: vi.fn(async () => ({
       saved_at_ms: 1765820000000,
       base_hash: "fnv1a64:1111111111111111",
@@ -223,8 +229,132 @@ describe("a restart after the page crashed", () => {
     expect(store.getState().windowRestarted).toBeNull();
     client.windowRestarted = vi.fn(async () => ({ project_path: "demo" }));
     await store.getState().reopenAfterRestart();
-    await store.getState().openPath("demo");
+    await store.getState().save();
+    await store.getState().openPath("other");
     expect(store.getState().recoveryPrompt).not.toBeNull();
+  });
+});
+
+describe("leaving a project", () => {
+  const question = () => useConfirm.getState().question;
+  /** Open "/a", edit it, go to "/b" and answer the question. */
+  async function leave(answer: ConfirmAnswer | null, change: (client: EditorApi) => void = () => {}, go = (store: Store) => store.getState().openPath("/b") as Promise<unknown>) {
+    const client = api();
+    client.projectOpen = vi.fn(async (path: string) => ({ ...makeSnapshot(), path }));
+    const calls: string[] = [];
+    client.recoveryClear = vi.fn(async (path?: string) => { calls.push(`clear ${path ?? "open"}`); });
+    client.projectSave = vi.fn(async () => { calls.push("save"); return { written: [], removed: [] }; });
+    const store = createEditorStore(client);
+    await store.getState().openPath("/a");
+    if (answer !== null) store.getState().renameScene("start", "Edited");
+    change(client);
+    const gone = go(store);
+    if (answer !== null) {
+      await vi.waitFor(() => expect(question()).not.toBeNull());
+      useConfirm.getState().answer(answer);
+    }
+    await gone;
+    expect(question()).toBeNull();
+    return { client, store, calls, state: store.getState() };
+  }
+
+  it("asks nothing without unsaved edits, and nothing of the last project stays", async () => {
+    const { state, calls, client } = await leave(null, undefined, async (store) => {
+      store.getState().selectScene("start");
+      store.setState({ tab: "theme", sceneView: "graph", preview: { url: "/x", mock: true }, visualSelectedId: "game.dialogue.box", requestedField: "text" });
+      store.getState().previewStuck("start");
+      await store.getState().openPath("/b");
+    });
+    expect(state).toMatchObject({ path: "/b", dirty: false, canUndo: false, canRedo: false, tab: "scenes", sceneView: "editor", preview: null, runtimeIssues: [], visualSelectedId: null, requestedField: null, openings: 2 });
+    expect(calls).toEqual([]);
+    expect(client.previewClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("Save writes the project first", async () => {
+    const { state, calls } = await leave(true);
+    expect(calls).toEqual(["save", "clear open"]);
+    expect(state).toMatchObject({ path: "/b", dirty: false });
+  });
+
+  it("Don't save drops the edits with their copy, once the next project is open", async () => {
+    const { state, calls, client } = await leave("other");
+    expect(client.projectSave).not.toHaveBeenCalled();
+    expect(calls).toEqual(["clear /a"]);
+    expect(state).toMatchObject({ path: "/b", dirty: false });
+  });
+
+  it("Cancel leaves everything as it was", async () => {
+    const { state, calls, client } = await leave(false);
+    expect(calls).toEqual([]);
+    expect(client.projectOpen).toHaveBeenCalledTimes(1);
+    expect(state).toMatchObject({ path: "/a", dirty: true, canUndo: true, saving: false });
+    expect(state.snapshot!.project.scenes.start.title).toBe("Edited");
+  });
+
+  it("a failed save keeps the project open and says why", async () => {
+    const { state, client } = await leave(true, (client) => { client.projectSave = vi.fn(async () => { throw new Error("disk full"); }); });
+    expect(client.projectOpen).toHaveBeenCalledTimes(1);
+    expect(client.recoveryClear).not.toHaveBeenCalled();
+    expect(state).toMatchObject({ path: "/a", dirty: true });
+    expect(state.error).toContain("disk full");
+  });
+
+  it("a project that does not open leaves this one with its edits and its copy", async () => {
+    const { state, client } = await leave("other", (client) => { client.projectOpen = vi.fn(async () => { throw new Error("no such folder"); }); });
+    expect(client.recoveryClear).not.toHaveBeenCalled();
+    expect(state).toMatchObject({ path: "/a", dirty: true, canUndo: true, saving: false });
+    expect(state.snapshot!.project.scenes.start.title).toBe("Edited");
+  });
+
+  it("the project that is open already is not opened again", async () => {
+    const client = api();
+    client.projectOpen = vi.fn(async (path: string) => ({ ...makeSnapshot(), path }));
+    const store = createEditorStore(client);
+    await store.getState().openPath("/a");
+    store.getState().renameScene("start", "Edited");
+    await store.getState().openPath("/a/");
+    expect(question()).toBeNull();
+    expect(client.projectOpen).toHaveBeenCalledTimes(1);
+    expect(store.getState().dirty).toBe(true);
+  });
+
+  it("goes to the start screen, with the form of a new project when asked for", async () => {
+    for (const form of [false, true]) {
+      const { state, calls, client } = await leave("other", undefined, (store) => store.getState().leaveToStart(form));
+      expect(client.projectClose).toHaveBeenCalledTimes(1);
+      expect(calls).toEqual(["clear /a"]);
+      expect(state).toMatchObject({ snapshot: null, screens: null, path: null, sceneId: null, dirty: false, startsNew: form });
+    }
+    const { state, client } = await leave(false, undefined, (store) => store.getState().leaveToStart());
+    expect(client.projectClose).not.toHaveBeenCalled();
+    expect(state).toMatchObject({ path: "/a", dirty: true });
+  });
+
+  it("waits for a copy that is being written: it must not land in the next project", async () => {
+    const order: string[] = [];
+    let finish = () => {};
+    await leave("other", (client) => {
+      client.recoveryWrite = vi.fn(() => new Promise<any>((resolve) => { finish = () => { order.push("written"); resolve({}); }; }));
+      client.projectOpen = vi.fn(async (path: string) => { order.push(`open ${path}`); return { ...makeSnapshot(), path }; });
+    }, async (store) => {
+      void store.getState().flushRecovery();
+      setTimeout(() => finish(), 100);
+      await store.getState().openPath("/b");
+    });
+    expect(order).toEqual(["written", "open /b"]);
+  });
+
+  it("a list of files asked for by the last project does not reach the next one", async () => {
+    let list = (_: AssetEntry[]) => {};
+    const { state } = await leave(null, (client) => {
+      client.assetsList = vi.fn(() => new Promise<AssetEntry[]>((resolve) => { list = resolve; }));
+    }, async (store) => {
+      const refresh = store.getState().refreshAssets();
+      await store.getState().openPath("/b");
+      list([{ path: "assets/images/a.png" } as AssetEntry]);
+      await refresh;
+    });
+    expect(state.snapshot!.assets).toEqual([]);
   });
 });
 

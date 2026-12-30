@@ -33,6 +33,9 @@ type ListNote = { block: string; text: string; theme: unknown; revision: number 
 /** The removal note outlives a remount (removing the open style selects
  * another one), so it is kept here, by block. */
 const useListNote = create<{ note: ListNote | null }>(() => ({ note: null }));
+export function forgetListNote() {
+  useListNote.setState({ note: null });
+}
 
 export function ListBlock({
   title,

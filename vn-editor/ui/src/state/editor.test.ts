@@ -42,6 +42,8 @@ function api(): EditorApi {
     projectReveal: vi.fn(async () => undefined),
     recoveryRead: vi.fn(async () => null),
     windowRestarted: vi.fn(async () => null),
+    projectClose: vi.fn(async () => undefined),
+    previewClose: vi.fn(async () => undefined),
     recoveryWrite: vi.fn(async (req) => ({
       saved_at_ms: 1,
       base_hash: "fnv1a64:0000000000000000",

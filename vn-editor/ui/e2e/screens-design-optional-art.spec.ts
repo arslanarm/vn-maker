@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { SETTINGS } from "../src/theme/settingsCatalog";
 import { searchAllSettings } from "./design";
+import { reopenDemo } from "./reopen";
 
 type DesignState = {
   dirty: boolean;
@@ -93,10 +94,7 @@ test("Screens Design optional hotspot and ADV art settings appear on a clean the
   expect(saved.hotspots.hint_button.image).toBe("assets/images/theme_panel.png");
   expect(saved.dialogue.adv.continue_indicator.image).toBe("assets/images/theme_panel.png");
 
-  await page.evaluate(async () => {
-    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => DesignState } }).__VN_EDITOR_STORE__;
-    await store.getState().openPath("demo");
-  });
+  await reopenDemo(page);
   await page.getByRole("button", { name: "Screens", exact: true }).click();
   for (const path of ["hotspots.hint_button.image", "dialogue.adv.continue_indicator.image"]) {
     const all = await searchAllSettings(page, path);

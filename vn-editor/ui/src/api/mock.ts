@@ -83,6 +83,18 @@ let wasmReady: Promise<unknown> | null = null;
 let snapshot: ProjectSnapshot | null = null;
 let recent: RecentProject[] = [];
 let lastPath: string | null = null;
+/** The other projects "on disk" while one is open. */
+const otherProjects = new Map<string, ProjectSnapshot>();
+
+function switchTo(path: string) {
+  if (lastPath !== null && lastPath !== path) {
+    if (snapshot) otherProjects.set(lastPath, snapshot);
+    snapshot = null;
+  }
+  // With nothing open a test's own snapshot (`seedMock`) may wait here.
+  if (lastPath !== path) snapshot = otherProjects.get(path) ?? snapshot;
+  lastPath = path;
+}
 // Root credits files for validation only (never shown in the Assets grid).
 let creditsPaths: string[] = [];
 
@@ -656,19 +668,19 @@ export const mockApi: EditorApi = {
         });
       }
     }
-    lastPath = requested;
-    const override = storageGet(diskOverrideKey(lastPath));
+    switchTo(requested);
+    const override = storageGet(diskOverrideKey(requested));
     if (override) {
       try {
         const parsed = JSON.parse(override) as ProjectSnapshot;
         if (parsed?.project) snapshot = parsed;
       } catch {
-        storageRemove(diskOverrideKey(lastPath));
+        storageRemove(diskOverrideKey(requested));
       }
     }
     if (!snapshot) snapshot = await loadDemo();
     diskHash = mockSnapshotHash(snapshot.project, snapshot.theme, snapshot.screens);
-    snapshot = { ...snapshot, disk_hash: diskHash };
+    snapshot = { ...snapshot, disk_hash: diskHash, path: requested };
     if (!recent.some((entry) => entry.path === DEMO_PATH)) {
       recent = [
         {
@@ -682,17 +694,19 @@ export const mockApi: EditorApi = {
     return snapshot;
   },
   async projectCreate(req) {
-    snapshot = await emptySnapshot(req.title, req.base_width, req.base_height, req.lang);
-    lastPath = slug(req.title);
+    const created = await emptySnapshot(req.title, req.base_width, req.base_height, req.lang);
+    const path = slug(req.title);
+    switchTo(path);
+    snapshot = created;
     diskHash = mockSnapshotHash(snapshot.project, snapshot.theme, snapshot.screens);
-    snapshot = { ...snapshot, disk_hash: diskHash };
+    snapshot = { ...snapshot, disk_hash: diskHash, path };
     recent = [
       {
-        path: lastPath,
+        path,
         title: snapshot.project.meta.title,
         last_opened: Math.floor(Date.now() / 1000),
       },
-      ...recent.filter((entry) => entry.path !== lastPath),
+      ...recent.filter((entry) => entry.path !== path),
     ];
     // A copy: the mock's own snapshot changes on import, the editor's must not
     // change under it (or a refresh sees no new asset).
@@ -856,10 +870,17 @@ export const mockApi: EditorApi = {
       editor_instance_id: recovery.editor_instance_id,
     };
   },
-  async recoveryClear() {
-    if (!lastPath) return;
-    storageRemove(recoveryKey(lastPath));
+  async recoveryClear(path) {
+    const of = path ?? lastPath;
+    if (!of) return;
+    storageRemove(recoveryKey(of));
   },
+  async projectClose() {
+    if (lastPath !== null && snapshot) otherProjects.set(lastPath, snapshot);
+    lastPath = null;
+    snapshot = null;
+  },
+  async previewClose() {},
   async windowRestarted() {
     // A reload stands for the crash when a test has left the project's path here.
     const path = typeof sessionStorage === "undefined" ? null : sessionStorage.getItem(MOCK_RESTARTED_KEY);
@@ -1621,10 +1642,10 @@ export const mockApi: EditorApi = {
   async tutorialStart(locale?: string) {
     const existing = tutorialWorkingSnapshot();
     const state = readTutorialState();
+    switchTo(TUTORIAL_PATH);
     if (existing && state) {
       snapshot = { ...existing, disk_hash: mockSnapshotHash(existing.project, existing.theme, existing.screens) };
       diskHash = snapshot.disk_hash ?? "";
-      lastPath = TUTORIAL_PATH;
       rememberRecent(TUTORIAL_PATH, snapshot.project.meta.title);
       return snapshot;
     }
@@ -1658,6 +1679,7 @@ export const mockApi: EditorApi = {
     } catch {
       failTutorial("tutorial.missing_resource", "The tutorial files are missing from this installation.");
     }
+    switchTo(TUTORIAL_PATH);
     storageRemove(diskOverrideKey(TUTORIAL_PATH));
     storageRemove(TUTORIAL_COPY_KEY);
     const nextState: MockTutorialState = {
@@ -1729,6 +1751,7 @@ export function resetMock() {
   contents.clear();
   animationMeta.clear();
   lastStyleDownload = null;
+  otherProjects.clear();
   mockDiskProjects.clear();
   mockMissingProjects.clear();
   mockRecoveryWriteFailure = null;

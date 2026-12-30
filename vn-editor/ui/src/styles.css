@@ -774,6 +774,21 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .topbar { height: 44px; min-height: 44px; padding: 0 10px; gap: 6px; background: var(--v2-chrome); border-bottom: 1px solid #000; color: var(--v2-ink); display: flex; align-items: center; overflow: hidden; }
 .v2-shell .topbar > div:first-child { min-width: 0; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .v2-shell .topbar strong { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+/* The novel's name opens the project menu. */
+.project-menu-wrap { position: relative; min-width: 0; }
+.project-menu-title { min-width: 0; }
+.v2-shell .topbar .project-menu-button { display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; padding: 0 7px; background: none; }
+.v2-shell .topbar .project-menu-button:hover, .v2-shell .topbar .project-menu-button[aria-expanded="true"] { background: var(--v2-raise); }
+.project-menu-button svg { flex: none; color: var(--v2-mute); }
+.v2-shell .topbar .project-menu { left: 0; top: calc(100% + 6px); z-index: 120; width: max-content; min-width: 200px; max-width: 320px; }
+.project-menu ul { margin: 0; padding: 0; list-style: none; }
+.v2-shell .topbar .project-menu button { display: flex; align-items: center; gap: 12px; width: 100%; height: 26px; padding: 0 8px; background: none; font: 12px var(--v2-font); }
+.v2-shell .topbar .project-menu button:is(:hover, :focus) { background: var(--v2-raise2); }
+.project-menu button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.project-menu .project-menu-folder { flex: 0 1 auto; margin-left: auto; color: var(--v2-mute); }
+.project-menu-heading { padding: 4px 8px 3px; color: var(--v2-mute); font: 11px var(--v2-font); }
+.v2-shell .tutorial-own { flex: none; height: 28px; margin: 6px 8px; padding: 0 12px; border: 0; border-radius: 5px; background: var(--v2-ink); color: #171717; font: 600 12px var(--v2-font); white-space: nowrap; cursor: pointer; }
+.v2-shell .tutorial-panel .tutorial-own { margin: 4px 0; }
 .v2-shell .topbar .actions { display: flex; gap: 4px; align-items: center; flex: 1; justify-content: flex-end; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .v2-shell .topbar button, .v2-shell .v2-panel button, .v2-shell .v2-strip button { font-family: var(--v2-font); }
 .v2-shell .topbar button, .v2-shell .topbar select { height: 26px; padding: 0 8px; border: 0; border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
@@ -2796,7 +2811,10 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
   /* The buttons keep their place, the names take the room that is left. When it
      is short the novel's name gives way first, down to 90 px, then the scene's. */
   .v2-shell .topbar > div:first-child { display: contents; }
-  .v2-shell .topbar strong { flex: 0 99999 auto; min-width: min(90px, var(--title-whole, 90px)); max-width: none; white-space: nowrap; }
+  /* The rest of the button: its padding, the gap and the arrow. */
+  .v2-shell .topbar .project-menu-wrap { flex: 0 99999 auto; min-width: calc(min(90px, var(--title-whole, 90px)) + 24px); }
+  .v2-shell .topbar .project-menu-button { padding: 0 5px; }
+  .v2-shell .topbar strong { max-width: none; white-space: nowrap; }
   .v2-shell .topbar .dirty, .v2-shell .topbar .badge { flex: none; }
   .v2-shell .topbar select { appearance: none; -webkit-appearance: none; padding: 0 18px 0 7px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23a8a8ad'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 6px center; background-size: 8px 5px; }
   /* As wide as the chosen scene's name, not as the longest one in the list. */

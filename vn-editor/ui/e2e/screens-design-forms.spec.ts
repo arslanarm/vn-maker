@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openAllSettingsFor, searchAllSettings, setInvalidBaseWidth, themeAt } from "./design";
+import { reopenDemo } from "./reopen";
 
 type DesignState = {
   dirty: boolean;
@@ -71,11 +72,7 @@ test("Screens Design: options groups warning, save pages estimate, preview updat
   expect(savedTheme?.save_slots?.card?.title_style?.color).toBe("#ff0000");
 
   // Reopen the project and check the edited fields survive.
-  await page.evaluate(async () => {
-    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => DesignState } })
-      .__VN_EDITOR_STORE__;
-    await store.getState().openPath("demo");
-  });
+  await reopenDemo(page);
   await page.getByRole("button", { name: "Screens", exact: true }).click();
   all = await openAllSettingsFor(page, "options.group.display");
   await expect(all.getByTestId("list-options-items").locator('[data-list-row="display.fullscreen"]')).toBeVisible();

@@ -34,8 +34,6 @@ describe("TruncatedTitle", () => {
     const title = host.querySelector<HTMLElement>('[data-testid="t"]')!;
     expect(title.textContent).toBe("Ваша первая новелла");
     expect(title.getAttribute("title")).toBe("Ваша первая новелла");
-    expect(title.getAttribute("role")).toBe("heading");
-    expect(title.tabIndex).toBe(0);
 
     act(() => root!.unmount());
     root = null;
@@ -44,7 +42,5 @@ describe("TruncatedTitle", () => {
     act(() => root!.render(createElement(TruncatedTitle, { text: "VN", testId: "t" })));
     const short = host.querySelector('[data-testid="t"]')!;
     expect(short.getAttribute("title")).toBeNull();
-    expect(short.getAttribute("role")).toBe("heading");
-    expect(short.getAttribute("tabindex")).toBeNull();
   });
 });

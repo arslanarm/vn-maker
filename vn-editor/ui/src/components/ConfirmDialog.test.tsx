@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { askConfirm } from "../confirm";
+import { askConfirm, askSave } from "../confirm";
 import { useEditor } from "../store";
 import { ConfirmDialog } from "./ConfirmDialog";
 
@@ -44,6 +44,18 @@ describe("ConfirmDialog", () => {
     act(() => byId("confirm-accept")!.click());
     expect(await asked).toBe(true);
     expect(byId("confirm-dialog")).toBeNull();
+  });
+
+  it("asks about unsaved edits with three answers, Cancel first in focus", async () => {
+    for (const [id, expected] of [["confirm-accept", "save"], ["confirm-other", "discard"], ["confirm-cancel", "cancel"]] as const) {
+      let asked!: ReturnType<typeof askSave>;
+      await act(async () => { asked = askSave("Rooftop"); });
+      expect(document.querySelector("#confirm-title")!.textContent).toBe("Save changes to “Rooftop”?");
+      expect(Array.from(document.querySelectorAll(".confirm-actions button"), (button) => button.textContent)).toEqual(["Save", "Don't save", "Cancel"]);
+      expect(document.activeElement).toBe(byId("confirm-cancel"));
+      act(() => byId(id)!.click());
+      expect(await asked).toBe(expected);
+    }
   });
 
   it("Cancel and Esc say no and give the focus back", async () => {

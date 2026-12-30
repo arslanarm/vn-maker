@@ -65,6 +65,9 @@ pub struct ProjectSnapshot {
     /// Canonical hash of the disk snapshot this snapshot was opened/saved from.
     #[serde(default)]
     pub disk_hash: String,
+    /// The project's own folder.
+    #[serde(default)]
+    pub path: String,
     /// The project's credits file (`CREDITS.md`, or `ASSETS.md` when only that
     /// one exists), edited as plain text in Project → Credits and licences.
     #[serde(default)]
@@ -399,6 +402,10 @@ pub fn snapshot(
             .chain(report.screens_issues)
             .collect(),
         disk_hash,
+        path: std::fs::canonicalize(root)
+            .unwrap_or_else(|_| root.to_path_buf())
+            .to_string_lossy()
+            .to_string(),
         credits: Some(read_credits(root)),
     })
 }

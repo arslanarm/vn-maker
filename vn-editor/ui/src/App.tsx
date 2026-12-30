@@ -7,10 +7,12 @@ import { Welcome } from "./screens/Welcome";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { RecoveryPrompt } from "./components/RecoveryPrompt";
 import { TutorialController } from "./components/TutorialUI";
+import "./projectReset";
 import { ControlsSheet } from "./v2/ControlsSheet";
 
 function AppInner() {
   const snapshot = useEditor((state) => state.snapshot);
+  const openings = useEditor((state) => state.openings);
   const preview = useEditor((state) => state.preview);
   const loadRecent = useEditor((state) => state.loadRecent);
   const refreshAssets = useEditor((state) => state.refreshAssets);
@@ -127,7 +129,8 @@ function AppInner() {
     <>
       <ConfirmDialog />
       <TutorialController />
-      {snapshot ? <Shell /> : <Welcome />}
+      {/* Another project gets a new shell: open panels, searches and scroll places go. */}
+      {snapshot ? <Shell key={openings} /> : <Welcome key={openings} />}
       <RecoveryPrompt />
       {preview?.mock && <MockPreview />}
     </>

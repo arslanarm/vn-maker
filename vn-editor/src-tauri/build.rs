@@ -6,6 +6,8 @@ const COMMANDS: &[&str] = &[
     "project_create",
     "default_projects_dir",
     "project_open",
+    "project_close",
+    "preview_close",
     "project_save",
     "project_reveal",
     "recovery_read",

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mapSettled, mapTransform } from "./map";
+import { reopenDemo } from "./reopen";
 
 async function openDemo(page: Page, lang: "en" | "ru" = "en") {
   await page.goto("/");
@@ -671,10 +672,7 @@ test("A2: renaming a used asset saves only the rewritten references; closing wit
 
   // Close without saving (reopen from disk) — references are consistent, the
   // unsaved scene title was not written.
-  await page.evaluate(async () => {
-    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
-    await store.getState().openPath("demo");
-  });
+  await reopenDemo(page);
   await expect(page.getByRole("heading", { name: "Scenes", exact: true })).toBeVisible();
   const disk = await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;

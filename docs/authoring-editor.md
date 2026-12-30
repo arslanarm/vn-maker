@@ -9,7 +9,7 @@ time; it changes the editor only, never your story.
 
 | Part | What it is for |
 | --- | --- |
-| **Top bar** | The story's name, the list of scenes, **Help** (Справка), the language, **Undo** (Отменить), **Redo** (Повторить), **Save** (Сохранить), **Play from here** (Играть отсюда) and **Export** (Экспорт). |
+| **Top bar** | The story's name with the project menu, the list of scenes, **Help** (Справка), the language, **Undo** (Отменить), **Redo** (Повторить), **Save** (Сохранить), **Play from here** (Играть отсюда) and **Export** (Экспорт). |
 | **Rail** (left edge) | Six places: **Scenes** (Сцены), **Map** (Карта), **Screens** (Экраны), **Library** (Библиотека) and **Project** (Проект), and at the bottom **Problems** (Проблемы) with the number of problems next to it. |
 | **Stage** (centre) | The picture of your game, drawn by the same player that runs the exported game. |
 | **Strip** (under the stage) | The moments of the scene in **Scenes**, or the list of game screens in **Screens**. |
@@ -20,6 +20,27 @@ time; it changes the editor only, never your story.
 hidden there. **Problems** opens in the panel beside the stage, so you can see
 the place a problem talks about. Only **Export** opens as a window over the
 stage; close it with **✕** to return to where you were.
+
+### Going to another project
+
+Click the story's name in the top bar. With the keyboard, press Enter, Space or
+↓ on it, move with the arrows, and press Esc to close the menu.
+
+- **New project…** (Новый проект…) opens the start screen with the form of a
+  new project.
+- **Open…** (Открыть…) asks for a project folder.
+- **Recent** (Недавние) lists the last five projects. The tooltip shows the
+  folder; projects with the same name also show the folder's name on the right.
+- **Back to start screen** (На стартовый экран) closes the project.
+
+If there are unsaved changes, the editor asks first. **Save** (Сохранить) saves
+them and goes on. **Don't save** (Не сохранять) drops them for good: they will
+not be offered for recovery. **Cancel** (Отмена) or Esc leaves everything as it
+was. If the project can't be saved, it stays open. The same question comes
+before **Help** opens the tutorial or the example.
+
+When every task of the tutorial is done, its panel shows **Make your own
+project** (Создать свой проект), which leads to the same form.
 
 ### Saving, undoing and trying the game
 

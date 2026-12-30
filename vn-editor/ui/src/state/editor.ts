@@ -62,6 +62,7 @@ import type { HelpSection } from "../gen/HelpSection";
 import type { JukeboxTrack } from "../gen/JukeboxTrack";
 import type { Achievement } from "../gen/Achievement";
 import type { SplashEntry } from "../gen/SplashEntry";
+import { askSave } from "../confirm";
 import { leaveStage } from "../visual/stageLeave";
 import { playStart } from "../scene/moments";
 import { playerLeadIn } from "../scene/leadIn";
@@ -189,6 +190,14 @@ export interface EditorState {
   refreshAssets(): Promise<void>;
   openDemo(): Promise<void>;
   openPath(path: string): Promise<void>;
+  /** Goes up with every project opened or left; what belongs to the project
+   * outside this store goes with it (`projectReset.ts`). */
+  openings: number;
+  /** The start screen comes up with the form of a new project open. */
+  startsNew: boolean;
+  /** Leave the project for the start screen; asks about unsaved edits first.
+   * Whether it was left. */
+  leaveToStart(newProject?: boolean): Promise<boolean>;
   create(req: NewProjectRequest): Promise<void>;
   save(): Promise<boolean>;
   saveIfDirty(): Promise<boolean>;
@@ -422,6 +431,8 @@ export function createEditorStore(api: EditorApi) {
     let lastEditAt = 0;
     let recoveryDueAt: number | null = null;
     let projectGeneration = 0;
+    /** Known once the example has been opened. */
+    let examplePath: string | null = null;
     let restarting: { restored: boolean } | null = null;
     const refsEqual = (a: SnapshotSlices, b: SnapshotSlices) =>
       a.project === b.project && a.theme === b.theme && a.screens === b.screens && a.credits?.text === b.credits?.text;
@@ -582,44 +593,101 @@ export function createEditorStore(api: EditorApi) {
       const norm = (value: string) => value.replace(/[\\/]+$/, "");
       return norm(path) === norm(info.working_project) ? info : null;
     };
-    const adoptTutorialSnapshot = async (
-      snapshot: ProjectSnapshot,
-      path: string,
-      info: TutorialInfo | null,
-      panelOpen: boolean,
-    ) => {
-      const generation = ++projectGeneration;
+    /** Unsaved edits are asked about before another project takes their place.
+     * False: this project stays. */
+    const mayLeave = async (): Promise<boolean> => {
+      if (!get().snapshot) return true;
+      const generation = projectGeneration;
+      while (get().saving) await new Promise((resolve) => setTimeout(resolve, 50));
+      if (generation !== projectGeneration || isEditingBlocked()) return false;
+      // Edits made while the save ran are asked about too.
+      while (get().dirty) {
+        const answer = await askSave(get().snapshot!.project.meta.title);
+        if (answer === "cancel" || generation !== projectGeneration || get().saving) return false;
+        if (answer === "discard") break;
+        if (!(await get().save())) return false;
+      }
+      // A copy still being written belongs to this project, not to the next one.
+      clearRecoveryTimer();
+      await recoveryInFlight;
+      return generation === projectGeneration;
+    };
+    /** Edits the artist chose not to keep: once the project is really left, it
+     * must not offer them again. Call it before the switch, the result after. */
+    const droppedEdits = () => {
+      const { snapshot, path, dirty } = get();
+      const left = snapshot && dirty ? snapshot.path ?? path : null;
+      return async () => {
+        if (left) await api.recoveryClear(left).catch(() => undefined);
+      };
+    };
+    const isOpen = (path: string | null | undefined) => {
+      const norm = (value: string) => value.replace(/[\\/]+$/, "");
+      const { snapshot, path: open } = get();
+      return Boolean(snapshot && path && [snapshot.path, open].some((one) => one && norm(one) === norm(path)));
+    };
+    /** The next project could not be opened: this one goes on with its edits. */
+    const stay = () => {
+      if (get().snapshot && get().dirty && !get().recoveryPrompt) scheduleRecovery(RECOVERY_FIRST_DELAY_MS);
+    };
+    /** Another project (or none) is on the screen: nothing of the last one stays. */
+    const adopt = (snapshot: ProjectSnapshot | null, path: string | null, extra: Partial<EditorState> = {}) => {
+      projectGeneration += 1;
       resetRecoveryTracking();
       history.reset();
-      savedBaseline = sliceOf(snapshot);
+      savedBaseline = snapshot ? sliceOf(snapshot) : null;
+      void api.previewClose().catch(() => undefined);
       set({
+        openings: get().openings + 1,
+        startsNew: false,
         snapshot,
-        screens: snapshot.screens ?? null,
+        screens: snapshot?.screens ?? null,
         path,
         dirty: false,
         saving: false,
         error: null,
         errorSource: null,
+        errorProblems: false,
+        errorPreviewSource: null,
         notice: null,
+        noticeKey: null,
         ...historyFlags(),
         historyRevision: get().historyRevision + 1,
         visualEditMode: false,
         visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualOptionsTab: 0, visualSelectedPlace: null,
-        requestedThemeWorkspace: null,
-        requestedPreviewScreen: null,
         requestedStep: null,
         requestedField: null,
         requestedScreensField: null,
         requestedThemeField: null,
+        requestedThemeWorkspace: null,
+        requestedPreviewScreen: null,
         recoveryPrompt: null,
-        editingBlocked: true,
-        sceneId: snapshot.project.meta.start_scene,
+        editingBlocked: false,
+        sceneId: snapshot?.project.meta.start_scene ?? null,
         tab: "scenes",
         sceneView: "editor",
         graphFocus: null,
+        runtimeIssues: [],
+        preview: null,
+        previewEnded: false,
+        previewError: null,
+        ...extra,
+      });
+      return projectGeneration;
+    };
+    const adoptTutorialSnapshot = async (
+      snapshot: ProjectSnapshot,
+      path: string,
+      info: TutorialInfo | null,
+      panelOpen: boolean,
+      dropEdits: () => Promise<void>,
+    ) => {
+      const generation = adopt(snapshot, path, {
+        editingBlocked: true,
         tutorialInfo: info,
         tutorialPanelOpen: tutorialFoldFor(path) ?? panelOpen,
       });
+      await dropEdits();
       await checkRecoveryOnOpen(generation);
     };
     const persistTutorial = async (completed: TutorialStepId[], floor: TutorialStyleFloor) => {
@@ -635,6 +703,8 @@ export function createEditorStore(api: EditorApi) {
     };
     return {
     api,
+    openings: 0,
+    startsNew: false,
     snapshot: null,
     screens: null,
     path: null,
@@ -689,10 +759,11 @@ export function createEditorStore(api: EditorApi) {
     async refreshAssets() {
       const { snapshot, api } = get();
       if (!snapshot) return;
+      const generation = projectGeneration;
       try {
         const assets = await api.assetsList();
         const current = get().snapshot;
-        if (!current) return;
+        if (!current || generation !== projectGeneration) return;
         if (!assetsChanged(assetFingerprints(snapshot.assets), assetFingerprints(assets))) {
           return;
         }
@@ -717,28 +788,39 @@ export function createEditorStore(api: EditorApi) {
     async startTutorial() {
       const api = tutorialApi(get().api);
       if (!api) return;
+      if (tutorialActive()) {
+        get().setTutorialPanelOpen(true);
+        return;
+      }
+      if (!(await mayLeave())) return;
       set({ saving: true, error: null, errorSource: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
+        const dropEdits = droppedEdits();
         const snapshot = await api.tutorialStart(tutorialLocale());
         const info = await api.tutorialInfo(tutorialLocale());
-        await adoptTutorialSnapshot(snapshot, info.working_project ?? "tutorial", info, true);
+        await adoptTutorialSnapshot(snapshot, info.working_project ?? "tutorial", info, true, dropEdits);
         await get().loadRecent();
       } catch (error) {
         set({ saving: false, ...apiErrorFields(error), errorProblems: false, errorPreviewSource: null });
+        stay();
       }
     },
     async resetTutorial() {
       const api = tutorialApi(get().api);
-      if (!api) return;
+      // The tutorial's own edits go with the reset, which has been agreed to.
+      if (!api || (!tutorialActive() && !(await mayLeave()))) return;
       set({ saving: true, error: null, errorSource: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
+        await recoveryInFlight;
+        const dropEdits = droppedEdits();
         const snapshot = await api.tutorialReset(tutorialLocale());
         const info = await api.tutorialInfo(tutorialLocale());
-        await adoptTutorialSnapshot(snapshot, info.working_project ?? "tutorial", info, true);
+        await adoptTutorialSnapshot(snapshot, info.working_project ?? "tutorial", info, true, dropEdits);
         set({ notice: t("tutorial.resetDone"), noticeKey: "tutorial.resetDone", noticeTone: "info" });
         await get().loadRecent();
       } catch (error) {
         set({ saving: false, ...apiErrorFields(error), errorProblems: false, errorPreviewSource: null });
+        stay();
       }
     },
     async openExample() {
@@ -747,14 +829,18 @@ export function createEditorStore(api: EditorApi) {
         await get().openDemo();
         return;
       }
+      if (isOpen(examplePath) || !(await mayLeave())) return;
       set({ saving: true, error: null, errorSource: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
+        const dropEdits = droppedEdits();
         const opened = await api.exampleOpen();
-        await adoptTutorialSnapshot(opened.snapshot, opened.path, get().tutorialInfo, false);
+        examplePath = opened.path;
+        await adoptTutorialSnapshot(opened.snapshot, opened.path, get().tutorialInfo, false, dropEdits);
         await get().loadRecent();
         void get().refreshTutorial();
       } catch (error) {
         set({ saving: false, ...apiErrorFields(error), errorProblems: false, errorPreviewSource: null });
+        stay();
       }
     },
     async syncTutorialProgress(completed, styleFloor) {
@@ -805,69 +891,43 @@ export function createEditorStore(api: EditorApi) {
       });
     },
     async openPath(path) {
+      if (isOpen(path) || !(await mayLeave())) return;
       set({ saving: true, error: null, errorSource: null, errorProblems: false, errorPreviewSource: null, notice: null });
-      const generation = ++projectGeneration;
-      resetRecoveryTracking();
-      set({ recoveryPrompt: null, editingBlocked: false });
       try {
+        const dropEdits = droppedEdits();
         const snapshot = await api.projectOpen(path);
-        history.reset();
-        savedBaseline = sliceOf(snapshot);
-        set({
-          snapshot,
-          screens: snapshot.screens ?? null,
-          path,
-          dirty: false,
-          saving: false,
-          ...historyFlags(),
-          historyRevision: get().historyRevision + 1,
-          visualEditMode: false,
-          visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualOptionsTab: 0, visualSelectedPlace: null,
-          requestedThemeWorkspace: null,
-          requestedPreviewScreen: null,
-          recoveryPrompt: null,
-          editingBlocked: true,
-          sceneId: snapshot.project.meta.start_scene,
-          tab: "scenes",
-          graphFocus: null,
-        });
+        const generation = adopt(snapshot, path, { editingBlocked: true });
+        await dropEdits();
         await checkRecoveryOnOpen(generation);
         await get().loadRecent();
         void get().refreshTutorial();
       } catch (error) {
         set({ saving: false, ...apiErrorFields(error) });
+        stay();
       }
     },
     async create(req) {
+      if (!(await mayLeave())) return;
       set({ saving: true, error: null, errorSource: null, errorProblems: false, errorPreviewSource: null, notice: null });
-      projectGeneration += 1;
-      resetRecoveryTracking();
-      set({ recoveryPrompt: null, editingBlocked: false });
       try {
+        const dropEdits = droppedEdits();
         const snapshot = await api.projectCreate(req);
-        history.reset();
-        savedBaseline = sliceOf(snapshot);
-        set({
-          snapshot,
-          screens: snapshot.screens ?? null,
-          path: req.parent_dir,
-          dirty: false,
-          saving: false,
-          ...historyFlags(),
-          historyRevision: get().historyRevision + 1,
-          visualEditMode: false,
-          visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualOptionsTab: 0, visualSelectedPlace: null,
-          requestedThemeWorkspace: null,
-          requestedPreviewScreen: null,
-          recoveryPrompt: null,
-          sceneId: snapshot.project.meta.start_scene,
-          tab: "scenes",
-          graphFocus: null,
-        });
+        adopt(snapshot, snapshot.path ?? req.parent_dir);
+        await dropEdits();
         await get().loadRecent();
       } catch (error) {
         set({ saving: false, ...apiErrorFields(error) });
+        stay();
       }
+    },
+    async leaveToStart(newProject = false) {
+      if (!get().snapshot || !(await mayLeave())) return false;
+      const dropEdits = droppedEdits();
+      await api.projectClose().catch(() => undefined);
+      adopt(null, null, { startsNew: newProject, tutorialPanelOpen: false });
+      await dropEdits();
+      await get().loadRecent();
+      return true;
     },
     async save() {
       const { snapshot, api } = get();

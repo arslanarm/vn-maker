@@ -117,6 +117,15 @@ function progressLine(done: number, total: number): string {
   return done >= total ? t("tutorial.allDone") : t("tutorial.progress", { done, total });
 }
 
+/** The tutorial is done: the way to a project of one's own. */
+function OwnProjectButton() {
+  return (
+    <button type="button" className="primary tutorial-own" data-testid="tutorial-own-project" onClick={() => void useEditor.getState().leaveToStart(true)}>
+      {t("tutorial.ownProject")}
+    </button>
+  );
+}
+
 export function TutorialPanel() {
   useI18n();
   const info = useEditor((state) => state.tutorialInfo);
@@ -160,14 +169,17 @@ export function TutorialPanel() {
   const doneEarly = info.completed.filter((id) => TUTORIAL_STEP_IDS.includes(id));
   if (!open && !narrow) {
     return (
-      <button
-        type="button"
-        className="tutorial-expand"
-        data-testid="tutorial-expand"
-        onClick={() => setOpen(true)}
-      >
-        {t("tutorial.title")} · {t("tutorial.of", { done: doneEarly.length, total: TUTORIAL_STEP_IDS.length })} · ⌄
-      </button>
+      <>
+        <button
+          type="button"
+          className="tutorial-expand"
+          data-testid="tutorial-expand"
+          onClick={() => setOpen(true)}
+        >
+          {t("tutorial.title")} · {t("tutorial.of", { done: doneEarly.length, total: TUTORIAL_STEP_IDS.length })} · ⌄
+        </button>
+        {!current && <OwnProjectButton />}
+      </>
     );
   }
   const done = info.completed.filter((id) => TUTORIAL_STEP_IDS.includes(id));
@@ -185,11 +197,13 @@ export function TutorialPanel() {
             </button>
           </>
         )}
+        {row && !current && <OwnProjectButton />}
         {narrow
           ? <button type="button" className="small tutorial-fold" data-testid="tutorial-fold" aria-expanded={listOpen} aria-label={t(listOpen ? "tutorial.collapse" : "tutorial.expand")} onClick={() => setListOpen(!listOpen)}>{listOpen ? "⌄" : "⌃"}</button>
           : <button type="button" className="small" data-testid="tutorial-collapse" aria-label={t("tutorial.collapse")} onClick={() => setOpen(false)}>⌄</button>}
       </div>
       {!row && <>
+      {!current && <OwnProjectButton />}
       {updated && <p className="notice tutorial-updated" data-testid="tutorial-updated">{t("tutorial.updated")}</p>}
       <ol className="tutorial-steps">
         {TUTORIAL_STEP_IDS.map((step) => {

@@ -124,9 +124,13 @@ impl AppState {
         .map_err(recovery_error)
     }
 
-    fn clear_recovery(&self, data_dir: &Path) -> CommandResult<()> {
-        let (root, _, instance_id) = self.recovery_context()?;
-        recovery::clear_recovery(data_dir, &root, &instance_id).map_err(|raw| {
+    /// Of the open project, or of `left`, which was open a moment ago.
+    fn clear_recovery(&self, data_dir: &Path, left: Option<PathBuf>) -> CommandResult<()> {
+        let root = match left {
+            Some(root) => canonical_project_root(root)?,
+            None => active_root_from(&self.active)?,
+        };
+        recovery::clear_recovery(data_dir, &root, &self.editor_instance_id).map_err(|raw| {
             CommandError::from(
                 AppError::new("recovery.clear_failed", raw.clone())
                     .with_target(FixTarget::none("global"))
@@ -567,6 +571,21 @@ pub fn project_open(state: State<'_, AppState>, path: String) -> CommandResult<P
     open_project_root(&state, PathBuf::from(path))
 }
 
+/// The artist went back to the start screen.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn project_close(state: State<'_, AppState>) {
+    *state.active.lock().unwrap() = None;
+    *state.last_export.lock().unwrap() = None;
+}
+
+/// The "Play from here" window shows a project that is not open any more.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn preview_close(app: tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("preview") {
+        let _ = window.close();
+    }
+}
+
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn project_save(
     state: State<'_, AppState>,
@@ -619,8 +638,8 @@ pub fn recovery_write(
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn recovery_clear(state: State<'_, AppState>) -> CommandResult<()> {
-    state.clear_recovery(&data_dir())
+pub fn recovery_clear(state: State<'_, AppState>, path: Option<String>) -> CommandResult<()> {
+    state.clear_recovery(&data_dir(), path.map(PathBuf::from))
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -1565,6 +1584,35 @@ mod recovery_command_tests {
             disk_hash: snapshot.disk_hash.clone(),
         });
         state
+    }
+
+    #[test]
+    fn the_copy_of_a_project_just_left_can_be_cleared() {
+        let work = temp_dir("left");
+        let data_dir = work.join("data");
+        let create = |title: &str| {
+            let (root, snapshot) = project::create_project(&work, title, 1280, 720, "en").unwrap();
+            let root = std::fs::canonicalize(root).unwrap();
+            assert_eq!(Path::new(&snapshot.path), root);
+            (root, snapshot)
+        };
+        let (left, first) = create("Left");
+        let (now, second) = create("Now");
+        let state = state_with_project(&left, &first);
+        let copy = |snapshot: &ProjectSnapshot| {
+            state
+                .write_recovery(&data_dir, &snapshot.project, None, None, None, 1)
+                .unwrap()
+        };
+        copy(&first);
+        state.active.lock().unwrap().as_mut().unwrap().root = now.clone();
+        copy(&second);
+
+        state.clear_recovery(&data_dir, Some(left.clone())).unwrap();
+        assert!(!recovery::recovery_path(&data_dir, &left).exists());
+        assert!(recovery::recovery_path(&data_dir, &now).exists());
+        state.clear_recovery(&data_dir, None).unwrap();
+        assert!(!recovery::recovery_path(&data_dir, &now).exists());
     }
 
     #[test]
