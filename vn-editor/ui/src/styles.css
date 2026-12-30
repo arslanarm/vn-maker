@@ -2234,6 +2234,10 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .stage-panel .shelf-tiles .shelf-note { height: 34px; display: grid; place-items: center; background: #111; border-radius: 4px; font-size: 16px; }
 .stage-now { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; color: var(--v2-mute); }
 .shelf-hint { margin: 0 0 8px; font-size: 11.5px; }
+.shelf-audio { position: relative; min-width: 0; display: grid; }
+.v2-shell .v2-panel .content .shelf-audio .shelf-more { position: absolute; top: 4px; right: 4px; width: 20px; height: 18px; min-height: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--v2-mute); font: 13px/18px var(--v2-font); cursor: pointer; }
+.v2-shell .v2-panel .content .shelf-audio .shelf-more:is(:hover, :focus-visible, [aria-expanded="true"]) { background: var(--v2-raise2); color: var(--v2-ink); }
+.shelf-audio .stage-menu.shelf-menu { position: fixed; z-index: 90; }
 .stage-panel .shelf-tiles .shelf-carried { position: fixed; z-index: 100; transform: translate(-50%, -50%); pointer-events: none; padding: 4px 8px; border-radius: 5px; background: var(--v2-raise2); color: var(--v2-ink); box-shadow: 0 8px 24px #000c, 0 0 0 2px #fff; max-width: 190px; }
 .stage-panel .shelf-tiles .shelf-carried img { width: 150px; height: 84px; }
 /* Reset and name tag in the corner of a frame follow its reach (R3 design QA). */

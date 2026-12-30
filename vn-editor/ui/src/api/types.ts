@@ -20,6 +20,8 @@ export interface AssetEntry {
   bytes: number;
   modified_ms?: number | null;
   animation_source?: boolean;
+  /** How long a sound plays; missing when it can't be read. */
+  length_ms?: number | null;
 }
 
 export interface AnimationImportRequest {
