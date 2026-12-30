@@ -208,6 +208,8 @@ describe("settings catalog matches vn-core", () => {
       menus: { chrome: { decorations: [{}], watermark: {}, side_tab: {}, close_button: {} } },
       options: { groups: [{ id: "g" }] },
       captions: { styles: { default: {} } },
+      // Cards have a free place, the rows of a list do not.
+      save_slots: { layout: "grid" },
     };
     const elements = JSON.parse(visual_elements(JSON.stringify(optional), "null")) as VisualElementInfo[];
     expect(Array.isArray(elements)).toBe(true);

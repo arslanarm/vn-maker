@@ -6,7 +6,8 @@ import type { Screens } from "../gen/Screens";
 import type { Setting, Text } from "../theme/settingsCatalog";
 import { settingFor, shownValue } from "../theme/settingsCatalog";
 import { settingScope, settingScopeLabel } from "../theme/settingScope";
-import { getLocale } from "../i18n";
+import { LIST_SLOT_PATHS, SLOT_LAYOUT_PATH, isSlotOwner, slotsHavePages, slotsShowList } from "../theme/saveSlots";
+import { getLocale, t } from "../i18n";
 import { emptyScreens } from "../project/screens";
 import {
   creditsEntryCount,
@@ -1116,6 +1117,24 @@ function groupInspectorRows(
   return groups;
 }
 
+/** Under "Arranged as" while pages are on: they always show cards. */
+function SlotPagesNote({ settings, theme }: { settings: Setting[]; theme: Theme }) {
+  if (!settings.some((setting) => setting.path === SLOT_LAYOUT_PATH) || !slotsHavePages(theme)) return null;
+  return <p className="v2-inactive-note" data-testid="slot-pages-note">{t("save.slots.pagesNote")}</p>;
+}
+
+/** The rows of a save list are drawn as menu buttons: the way to their look. */
+function SlotButtonsLink({ onOpen }: { onOpen: () => void }) {
+  return (
+    <section className="v2-inspector-group" data-testid="slot-buttons">
+      <button type="button" className="small v2-link-button" data-testid="slot-buttons-link" onClick={onOpen}>
+        {t("save.slots.buttonsLink")}
+      </button>
+      <p className="v2-inactive-note">{t("save.slots.buttonsNote")}</p>
+    </section>
+  );
+}
+
 export function InspectorPanel({
   theme,
   screens,
@@ -1184,7 +1203,11 @@ export function InspectorPanel({
   // shows even with its switch off.
   // A caption without a frame shows only "No frame · Add frame", not the fields of a frame it hasn't got.
   const captionFrame = captionFrameOwner(owner, theme);
+  // A save list shows only what acts on its rows; a field a problem points at stays.
+  const slotList = isSlotOwner(owner) && slotsShowList(theme);
   const rows = inspectorRows(owner, screen).filter((row) =>
+    (!slotList || row.settings.some((setting) =>
+      LIST_SLOT_PATHS.includes(setting.path) || setting.path === activeFocusPath || settingHasError(setting, theme, snapshotIssues, owner, activeFocusPath))) &&
     !row.settings.some((setting) => LIST_BLOCK_PATHS.has(setting.path)) &&
     !row.settings.some((setting) => hideHelpRows && setting.path.startsWith("help[].rows[]")) &&
     !row.settings.some((setting) => hideCreditsEntries && setting.path.startsWith("credits[].sections[]")) &&
@@ -1234,7 +1257,7 @@ export function InspectorPanel({
     <section className="v2-inspector" data-testid="v2-inspector" data-owner={owner}>
       {head && (
         <header className="v2-panel-head">
-          <h3>{inspectorOwnerLabel(owner, ru)}</h3>
+          <h3>{inspectorOwnerLabel(slotList ? "save.slots" : owner, ru)}</h3>
         </header>
       )}
       <div className="v2-scope-band" data-testid="v2-scope-band" data-scope={settingScope(owner) ?? "all"}>
@@ -1303,6 +1326,7 @@ export function InspectorPanel({
                     onFocusPath={focus}
                     highlighted={row.key === focusKey}
                   />,
+                  <SlotPagesNote key={`${row.key}:pages`} settings={row.settings} theme={theme} />,
                   authorsNote,
                 ];
               })}
@@ -1320,6 +1344,7 @@ export function InspectorPanel({
           </section>
         )}
         {!listsFirst && bottomLists}
+        {slotList && <SlotButtonsLink onOpen={() => setVisualSelectedId("menus.button.0")} />}
       </div>
       <footer className="v2-inspector-foot">
         <button type="button" className="small v2-link-button" data-testid="open-all-settings" onClick={onOpenAllSettings}>
@@ -1570,6 +1595,7 @@ export function AllSettingsPanel({
               onFocusPath={focus}
               highlighted={focusKey === (first.join ?? first.path)}
             />
+            <SlotPagesNote settings={group.settings} theme={theme} />
             {first.inactive && <p className="v2-inactive-note">{ru ? first.inactive.ru : first.inactive.en}</p>}
           </div>
           {captionFrame && group.key === lastFrameKey && <CaptionFrameControl theme={theme} id={captionFrame.id} onTheme={onTheme} />}

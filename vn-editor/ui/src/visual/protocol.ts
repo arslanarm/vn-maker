@@ -252,6 +252,13 @@ export function resolveHit(
   return { element, hit };
 }
 
+/** The slots of a save list: the game places its rows, so vn-core gives them no
+ * field to move or resize (cards have them). */
+export function isGamePlacedList(slots: VisualElementHit, elements: VisualElementInfo[]): boolean {
+  const element = elements.find((item) => item.id === slots.id);
+  return Boolean(element && element.id === "save.slots" && element.move_fields.length === 0);
+}
+
 /** The element that moves for a selected part that can't move by itself: a
  * quick menu button moves with its whole bar (QA M3). The part stays
  * selected; the overlay frames the parent so a click can select it. */
