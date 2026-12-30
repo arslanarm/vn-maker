@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-window-close-heard"
+description = "Enables the window_close_heard command without any pre-configured scope."
+commands.allow = ["window_close_heard"]
+
+[[permission]]
+identifier = "deny-window-close-heard"
+description = "Denies the window_close_heard command without any pre-configured scope."
+commands.deny = ["window_close_heard"]

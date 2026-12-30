@@ -66,6 +66,28 @@ export const tauriApi: EditorApi = {
   projectClose: () => invoke("project_close"),
   previewClose: () => invoke("preview_close"),
   windowRestarted: () => invoke("window_restarted"),
+  onWindowClose(mayClose) {
+    let stopped = false;
+    let watching = false;
+    const stop = listen<number>("window://close-requested", ({ payload }) => {
+      // At once: the editor closes without a page that does not answer.
+      void invoke("window_close_heard", { request: payload });
+      // An error must not keep the window open; the recovery copy stays.
+      void mayClose().catch(() => true).then((close) => (close ? invoke("editor_close") : undefined));
+    });
+    void stop.then((unlisten) => {
+      if (stopped) return unlisten();
+      watching = true;
+      return invoke("window_close_watch", { on: true });
+    });
+    return () => {
+      stopped = true;
+      if (!watching) return;
+      void invoke("window_close_watch", { on: false });
+      void stop.then((unlisten) => unlisten());
+    };
+  },
+  windowShow: () => invoke("window_show"),
   async assetsList() {
     const assets = await invoke<AssetEntry[]>("assets_list");
     observeAssets(assets);

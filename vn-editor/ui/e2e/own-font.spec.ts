@@ -182,3 +182,26 @@ test("the window speaks Russian", async ({ page }) => {
   await page.getByTestId("add-font-input").setInputFiles(font());
   await expect(window.getByTestId("add-font-missing")).toHaveText("Нужна лицензия: шрифт войдёт в игру, и её нужно приложить.");
 });
+
+test("closing the editor over the window asks about unsaved edits on top of it", async ({ page }) => {
+  await openDemo(page);
+  await page.evaluate(() => {
+    const editor = (window as any).__VN_EDITOR_STORE__.getState();
+    editor.renameScene(editor.sceneId, "Edited");
+  });
+  await (await linesMenu(page)).getByTestId("font-menu-add").click();
+  await page.getByTestId("add-font-input").setInputFiles(font());
+  await expect(page.getByTestId("add-font-file")).toHaveText("My Font.ttf");
+  await page.evaluate(() => { window.dispatchEvent(new Event("mock-window-close")); });
+  const question = page.getByTestId("confirm-dialog");
+  await expect(question.getByTestId("confirm-cancel")).toBeFocused();
+  await question.getByTestId("confirm-cancel").click();
+  await expect(question).toHaveCount(0);
+  // The font window is as it was, and still the only thing that takes keys.
+  await expect(page.getByTestId("add-font-file")).toHaveText("My Font.ttf");
+  await expect(page.locator(".shell")).toHaveAttribute("inert", "");
+  await expect(page.getByTestId("add-font-cancel")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("add-font")).toHaveCount(0);
+  await expect(page.locator(".shell")).not.toHaveAttribute("inert", "");
+});

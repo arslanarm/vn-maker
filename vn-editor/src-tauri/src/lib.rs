@@ -14,6 +14,7 @@ pub mod recovery;
 pub mod style_host;
 pub mod templates;
 pub mod tutorial;
+pub mod window_close;
 
 use commands::AppState;
 
@@ -80,6 +81,8 @@ pub fn run() {
         })
         .manage(AppState::default())
         .manage(page_crash::PageCrash::default())
+        .manage(window_close::WindowClose::default())
+        .on_window_event(window_close::on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::editor_info,
             commands::audio_preview_support,
@@ -98,6 +101,9 @@ pub fn run() {
             page_crash::window_restarted,
             page_crash::window_restart,
             page_crash::editor_close,
+            window_close::window_close_watch,
+            window_close::window_close_heard,
+            window_close::window_show,
             commands::assets_list,
             commands::assets_import,
             commands::font_file,

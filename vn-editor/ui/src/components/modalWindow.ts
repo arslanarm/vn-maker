@@ -49,12 +49,15 @@ export function useModalWindow({
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
-    const background = Array.from(document.querySelectorAll<HTMLElement>(".shell, .welcome"));
+    // What is inert already belongs to a window under this one ("Save?" can come
+    // over "Add your own font"), which gives it back itself.
+    const background = Array.from(document.querySelectorAll<HTMLElement>(".shell, .welcome, .add-font-modal"))
+      .filter((element) => !element.contains(panel.current) && !element.hasAttribute("inert"));
     background.forEach((element) => element.setAttribute("inert", ""));
     first.current?.focus();
     return () => {
       background.forEach((element) => element.removeAttribute("inert"));
       if (previous?.isConnected) previous.focus();
     };
-  }, [open, first]);
+  }, [open, first, panel]);
 }

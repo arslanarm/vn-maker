@@ -37,7 +37,7 @@ export function AddFontDialog() {
 
   if (!request) return null;
   return (
-    <div className="modal confirm-modal" role="presentation">
+    <div className="modal add-font-modal" role="presentation">
       <div ref={panel} className="panel confirm-dialog add-font" role="dialog" aria-modal="true" aria-labelledby="add-font-title" data-testid="add-font">
         <AddFontForm key={`${request.role} ${request.font ?? ""}`} request={request} cancel={cancel} />
       </div>
