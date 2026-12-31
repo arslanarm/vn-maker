@@ -1098,7 +1098,7 @@ function focusFirstControl(node: HTMLElement) {
 
 const ASSET_CREDITS_SWITCH = "extras.credits.asset_credits";
 
-/** Under "Show asset authors": the page is on but no file has a credit it lists. */
+/** Under "Show who made the files": the page is on but no file has a credit it lists. */
 function AssetCreditsEmptyNote({ theme, project, ru }: { theme: Theme; project: Project | null; ru: boolean }) {
   const on = getValueAtPath(theme, ASSET_CREDITS_SWITCH) === true;
   const projectJson = useMemo(() => JSON.stringify(project ?? null), [project]);

@@ -104,6 +104,10 @@ bottom gradient (`dialogue.adv.gradient`: `height`, `top_opacity`,
   mode `text_scale` scales only the dialogue text, not the speaker name/plate;
   text wraps inside the box and each page keeps at least two lines at every
   allowed scale (the default size slider 1.0/1.25/1.5).
+- With the `inline` quick menu the words never lie over its buttons. A page that
+  would reach the row stands right above it, or right below a row placed at the
+  top of the band. A longer line goes on to another page. A page that doesn't
+  reach the row stays at `position`.
 - `show_name`: draw the speaker name (character `name_color` when set, else
   `name_style.color`) using the `fonts.name` role.
 - `quote_open` / `quote_close` (default `«` / `»`): wrapped around spoken lines
@@ -453,8 +457,9 @@ seconds and go on. They stay still for players who turn on **Reduce motion**.
 
 #### Asset authors page
 
-Turn on **Show asset authors** (Показывать авторов файлов) under **Asset authors**
-(Авторы файлов) in the Credits inspector. A page follows your own credits pages:
+Turn on **Show who made the files** (Показывать, кто сделал
+файлы) under **File authors** (Авторы файлов) in the Credits
+inspector. A page follows your own credits pages:
 who made the pictures, sounds and fonts. It lists the files you marked in the
 **Library** as **CC BY**, **CC BY-SA**, **OFL** (fonts) or **Other**, grouped by
 licence. Each line is the author, the file's name as the Library shows it, and

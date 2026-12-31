@@ -413,6 +413,21 @@ impl DialogueGeometry {
     }
 }
 
+/// The buttons the quick menu shows, in their order.
+pub(crate) fn quick_buttons(theme: &Theme) -> Vec<&vn_core::theme::QuickButton> {
+    use vn_core::theme::QuickAction;
+    if !theme.quick_bar.enabled {
+        return Vec::new();
+    }
+    theme
+        .quick_bar
+        .buttons
+        .iter()
+        .filter(|b| b.show)
+        .filter(|b| !matches!(b.action, QuickAction::ShowHotspots | QuickAction::Hint))
+        .collect()
+}
+
 /// Quick-menu button rectangles for `count` visible buttons, clamped to the
 /// visible area and kept inside the dialogue box when positioned there.
 pub fn quick_menu_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Area> {
@@ -570,6 +585,9 @@ fn level(room: f32, most: f32, sum: impl Fn(f32) -> f32) -> f32 {
     low
 }
 
+/// How far letters like "p" hang below their baseline, in parts of the size.
+const LETTER_TAIL: f32 = 0.25;
+
 /// Padding inside the ADV bottom gradient band (theme units).
 pub const ADV_GRADIENT_PAD: f32 = 14.0;
 
@@ -588,6 +606,18 @@ pub struct AdvGeometry {
     pub text_size: u16,
     pub name_size: u16,
     pub indicator_rect: Area,
+    /// The quick menu's row where the words could meet it.
+    pub quick_row: Option<Area>,
+}
+
+/// The strip the quick menu's row stands in, when the theme has one.
+fn quick_row_strip(theme: &Theme, layout: &UiLayout) -> Option<Area> {
+    let rects = quick_menu_rects(theme, layout, quick_buttons(theme).len());
+    let (first, last) = (rects.first()?, rects.last()?);
+    Some(Area {
+        w: last.x + last.w - first.x,
+        ..*first
+    })
 }
 
 impl AdvGeometry {
@@ -623,7 +653,9 @@ impl AdvGeometry {
         let usable_h = (gradient_rect.h - pad * 2.0).max(line_height);
         let max_lines = (((usable_h - name_line_height) / line_height).floor() as usize).max(1);
         let anchor_y = area.y + area.h * adv.position.y as f32;
-        AdvGeometry {
+        let quick_row = quick_row_strip(theme, layout)
+            .filter(|row| row.x < inner_x + inner_w && row.x + row.w > inner_x);
+        let mut geometry = AdvGeometry {
             gradient_rect,
             inner_x,
             inner_w,
@@ -635,20 +667,68 @@ impl AdvGeometry {
             text_size,
             name_size,
             indicator_rect: adv_indicator_rect(theme, layout),
+            quick_row,
+        };
+        // A page has the lines that fit clear of the quick menu. Without room
+        // for a single one the words stay where the theme puts them.
+        if let Some(lines) = (1..=max_lines)
+            .rev()
+            .find(|lines| geometry.clear_top(*lines).is_some())
+        {
+            geometry.max_lines = lines;
         }
+        geometry
     }
 
-    /// Text block rectangle for a page with `lines` lines, centred on the
-    /// theme's position.y and clamped inside the gradient band.
-    pub fn block_for_lines(&self, lines: usize) -> Area {
-        let lines = lines.clamp(1, self.max_lines.max(1));
+    /// From the top of the block to the lowest letters of its last line.
+    fn words_height(&self, lines: usize) -> f32 {
+        self.name_line_height
+            + lines.saturating_sub(1) as f32 * self.line_height
+            + self.text_size as f32 * (1.0 + LETTER_TAIL)
+    }
+
+    /// Where a block of `lines` lines starts by the theme alone.
+    fn themed_top(&self, lines: usize) -> f32 {
         let h = self.name_line_height + lines as f32 * self.line_height;
         let min_top = self.gradient_rect.y + self.pad;
         let max_top = (self.gradient_rect.y + self.gradient_rect.h - self.pad - h).max(min_top);
-        let top = (self.anchor_y - h * 0.5).clamp(min_top, max_top);
+        (self.anchor_y - h * 0.5).clamp(min_top, max_top)
+    }
+
+    /// Where a block of `lines` lines starts so that its words are clear of the
+    /// quick menu: the theme's place when they don't meet there, else right
+    /// above the row, or right below one that stands high in the band. `None`
+    /// when they don't fit.
+    fn clear_top(&self, lines: usize) -> Option<f32> {
+        let top = self.themed_top(lines);
+        let Some(row) = self.quick_row else {
+            return Some(top);
+        };
+        let h = self.words_height(lines);
+        if top + h <= row.y + 0.01 || top >= row.y + row.h - 0.01 {
+            return Some(top);
+        }
+        let first = self.gradient_rect.y + self.pad;
+        let last = self.gradient_rect.y + self.gradient_rect.h - self.pad;
+        // All pages of a line go to the same side of the row.
+        let (top, room) = if row.y - first >= last - (row.y + row.h) {
+            (row.y - h, row.y - first)
+        } else {
+            (row.y + row.h, last - (row.y + row.h))
+        };
+        (h <= room + 0.01).then_some(top)
+    }
+
+    /// Text block rectangle for a page with `lines` lines, centred on the
+    /// theme's position.y, inside the gradient band and clear of the quick menu.
+    pub fn block_for_lines(&self, lines: usize) -> Area {
+        let lines = lines.clamp(1, self.max_lines.max(1));
+        let h = self.name_line_height + lines as f32 * self.line_height;
         Area {
             x: self.inner_x,
-            y: top,
+            y: self
+                .clear_top(lines)
+                .unwrap_or_else(|| self.themed_top(lines)),
             w: self.inner_w,
             h,
         }
@@ -1407,6 +1487,110 @@ mod theme_layout_tests {
         assert!(ind.x >= layout.area.x && ind.y >= layout.area.y);
         assert!(ind.x + ind.w <= layout.area.x + layout.area.w + 0.01);
         assert!(ind.y + ind.h <= layout.area.y + layout.area.h + 0.01);
+    }
+
+    /// The words of an ADV page (top, lowest letters) for every page length.
+    fn adv_words(geometry: &AdvGeometry) -> Vec<(f32, f32)> {
+        (1..=geometry.max_lines)
+            .map(|lines| {
+                let block = geometry.block_for_lines(lines);
+                let last =
+                    geometry.first_text_baseline(block) + (lines - 1) as f32 * geometry.line_height;
+                (block.y, last + geometry.text_size as f32 * LETTER_TAIL)
+            })
+            .collect()
+    }
+
+    fn adv_theme() -> Theme {
+        let mut theme = Theme::default();
+        theme.dialogue.mode = vn_core::theme::DialogueMode::Adv;
+        theme
+    }
+
+    #[test]
+    fn adv_words_stand_clear_of_the_quick_menu() {
+        use vn_core::theme::QuickPosition;
+        for position in [QuickPosition::BoxBottom, QuickPosition::ScreenBottom] {
+            let mut theme = adv_theme();
+            theme.quick_bar.position = position;
+            for (w, h) in [
+                (1280.0, 720.0),
+                (800.0, 600.0),
+                (1920.0, 1080.0),
+                (600.0, 900.0),
+            ] {
+                let layout = UiLayout::new(&theme, w, h);
+                let row = quick_row_strip(&theme, &layout).unwrap();
+                for scale in [1.0, 1.25, 1.5, 2.0] {
+                    for speaker in [true, false] {
+                        let geometry = AdvGeometry::new(&theme, &layout, speaker, scale);
+                        for (top, bottom) in adv_words(&geometry) {
+                            assert!(top >= geometry.gradient_rect.y + geometry.pad - 0.02);
+                            assert!(
+                                bottom <= row.y + 0.02,
+                                "{position:?} {w}x{h} x{scale}: {bottom} meets {}",
+                                row.y
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn adv_words_that_meet_no_quick_menu_stay_where_they_were() {
+        let mut theme = adv_theme();
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let with_row = AdvGeometry::new(&theme, &layout, true, 1.0);
+        let short = AdvGeometry::new(&theme, &layout, false, 1.0);
+        theme.quick_bar.mode = QuickMode::Drawer;
+        let free = AdvGeometry::new(&theme, &layout, true, 1.0);
+        let free_short = AdvGeometry::new(&theme, &layout, false, 1.0);
+        assert!(free.quick_row.is_none());
+        // As many lines as the band holds, each page centred on the theme's place.
+        assert_eq!((free.max_lines, with_row.max_lines), (6, 4));
+        let block = free.block_for_lines(3);
+        assert!((block.y + block.h * 0.5 - free.anchor_y).abs() < 0.01);
+        // A line that reaches no button has not moved.
+        assert_eq!(short.block_for_lines(1), free_short.block_for_lines(1));
+        // One that does has only gone up.
+        let (was, now) = (free.block_for_lines(3), with_row.block_for_lines(3));
+        assert!(now.y < was.y);
+        assert_eq!((now.x, now.w, now.h), (was.x, was.w, was.h));
+
+        theme.quick_bar.mode = QuickMode::Inline;
+        for button in &mut theme.quick_bar.buttons {
+            button.show = false;
+        }
+        assert_eq!(AdvGeometry::new(&theme, &layout, true, 1.0), free);
+    }
+
+    #[test]
+    fn adv_words_go_below_a_quick_menu_at_the_top_of_the_band_and_stay_without_room() {
+        use vn_core::theme::Positioning;
+        let mut theme = adv_theme();
+        theme.dialogue.adv.position.y = 0.72;
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        theme.quick_bar.positioning = Some(Positioning {
+            anchor: DecorationAnchor::TopCenter,
+            offset: vn_core::theme::Point { x: 0.0, y: 490.0 },
+        });
+        let row = quick_row_strip(&theme, &layout).unwrap();
+        let geometry = AdvGeometry::new(&theme, &layout, true, 1.0);
+        assert!(geometry.gradient_rect.y < row.y);
+        for (top, _) in adv_words(&geometry) {
+            assert!(top >= row.y + row.h - 0.02, "{top} meets {row:?}");
+        }
+
+        // A band no higher than the row: nothing fits, nothing moves.
+        theme.quick_bar.positioning = None;
+        theme.dialogue.adv.gradient.height = 100.0;
+        let crowded = AdvGeometry::new(&theme, &layout, true, 1.0);
+        theme.quick_bar.mode = QuickMode::Drawer;
+        let free = AdvGeometry::new(&theme, &layout, true, 1.0);
+        assert_eq!(crowded.max_lines, free.max_lines);
+        assert_eq!(crowded.block_for_lines(1), free.block_for_lines(1));
     }
 
     #[test]

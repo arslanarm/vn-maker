@@ -37,8 +37,8 @@ use crate::fullscreen::{self, FullscreenPlatform, FullscreenScreen};
 use crate::ingame::{self, DrawerState, QuickContext, StoryMode};
 use crate::jukebox::{self, JukeboxMusicSession, JukeboxState, MusicSnapshot};
 use crate::layout::{
-    dialogue_name_geometry, dialogue_name_max_text_w, fit_dialogue_name, AdvGeometry, Area,
-    DialogueGeometry, NameMetrics, UiLayout, BOX_MARGIN,
+    dialogue_name_geometry, dialogue_name_max_text_w, fit_dialogue_name, quick_buttons,
+    AdvGeometry, Area, DialogueGeometry, NameMetrics, UiLayout, BOX_MARGIN,
 };
 use crate::screenshot::{self, ScreenshotFlow};
 use crate::slot_list::{fit_list, MenuRoom, SlotInput};
@@ -15148,19 +15148,6 @@ fn draw_settings(
 // Quick menu
 // ---------------------------------------------------------------------------
 
-pub(crate) fn quick_buttons(theme: &Theme) -> Vec<&QuickButton> {
-    if !theme.quick_bar.enabled {
-        return Vec::new();
-    }
-    theme
-        .quick_bar
-        .buttons
-        .iter()
-        .filter(|b| b.show)
-        .filter(|b| !matches!(b.action, QuickAction::ShowHotspots | QuickAction::Hint))
-        .collect()
-}
-
 fn quick_action_intent(action: QuickAction) -> Intent {
     match action {
         QuickAction::Back => Intent::Rollback,
@@ -21057,6 +21044,52 @@ mod tests {
             "new page {new_start} must start at or before old page start {prev_start}"
         );
     }
+
+    #[test]
+    fn a_long_adv_line_on_more_pages_above_the_quick_menu_loses_no_letter() {
+        use crate::rich_layout::{layout, paginate_preserving, RevealAnchor};
+        let mut theme = Theme::default();
+        theme.dialogue.mode = DialogueMode::Adv;
+        let screen = UiLayout::new(&theme, 1280.0, 720.0);
+        let text = "A long line of a game made before the words kept clear. ".repeat(14);
+        let total = vn_core::rich::plain_text(&text).chars().count();
+        let lines = |theme: &Theme| {
+            let (width, max_lines, size) = dialogue_metrics(theme, &screen, true, 1.0);
+            let laid = layout(&text, 1.0, size as f32, width, |_, _, px| px * 0.55);
+            (laid.lines, max_lines)
+        };
+        let (above, few) = lines(&theme);
+        theme.quick_bar.mode = QuickMode::Drawer;
+        let (free, many) = lines(&theme);
+        assert!(few < many);
+        // A save has no page number: the line opens on its first page, whatever
+        // page it was saved on, and the pages go on without a gap.
+        let opened = paginate_preserving(above.clone(), few, total, None);
+        let before = paginate_preserving(free, many, total, None);
+        assert!(opened.pages.len() > before.pages.len());
+        assert_eq!((opened.page, opened.starts[0]), (0, 0));
+        assert_eq!(opened.ends.last(), Some(&total));
+        for page in 1..opened.pages.len() {
+            assert_eq!(opened.starts[page], opened.ends[page - 1]);
+            assert!(opened.pages[page].len() <= few);
+        }
+        // The reader stays at the words they are on when the pages change.
+        for page in 0..before.pages.len() {
+            let now = paginate_preserving(
+                above.clone(),
+                few,
+                total,
+                Some(RevealAnchor {
+                    revealed: before.ends[page] as f32,
+                    page_start: before.starts[page],
+                    page_end: before.ends[page],
+                }),
+            );
+            assert!(now.starts[now.page] <= before.starts[page]);
+            assert!(before.starts[page] < now.ends[now.page]);
+        }
+    }
+
     #[test]
     fn outline_offsets_cover_thick_outlines_with_inner_rings() {
         assert!(outline_offsets(0.0, 2.0).is_empty());

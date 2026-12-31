@@ -245,6 +245,34 @@ pub fn group_label(theme: &Theme, key: &str) -> String {
     tab_label(theme, key)
 }
 
+/// The groups of a tab as they are shown. Without the voice volume the
+/// built-in sound tab has "Mute all" alone in its second column, under a second
+/// "Volume" title: the switch then goes below the volumes. Only where `fits`
+/// says that the first column keeps the height of its rows with that many more
+/// (rows before, rows after), and never in a layout the artist changed. A style
+/// writes the built-in layout out, so an equal one counts as built-in.
+fn with_lone_switch_joined<'a>(
+    theme: &Theme,
+    groups: &'a [OptionGroup],
+    fits: impl Fn(usize, usize) -> bool,
+) -> std::borrow::Cow<'a, [OptionGroup]> {
+    let built_in = OptionsLayout::built_in().groups;
+    let untouched = match &theme.options {
+        Some(options) if !options.tabs.items.is_empty() => options.groups == built_in,
+        _ => true,
+    };
+    if let (true, [volumes, switches]) = (untouched, groups) {
+        let before = shown_settings(theme, volumes).count();
+        let alone: Vec<_> = shown_settings(theme, switches).map(|def| def.id).collect();
+        if volumes.tab == "sound" && alone == ["volume.mute_all"] && fits(before, before + 1) {
+            let mut joined = volumes.clone();
+            joined.items.push("volume.mute_all".into());
+            return vec![joined].into();
+        }
+    }
+    groups.into()
+}
+
 /// One geometry for tabs, groups, rows and the Back button.
 pub fn options_geometry(theme: &Theme, layout: &UiLayout, active_tab: usize) -> OptionsGeometry {
     let (tabs, spec, _) = resolve_layout(theme);
@@ -304,28 +332,31 @@ pub fn options_geometry(theme: &Theme, layout: &UiLayout, active_tab: usize) -> 
     let mut groups_out = Vec::new();
     if !tabs.is_empty() {
         let tab = &tabs[active_tab.min(tabs.len() - 1)];
+        let title_size = layout.font_size(16.0);
+        let title_h = title_size as f32 * 1.2 + layout.h(4.0);
+        let row_gap = layout.h(6.0);
+        // Rows of one column are as high as the room lets them, up to a limit.
+        let row_height = |titles: usize, items: usize| {
+            if items == 0 {
+                return 0.0;
+            }
+            let avail =
+                (rows_bottom - top - titles as f32 * title_h - titles as f32 * layout.h(8.0))
+                    .max(1.0);
+            ((avail - (items - 1) as f32 * row_gap) / items as f32).min(layout.h(52.0))
+        };
+        let groups = with_lone_switch_joined(theme, &tab.groups, |before, after| {
+            row_height(1, before) == row_height(1, after)
+        });
         for column in 0..cols as u32 {
             let mut y = top;
-            let gs: Vec<&OptionGroup> = tab
-                .groups
+            let gs: Vec<&OptionGroup> = groups
                 .iter()
                 .filter(|g| g.column == column && group_shown(theme, g))
                 .collect();
             // Count rows in this column to fit row height.
             let items: usize = gs.iter().map(|g| shown_settings(theme, g).count()).sum();
-            let titles = gs.len();
-            let title_size = layout.font_size(16.0);
-            let title_h = title_size as f32 * 1.2 + layout.h(4.0);
-            let avail =
-                (rows_bottom - top - titles as f32 * title_h - gs.len() as f32 * layout.h(8.0))
-                    .max(1.0);
-            let row_gap = layout.h(6.0);
-            let row_h = if items == 0 {
-                0.0
-            } else {
-                ((avail - (items.saturating_sub(1)) as f32 * row_gap) / items as f32)
-                    .min(layout.h(52.0))
-            };
+            let row_h = row_height(gs.len(), items);
             for g in gs {
                 let x = col_x + column as f32 * (col_w + col_gap);
                 let title_baseline = y + title_size as f32 * 0.9;
@@ -536,6 +567,65 @@ mod tests {
             );
             assert_eq!(heads(2), [(words.group_volume.clone(), 0, 4)]);
         }
+    }
+
+    #[test]
+    fn a_lone_mute_switch_goes_below_the_volumes_of_an_untouched_layout() {
+        let mut styled = OptionsLayout::built_in();
+        styled.tabs.base.style.text.color = "#123456".into();
+        let sound = |theme: &Theme, w: f32, h: f32| options_geometry(theme, &layout(w, h), 2);
+        let ids = |geometry: &OptionsGeometry| -> Vec<Vec<&'static str>> {
+            let rows = |g: &GroupGeometry| g.rows.iter().map(|r| r.setting.id).collect();
+            geometry.groups.iter().map(rows).collect()
+        };
+        for options in [None, Some(styled)] {
+            let mut theme = theme_with(options);
+            let quiet = theme.clone();
+            theme.dialogue.typewriter_sound = typing_sound();
+            for (w, h) in [
+                (1280.0, 720.0),
+                (800.0, 600.0),
+                (1920.0, 1080.0),
+                (360.0, 640.0),
+            ] {
+                // With the voice volume everything is where it was.
+                let whole = sound(&theme, w, h);
+                assert_eq!(whole.groups.len(), 2);
+                let joined = sound(&quiet, w, h);
+                assert_eq!(
+                    ids(&joined),
+                    [[
+                        "volume.master",
+                        "volume.music",
+                        "volume.sound",
+                        "volume.mute_all"
+                    ]]
+                );
+                // The volumes have not moved, and the switch is clear of Back.
+                assert_eq!(joined.groups[0].rows[..3], whole.groups[0].rows[..]);
+                let switch = joined.groups[0].rows[3].rect;
+                assert!(switch.y + switch.h <= joined.back.y);
+                assert_eq!(focus_rows(&joined)[..3], focus_rows(&whole)[..3]);
+                assert_eq!(focus_rows(&joined)[3], 8);
+            }
+        }
+    }
+
+    #[test]
+    fn a_mute_switch_stays_in_its_column_when_the_artist_put_it_there_or_rows_would_shrink() {
+        let mut own = OptionsLayout::built_in();
+        let last = own.groups.len() - 1;
+        own.groups[last].title_key = "Quiet".into();
+        let geometry = options_geometry(&theme_with(Some(own)), &layout(1280.0, 720.0), 2);
+        assert_eq!(geometry.groups.len(), 2);
+
+        // A heading this high leaves no room for a fourth row of the same height.
+        let mut theme = theme_with(None);
+        theme.menus.heading.size = 200.0;
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let geometry = options_geometry(&theme, &layout, 2);
+        assert_eq!(geometry.groups.len(), 2);
+        assert_eq!(geometry.groups[1].rows[0].setting.id, "volume.mute_all");
     }
 
     fn layout(w: f32, h: f32) -> UiLayout {
