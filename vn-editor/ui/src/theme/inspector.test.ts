@@ -178,6 +178,11 @@ describe("settings inspector", () => {
     }
   });
 
+  it("of settings with one name the selected element's comes first, a row of four sides too", () => {
+    for (const [query, ru] of [["Поля внутри", true], ["Space inside", false]] as const)
+      expect(searchSettings(query, ru, "game.dialogue.box")[0].path, query).toMatch(/^dialogue\.box\.padding/);
+  });
+
   it("materializes list wildcards for editing", () => {
     const theme = themeForEditing(null) as Theme;
     expect(materializePath("fonts.player_choices[].id", theme)).toBe("fonts.player_choices[0].id");
