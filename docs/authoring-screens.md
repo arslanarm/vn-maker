@@ -397,7 +397,7 @@ answers (**Screens → Choice**, or drag them) is counted within that free part.
   answers have the whole screen. The words never get smaller for the sake of the
   box, also with a large **Text scale**. At 1280×720 a box at the bottom leaves
   room for six short answers, or five of two rows.
-- Of a line longer than the box, its last page stays.
+- Of a line longer than the box, its last rows stay, as many as the box holds.
 - There is no box when no line comes before the choice in the same scene (the
   choice is the first thing there, or another choice or hotspots stand in
   between), and when that line is a caption.

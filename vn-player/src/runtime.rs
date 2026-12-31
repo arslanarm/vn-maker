@@ -1866,8 +1866,7 @@ impl Question {
             text_size,
             0.0,
         );
-        // Of a line longer than the box the end stays, where the question is.
-        dialogue.page = dialogue.pages.len().saturating_sub(1);
+        dialogue.keep_last_rows(max_lines);
         dialogue.waits = false;
         Question { key, dialogue }
     }
@@ -7720,6 +7719,16 @@ impl Dialogue {
 
     fn page_fully_revealed(&self) -> bool {
         self.typing.revealed >= self.page_end() as f32
+    }
+
+    /// Of a line longer than the box, its last rows stay on show as one page.
+    fn keep_last_rows(&mut self, max_lines: usize) {
+        let rows = crate::rich_layout::last_rows(std::mem::take(&mut self.pages), max_lines);
+        let first = rows.iter().flat_map(|row| &row.glyphs).next();
+        self.starts = vec![first.map_or(0, |glyph| glyph.char_index)];
+        self.ends = vec![self.typing.total_chars];
+        self.pages = vec![rows];
+        self.page = 0;
     }
 
     fn reveal_all(&mut self) {

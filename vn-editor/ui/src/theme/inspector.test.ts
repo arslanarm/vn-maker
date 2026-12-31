@@ -81,6 +81,15 @@ describe("credits that scroll by themselves", () => {
   });
 });
 
+describe("the place of the answers", () => {
+  it("is found in all settings, also when it is not in the short list", () => {
+    for (const [query, ru] of [["положение", true], ["position", false]] as const) {
+      const paths = searchSettings(query, ru).map((item) => item.path);
+      expect(paths, query).toEqual(expect.arrayContaining(["choices.position.x", "choices.position.y"]));
+    }
+  });
+});
+
 describe("hotspots and captions are found by their old names too", () => {
   const found = (query: string) => searchSettings(query, true).map((item) => item.path);
   it("finds hotspots by «активные зоны», «точки», «горячие зоны» and «хотспот»", () => {
