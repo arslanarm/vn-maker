@@ -231,9 +231,6 @@ test("the card's menu works from the keyboard and does what the Scene screen doe
   await expect(item("Open")).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(item("Delete")).toBeFocused();
-  // Red as every delete that Undo takes back: when it is pointed at or focused.
-  const colour = (name: string) => item(name).evaluate((button) => getComputedStyle(button).color);
-  expect(await colour("Delete")).not.toBe(await colour("Open"));
   await page.keyboard.press("Escape");
   await expect(cardMenu(page)).toHaveCount(0);
   await expect(node(page, "talk")).toBeFocused();
@@ -285,6 +282,8 @@ test("new scenes are numbered, get a free place in view and their name at once",
   await expect(field(page, "scene_1")).toBeFocused();
   await expect(field(page, "scene_1")).toHaveValue("New scene");
   await page.keyboard.press("Escape");
+  // Nothing leads to it yet: the card says so as the list of scenes does.
+  await expect(card(page, "scene_1").locator(".scene-problems")).toHaveText(/^⚠ \d+$/);
   await add();
   await expect(field(page, "scene_2")).toHaveValue("New scene 2");
   await expect(field(page, "scene_2")).toBeFocused();

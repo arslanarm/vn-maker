@@ -174,8 +174,12 @@ function SceneNodeView({ data, selected }: NodeProps<SceneNode>) {
       </div>
       <div className="graph-node-badges">
         {data.start && <span className="badge">{t("shell.start")}</span>}
-        {data.errors > 0 && <span className="badge error" title={tp("scene.problemCount", data.errors + data.warnings)}>{data.errors}</span>}
-        {data.warnings > 0 && <span className="badge warn" title={tp("scene.problemCount", data.errors + data.warnings)}>{data.warnings}</span>}
+        {/* As in the list of scenes: a bare number read as the scene's own (#epdah6ze). */}
+        {data.errors + data.warnings > 0 && (
+          <span className={`badge scene-problems ${data.errors > 0 ? "of-error" : "of-warning"}`} title={tp("scene.problemCount", data.errors + data.warnings)}>
+            <span aria-hidden="true">⚠ </span>{data.errors + data.warnings}
+          </span>
+        )}
       </div>
       <Handle
         type="source"
