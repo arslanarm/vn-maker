@@ -105,6 +105,31 @@ test("a menu left open stays, also past the wait for a second press", async ({ p
   await expect(cardMenu(page).getByRole("menuitem")).toHaveText(["Open", "Rename", "Make it the start", "Delete"]);
 });
 
+test("a menu opened while the Map still moves by itself stays, and the Map stops under it", async ({ page }) => {
+  // One frame apart: "Show all" moves for 200 ms, also to where the Map already is.
+  const open = (zoomFirst: boolean) => page.evaluate(async (zoom) => {
+    const frame = () => new Promise((done) => { requestAnimationFrame(done); });
+    const press = (selector: string) => document.querySelector<HTMLElement>(selector)!.click();
+    if (zoom) press(".graph-controls button");
+    await frame();
+    [...document.querySelectorAll<HTMLElement>(".map-toolbar button")].find((item) => item.textContent === "Show all")!.click();
+    await frame();
+    await frame();
+    const card = document.querySelector('[data-testid="scene-node-hallway"]')!;
+    const box = card.getBoundingClientRect();
+    card.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: box.x + 20, clientY: box.y + 20 }));
+    return getComputedStyle(document.querySelector(".react-flow__viewport")!).transform;
+  }, zoomFirst);
+  for (const zoomFirst of [false, true]) {
+    const stopped = await open(zoomFirst);
+    await pastTheWait(page);
+    await expect(cardMenu(page)).toBeVisible();
+    expect(await mapTransform(page)).toBe(stopped);
+    await page.keyboard.press("Escape");
+    await expect(cardMenu(page)).toHaveCount(0);
+  }
+});
+
 test("clicks on cards and on empty space never move a Map that shows them", async ({ page }) => {
   // Small enough for every card to be clear of the panel.
   await page.getByRole("button", { name: "Show all" }).click();

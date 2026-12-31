@@ -898,12 +898,19 @@ function GraphCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sceneId]);
 
+  /** The Map's own move ends here: its last steps would close the menu again,
+   * also a move to where the Map already is ("Show all" twice). */
+  const openMenu = (next: NonNullable<typeof menu>) => {
+    const instance = flow.current;
+    if (instance) void instance.setViewport(instance.getViewport());
+    setMenu(next);
+  };
   const openCardMenu = (id: string, pointer?: { x: number; y: number }) => {
     if (id.startsWith("missing:")) return;
     const opener = cardElement(id);
     const box = opener?.getBoundingClientRect();
     selectScene(id);
-    setMenu({ kind: "card", id, at: { x: pointer?.x || (box?.left ?? 0) + 8, y: pointer?.y || (box?.top ?? 0) + 8, opener } });
+    openMenu({ kind: "card", id, at: { x: pointer?.x || (box?.left ?? 0) + 8, y: pointer?.y || (box?.top ?? 0) + 8, opener } });
   };
   const closeMenu = () => setMenu(null);
   const newScene = () => {
@@ -964,7 +971,7 @@ function GraphCanvas({
       mutateProject(() => keepPlaces(result.project));
       setConnectNotice(null);
     } else if (result.status === "menu") {
-      setMenu({
+      openMenu({
         kind: "connect",
         source,
         target,
