@@ -79,6 +79,10 @@ for (const locale of ["en", "ru"] as const) {
     await expect(hint).toHaveCount(0);
     for (const key of ["a", "Space", "Backspace", "Delete"]) await page.keyboard.press(key);
     await expect(hint).toHaveText(TEXT[locale].hint);
+    // The tag that names the box stays readable under it.
+    const tag = (await page.locator(".stage-outline.selected .stage-tag").boundingBox())!;
+    const shown = (await hint.boundingBox())!;
+    expect(shown.y + shown.height).toBeLessThanOrEqual(tag.y);
     expect(await store(page)).toEqual(before);
     expect(await page.evaluate(() => Boolean(document.activeElement?.closest(".v2-panel")))).toBe(false);
     // It goes by itself, and comes back with the next letter; Esc ends both.
