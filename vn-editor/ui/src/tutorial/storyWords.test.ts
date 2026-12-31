@@ -21,8 +21,10 @@ describe("the tutorial story names editor buttons as the editor does", () => {
       const texts = (scene: string) => story(lang, scene).steps.map((step) => step.text ?? "").join("\n");
       expect(texts("workshop")).toContain(lang === "ru" ? "«Карту»" : t("shell.tab.map"));
       expect(texts("finale")).toContain(lang === "ru" ? `«${t("export.targetLabel.web")}»` : t("export.targetLabel.web"));
+      expect(texts("finale").toLowerCase()).toContain(t("tutorial.step.export_web").toLowerCase());
+      expect(t("tutorial.step.export_web")).not.toMatch(/веб|web/i);
       for (const scene of ["welcome", "workshop", "gallery", "finale"]) {
-        expect(texts(scene)).not.toMatch(/граф|«Веб»|Настроить|Правка на превью|наведи|graph|Configure|Edit on preview|choose Web|point at/);
+        expect(texts(scene)).not.toMatch(/граф|«Веб»|Настроить|Правка на превью|наведи|graph|Configure|Edit on preview|choose Web|web build|веб-сборк|point at/);
       }
     });
     it(`${lang}: the scenes lesson says the strip's button`, () => {
