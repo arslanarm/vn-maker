@@ -3621,8 +3621,8 @@ pub struct HintStrings {
     pub settings: String,
     pub end: String,
     /// Shown for a moment when the player confirms a choice with no answer
-    /// highlighted. The default has no words, for games of any language made
-    /// before it.
+    /// highlighted. The default is `↑ ↓ · Enter`: keys only, so that a game made
+    /// before the field shows it in any language.
     pub choice: String,
 }
 
