@@ -9,7 +9,7 @@ time; it changes the editor only, never your story.
 
 | Part | What it is for |
 | --- | --- |
-| **Top bar** | The story's name with the project menu, the list of scenes, **Help** (Справка), the language, **Undo** (Отменить), **Redo** (Повторить), **Save** (Сохранить), **Play from here** (Играть отсюда) and **Export** (Экспорт). |
+| **Top bar** | The story's name with the project menu, the list of scenes (in the order they were made), **Help** (Справка), the language, **Undo** (Отменить), **Redo** (Повторить), **Save** (Сохранить), **Play from here** (Играть отсюда) and **Export** (Экспорт). |
 | **Rail** (left edge) | Six places: **Scenes** (Сцены), **Map** (Карта), **Screens** (Экраны), **Library** (Библиотека) and **Project** (Проект), and at the bottom **Problems** (Проблемы) with the number of problems next to it. |
 | **Stage** (centre) | The picture of your game, drawn by the same player that runs the exported game. |
 | **Strip** (under the stage) | The moments of the scene in **Scenes**, or the list of game screens in **Screens**. |
@@ -287,6 +287,10 @@ pause works; it goes at the cursor. You never see tags such as `{b}`: only the
 formatting. The same settings are in the panel under **Selected words**
 (Выделенные слова). When you are not typing on the stage, the panel changes the
 whole line (**The whole line** / Вся реплика).
+
+A colour can also be typed as a code, for example `#FBE8D0`: click the code beside
+the swatch. **Usual** (Обычный) there means the letters have the colour of the
+game's look.
 
 Click the name plate to choose who says the line, or **Narrator**
 (Рассказчик) for no one. A line of narration has no name plate, so
@@ -580,7 +584,9 @@ The map shows every scene as a card and every way from one scene to another as
 an arrow. It reads from left to right. Amber dashed arrows lead back to an
 earlier scene. An arrow is named after the answer or zone it belongs to; the
 others say **Jump** (Переход) or **Otherwise** (Иначе), for when no condition
-fits. Click a name to select the scene the arrow leads to.
+fits. A name stands on its arrow. A long one is cut; hold the pointer over it
+or over the arrow to read it whole and to see which arrow it is. Click a name to
+select the scene the arrow leads to.
 
 | To do this | Do this |
 | --- | --- |
@@ -751,7 +757,8 @@ makes the ID from the name; you can change both later in **Project**.
 
 A **Remember something** step with no variable chosen yet doesn't stop the
 preview, which goes past it. **Problems** (Проблемы) lists it, and the game
-can't be exported until you choose one.
+can't be exported until you choose one. A new **Jump to scene** (Переход к
+сцене) is the same: it goes nowhere until you choose its scene.
 
 A new project starts with the game's own words (menus, headings, hints, the
 first scene «Начало») in the editor's language, so a project made in Russian

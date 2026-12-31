@@ -1,3 +1,4 @@
+import { expressionLabel } from "../scene/expressionLabel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sceneOptionLabel } from "../project/references";
 import { askConfirm } from "../confirm";
@@ -23,7 +24,7 @@ import { useTransitionInherited } from "../scene/useTransitionInherited";
 import { StepPreview } from "./StepPreview";
 import { StagePanel } from "../visual/StagePanel";
 import { LineForm, type LineStepData } from "../visual/LineForm";
-import { sceneStoryOrder } from "../scene/storyOrder";
+import { sceneListOrder } from "../scene/sceneListOrder";
 import { StagePortal, useSceneStepIndex } from "../v2/stage";
 import { firstMomentStep } from "../scene/moments";
 import { NumberField } from "../v2/controls";
@@ -79,7 +80,7 @@ export function SceneEditor() {
   const scenes = useMemo(
     () =>
       snapshot
-        ? sceneStoryOrder(snapshot.project)
+        ? sceneListOrder(snapshot.project)
             .map((id) => snapshot.project.scenes[id])
             .filter(Boolean)
         : [],
@@ -218,7 +219,7 @@ export function SceneEditor() {
                     {item.id === snapshot.project.meta.start_scene && (
                       <span className="badge">{t("shell.start")}</span>
                     )}
-                    {warnings > 0 && <span className="badge warn">{warnings}</span>}
+                    {warnings > 0 && <span className="badge warn" title={tp("scene.problemCount", warnings)}>{warnings}</span>}
                   </span>
                 </button>
               </li>
@@ -647,6 +648,7 @@ export function StepForm({ project, scene, step, assets, theme, onChange, fieldP
               onChange={(to) => update({ to })}
             />
           </label>
+          {step.to === "" && <p className="stage-format-hint" data-testid="jump-scene-hint">{t("scene.sceneUnset")}</p>}
           <label className="checkbox">
             <input
               type="checkbox"
@@ -1168,7 +1170,7 @@ function ExpressionField({
             ?
           </span>
         )}
-        <strong>{value || t("scene.noneExpression")}</strong>
+        <strong>{value ? expressionLabel(value) : t("scene.noneExpression")}</strong>
       </div>
       <div className="expression-picker-options">
         {expressions.map(([name, path]) => (
@@ -1177,11 +1179,11 @@ function ExpressionField({
             type="button"
             className={name === value ? "active" : undefined}
             aria-pressed={name === value}
-            aria-label={t("scene.expression") + ` ${name}`}
+            aria-label={t("scene.expression") + ` ${expressionLabel(name)}`}
             onClick={() => onChange(name)}
           >
             <AssetThumb asset={{ path, kind: "image", bytes: 0 }} />
-            <span>{name}</span>
+            <span>{expressionLabel(name)}</span>
           </button>
         ))}
         {expressions.length === 0 && <span className="muted">{t("scene.noExpressions")}</span>}
@@ -1198,6 +1200,7 @@ function AssetField({
   field,
   onChange,
   allowEmpty = false,
+  emptyLabel,
 }: {
   label: string;
   kind: AssetEntry["kind"];
@@ -1216,6 +1219,7 @@ function AssetField({
       value={value || null}
       field={field}
       allowEmpty={allowEmpty}
+      emptyLabel={emptyLabel}
       onChange={(path) => onChange(path ?? "")}
     />
   );
@@ -1288,9 +1292,11 @@ function SceneSelect({
   return (
     <select
       data-issue-field={field}
+      className={value === "" ? "unfilled" : undefined}
       value={value}
       onChange={(event) => onChange(event.target.value)}
     >
+      {value === "" && <option value="">{t("scene.pickScene")}</option>}
       {scenes.map((scene) => (
         <option key={scene.id} value={scene.id}>
           {sceneOptionLabel(scene, scenes)}

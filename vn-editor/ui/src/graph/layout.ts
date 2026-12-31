@@ -15,6 +15,9 @@ export interface LayoutEdge {
 /// (`.graph-node` is sized from these numbers).
 export const SCENE_NODE_SIZE = { width: 220, height: 180 } as const;
 
+/// Room between two cards for the name of the arrow (`.graph-edge-label`).
+const COLUMN_GAP = 210;
+
 /// A scene at the format default `(0, 0)` has never been placed by hand: it is
 /// laid out automatically. Any other position is the artist's choice.
 export function isUnplaced(position: GraphPosition): boolean {
@@ -56,7 +59,7 @@ export function layoutPositions(
   const graph = new dagre.graphlib.Graph({ multigraph: true });
   graph.setGraph({
     rankdir: "LR",
-    ranksep: 160,
+    ranksep: COLUMN_GAP,
     nodesep: 56,
     marginx: 24,
     marginy: 24,
@@ -78,7 +81,7 @@ export function layoutPositions(
   if (ordered.length > 6) {
     // Long story chains wrap into readable rows instead of one tiny strip.
     const columns = 5;
-    const gapX = 160;
+    const gapX = COLUMN_GAP;
     const gapY = 72;
     ordered.forEach((id, index) => {
       const row = Math.floor(index / columns);

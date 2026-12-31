@@ -26,8 +26,8 @@ test("adds a blur/dim scene effect and an image insert and shows them in the set
   await panel(page).locator('input[data-issue-field="insert"]').fill("mug");
   await panel(page).getByRole("button", { name: "Choose Insert image" }).click();
   const dialog = page.getByRole("dialog", { name: "Choose image" });
-  await dialog.getByLabel("Search assets").fill("bg_hallway");
-  await dialog.getByRole("option", { name: /bg_hallway\.png/ }).dblclick();
+  await dialog.getByLabel("Search files").fill("bg_hallway");
+  await dialog.getByRole("option", { name: /bg_hallway/ }).dblclick();
   await expect(dialog).toBeHidden();
   await expect.poll(() => page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
@@ -37,7 +37,7 @@ test("adds a blur/dim scene effect and an image insert and shows them in the set
   // The settled preview still has the effect and now shows the insert above the background.
   const insert = player.locator('#still-inserts [data-insert="mug"]');
   await expect(insert).toBeVisible({ timeout: 15_000 });
-  await expect(insert.locator("img")).toHaveAttribute("src", /bg_hallway\.png/);
+  await expect(insert.locator("img")).toHaveAttribute("src", /bg_hallway/);
   await expect(bg).toHaveAttribute("data-blur", "12");
 
   // Insert style selector lists theme styles.
@@ -60,7 +60,7 @@ test("adds a blur/dim scene effect and an image insert and shows them in the set
       return steps.find((item) => item.type === "insert_show")?.transition ?? null;
     });
   await expect.poll(transitionOf).toEqual({ kind: "fade" });
-  const duration = transitionEditor.getByLabel("Transition duration (ms)");
+  const duration = transitionEditor.getByLabel("How long it takes, ms");
   await expect(duration).toHaveValue("");
   await expect(duration).toHaveAttribute("placeholder", "0");
   await expect(transitionEditor.getByTestId("transition-inherited")).toContainText("0 ms");

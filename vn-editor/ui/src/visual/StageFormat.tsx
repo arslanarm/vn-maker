@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "../i18n";
+import { useEditor } from "../store";
+import { getPath, themeForEditing, type Theme } from "../theme/defaults";
 import { ControlRow, Segments, SliderNumber, Swatch } from "../v2/controls";
 import {
   applyStyle,
@@ -89,10 +91,13 @@ export function FormatControls({ state, edit, wait, words, variant, context = "l
       ))}
     </span>
   );
-  const colorValue = typeof state.color === "string" && /^#[0-9a-f]{6}$/i.test(state.color) ? state.color : "#ffffff";
+  const ownColor = typeof state.color === "string" && /^#[0-9a-f]{6}$/i.test(state.color) ? state.color : null;
+  // Without a colour of their own the letters have the look's.
+  const usualColor = useEditor((editor) => getPath(themeForEditing((editor.snapshot?.theme as Theme | null) ?? null), context === "answer" ? "choices.button.text.color" : "dialogue.text.color") as string | undefined);
   const color = (
     <Swatch
-      value={colorValue}
+      value={ownColor ?? usualColor ?? "#ffffff"}
+      usual={ownColor ? undefined : state.color === "mixed" ? "—" : t("stage.format.colorUsual")}
       label={t("stage.format.color")}
       disabled={off}
       hideValue={variant === "bar"}

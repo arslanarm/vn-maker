@@ -365,7 +365,7 @@ for (const lang of ["en", "ru"] as const) {
     const tile = shelf.getByTestId("shelf-tile").first();
     await expect(tile).toHaveAttribute("title", (await tile.locator("span").last().textContent())!);
     await shelf.getByRole("button", { name: text.create }).click();
-    const picture = page.getByRole("dialog").locator(".asset-picker-tile", { hasText: long });
+    const picture = page.getByRole("dialog").locator(".asset-picker-tile", { hasText: long.replace(".png", "") });
     await expect(picture).toHaveAttribute("title", long);
     const label = picture.locator("span").last();
     await expect(label).toHaveCSS("text-overflow", "ellipsis");

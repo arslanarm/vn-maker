@@ -67,6 +67,9 @@ async function makeMira(page: Page, lang: Lang, more: string[] = []) {
   await expect(inspector(page)).toHaveAttribute("data-character", "mira");
 }
 
+/** The word the editor shows for the usual expression, `neutral` in the file. */
+const plain = (lang: Lang) => (lang === "ru" ? "обычная" : "neutral");
+
 for (const lang of ["en", "ru"] as const) {
   const text = T[lang];
 
@@ -74,13 +77,13 @@ for (const lang of ["en", "ru"] as const) {
     await makeMira(page, lang);
     await expect(page.getByTestId("stage-character-name")).toHaveValue("Mira");
     await expect(page.getByTestId("stage-character-name")).toBeFocused();
-    await expect(faces(page)).toHaveText(["neutral"]);
+    await expect(faces(page)).toHaveText([plain(lang)]);
     await expect(offer(page)).toContainText(text.more("Mira"));
     await expect(offer(page).getByRole("checkbox")).toHaveCount(1);
     await expect(offer(page).getByRole("checkbox", { name: "smile" })).toBeChecked();
     await offer(page).getByRole("button", { name: text.add[1], exact: true }).click();
     await expect(offer(page)).toHaveCount(0);
-    await expect(faces(page)).toHaveText(["neutral", "smile"]);
+    await expect(faces(page)).toHaveText([plain(lang), "smile"]);
 
     // Any picture, with the name filled in from the file and free to change.
     await importPicture(page, "surprised.png");
@@ -93,15 +96,15 @@ for (const lang of ["en", "ru"] as const) {
     expect((await name.boundingBox())!.width).toBeGreaterThanOrEqual(140);
     await name.fill("shock");
     await inspector(page).getByTestId("stage-new-expression").getByRole("button", { name: text.confirm, exact: true }).click();
-    await expect(faces(page)).toHaveText(["neutral", "smile", "shock"]);
+    await expect(faces(page)).toHaveText([plain(lang), "smile", "shock"]);
     expect((await mira(page)).expressions).toEqual({
       neutral: "assets/images/mira_neutral.png", smile: "assets/images/mira_smile.png", shock: "assets/images/surprised.png",
     });
     // Each addition is one Undo.
     await undo(page);
-    await expect(faces(page)).toHaveText(["neutral", "smile"]);
+    await expect(faces(page)).toHaveText([plain(lang), "smile"]);
     await undo(page);
-    await expect(faces(page)).toHaveText(["neutral"]);
+    await expect(faces(page)).toHaveText([plain(lang)]);
     // The face is on the character at a click.
     await page.evaluate(() => (window as unknown as Win).__VN_EDITOR_STORE__.getState().redo());
     await faces(page).nth(1).click();
@@ -213,7 +216,7 @@ for (const lang of ["en", "ru"] as const) {
       for (const name of ["kira_neutral.png", "kira_smile.png"]) files.items.add(new File([new Uint8Array(bytes)], name, { type: "image/png" }));
       for (const type of ["dragenter", "dragover", "drop"]) node.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: files }));
     }, PICTURE);
-    await expect(shelf.getByRole("button", { name: /Kira, neutral$/ })).toBeVisible();
+    await expect(shelf.getByRole("button", { name: new RegExp(`Kira, ${plain(lang)}$`) })).toBeVisible();
     await expect(shelf.getByRole("button", { name: /Kira smile, smile$/ })).toBeVisible();
   });
 }

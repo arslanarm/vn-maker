@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import type { Box } from "./stageMenuPlace";
-import { hintPlace, namePlace } from "./stageTagPlace";
+import { DESTINATION_HEIGHT, hintPlace, namePlace } from "./stageTagPlace";
 
 /** Runs `place` with the stage around `ref` after every render and whenever
  * the stage changes its size. */
@@ -49,7 +49,7 @@ export function StageTag({ text, end, answer, row }: { text: string; end: boolea
     // Its place counts from inside the frame's line.
     const line = outline.clientLeft;
     const item = { left: frame.left - around.left + line, top: frame.top - around.top + line, width: frame.width - 2 * line, height: frame.height - 2 * line };
-    const spot = namePlace({ stage: around, item, tag: sizeOf(node), avoid: boxes(stage, `${ANSWERS}, ${DESTINATIONS}`), end, answer, row });
+    const spot = namePlace({ stage: around, item, tag: sizeOf(node), avoid: boxes(stage, `${ANSWERS}, ${DESTINATIONS}`), end, answer, row, rowTag: Math.max(DESTINATION_HEIGHT, ...(row ? boxes(stage, DESTINATIONS).map((box) => box.height) : [])) });
     node.dataset.place = spot ? "free" : answer ? "none" : "inside";
     const { left, top } = spot ?? { left: Math.max(0, item.left), top: Math.max(0, item.top) };
     node.style.left = `${left - item.left}px`;

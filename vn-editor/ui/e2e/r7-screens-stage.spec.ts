@@ -28,7 +28,7 @@ test("inspector: selecting the dialogue box, changing and undoing a main setting
   const inspector = page.getByTestId("v2-inspector");
   await expect(inspector).toBeVisible();
   await expect(inspector).toHaveAttribute("data-owner", "game.dialogue.box");
-  await expect(inspector).toContainText("In-game, every scene");
+  await expect(inspector).toContainText("In every scene");
   const width = inspector.getByTestId("inspector-setting-dialogue.box.layout.width");
   await expect(width).toBeVisible();
   const input = width.locator('input[type="number"]').first();
@@ -109,7 +109,7 @@ test("ru: inspector, All settings and search at 1280×720 have no clipped labels
   await page.getByTestId("language-switch").selectOption("ru");
   const inspector = page.getByTestId("v2-inspector");
   await expect(inspector).toContainText("Окно диалога");
-  await expect(inspector).toContainText("В игре, в каждой сцене");
+  await expect(inspector).toContainText("Во всех сценах");
   const choose = inspector.locator(".asset-picker-value .small").first();
   await expect(choose).toBeVisible();
   await expect(choose).toHaveText("Выбрать…");

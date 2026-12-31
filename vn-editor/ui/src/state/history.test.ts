@@ -376,5 +376,16 @@ describe("History engine", () => {
       expect(history.undo()).toEqual(at("#1"));
       expect(history.canUndo()).toBe(false);
     });
+
+    it("closed by Undo, has nothing to go back to", () => {
+      const history = new History();
+      history.beginTrial();
+      history.push(at("#1"), at("#2"), 0);
+      expect(history.inTrial).toBe(true);
+      history.undo();
+      expect(history.inTrial).toBe(false);
+      history.cancelTrial();
+      expect(history.redo()).toEqual(at("#2"));
+    });
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Box } from "./stageMenuPlace";
-import { answersInRow, columnRoom, columnSide, columnTagHeight, cutWords, destinationsUnder, freeSpot, hintPlace, leastName, namePlace, tagShows } from "./stageTagPlace";
+import { answersInRow, columnRoom, columnSide, columnTagHeight, cutWords, destinationsUnder, fitsTwoRows, freeSpot, hintPlace, leastName, namePlace, roomForTwoRows, tagShows } from "./stageTagPlace";
 
 const stage = { width: 750, height: 422 };
 const tag = { width: 60, height: 19 };
@@ -168,5 +168,23 @@ describe("cutWords", () => {
     expect(cutWords("→ Крыша — вечер", 11, width)).toBe("→ Крыша…");
     expect(cutWords("→ Крыша - вечер", 10, width)).toBe("→ Крыша…");
     expect(cutWords("→ Кто-то пришёл", 7, width)).toBe("→ Кто-…");
+  });
+});
+
+describe("a tag in two rows", () => {
+  const width = (text: string) => text.length * 10;
+  it("breaks between words and only when both rows hold", () => {
+    expect(fitsTwoRows("→ Go on here", 70, width)).toBe(true);
+    expect(fitsTwoRows("→ Go on somewhere", 70, width)).toBe(false);
+    expect(fitsTwoRows("Somewhere", 70, width)).toBe(false);
+  });
+  it("needs the height beside every answer", () => {
+    const stage = { width: 600, height: 300 };
+    const at = (top: number) => ({ left: 100, top, width: 200, height: 30 });
+    expect(roomForTwoRows(stage, [at(50), at(90)], "right")).toBe(true);
+    expect(roomForTwoRows(stage, [at(50), at(84)], "right")).toBe(false);
+    expect(roomForTwoRows(stage, [at(50), at(90)], "inside")).toBe(false);
+    expect(roomForTwoRows(stage, [at(240)], "row-under")).toBe(false);
+    expect(roomForTwoRows(stage, [at(240)], "row-over")).toBe(true);
   });
 });

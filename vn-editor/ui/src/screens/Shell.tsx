@@ -42,7 +42,7 @@ import type { PreviewGameState, PreviewScreenId } from "./preview-intent";
 import { StageContext } from "../v2/stage";
 import { setScenePanel, setSceneStepIndex, useSceneExitSelected, useSceneStepIndex, useThemeGameState, useThemeScreen } from "../v2/stage";
 import { stepKindKey, stepSummary } from "../scene/model";
-import { sceneStoryOrder } from "../scene/storyOrder";
+import { sceneListOrder } from "../scene/sceneListOrder";
 import { MomentStrip, type StripMode } from "../scene/MomentStrip";
 import { groupSceneMoments, momentForStep, playStart, stepForMoment } from "../scene/moments";
 import { getSceneStepIndex } from "../v2/stage";
@@ -408,7 +408,7 @@ export function Shell() {
     ? t(`preview.validation.${errorPreviewSource}` as Parameters<typeof t>[0])
     : error;
   const project = snapshot.project;
-  const scenes = sceneStoryOrder(project).map((id) => project.scenes[id]).filter(Boolean);
+  const scenes = sceneListOrder(project).map((id) => project.scenes[id]).filter(Boolean);
   const allIssues = [...snapshot.issues, ...runtimeIssues];
   const problems = allIssues.length;
   useEffect(() => {

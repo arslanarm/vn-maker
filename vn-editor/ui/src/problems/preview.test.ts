@@ -15,4 +15,10 @@ describe("preview-blocking issues", () => {
     expect(issueBlocksPreview({ ...unset, reason: null })).toBe(true);
     expect(issueBlocksPreview({ ...unset, field: "options[0].condition" })).toBe(true);
   });
+
+  it("lets a jump without a chosen scene through, but not one to a deleted scene", () => {
+    const unset = { kind: "dead_end", step: 0, field: "to", reason: "unset_target" } as const;
+    expect(issueBlocksPreview(unset)).toBe(false);
+    expect(issueBlocksPreview({ ...unset, reason: "missing_target" })).toBe(true);
+  });
 });

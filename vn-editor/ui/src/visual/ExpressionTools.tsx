@@ -1,5 +1,6 @@
 /** More expressions for the character in the panel: the other pictures of the
  * file it was made from, and "+ Expression" for any picture. */
+import { expressionLabel } from "../scene/expressionLabel";
 import { assetDisplayName } from "../project/assetNames";
 import { useEffect, useRef, useState } from "react";
 import { AssetPicker, AssetThumb } from "../components/AssetPicker";
@@ -48,7 +49,7 @@ export function MorePictures({ character, name }: { character: string; name: str
                 checked={!unticked.includes(asset)}
                 onChange={(event) => setUnticked(event.target.checked ? unticked.filter((path) => path !== asset) : [...unticked, asset])}
               />
-              <span>{expression}</span>
+              <span>{expressionLabel(expression)}</span>
             </span>
           </label>
         ))}

@@ -1,3 +1,4 @@
+import { expressionLabel } from "./expressionLabel";
 import type { Step } from "../gen/Step";
 import type { Variable } from "../gen/Variable";
 import { formatCondition } from "../graph/condition";
@@ -54,7 +55,7 @@ export function stepCardLabel(step: Step, variables: Variable[] = [], names: Sum
     const detail = !caption && step.speaker ? t("strip.cardLabel", { kind: who(step.speaker), detail: words }) : words;
     return { kind, detail, text: caption ? t("strip.cardLabel", { kind, detail: words }) : detail };
   }
-  if (step.type === "jump" && names.scenes && !names.scenes[step.to]) {
+  if (step.type === "jump" && step.to && names.scenes && !names.scenes[step.to]) {
     const detail = t("strip.sceneDeleted");
     return { kind, detail, text: t("strip.cardLabel", { kind, detail }), missing: true };
   }
@@ -75,7 +76,7 @@ function cardDetail(step: Step, variables: Variable[], names: SummaryNames, who:
     case "background":
       return fileName(step.asset);
     case "show":
-      return [who(step.character) || "?", step.expression].filter(Boolean).join(" · ");
+      return [who(step.character) || "?", expressionLabel(step.expression)].filter(Boolean).join(" · ");
     case "hide":
       return who(step.character) || "?";
     case "music":
@@ -105,7 +106,7 @@ function cardDetail(step: Step, variables: Variable[], names: SummaryNames, who:
     }
     case "jump": {
       const condition = formatCondition(step.when, { meta: { variables } });
-      const title = names.scenes?.[step.to]?.title || step.to;
+      const title = names.scenes?.[step.to]?.title || step.to || t("scene.pickScene");
       return condition ? `${title} ${t("summary.if", { condition })}` : title;
     }
     case "insert_show":

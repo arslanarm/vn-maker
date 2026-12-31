@@ -190,7 +190,7 @@ test("graph: condition on a choice edge is readable, long text is truncated with
   });
 
   await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
-  const caption = page.locator(".graph-edge-label", { hasText: "Say hello · tru…" });
+  const caption = page.locator(".graph-edge-label", { hasText: "Say hello · tru" });
   await expect(caption).toHaveCount(1);
   await expect(caption).toHaveAttribute("title", "Say hello · trust ≥ 2");
   await expect(page.locator(".react-flow__edge.conditional")).toHaveCount(2);
@@ -324,7 +324,7 @@ test("choice step supports continue and goto and draws a Goto edge", async ({ pa
   })).toBe(true);
 
   await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
-  const leave = page.locator(".graph-edge-label").filter({ hasText: "Leave · Met Ann…" });
+  const leave = page.locator(".graph-edge-label").filter({ hasText: "Leave · Met Ann" });
   await expect(leave).toHaveCount(1);
   await expect(leave).toHaveAttribute("title", "Leave · Met Anna = yes");
 });

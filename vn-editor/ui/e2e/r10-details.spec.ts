@@ -146,7 +146,7 @@ test("Library import of a wrong-type file: plain text without path, fold opens w
   await page.getByRole("button", { name: "Pictures", exact: true }).click();
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.getByRole("menuitem", { name: "Import files…", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Import assets" });
+  const dialog = page.getByRole("dialog", { name: "Import files" });
   await dialog.getByLabel("Files").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
   await dialog.getByRole("button", { name: "Import", exact: true }).click();
   const report = dialog.locator(".notice[role=\"status\"]");

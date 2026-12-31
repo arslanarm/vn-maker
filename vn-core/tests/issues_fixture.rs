@@ -57,7 +57,8 @@ fn fixture_issues() -> Vec<Issue> {
         {"type":"jump","id":"j","to":"loop"},
         {"type":"line","id":"never","text":"never"},
         {"type":"set","id":"badval","variable":"flag","value":1},
-        {"type":"set","id":"novar","variable":"","value":true}
+        {"type":"set","id":"novar","variable":"","value":true},
+        {"type":"jump","id":"noscene","to":""}
     ],"exit":{"type":"end"}}"#
             .to_string(),
     );

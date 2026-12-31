@@ -56,14 +56,14 @@ export function RecoveryPrompt() {
 
   return (
     <div
-      className="modal recovery-modal"
+      className="modal confirm-modal recovery-modal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="recovery-title"
       data-testid="recovery-prompt"
     >
-      <div className="panel form recovery-panel" ref={panelRef}>
-        <h2 id="recovery-title">{t("recovery.title")}</h2>
+      <div className="panel confirm-dialog recovery-panel" ref={panelRef}>
+        <h3 id="recovery-title">{t("recovery.title")}</h3>
         <p>{t("recovery.foundAt", { time, title: prompt.projectTitle })}</p>
         {prompt.diskChanged && (
           <div className="recovery-warning" data-testid="recovery-disk-changed">
@@ -84,7 +84,7 @@ export function RecoveryPrompt() {
             ).message}
           </p>
         )}
-        <div className="actions recovery-actions">
+        <div className="confirm-actions">
           <button
             type="button"
             className="primary"

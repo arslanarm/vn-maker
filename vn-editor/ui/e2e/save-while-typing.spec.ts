@@ -151,3 +151,34 @@ test("a question over the editor keeps Ctrl+S away", async ({ page }) => {
   expect(await state(page, "s.saveCount")).toBe(count);
   expect(await state(page, "s.dirty")).toBe(true);
 });
+
+for (const question of ["recovery", "other"] as const) {
+  test(`Ctrl+S under a question writes no typed number (${question})`, async ({ page }) => {
+    await openDemo(page);
+    await expect(page.locator('[data-stage-item="game.sprite.anna"]')).toBeAttached({ timeout: 30_000 });
+    await page.locator('[data-stage-item="game.sprite.anna"]').focus();
+    const place = page.getByTestId("stage-inspector").getByLabel("Place X");
+    await place.fill("37");
+    const before = await state<string>(page, "JSON.stringify(s.snapshot.project)");
+    const count = await state(page, "s.saveCount");
+    const ask = (open: boolean) => page.evaluate(([kind, on]) => {
+      const store = (window as any).__VN_EDITOR_STORE__;
+      if (kind === "other") store.getState().setEditingBlocked(on);
+      else store.setState({ recoveryPrompt: on ? { savedAtMs: 1, projectTitle: "Demo", snapshot: null, diskChanged: false, otherInstanceAlive: false, otherInstanceId: null, otherPid: null } : null });
+    }, [question, open] as const);
+    // The question opens with the number still in its field.
+    await ask(true);
+    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "s", code: "KeyS", ctrlKey: true, bubbles: true, cancelable: true })));
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await state(page, "JSON.stringify(s.snapshot.project)")).toBe(before);
+    expect(await state(page, "s.saveCount")).toBe(count);
+    expect(await state(page, "s.dirty")).toBe(false);
+    // The recovery window takes the focus, so the field is left anyway.
+    if (question === "recovery") return;
+    // Answered: the number is still there, and the next Ctrl+S takes it.
+    await ask(false);
+    await expect(place).toHaveValue("37");
+    await savesTyped(page, ctrlS(page));
+    expect(JSON.stringify(await state(page, "s.snapshot.project.scenes[s.sceneId].steps"))).toContain('"x":0.37');
+  });
+}

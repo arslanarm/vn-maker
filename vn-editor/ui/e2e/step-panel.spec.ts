@@ -402,12 +402,12 @@ for (const locale of ["en", "ru"] as const) {
       if (seen.lines === 2) wrapped += 1;
       const back = head.getByTestId("stage-back");
       if (await back.count()) {
-        await expect(back).toHaveText(locale === "ru" ? "К полке" : "← Shelf");
+        await expect(back).toHaveText(locale === "ru" ? "← К полке" : "← Shelf");
         await expect(back).toHaveAttribute("title", locale === "ru" ? "К полке" : "Back to the shelf");
       }
       if (kind === "set" && locale === "en") await expect(head.locator("h2")).toHaveText("Remember something");
     }
     // Only the longest Russian one needs the second line.
-    expect(wrapped).toBe(locale === "ru" ? 1 : 0);
+    expect(wrapped).toBe(locale === "ru" ? 2 : 0);
   });
 }

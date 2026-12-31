@@ -143,6 +143,9 @@ test("tutorial: first run, all 8 steps, style_floor, persistence, reset", async 
   await expect(page.getByTestId("tutorial-step-export_web")).toHaveAttribute("data-done", "1");
   await expect(page.getByTestId("tutorial-progress")).toContainText("All done");
   await expect(page.getByTestId("tutorial-progress")).toHaveAttribute("data-done", "8");
+  // Its words are whole, and the list leaves most of the panel free (#8w93cge4).
+  expect(await page.getByTestId("tutorial-progress").evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  expect(await page.getByTestId("tutorial-panel").evaluate((node) => node.clientHeight / node.parentElement!.clientHeight)).toBeLessThan(0.35);
 
   await page.reload();
   await page.getByTestId("welcome-start-tutorial").click();

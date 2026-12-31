@@ -66,6 +66,7 @@ export function VariableSelect({
   return (
     <div className="variable-select">
       <select
+        className={value === "" ? "unfilled" : undefined}
         ref={selectRef}
         data-issue-field={field}
         // The panel is narrow: a long name ends in "…", whole in the tooltip.

@@ -414,7 +414,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                 if (way.scene === null || !project.scenes[way.scene]) {
                   // The end of the story, or a scene that is gone: words, not a scene to open.
                   const gone = way.scene !== null;
-                  const words = lead(gone ? t("strip.sceneDeleted") : t("strip.end"));
+                  const words = lead(!gone ? t("strip.end") : way.scene === "" ? t("scene.pickScene") : t("strip.sceneDeleted"));
                   return (
                     <span key={`way-${index}`} className={`v2-next-end${gone ? " gone" : ""}`} data-testid={gone ? "moment-gone-way" : "moment-end-way"} title={via ? t("strip.viaAnswers", { answers: via, scene: words }) : undefined}>
                       {via && <span className="v2-next-via">{t("strip.viaAnswers", { answers: via, scene: "" }).trim()} </span>}

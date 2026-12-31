@@ -15,7 +15,7 @@ async function pickExpressionImage(page: Page, file: string, lang: "en" | "ru" =
   const row = page.locator(".add-expression");
   await row.getByRole("button", { name: lang === "ru" ? /Выбрать/ : /Choose/ }).first().click();
   const dialog = page.getByRole("dialog").last();
-  await dialog.getByText(file, { exact: true }).click();
+  await dialog.getByText(file.replace(/\.png$/, ""), { exact: true }).click();
   await dialog.getByRole("button", { name: lang === "ru" ? "Выбрать" : "Use selected", exact: true }).click();
 }
 
@@ -95,7 +95,7 @@ test("A-21: a file dropped on Scenes beside the stage goes to the shelf instead 
   });
   // The same import as the shelf's own Import: no detour through the Library.
   await expect(page.getByTestId("stage-note")).toContainText("Added 1 file — it's on the shelf");
-  await expect(page.getByRole("dialog", { name: "Import assets" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Import files" })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().snapshot.assets.some((asset: { path: string }) => asset.path === "assets/images/dropped_scene.png"))).toBe(true);
   await expect(page.getByTestId("library-screen")).toHaveCount(0);
 });

@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AssetThumb, ControlRow, decimalText, DraggableNumber, FreePlacePad, HintLine, InsetSides, NinePointPad, PaceCurves, parseDecimal, Segments, SliderNumber, Stepper, Swatch, Switch, TimeSlider } from "./controls";
+import { AssetThumb, ControlRow, decimalText, DraggableNumber, FreePlacePad, HintLine, InsetSides, NinePointPad, PaceCurves, parseDecimal, Segments, SliderNumber, Stepper, Swatch, Switch, TimeSlider, typedColour } from "./controls";
 import { getLocale, setCurrentLocale } from "../i18n";
 import { ControlsSheet } from "./ControlsSheet";
 import { assetKind } from "./SettingsPanels";
@@ -139,5 +139,11 @@ describe("v2 shared controls", () => {
     const r = mount(<><ControlsSheet /><HintLine /></>);
     expect(r.querySelectorAll(".v2-demo")).toHaveLength(14);
     expect(r.querySelector(".v2-hint-line")).toBeTruthy();
+  });
+});
+
+describe("a colour typed as a code", () => {
+  it("takes #rrggbb and #rgb, with or without the sign, and nothing else", () => {
+    expect(["#A1B2C3", " a1b2c3 ", "#abc", "red", "#abcd", ""].map(typedColour)).toEqual(["#a1b2c3", "#a1b2c3", "#aabbcc", null, null, null]);
   });
 });

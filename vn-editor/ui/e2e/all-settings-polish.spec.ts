@@ -79,11 +79,11 @@ test("an unset optional colour uses the catalog text; black and a second pick bo
   await expect.poll(background).toBe("#000000");
   expect(await handle!.evaluate((node) => node.isConnected)).toBe(true);
   await expect(row.locator(".v2-swatch-empty")).toHaveCount(0);
-  await expect(row).toContainText("#000000");
+  await expect(row.locator(".v2-hex")).toHaveValue("#000000");
   await pick("#123456");
   await expect.poll(background).toBe("#123456");
   expect(await handle!.evaluate((node) => node.isConnected)).toBe(true);
-  await expect(row).toContainText("#123456");
+  await expect(row.locator(".v2-hex")).toHaveValue("#123456");
 });
 
 test("unset outline colour uses its own catalog text", async ({ page }) => {
