@@ -8,6 +8,7 @@ pub mod commands;
 pub mod export;
 pub mod fonts;
 pub mod game_window;
+pub mod input_order;
 pub mod page_crash;
 pub mod preview;
 pub mod project;
@@ -50,11 +51,42 @@ fn not_a_browser<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .build()
 }
 
+/// For `scripts/key-order.py`, in debug builds only: every key takes the page
+/// `VN_EDITOR_SLOW_KEYS` milliseconds.
+#[cfg(target_os = "linux")]
+fn slow_keys() -> String {
+    let slow = std::env::var("VN_EDITOR_SLOW_KEYS").ok();
+    match slow.and_then(|ms| ms.parse::<u32>().ok()) {
+        Some(ms) if cfg!(debug_assertions) => format!(
+            "addEventListener('keydown', () => {{ for (const end = performance.now() + {ms}; performance.now() < end;); }}, true);"
+        ),
+        _ => String::new(),
+    }
+}
+
+/// For the same script: the editor as it was without `input_order`.
+#[cfg(target_os = "linux")]
+fn keeps_order() -> bool {
+    !cfg!(debug_assertions) || std::env::var_os("VN_EDITOR_ANY_KEY_ORDER").is_none()
+}
+
+/// A click never overtakes the keys pressed before it (see `input_order`).
+#[cfg(target_os = "linux")]
+fn input_in_order<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    let script = input_order::COUNT_INPUT.to_string() + &slow_keys();
+    tauri::plugin::Builder::<R>::new("input-in-order")
+        .js_init_script(script)
+        .build()
+}
+
 pub fn run() {
     apply_linux_env_defaults();
     page_crash::skip_core_dumps();
     audio_probe::apply_appimage_registry();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "linux")]
+    let builder = builder.plugin(input_in_order());
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(not_a_browser())
         .register_uri_scheme_protocol("vnprev", |_app, request| {
@@ -87,6 +119,12 @@ pub fn run() {
             let _ = std::fs::remove_dir_all(data_dir.join("preview-still"));
             recovery::prune_stale_recoveries(&data_dir, recovery::now_ms());
             page_crash::watch(app.handle())?;
+            #[cfg(target_os = "linux")]
+            if let Some(window) =
+                tauri::Manager::get_webview_window(app, "main").filter(|_| keeps_order())
+            {
+                window.with_webview(|webview| input_order::keep(&webview.inner()))?;
+            }
             Ok(())
         })
         .manage(AppState::default())

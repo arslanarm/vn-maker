@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { caretAt, caretFromLetters, lettersAround, offsetIn, rangeIn, type Box } from "./stageCaret";
+import { caretAt, caretFromLetters, lettersAround, offsetIn, rangeIn, type Box, letterAt } from "./stageCaret";
 
 const letter = { left: 10, top: 5, width: 8, height: 20 };
 
@@ -70,5 +70,23 @@ describe("stage caret", () => {
     expect(offsetIn(root, word.endContainer, word.endOffset)).toBe(11);
     expect(rangeIn(root, 4, 13).toString()).toBe("o brave w");
     expect(rangeIn(root, 17, 17).collapsed).toBe(true);
+  });
+});
+
+describe("the letter a click means", () => {
+  const at = (left: number, top: number) => ({ left, top, width: 2, height: 20 });
+  // "ab" over "cde": carets after 0, 1, 2 letters, then after the line break.
+  const carets = [at(0, 0), at(10, 0), at(20, 0), at(0, 30), at(10, 30), at(20, 30), at(30, 30)];
+  it("is in the row at its height, at its end when right of it", () => {
+    expect(letterAt(carets, 11, 5)).toBe(1);
+    expect(letterAt(carets, 500, 5)).toBe(2);
+    expect(letterAt(carets, 500, 35)).toBe(6);
+    expect(letterAt(carets, 9, 35)).toBe(4);
+  });
+  it("is in the nearest row above and between, the last letter below", () => {
+    expect(letterAt(carets, 500, -8)).toBe(2);
+    expect(letterAt(carets, 0, 28)).toBe(3);
+    expect(letterAt(carets, 0, 60)).toBe(6);
+    expect(letterAt([null], 5, 5)).toBe(0);
   });
 });

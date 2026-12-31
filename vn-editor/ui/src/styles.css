@@ -2229,6 +2229,8 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
    and it changes this moment only. Violet (`.stage-note-all`) only for a
    change to every scene (#uda4n6az). */
 .stage-note, .stage-old { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); margin: 0; max-width: 90%; box-sizing: border-box; padding: 5px 10px; border-radius: 6px; font-size: 12.5px; background: var(--v2-chrome); color: var(--v2-ink); border: 1px solid var(--v2-line); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
+/* Over the dialogue box it speaks of, clear of the tag that names it. */
+.stage-box-hint { position: absolute; left: 50%; transform: translateX(-50%); z-index: 3; margin: 0 0 30px; width: max-content; max-width: 90%; box-sizing: border-box; padding: 5px 10px; border-radius: 6px; font-size: 12.5px; background: var(--v2-chrome); color: var(--v2-ink); border: 1px solid var(--v2-line); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); pointer-events: none; }
 .stage-note button { margin-left: 6px; height: var(--v2-button); border: 0; border-radius: var(--v2-radius); padding: 0 9px; background: var(--v2-raise); color: var(--v2-ink); font-weight: 500; cursor: pointer; }
 .stage-note button:hover { background: var(--v2-raise2); }
 .stage-note.stage-note-all { background: var(--v2-all-bg); color: #f0d9ff; border-color: var(--v2-all); }
