@@ -88,7 +88,7 @@ addFamily("missing_asset", "A needed image or sound is missing from the project.
   ["runtime_image_failed", "An image in the game couldn’t be loaded, so it is missing from the preview. Import it again or choose another image.", "Изображение в игре не удалось загрузить, поэтому его нет в превью. Импортируйте его заново или выберите другое изображение."],
   ["runtime_audio_missing", "Audio can’t play in this preview because the system has no OGG decoder or audio output. The preview continues without sound.", "Звук в превью не воспроизводится: в системе нет декодера OGG или аудиовыхода. Превью продолжает работать без звука."],
 ]);
-add("invalid_asset_path", "A file path is invalid. Choose a file from the project’s assets.", "Некорректный путь к файлу. Выберите файл из ресурсов проекта.");
+add("invalid_asset_path", "A file path is invalid. Choose a file from the project.", "Некорректный путь к файлу. Выберите файл из проекта.");
 addFamily("unknown_character", "A character used here isn’t defined. Choose an existing character.", "Персонаж, указанный здесь, не определён. Выберите существующего персонажа.", [
   ["insert_character", "An insert uses a character that isn’t defined. Choose an existing character.", "Вставка использует неопределённого персонажа. Выберите существующего персонажа."],
 ]);
@@ -134,7 +134,7 @@ addFamily("animation_invalid", "The animation file is invalid. Re-import it or c
   ["fps", "Animation FPS {actual} must be between 1 and 60. Choose an FPS in that range.", "Частота кадров анимации {actual} должна быть от 1 до 60. Выберите значение из этого диапазона."],
   ["collision", "The animation has the same name as a static image. Rename one of them.", "Анимация совпадает по имени со статическим изображением. Переименуйте один из них."],
   ["missing_animation", "The animation file is missing from the project. Re-import the animation.", "Файл анимации отсутствует в проекте. Импортируйте анимацию заново."],
-  ["not_animation", "This file isn’t an animation asset. Import it as an animation or choose another file.", "Этот файл не является анимационным ресурсом. Импортируйте его как анимацию или выберите другой файл."],
+  ["not_animation", "This file isn’t an animation. Import it as an animation or choose another file.", "Этот файл не анимация. Импортируйте его как анимацию или выберите другой файл."],
   ["missing_sidecar", "The animation file can’t be read. Re-import the animation.", "Файл анимации не удалось прочитать. Импортируйте анимацию заново."],
 ]);
 addFamily("animation_frames", "The animation frames are invalid. Check the frame count, size and timing.", "Кадры анимации некорректны. Проверьте количество, размер и тайминги кадров.", [
@@ -160,7 +160,7 @@ addFamily("screens_invalid", "Screens content has a problem. Check the highlight
   ["duplicate_id", "Two screen items use the same ID “{id}”. Give each item a unique ID.", "Два элемента экрана используют один ID «{id}». Дайте каждому элементу уникальный ID."],
   ["empty_text", "A text field in Screens is empty. Fill it in or remove the item.", "Текстовое поле в содержимом экранов пустое. Заполните его или уберите элемент."],
   ["text_too_long", "A text in Screens is too long. Shorten it.", "Текст в содержимом экранов слишком длинный. Сократите его."],
-  ["invalid_path", "A file path in Screens is invalid. Choose a file from the project’s assets.", "Путь к файлу в содержимом экранов некорректен. Выберите файл из ресурсов проекта."],
+  ["invalid_path", "A file path in Screens is invalid. Choose a file from the project.", "Путь к файлу в содержимом экранов некорректен. Выберите файл из проекта."],
   ["missing_asset", "An image or sound used by Screens is missing. Choose another file or import it.", "Изображение или звук, используемый в экранах, отсутствует. Выберите другой файл или импортируйте его."],
   ["unknown_variable", "A condition uses variable “{variable}”, which isn’t defined. Choose an existing variable.", "Условие использует переменную «{variable}», которой нет. Выберите существующую переменную."],
   ["bool_ordering", "Variable “{variable}” is yes/no and can only use “is” or “is not”. Change the comparison.", "Переменная «{variable}» имеет тип «да/нет», можно использовать только «равно» или «не равно». Измените сравнение."],
@@ -302,7 +302,7 @@ addFamily("theme_value", "A theme value is invalid. Check the highlighted settin
   ["player_font_size", "Player font choices add too much font data. Choose fewer font choices or lighter fonts.", "Варианты шрифтов для игрока добавляют слишком много данных. Выберите меньше вариантов или более лёгкие шрифты."],
 ]);
 add("theme_missing_asset", "A theme image or sound is missing from the project. Choose another one or clear it.", "В проекте не хватает изображения или звука темы. Выберите другой или уберите его.");
-add("theme_invalid_asset_path", "A theme file path is invalid. Choose a file from the project’s assets.", "Путь к файлу темы некорректен. Выберите файл из ресурсов проекта.");
+add("theme_invalid_asset_path", "A theme file path is invalid. Choose a file from the project.", "Путь к файлу темы некорректен. Выберите файл из проекта.");
 add("theme_missing_font_license", "A custom font is missing its licence file. Add the licence file next to the font and choose it in Theme.", "У пользовательского шрифта нет файла лицензии. Добавьте файл лицензии рядом со шрифтом и выберите его в теме.");
 
 /** Stable plain-language catalog for every issue kind/reason code in `issue_code_manifest()`. */
@@ -376,11 +376,11 @@ addError("asset.import.failed", "The file couldn’t be imported. Check the proj
 addError("asset.import.source_unreadable", "A chosen file couldn’t be read. Check that it still exists and try again.", "Выбранный файл не удалось прочитать. Проверьте, что он на месте, и попробуйте снова.");
 addError("asset.rename.exists", "“{name}” already exists in this folder. Choose another name.", "«{name}» уже существует в этой папке. Выберите другое имя.");
 addError("asset.rename.invalid_name", "The new name isn’t allowed. Use a simple file name without folders.", "Новое имя недопустимо. Используйте простое имя файла без папок.");
-addError("asset.rename.not_kind", "“{name}” doesn’t match the type of the asset being renamed. Keep the same file type.", "«{name}» не подходит к типу переименовываемого ресурса. Сохраните тот же тип файла.");
+addError("asset.rename.not_kind", "“{name}” doesn’t match the type of the file being renamed. Keep the same file type.", "«{name}» не подходит к типу переименовываемого файла. Сохраните тот же тип файла.");
 addError("asset.rename.unsafe_path", "That rename isn’t allowed because it would move the file outside its folder. Choose another name.", "Такое переименование недопустимо: файл оказался бы вне своей папки. Выберите другое имя.");
 addError("asset.delete.unsafe_path", "This animation points to a file outside the project images, so it can’t be deleted safely. Fix the animation first.", "Эта анимация ссылается на файл вне изображений проекта, поэтому её нельзя безопасно удалить. Сначала исправьте анимацию.");
 addError("asset.delete.failed", "The file couldn’t be deleted. Check that it isn’t open in another program and try again.", "Файл не удалось удалить. Проверьте, не открыт ли он в другой программе, и попробуйте снова.");
-addError("asset.read.failed", "The asset couldn’t be read. Check that it still exists and try again.", "Ресурс не удалось прочитать. Проверьте, что он на месте, и попробуйте снова.");
+addError("asset.read.failed", "The file couldn’t be read. Check that it still exists and try again.", "Файл не удалось прочитать. Проверьте, что он на месте, и попробуйте снова.");
 addError("recovery.too_large", "The project is too big for the automatic backup (over {mib} MiB). Save often so you don't lose your changes.", "Проект слишком большой для автоматической копии (больше {mib} МиБ). Чтобы не потерять правки, сохраняйте проект почаще.");
 addError("recovery.write_failed", "Autosave couldn’t write a recovery copy. Your project folder is unchanged; save now to keep your latest changes.", "Автосохранение не смогло записать резервную копию. Папка проекта не изменена; сохраните проект, чтобы не потерять изменения.");
 addError("recovery.other_window", "This recovery copy came from another VN-Maker window that may still be editing. Restoring can overwrite or duplicate its unsaved work.", "Этот файл восстановления записан другим окном VN-Maker, в котором может быть несохранённая работа. Восстановление может перезаписать или продублировать её.");

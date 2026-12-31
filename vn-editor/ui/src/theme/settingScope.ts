@@ -62,7 +62,7 @@ export function settingScopeLabel(id: string, ru: boolean): string {
   const one = (name: Screen) => (ru ? `На экране «${screen(m, name)}»` : `On the ${screen(m, name)} screen`);
   switch (settingScope(id) ?? "all") {
     case "game":
-      return ru ? `${screen(m, "game")}, в каждой сцене` : `${screen(m, "game")}, every scene`;
+      return ru ? "Во всех сценах" : "In every scene";
     case "title":
       return one("title");
     case "credits":

@@ -1,3 +1,4 @@
+import { expressionLabel } from "./expressionLabel";
 import type { BranchCase } from "../gen/BranchCase";
 import type { ChoiceOption } from "../gen/ChoiceOption";
 import type { CompareOp } from "../gen/CompareOp";
@@ -527,7 +528,7 @@ export function stepSummary(step: Step, variables: Variable[] = [], names: Summa
     case "background":
       return step.asset ? fileName(step.asset) : t("summary.noImage");
     case "show":
-      return `${who(step.character) || "?"} · ${step.expression || "?"}`;
+      return `${who(step.character) || "?"} · ${expressionLabel(step.expression) || "?"}`;
     case "choice":
       return `? ${tp("scene.optionCount", step.options.length)}`;
     case "jump": {

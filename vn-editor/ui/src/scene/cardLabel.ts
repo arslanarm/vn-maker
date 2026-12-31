@@ -1,3 +1,4 @@
+import { expressionLabel } from "./expressionLabel";
 import type { Step } from "../gen/Step";
 import type { Variable } from "../gen/Variable";
 import { formatCondition } from "../graph/condition";
@@ -75,7 +76,7 @@ function cardDetail(step: Step, variables: Variable[], names: SummaryNames, who:
     case "background":
       return fileName(step.asset);
     case "show":
-      return [who(step.character) || "?", step.expression].filter(Boolean).join(" · ");
+      return [who(step.character) || "?", expressionLabel(step.expression)].filter(Boolean).join(" · ");
     case "hide":
       return who(step.character) || "?";
     case "music":

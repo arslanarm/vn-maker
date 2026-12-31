@@ -1,3 +1,4 @@
+import { expressionLabel } from "../scene/expressionLabel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sceneOptionLabel } from "../project/references";
 import { askConfirm } from "../confirm";
@@ -1169,7 +1170,7 @@ function ExpressionField({
             ?
           </span>
         )}
-        <strong>{value || t("scene.noneExpression")}</strong>
+        <strong>{value ? expressionLabel(value) : t("scene.noneExpression")}</strong>
       </div>
       <div className="expression-picker-options">
         {expressions.map(([name, path]) => (
@@ -1178,11 +1179,11 @@ function ExpressionField({
             type="button"
             className={name === value ? "active" : undefined}
             aria-pressed={name === value}
-            aria-label={t("scene.expression") + ` ${name}`}
+            aria-label={t("scene.expression") + ` ${expressionLabel(name)}`}
             onClick={() => onChange(name)}
           >
             <AssetThumb asset={{ path, kind: "image", bytes: 0 }} />
-            <span>{name}</span>
+            <span>{expressionLabel(name)}</span>
           </button>
         ))}
         {expressions.length === 0 && <span className="muted">{t("scene.noExpressions")}</span>}

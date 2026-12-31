@@ -214,8 +214,10 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
   );
   /** The built-in style the look comes from, when it wears none as it is. */
   const [found, setFound] = useState<{ theme: Theme | null; origin: StyleOrigin | null } | null>(null);
+  // A style of the artist's own can be an earlier version of a built-in one.
+  const wearsBuiltIn = appliedPreset !== null && bundled.some((item) => item.id === appliedPreset.id && item === appliedPreset);
   useEffect(() => {
-    if (appliedPreset || !snapshotTheme) return;
+    if (wearsBuiltIn || !snapshotTheme) return;
     let cancelled = false;
     void styleOrigin(snapshotTheme)
       .catch(() => null)
@@ -225,8 +227,8 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
     return () => {
       cancelled = true;
     };
-  }, [appliedPreset, snapshotTheme]);
-  const origin = !appliedPreset && found?.theme === snapshotTheme ? (found?.origin ?? null) : null;
+  }, [wearsBuiltIn, snapshotTheme]);
+  const origin = !wearsBuiltIn && found?.theme === snapshotTheme ? (found?.origin ?? null) : null;
   const builtInName = (id: string) => {
     const preset = bundled.find((item) => item.id === id);
     return preset ? presetDisplayName(preset, true) : id;
@@ -488,9 +490,12 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
             {appliedLabel}
           </span>
           {origin?.update && (
+            <span className="style-new-version-line">
+            <span className="muted" data-testid="style-new-version-out">{t("visual.styleNewVersionOut", { name: builtInName(origin.id) })}</span>
             <button type="button" className="small style-new-version" data-testid="style-new-version" onClick={() => void takeNewVersion()}>
               {t("visual.styleNewVersion")}
             </button>
+            </span>
           )}
         </div>
         <div className="row">

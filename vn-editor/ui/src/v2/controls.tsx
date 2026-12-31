@@ -1,4 +1,4 @@
-import { useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { getLocale } from "../i18n";
 import { useCommitOnSave } from "../commitOnSave";
 import "./tokens.css";
@@ -66,10 +66,17 @@ export function ControlRow({ label, small, changed = false, scope, onReset, rese
   const text = v2Text();
   const hotScope = scope ?? "here";
   const notify = (h: Hint | null) => { if (onHint) onHint(h); };
+  // A row that goes away under the pointer or with the focus in it takes its
+  // hint along: the next panel is about something else.
+  const own = useRef<Hint | null>(null);
+  useEffect(() => () => {
+    clearFocusHint(id);
+    if (own.current && pointerHint === own.current) setPointerHint(null);
+  }, [id]);
   return (
     <div
       className={`v2-row${twoLine || small ? " v2-two" : ""}${active ? ` v2-hot v2-${hotScope}` : ""}${lit ? " v2-lit" : ""}`}
-      onPointerEnter={() => { setHover(true); if (hint) { setPointerHint(hint); notify(hint); } }}
+      onPointerEnter={() => { setHover(true); if (hint) { own.current = hint; setPointerHint(hint); notify(hint); } }}
       onPointerLeave={() => { setHover(false); setPointerHint(null); }}
       onFocusCapture={() => { setFocus(true); if (hint) { setFocusHint(id, hint); notify(hint); } }}
       onBlurCapture={(e) => { if (e.currentTarget.contains(e.relatedTarget as Node)) return; setFocus(false); clearFocusHint(id); }}

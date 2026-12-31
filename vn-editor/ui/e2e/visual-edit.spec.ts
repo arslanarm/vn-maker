@@ -154,7 +154,7 @@ async function openChoiceOnStage(page: Page) {
   const point = await pointOn(stage, 0.5, 0.47);
   await page.mouse.move(point.x, point.y);
   await expect(page.getByTestId("stage-hover")).toHaveAttribute("data-stage-id", "game.choices");
-  await expect(page.getByTestId("stage-hover")).toHaveText("Choices, every scene");
+  await expect(page.getByTestId("stage-hover")).toHaveText("Choices, in every scene");
   await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId("stage-selected")).toHaveAttribute("data-stage-id", "game.choices");
   return stage;

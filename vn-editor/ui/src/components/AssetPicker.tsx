@@ -8,6 +8,7 @@ import {
   type AudioPreviewStatus,
 } from "../assets/audio";
 import { invalidateAllPreviews, invalidatePreview, previewFor } from "../assets/preview";
+import { pickerNames } from "../project/assetNames";
 import { t } from "../i18n";
 import { errorMessage } from "../errors";
 import { useEditor } from "../store";
@@ -254,6 +255,8 @@ export function AssetPicker({
     [assets, kind],
   );
   const visible = filterAssets(assets, kind, query, folder);
+  const names = useMemo(() => pickerNames(assets.map((asset) => asset.path)), [assets]);
+  const nameOf = (path: string) => names.get(path) ?? assetFileName(path);
 
   useEffect(() => {
     if (!open) {
@@ -398,7 +401,7 @@ export function AssetPicker({
         <div className="asset-picker-value" title={value ? assetFileName(value) : undefined}>
           {value && kind === "image" && <AssetThumb asset={{ path: value, kind, bytes: 0 }} />}
           {value && kind === "audio" && <span className="asset-thumb kind">♪</span>}
-          <span className="asset-name">{assetFileName(value)}</span>
+          <span className="asset-name">{value ? nameOf(value) : t("common.none")}</span>
           <button
             type="button"
             className="small"
@@ -478,7 +481,7 @@ export function AssetPicker({
             <div className="asset-modal-body">
               <div className="asset-modal-list">
                 {visible.length === 0 ? (
-                  <p className="muted">{t("assetPicker.noMatch", { kind: pickerKindLabel(kind) })}</p>
+                  <p className="muted">{t("assetPicker.noMatch")}</p>
                 ) : kind === "image" ? (
                   <div
                     className="asset-picker-grid"
@@ -521,7 +524,7 @@ export function AssetPicker({
                         }}
                       >
                         {asset.kind === "animation" ? <AnimatedImage asset={asset.path} className="asset-thumb" /> : <AssetThumb asset={asset} lazy />}
-                        <span>{assetFileName(asset.path)}</span>
+                        <span>{nameOf(asset.path)}</span>
                       </button>
                     ))}
                   </div>
@@ -530,7 +533,7 @@ export function AssetPicker({
                     {visible.map((asset) => (
                       <li key={asset.path} className={selected === asset.path ? "selected" : ""}>
                         <button type="button" className="small" onClick={() => setSelected(asset.path)} onDoubleClick={() => choose(asset.path)}>
-                          {assetFileName(asset.path)}
+                          {nameOf(asset.path)}
                         </button>
                         <button
                           type="button"
@@ -574,7 +577,7 @@ export function AssetPicker({
                   </p>
                 )}
                 <p className="muted asset-modal-name">
-                  <span title={selected ?? undefined}>{selected ? selected.split("/").pop() || selected : t("assetPicker.selectAsset")}</span>
+                  <span title={selected ?? undefined}>{selected ? nameOf(selected) : t("assetPicker.selectAsset")}</span>
                   {previewInfo.width ? ` · ${previewInfo.width}×${previewInfo.height}` : ""}
                 </p>
                 <div className="row">
