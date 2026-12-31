@@ -15,6 +15,7 @@ import type { PreviewGameState, PreviewScreenId } from "../screens/preview-inten
 import { styledTheme, useStyleStills } from "./styleStills";
 import { fileFateText } from "./fileFates";
 import { drawnColors } from "./drawnColors";
+import { newVersionQuestion, originLabel } from "./newVersion";
 import {
   BUNDLED_STYLE_IDS,
   STYLE_LICENSES,
@@ -30,7 +31,9 @@ import {
   uniqueStyleId,
   uniqueStylePresetId,
   styleMissingAssetsFromIssues,
+  styleOrigin,
   type StyleMetadata,
+  type StyleOrigin,
 } from "./style";
 
 interface StyleGalleryProps {
@@ -209,9 +212,30 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
     () => activeStylePreset(snapshotTheme ?? theme, allPresets),
     [snapshotTheme, theme, allPresets],
   );
+  /** The built-in style the look comes from, when it wears none as it is. */
+  const [found, setFound] = useState<{ theme: Theme | null; origin: StyleOrigin | null } | null>(null);
+  useEffect(() => {
+    if (appliedPreset || !snapshotTheme) return;
+    let cancelled = false;
+    void styleOrigin(snapshotTheme)
+      .catch(() => null)
+      .then((origin) => {
+        if (!cancelled) setFound({ theme: snapshotTheme, origin });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [appliedPreset, snapshotTheme]);
+  const origin = !appliedPreset && found?.theme === snapshotTheme ? (found?.origin ?? null) : null;
+  const builtInName = (id: string) => {
+    const preset = bundled.find((item) => item.id === id);
+    return preset ? presetDisplayName(preset, true) : id;
+  };
   const appliedLabel = appliedPreset
     ? t("visual.styleActive", { name: presetDisplayName(appliedPreset, bundled.some((item) => item.id === appliedPreset.id)) })
-    : t("visual.styleCustom");
+    : origin
+      ? originLabel(origin, builtInName(origin.id))
+      : t("visual.styleCustom");
 
   const usedStyleIds = new Set<string>([
     ...BUNDLED_STYLE_IDS,
@@ -253,6 +277,34 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
     onPreview(null);
     setStatus(t("visual.styleApplied"));
     setError(null);
+  }
+
+  /** The new version of the style the game wears: asked first, one Undo step. */
+  async function takeNewVersion() {
+    const stored = () => useEditor.getState().snapshot?.theme ?? null;
+    const now = async () => {
+      const theme = stored();
+      return theme ? styleOrigin(theme) : null;
+    };
+    setError(null);
+    try {
+      const path = useEditor.getState().path;
+      const offered = await now();
+      if (!offered?.update) return;
+      if (!(await askConfirm(newVersionQuestion(builtInName(offered.id), offered.update.kept)))) return;
+      // From the look as it is after the answer, not as it was when asked.
+      const before = stored();
+      const agreed = await now();
+      if (!agreed?.update || agreed.id !== offered.id || stored() !== before || useEditor.getState().path !== path) return;
+      setSelected(null);
+      setHovered(null);
+      useEditor.getState().endHistoryGroup();
+      onApply(agreed.update.theme);
+      useEditor.getState().endHistoryGroup();
+      setStatus(t("visual.styleApplied"));
+    } catch (err) {
+      setError(err);
+    }
   }
 
   async function exportPreset(preset: StylePreset) {
@@ -432,9 +484,14 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
       <div className="row spread" style={{ flexWrap: "wrap", gap: 8 }}>
         <div>
           <h3 style={{ margin: 0 }}>{t("visual.styleGallery")}</h3>
-          <span className="muted" data-testid="style-active" data-style-id={appliedPreset?.id ?? "custom"}>
+          <span className="muted" data-testid="style-active" data-style-id={appliedPreset?.id ?? "custom"} data-style-origin={origin?.id}>
             {appliedLabel}
           </span>
+          {origin?.update && (
+            <button type="button" className="small style-new-version" data-testid="style-new-version" onClick={() => void takeNewVersion()}>
+              {t("visual.styleNewVersion")}
+            </button>
+          )}
         </div>
         <div className="row">
           <button

@@ -115,7 +115,7 @@ test("a licence picked along with the font is found, and the Library names it", 
   await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Fonts", exact: true }).click();
   const card = page.locator(".asset-card", { hasText: "My Font" });
-  await expect(card.getByTestId("asset-credit-badge")).toHaveText("Licence");
+  await expect(card.getByTestId("asset-credit-badge")).toHaveText("Has licence");
   await card.locator(".asset-card-pick").click();
   await expect(page.getByTestId("asset-credit-file")).toHaveText("The licence was added with the font: My Font_LICENSE.txt.");
 });
