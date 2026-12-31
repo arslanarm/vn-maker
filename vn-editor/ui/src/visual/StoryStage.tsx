@@ -510,6 +510,12 @@ export function StoryStage({
   );
   const selected = selectable.find((hit) => hit.id === selectedId) ?? null;
   const hovered = selectable.find((hit) => hit.id === hoveredId) ?? null;
+  // As on Screens: the quick menu is taken hold of at once, also while the
+  // dialogue box it stands in is selected.
+  const quickHit = !selected || selected.id === "game.dialogue.box"
+    ? selectable.find((hit) => hit.id === "game.quick.inline") ?? null
+    : null;
+  const quickInfo = quickHit && resolveHit(quickHit, registry)?.element;
   const selectedInfo = selected && !storyTarget(selected) ? resolveHit(selected, registry)?.element ?? null : null;
   useSelectedPlace(selectedInfo ? selectedInfo.move_fields.map((field) => field.path) : null, selected ? selected.place_rect ?? selected.rect : null, layout);
 
@@ -1189,6 +1195,19 @@ export function StoryStage({
           layout={layout}
           others={selectable.filter((hit) => hit.id !== selected.id && hit.source !== "scene").map((hit) => hit.rect)}
           iframeRef={iframeRef}
+        />
+      )}
+      {quickHit && quickInfo && mode === "live" && !typing && (
+        <DragHandles
+          active
+          paused={paused}
+          grabOnly
+          element={quickInfo}
+          hit={quickHit}
+          layout={layout}
+          others={selectable.filter((hit) => hit.id !== quickHit.id && !hit.id.startsWith("game.quick.button.") && hit.source !== "scene").map((hit) => hit.rect)}
+          iframeRef={iframeRef}
+          onCommit={() => select(quickHit.id)}
         />
       )}
       {!dropLabel && !dropBox && emptyHotspots && mode === "live" && (

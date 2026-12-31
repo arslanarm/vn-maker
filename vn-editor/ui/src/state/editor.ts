@@ -1097,6 +1097,8 @@ export function createEditorStore(api: EditorApi) {
     cancelTrial() {
       const snapshot = get().snapshot;
       const now = currentSlices();
+      // Undo or a renamed file closed it in between: there is nothing to go back to.
+      if (!history.inTrial) trialStart = null;
       if (!trialStart || !snapshot || !now || isEditingBlocked()) return;
       const start = trialStart;
       const changed = !slicesEqual(now, start);

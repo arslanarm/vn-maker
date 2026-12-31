@@ -144,3 +144,35 @@ test("an empty line is clicked anywhere in its text area", async ({ page }) => {
     await expect(page.locator(".stage-text-field")).toBeFocused({ timeout: 1000 });
   }).toPass();
 });
+
+test("the quick menu is dragged at once, also with the dialogue box selected (#8w93cge4)", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("vn-mock-stage-quick", "1"));
+  const at = await openShortLine(page, "en");
+  const theme = () => page.evaluate(() => {
+    const { quick_bar, dialogue } = (window as any).__VN_EDITOR_STORE__.getState().snapshot.theme;
+    return { bar: quick_bar?.positioning ?? null, box: dialogue?.box?.positioning ?? null };
+  });
+  const middle = async () => {
+    const box = (await page.frameLocator('[data-testid="preview-frame"]').locator('[data-mock-quick-button="auto"]').boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  await page.mouse.click(at.empty.x, at.empty.y);
+  await expect.poll(() => selected(page)).toBe("game.dialogue.box");
+  await expect(page.getByTestId("visual-grab")).toBeVisible();
+  const before = await theme();
+  // A click still selects what is under it: on Scenes, the whole menu.
+  let button = await middle();
+  await page.mouse.click(button.x, button.y);
+  await expect.poll(() => selected(page)).toBe("game.quick.inline");
+  await page.mouse.click(at.empty.x, at.empty.y);
+  await expect.poll(() => selected(page)).toBe("game.dialogue.box");
+  button = await middle();
+  await page.mouse.move(button.x, button.y);
+  await page.mouse.down();
+  await page.mouse.move(button.x + 30, button.y - 60, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => selected(page)).toBe("game.quick.inline");
+  const after = await theme();
+  expect(after.bar).not.toEqual(before.bar);
+  expect(after.box).toEqual(before.box);
+});

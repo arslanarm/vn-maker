@@ -2070,6 +2070,15 @@
             return drawnElements(gameRoot).concat(overlay ? drawnElements(overlay) : []);
           }
           const drawer = params.get("drawer") === "1";
+          // `vn-mock-stage-quick=1`: the quick menu on the Scenes stage too, as
+          // the player draws it there.
+          if (stageNode && localStorage.getItem("vn-mock-stage-quick") === "1" && !stageNode.querySelector('[data-mock-place="game.quick.inline"]')) {
+            const node = document.createElement("div");
+            node.dataset.mockPlace = "game.quick.inline";
+            node.style.cssText = "position:absolute;left:10%;top:92%;width:80%;height:7%;box-sizing:border-box;display:flex;align-items:center;justify-content:space-evenly;white-space:nowrap;overflow:hidden;background:rgba(10,14,26,.78);color:#e7eefc;font-size:12px";
+            stageNode.appendChild(node);
+            renderMockQuickBar();
+          }
           const { box, bar } = placeGameParts();
           // The name and text are parts of the box: they move with it.
           const shift = (x, y, w, h) => r(x + box.x - 0.04, y + box.y - 0.68, w, h);
