@@ -5,11 +5,11 @@ import { invalidateAllPreviews } from "./assets/preview";
 import { MockPreview } from "./screens/MockPreview";
 import { Welcome } from "./screens/Welcome";
 import { AddFontDialog } from "./components/AddFontDialog";
-import { ConfirmDialog } from "./components/ConfirmDialog";
 import { RecoveryPrompt } from "./components/RecoveryPrompt";
 import { TutorialController } from "./components/TutorialUI";
 import "./projectReset";
 import { ControlsSheet } from "./v2/ControlsSheet";
+import { BreakHere } from "./broken/breakHere";
 
 function AppInner() {
   const snapshot = useEditor((state) => state.snapshot);
@@ -49,27 +49,6 @@ function AppInner() {
       unlistenFocus?.();
     };
   }, [refreshAssets]);
-
-  useEffect(() => {
-    const flush = () => {
-      void useEditor.getState().flushRecovery();
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === "hidden") flush();
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    const inTauri = "__TAURI_INTERNALS__" in window;
-    if (inTauri) window.addEventListener("blur", flush);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisibility);
-      if (inTauri) window.removeEventListener("blur", flush);
-    };
-  }, []);
-
-  useEffect(() => {
-    const { api, closeWindow } = useEditor.getState();
-    return api.onWindowClose?.(closeWindow);
-  }, []);
 
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return;
@@ -133,7 +112,7 @@ function AppInner() {
 
   return (
     <>
-      <ConfirmDialog />
+      <BreakHere place="editor" />
       <AddFontDialog />
       <TutorialController />
       {/* Another project gets a new shell: open panels, searches and scroll places go. */}

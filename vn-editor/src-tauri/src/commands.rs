@@ -139,6 +139,12 @@ impl AppState {
         })
     }
 
+    fn set_recovery_aside(&self, data_dir: &Path) -> CommandResult<()> {
+        let root = active_root_from(&self.active)?;
+        recovery::set_recovery_aside(data_dir, &root, &self.editor_instance_id)
+            .map_err(|raw| recovery_error(RecoveryError::Io(raw)))
+    }
+
     fn save_project(
         &self,
         data_dir: &Path,
@@ -640,6 +646,19 @@ pub fn recovery_write(
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn recovery_clear(state: State<'_, AppState>, path: Option<String>) -> CommandResult<()> {
     state.clear_recovery(&data_dir(), path.map(PathBuf::from))
+}
+
+/// The saved version is opened instead of the copy, which is kept.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn recovery_set_aside(state: State<'_, AppState>) -> CommandResult<()> {
+    state.set_recovery_aside(&data_dir())
+}
+
+/// A copy set aside is declined, or restored and saved.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn recovery_drop_aside(state: State<'_, AppState>, aside: u64) -> CommandResult<()> {
+    recovery::drop_aside(&data_dir(), &active_root(&state)?, aside)
+        .map_err(|raw| recovery_error(RecoveryError::Io(raw)))
 }
 
 #[tauri::command(async, rename_all = "snake_case")]

@@ -413,7 +413,7 @@ test("recovery timer writes after 2s, ru prompt/undo labels, quota + too-large n
   await expect(prompt).toBeVisible();
   await expect(prompt).toContainText("Восстановить несохранённые изменения?");
   await expect(page.getByTestId("recovery-restore")).toHaveText("Восстановить");
-  await expect(page.getByTestId("recovery-discard")).toHaveText("Не восстанавливать");
+  await expect(page.getByTestId("recovery-discard")).toHaveText("Удалить несохранённые изменения");
   await page.getByTestId("recovery-discard").click();
   await expect(prompt).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("vn-editor-recovery:demo"))).toBeNull();

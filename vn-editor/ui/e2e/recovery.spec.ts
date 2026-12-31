@@ -202,9 +202,10 @@ test("another live instance is named in the prompt; a dead one is not", async ({
   await expect(prompt).toBeVisible();
   await expect(page.getByTestId("recovery-other-window")).toContainText("another VN-Maker window");
   await expect(page.getByTestId("recovery-other-window")).not.toContainText("4321");
-  await page.getByTestId("recovery-discard").click();
+  // The copy is the other window's: it can't be discarded here, and it stays.
+  await expect(page.getByTestId("recovery-discard")).toHaveCount(0);
+  await page.getByTestId("recovery-open-saved").click();
   await expect(prompt).toHaveCount(0);
-  // Discard only closes the prompt: the other live window's recovery stays.
   await expect.poll(() => recoveryRaw(page)).not.toBeNull();
 
   await editAndFlush(page, "Dead window edit");

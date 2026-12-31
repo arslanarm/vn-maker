@@ -98,6 +98,8 @@ pub fn run() {
             commands::recovery_read,
             commands::recovery_write,
             commands::recovery_clear,
+            commands::recovery_set_aside,
+            commands::recovery_drop_aside,
             page_crash::window_restarted,
             page_crash::window_restart,
             page_crash::editor_close,

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-recovery-drop-aside"
+description = "Enables the recovery_drop_aside command without any pre-configured scope."
+commands.allow = ["recovery_drop_aside"]
+
+[[permission]]
+identifier = "deny-recovery-drop-aside"
+description = "Denies the recovery_drop_aside command without any pre-configured scope."
+commands.deny = ["recovery_drop_aside"]

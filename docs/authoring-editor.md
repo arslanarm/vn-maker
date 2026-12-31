@@ -48,7 +48,7 @@ project** (Создать свой проект), which leads to the same form.
 - A dot after the story's name means there are unsaved changes. The editor does
   not overwrite your project by itself: press **Save**. If the editor stops
   unexpectedly before you save, it offers to restore your unsaved changes next
-  time.
+  time: see [Unsaved changes from last time](#unsaved-changes-from-last-time).
   After **Save** the bottom line says **Saved** («Сохранено»); nothing covers
   the stage. Short notes at the top close by themselves after a few seconds
   and let your clicks through to the stage; error messages stay until you
@@ -73,6 +73,47 @@ project** (Создать свой проект), which leads to the same form.
   лицензия.»). A scene
   without moments that goes on (answers, a jump, a condition) is not empty, and
   a project with no moments yet gets no such warning.
+
+### Unsaved changes from last time
+
+While you work, the editor keeps a copy of your unsaved changes in its own
+folder, not in the project. If they were never saved, it asks when you open the
+project again:
+
+- **Restore** (Восстановить) opens the project with these changes. Press
+  **Save** to keep them; only then is the copy removed.
+- **Open the saved version** (Открыть сохранённую версию) opens the project as
+  you last saved it. The copy stays, whatever you change and save meanwhile, and
+  the editor offers it again next time.
+- **Discard unsaved changes** (Удалить несохранённые изменения) removes the copy
+  for good.
+
+There can be several copies you set aside. The editor offers the newest one,
+with its date and time, and says if there are earlier ones. If the project was
+saved after the copy was made, a warning says so: restoring the copy and saving
+would replace the newer version. A copy that belongs to another open window of
+the editor can't be discarded here.
+
+### If a part of the editor can't be shown
+
+An error in the editor itself does not take your work with it. In place of the
+part that failed you see **This part of the editor couldn't be shown** (Не
+удалось показать этот раздел). The top bar and the other sections keep working.
+If the whole window is affected, it says **The editor couldn't be shown** (Не
+удалось показать редактор).
+
+- The screen says whether your unsaved changes are safe in a copy. If they are
+  not, press **Save** first.
+- **Try again** (Попробовать снова) shows the same place again. If it fails
+  again, the button leads to the scenes or to the start screen instead.
+- **Details** (Подробности) holds the technical text of the error, with
+  **Copy** (Копировать) for a report. The editor sends nothing anywhere.
+- If the project breaks again each time you restore the changes, choose **Open
+  the saved version** when the editor asks.
+
+If the editor can't write the copy and can't even ask about saving, a red line
+says that closing will lose the changes. Press **×** again within 10 seconds to
+close without saving.
 
 ## Scenes: moments and the strip
 

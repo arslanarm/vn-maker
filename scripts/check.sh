@@ -93,6 +93,8 @@ PY
         npx tsc --noEmit
         npx vitest run
     )
+    echo "==> Playwright's switch is not in the editor"
+    scripts/check-e2e-switch.sh
 fi
 
 echo "==> all checks passed"
