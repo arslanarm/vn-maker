@@ -1,3 +1,5 @@
+import { assetDisplayName } from "../project/assetNames";
+
 /** What files dropped from the computer onto the stage become. One file works
  * like a drop from the shelf; several go to the shelf, and those that look like
  * characters also onto the stage. */
@@ -48,8 +50,7 @@ export function planFileDrop(files: DraggedFile[]): FilePlan {
   return { kind: "sound", name: file.name ? baseName(file.name) : null };
 }
 
-/** `C:\sounds\door_close.ogg` → `door_close`. */
+/** `C:\sounds\door_close.ogg` → `door close`, as its tile will say. */
 export function baseName(path: string): string {
-  const file = path.split(/[\\/]/).pop() ?? path;
-  return file.replace(/\.[^.]+$/, "");
+  return assetDisplayName(path.replace(/\\/g, "/"));
 }

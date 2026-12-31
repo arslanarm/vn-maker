@@ -1,5 +1,6 @@
 /** More expressions for the character in the panel: the other pictures of the
  * file it was made from, and "+ Expression" for any picture. */
+import { assetDisplayName } from "../project/assetNames";
 import { useEffect, useRef, useState } from "react";
 import { AssetPicker, AssetThumb } from "../components/AssetPicker";
 import { t, tp } from "../i18n";
@@ -39,7 +40,7 @@ export function MorePictures({ character, name }: { character: string; name: str
       <strong>{title}</strong>
       <div className="stage-more-list">
         {pictures.map(({ asset, expression }) => (
-          <label key={asset} title={cleanAssetName(asset)}>
+          <label key={asset} title={assetDisplayName(asset)}>
             <AssetThumb asset={thumb(asset)} lazy />
             <span>
               <input

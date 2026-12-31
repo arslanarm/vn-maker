@@ -18,7 +18,7 @@ import { useI18n } from "../I18nProvider";
 import { shelfPictures } from "../project/themeImages";
 import { assetDisplayName } from "../project/assetNames";
 import { useThemeImageSlices } from "../project/useThemeImages";
-import { characterName, cleanAssetName, groupSceneMoments, momentForStep, showsExitChoice, stepForMoment } from "../scene/moments";
+import { characterName, groupSceneMoments, momentForStep, showsExitChoice, stepForMoment } from "../scene/moments";
 import { StillImage } from "./StillImage";
 import { stillCard } from "./stillRules";
 import {
@@ -569,7 +569,7 @@ function InsertPanel({ insert, sceneId, stepIndex }: { insert: string; sceneId: 
   if (step?.type !== "insert_show") return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
   return (
     <section className="stage-panel" data-testid="stage-inspector" data-insert={insert}>
-      <Head title={cleanAssetName(step.asset) || t("stage.insert")} />
+      <Head title={(step.asset && assetDisplayName(step.asset)) || t("stage.insert")} />
       <ScopeNote scope="here">{t("stage.reach.insert")}</ScopeNote>
       <ControlRow label={t("stage.place")} scope="here" hint={{ title: t("stage.place"), text: t("stage.hint.insertPlace") }}>
         <FreePlacePad

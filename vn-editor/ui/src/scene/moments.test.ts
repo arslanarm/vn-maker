@@ -153,7 +153,7 @@ describe("sounds on a moment card", () => {
   it("names each sound of the moment and counts them on the badge", () => {
     const steps = [sound("s1", "audio/door_close.ogg"), line("l1"), sound("s2", "audio/rain.ogg"), sound("s3", "audio/knock.wav"), line("l2")];
     const [first, second] = groupMoments(steps);
-    expect(momentSounds(first, steps)).toEqual(["door_close"]);
+    expect(momentSounds(first, steps)).toEqual(["door close"]);
     expect(momentSounds(second, steps)).toEqual(["rain", "knock"]);
     expect(soundBadge(1)).toBe("♪");
     expect(soundBadge(2)).toBe("♪2");

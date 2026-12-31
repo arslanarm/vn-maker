@@ -1,4 +1,5 @@
 import { stepEffect, type EffectKind } from "../visual/effectTarget";
+import { assetDisplayName } from "../project/assetNames";
 import type { Step } from "../gen/Step";
 import type { Exit } from "../gen/Exit";
 import { sceneTargets } from "./targets";
@@ -182,7 +183,7 @@ export function momentChips(moment: Moment, steps: Step[], translate: (key: any,
       shown.delete(step.character);
       chips.push({ kind: "hide", label: `− ${characterName(project ?? {}, step.character)}` });
     } else if (step.type === "music") chips.push({ kind: "music", label: "" });
-    else if (step.type === "sound") chips.push({ kind: "sound", label: cleanAssetName(step.asset) || translate("step.sound") });
+    else if (step.type === "sound") chips.push({ kind: "sound", label: (step.asset ? assetDisplayName(step.asset) : "") || translate("step.sound") });
     else if (step.type === "choice") chips.push({ kind: "choice", label: translate("step.choice") });
     else if (step.type === "jump") chips.push({ kind: "jump", label: translate("step.jump") });
     else if (step.type === "camera") chips.push({ kind: "camera", label: translate("step.camera") });
@@ -202,7 +203,7 @@ export function momentChips(moment: Moment, steps: Step[], translate: (key: any,
 export function momentSounds(moment: Moment, steps: Step[]): string[] {
   return steps
     .slice(moment.start, moment.end + 1)
-    .flatMap((step) => (step.type === "sound" ? [cleanAssetName(step.asset) || step.asset] : []));
+    .flatMap((step) => (step.type === "sound" ? [assetDisplayName(step.asset)] : []));
 }
 
 /** `♪` for one sound, `♪2` for two. */
@@ -247,7 +248,7 @@ export function momentMusicLane(steps: Step[], sceneId: string) {
   if (from >= 0 && current) lanes.push({ asset: current, from, to: steps.length - 1 });
   return lanes.map((lane) => ({
     ...lane,
-    label: cleanAssetName(lane.asset),
+    label: assetDisplayName(lane.asset),
     key: `${sceneId}:${lane.asset}:${lane.from}`,
   }));
 }

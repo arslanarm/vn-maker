@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { assetDisplayName } from "../project/assetNames";
 import { previewFor } from "../assets/preview";
 import { errorMessage } from "../errors";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
-import { characterName, cleanAssetName, ghostLineAt } from "../scene/moments";
+import { characterName, ghostLineAt } from "../scene/moments";
 import { themeForEditing } from "../theme/defaults";
 import { stageFrame } from "./gameFrame";
 import { ghostLineRect } from "./ghostLine";
@@ -481,7 +482,8 @@ export function StoryStage({
     if (target?.kind === "sprite") return characterName(snapshot?.project ?? {}, target.character);
     if (target?.kind === "background") return t("stage.background");
     if (target?.kind === "insert") {
-      return cleanAssetName(stateAt?.visual.inserts?.[target.insert]?.asset) || t("stage.insert");
+      const asset = stateAt?.visual.inserts?.[target.insert]?.asset;
+      return (asset && assetDisplayName(asset)) || t("stage.insert");
     }
     if (target?.kind === "text") return t("stage.line");
     if (target?.kind === "answer") return t("stage.answer", { n: target.index + 1 });
@@ -931,9 +933,9 @@ export function StoryStage({
       dropLabel = t(stateAt?.visual.sprites[item.character] ? "stage.drop.characterHere" : "stage.drop.character", { name: who });
     } else if (item.kind === "picture") {
       dropLabel = pictureUse === "character"
-        ? t("stage.drop.pictureCharacter", { name: cleanAssetName(item.asset) })
+        ? t("stage.drop.pictureCharacter", { name: assetDisplayName(item.asset) })
         : t("stage.drop.pictureBackground");
-    } else dropLabel = t(`stage.drop.${item.kind}` as const, { name: cleanAssetName(item.asset) });
+    } else dropLabel = t(`stage.drop.${item.kind}` as const, { name: assetDisplayName(item.asset) });
   }
   const dropBox = dropAt && shelfDrag && (shelfDrag.item.kind === "character" || pictureUse === "character")
     ? newCharacterBox(dropAt, shelfDrag.aspect, stageAspect, camera)
