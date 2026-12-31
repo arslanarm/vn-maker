@@ -13,14 +13,19 @@ const EPSILON: f32 = 0.01;
 pub struct MenuRoom {
     pub heading: TitleHeading,
     pub bottom: f32,
+    /// Something stands at the bottom (the Back button): the list never reaches
+    /// below `bottom`. Without it a list that covers no heading keeps its place.
+    pub closed: bool,
 }
 
-/// The list as it is when it covers no part of the heading. Otherwise it moves
+/// The list as it is when it covers no part of the heading (and, in a closed
+/// room, stays above its bottom). Otherwise it moves
 /// down under it; when it is too tall for that, first the gaps shrink, then
 /// fewer slots are shown (the rest scroll). A slot keeps its height. When not
 /// even one fits, that one covers the heading: saving nowhere is worse.
 pub fn fit_list(list: Stack, room: &MenuRoom, screen: Area, limits: StackLimits) -> Stack {
-    if list.count == 0 || !covers(&list, &room.heading) {
+    let reaches_below = room.closed && list.y + list.height() > room.bottom + EPSILON;
+    if list.count == 0 || !(covers(&list, &room.heading) || reaches_below) {
         return list;
     }
     let limits = StackLimits {
@@ -97,6 +102,48 @@ pub fn step(at: Position, input: SlotInput, visible: usize, enabled: &[bool]) ->
         selected = scroll + local;
     }
     Position { selected, scroll }
+}
+
+/// `selected` when the Back button under the slots has the highlight.
+pub const BACK: usize = usize::MAX;
+
+/// Where Up and Down lead when they reach or leave the Back button; `None` when
+/// they stay among the slots. In a list Up and Down go round, as they did
+/// without the button; cards have their edges. `columns` in a grid.
+pub fn back_step(
+    selected: usize,
+    enabled: &[bool],
+    columns: Option<usize>,
+    down: bool,
+    up: bool,
+) -> Option<usize> {
+    if down == up {
+        return None;
+    }
+    let first = enabled.iter().position(|on| *on);
+    let last = enabled.iter().rposition(|on| *on);
+    match columns {
+        None if selected == BACK => Some(if down { first } else { last }.unwrap_or(BACK)),
+        None => {
+            let edge = if down { last } else { first };
+            let past = edge.is_none_or(|edge| {
+                if down {
+                    selected >= edge
+                } else {
+                    selected <= edge
+                }
+            });
+            past.then_some(BACK)
+        }
+        Some(_) if selected == BACK => Some(match enabled.len().checked_sub(1) {
+            Some(end) if up => end,
+            _ => BACK,
+        }),
+        Some(columns) => {
+            let rows = enabled.len().div_ceil(columns.max(1));
+            (down && selected / columns.max(1) + 1 >= rows).then_some(BACK)
+        }
+    }
 }
 
 pub fn in_view(index: usize, scroll: usize, visible: usize) -> bool {
@@ -348,6 +395,7 @@ mod tests {
                 divider: None,
             },
             bottom,
+            closed: false,
         }
     }
 
@@ -374,6 +422,54 @@ mod tests {
             fit_list(list(8), &room(87.0, 400.0), SCREEN, LIMITS),
             list(8)
         );
+    }
+
+    #[test]
+    fn a_closed_room_is_never_left_at_the_bottom() {
+        let closed = |line, bottom| MenuRoom {
+            closed: true,
+            ..room(line, bottom)
+        };
+        assert_eq!(
+            fit_list(list(8), &closed(87.0, 670.0), SCREEN, LIMITS),
+            list(8)
+        );
+        for bottom in [614.0, 500.0, 300.0] {
+            let fitted = fit_list(list(9), &closed(87.0, bottom), SCREEN, LIMITS);
+            assert!(fitted.y >= 95.0 - 0.01, "{fitted:?}");
+            assert!(fitted.y + fitted.height() <= bottom + 0.01, "{fitted:?}");
+            assert!(fitted.count >= 3 && fitted.item_h == 52.0);
+        }
+    }
+
+    #[test]
+    fn up_and_down_pass_the_back_button_on_their_way_round_a_list() {
+        let some = [false, true, false, true, false];
+        let step = |at, down| back_step(at, &some, None, down, !down);
+        assert_eq!(step(1, true), None);
+        assert_eq!(step(3, true), Some(BACK));
+        assert_eq!(step(BACK, true), Some(1));
+        assert_eq!(step(BACK, false), Some(3));
+        assert_eq!(step(3, false), None);
+        assert_eq!(step(1, false), Some(BACK));
+        // Nothing to load: the button is all there is.
+        let none = [false; 4];
+        assert_eq!(back_step(0, &none, None, true, false), Some(BACK));
+        assert_eq!(back_step(BACK, &none, None, true, false), Some(BACK));
+        assert_eq!(back_step(BACK, &none, None, false, true), Some(BACK));
+        // No key, or both: nothing moves.
+        assert_eq!(back_step(3, &some, None, false, false), None);
+        assert_eq!(back_step(3, &some, None, true, true), None);
+    }
+
+    #[test]
+    fn under_cards_the_back_button_is_below_the_last_row() {
+        let step = |at, down| back_step(at, &[true; 7], Some(3), down, !down);
+        assert_eq!(step(5, true), None);
+        assert_eq!(step(6, true), Some(BACK));
+        assert_eq!(step(BACK, false), Some(6));
+        assert_eq!(step(BACK, true), Some(BACK));
+        assert_eq!(step(1, false), None);
     }
 
     #[test]
