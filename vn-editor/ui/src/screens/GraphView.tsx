@@ -25,6 +25,11 @@ import { keepMeasured } from "../graph/measured";
 import { buildGraph } from "../graph/model";
 import { arrangeNodes, isBackEdge, isUnplaced, layoutPositions, SCENE_NODE_SIZE } from "../graph/layout";
 import { placeLabels, type Point } from "../graph/labels";
+import { freePlace, pinPlaces, shiftToShow, type Box } from "../graph/places";
+import { PopMenu, type PopMenuAt } from "../components/PopMenu";
+import { useCommitOnSave } from "../commitOnSave";
+import type { Project } from "../gen/Project";
+import { askDeleteScene, deleteSceneRefusal } from "../scene/askDeleteScene";
 import { connectScenes, replacedTargetTitle, stepKindKey, updateScene } from "../scene/model";
 import { groupSceneMoments, momentThumbnail } from "../scene/moments";
 import { variableLabel } from "../variables/variables";
@@ -79,7 +84,70 @@ function SceneNodePicture({ path, placeholder }: { path?: string | null; placeho
   );
 }
 
+/** The card in the page: it takes the focus when its menu or name field closes. */
+const cardElement = (id: string) =>
+  document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
+
+/** How high one line of a name is on a card: the field takes no more, so the card keeps its size. */
+const NAME_LINE = 17;
+
+/** The name of a scene, edited on its card. Enter or leaving it saves, Escape
+ * keeps the name; a name wiped out is kept too, or the card could not be told
+ * from others. */
+function SceneNameField({ id, title }: { id: string; title: string }) {
+  const field = useRef<HTMLInputElement>(null);
+  const [typed, setTyped] = useState(title);
+  const done = useRef(false);
+  const zoom = useStore((state: ReactFlowState) => state.transform[2]);
+  // On a small map the field stays large enough to type in.
+  const grow = 1 / Math.min(1, zoom);
+  const write = () => {
+    const name = typed.trim();
+    if (name && name !== title) useEditor.getState().renameScene(id, name);
+  };
+  useCommitOnSave(write);
+  const finish = (save: boolean, back: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    if (save) write();
+    useEditor.getState().nameScene(null);
+    if (back) cardElement(id)?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    // A card just made is hidden until it is measured, and takes no focus.
+    let frame = 0;
+    const take = () => {
+      field.current?.focus({ preventScroll: true });
+      if (document.activeElement === field.current) field.current?.select();
+      else frame = requestAnimationFrame(take);
+    };
+    take();
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return (
+    <input
+      ref={field}
+      className="graph-node-name nodrag nopan"
+      style={{ width: `max(100%, ${140 * grow}px)`, fontSize: 13 * grow, height: 24 * grow, marginBlock: (NAME_LINE - 24 * grow) / 2 }}
+      aria-label={t("scene.titleAria")}
+      data-testid={`scene-name-${id}`}
+      value={typed}
+      onChange={(event) => setTyped(event.target.value)}
+      onBlur={() => finish(true, false)}
+      onClick={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onContextMenu={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Enter" && !event.nativeEvent.isComposing) finish(true, true);
+        else if (event.key === "Escape") finish(false, true);
+      }}
+    />
+  );
+}
+
 function SceneNodeView({ data, selected }: NodeProps<SceneNode>) {
+  const naming = useEditor((state) => !data.missing && state.namingScene === data.sceneId);
   const severity = data.missing
     ? "missing"
     : data.errors > 0
@@ -99,13 +167,19 @@ function SceneNodeView({ data, selected }: NodeProps<SceneNode>) {
       />
       <SceneNodePicture path={data.picture} placeholder={data.placeholderText} />
       <div className="graph-node-text">
-        <div className="graph-node-title">{data.title}</div>
+        {naming
+          ? <SceneNameField id={data.sceneId} title={data.title} />
+          : <div className="graph-node-title">{data.title}</div>}
         <div className="graph-node-moments">{tp("map.momentCount", data.moments ?? 0)}</div>
       </div>
       <div className="graph-node-badges">
         {data.start && <span className="badge">{t("shell.start")}</span>}
-        {data.errors > 0 && <span className="badge error" title={tp("scene.problemCount", data.errors + data.warnings)}>{data.errors}</span>}
-        {data.warnings > 0 && <span className="badge warn" title={tp("scene.problemCount", data.errors + data.warnings)}>{data.warnings}</span>}
+        {/* As in the list of scenes: a bare number read as the scene's own (#epdah6ze). */}
+        {data.errors + data.warnings > 0 && (
+          <span className={`badge scene-problems ${data.errors > 0 ? "of-error" : "of-warning"}`} title={tp("scene.problemCount", data.errors + data.warnings)}>
+            <span aria-hidden="true">⚠ </span>{data.errors + data.warnings}
+          </span>
+        )}
       </div>
       <Handle
         type="source"
@@ -392,6 +466,9 @@ function MapSceneCard({
   );
 }
 
+/** The longest pause between the presses of a double click, for most systems 400 to 500 ms. */
+const SECOND_PRESS_MS = 500;
+
 const nodeTypes = { scene: SceneNodeView };
 const edgeTypes = { scene: SceneEdgeView };
 
@@ -442,9 +519,10 @@ function GraphCanvas({
   const [search, setSearch] = useState("");
   const [minimapNeeded, setMinimapNeeded] = useState(false);
   const [connectDrag, setConnectDrag] = useState<{ source: string; target: string | null } | null>(null);
-  const [connectMenu, setConnectMenu] = useState<{ source: string; target: string; x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<
+    { at: PopMenuAt } & ({ kind: "connect"; source: string; target: string } | { kind: "card"; id: string }) | null
+  >(null);
   const [connectNotice, setConnectNotice] = useState<string | null>(null);
-  useEffect(() => setCardHidden(false), [sceneId]);
   useEffect(() => {
     document.querySelectorAll(".react-flow__node").forEach((el) => {
       el.classList.toggle(
@@ -512,6 +590,9 @@ function GraphCanvas({
     }
     return { positions, back, edges };
   }, [model, snapshot.project.meta.start_scene]);
+
+  /** What every edit made on the Map takes along: the cards stay where they are. */
+  const keepPlaces = (project: Project) => pinPlaces(project, layout.positions);
 
   const cardVisible = Boolean(sceneId && snapshot.project.scenes[sceneId] && !cardHidden);
   const fitMap = (mode: "auto" | "all" | "focus", duration = 0) => {
@@ -752,11 +833,103 @@ function GraphCanvas({
   }, [fitAll]);
 
   useEffect(() => {
-    if (!flow.current) return;
-    const frame = requestAnimationFrame(() => fitMap(graphFocus ? "focus" : "auto", 0));
+    if (!flow.current || !graphFocus) return;
+    const frame = requestAnimationFrame(() => fitMap("focus", 0));
     return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cardHidden, graphFocus]);
+  }, [graphFocus]);
+
+  // The Map never moves for a card that is seen whole (#ir83228z). One that is
+  // not, or that the panel of the scene would cover, waits for the second press
+  // of a double click first: what moves in between loses it.
+  const settle = useRef(0);
+  const menuOpen = useRef(false);
+  menuOpen.current = menu !== null;
+  const settleLater = (run: () => void) => {
+    window.clearTimeout(settle.current);
+    settle.current = window.setTimeout(run, SECOND_PRESS_MS);
+  };
+  useEffect(() => () => window.clearTimeout(settle.current), []);
+  /** The card, the Map and what lies over it, in the window's pixels. */
+  const seen = (id: string) => {
+    const wrapper = wrapperRef.current;
+    const element = wrapper && cardElement(id)?.getBoundingClientRect();
+    if (!wrapper || !element) return null;
+    const box = (rect: DOMRect): Box => ({ x: rect.x, y: rect.y, w: rect.width, h: rect.height });
+    const map = box(wrapper.getBoundingClientRect());
+    const toolbar = box(wrapper.querySelector(".map-toolbar")!.getBoundingClientRect());
+    const open = wrapper.querySelector(".map-scene-card")?.getBoundingClientRect();
+    // Its place when it is closed: `.map-scene-card` in styles.css.
+    const panel = open ? box(open) : { x: map.x + map.w - 316, y: map.y + 16, w: 300, h: map.h - 32 };
+    const top = toolbar.y + toolbar.h + 8;
+    const area = { x: map.x + 8, y: top, w: panel.x - map.x - 16, h: map.y + map.h - 44 - top };
+    return { card: box(element), map, toolbar, panel, area };
+  };
+  const reveal = () => {
+    const id = useEditor.getState().sceneId;
+    const at = id && seen(id);
+    const instance = flow.current;
+    // A menu stands on its card: the Map waits for it.
+    if (!at || !instance || menuOpen.current) return;
+    const shift = shiftToShow(at.card, at.map, [at.toolbar, at.panel], at.area);
+    if (!shift.x && !shift.y) return;
+    const view = instance.getViewport();
+    void instance.setViewport({ x: view.x + shift.x, y: view.y + shift.y, zoom: view.zoom }, { duration: 200 });
+  };
+  const showPanel = () => {
+    const at = cardHidden && sceneId ? seen(useEditor.getState().sceneId ?? sceneId) : null;
+    const covered = at && shiftToShow(at.card, at.map, [at.panel], at.area);
+    if (covered && (covered.x || covered.y)) {
+      settleLater(() => {
+        setCardHidden(false);
+        // The panel is as high as its moments: it may leave the card in sight.
+        requestAnimationFrame(reveal);
+      });
+      return;
+    }
+    setCardHidden(false);
+    settleLater(reveal);
+  };
+  const opened = useRef(true);
+  useEffect(() => {
+    // The Map opens fitted: only a scene chosen later is brought into view.
+    if (opened.current) opened.current = false;
+    else showPanel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sceneId]);
+
+  /** The Map's own move ends here: its last steps would close the menu again,
+   * also a move to where the Map already is ("Show all" twice). */
+  const openMenu = (next: NonNullable<typeof menu>) => {
+    const instance = flow.current;
+    if (instance) void instance.setViewport(instance.getViewport());
+    setMenu(next);
+  };
+  const openCardMenu = (id: string, pointer?: { x: number; y: number }) => {
+    if (id.startsWith("missing:")) return;
+    const opener = cardElement(id);
+    const box = opener?.getBoundingClientRect();
+    selectScene(id);
+    openMenu({ kind: "card", id, at: { x: pointer?.x || (box?.left ?? 0) + 8, y: pointer?.y || (box?.top ?? 0) + 8, opener } });
+  };
+  const closeMenu = () => setMenu(null);
+  const newScene = () => {
+    const instance = flow.current;
+    const map = wrapperRef.current?.getBoundingClientRect();
+    if (!instance || !map) return;
+    // The free place is looked for in what the Map shows, clear of the bars and
+    // of the panel that opens for the new scene.
+    const toolbar = wrapperRef.current!.querySelector(".map-toolbar")!.getBoundingClientRect();
+    const from = instance.screenToFlowPosition({ x: map.x + 12, y: toolbar.bottom + 12 });
+    const to = instance.screenToFlowPosition({ x: map.right - 328, y: map.bottom - 48 });
+    const place = freePlace(
+      { x: from.x, y: from.y, w: to.x - from.x, h: to.y - from.y },
+      instance.getNodes().map((node) => ({
+        ...node.position, w: node.measured?.width ?? SCENE_NODE_SIZE.width, h: node.measured?.height ?? SCENE_NODE_SIZE.height,
+      })).map(({ x, y, w, h }) => ({ x, y, w, h })),
+    );
+    useEditor.getState().addScene(place, keepPlaces);
+  };
 
   useEffect(() => {
     const query = search.trim().toLowerCase();
@@ -795,14 +968,18 @@ function GraphCanvas({
   ) => {
     const result = connectScenes(snapshot.project, source, target, mode);
     if (result.status === "connected") {
-      mutateProject(() => result.project);
+      mutateProject(() => keepPlaces(result.project));
       setConnectNotice(null);
     } else if (result.status === "menu") {
-      setConnectMenu({
+      openMenu({
+        kind: "connect",
         source,
         target,
-        x: menuAt?.x ?? Math.round(window.innerWidth / 2),
-        y: menuAt?.y ?? Math.round(window.innerHeight / 2),
+        at: {
+          x: menuAt?.x ?? Math.round(window.innerWidth / 2),
+          y: menuAt?.y ?? Math.round(window.innerHeight / 2),
+          opener: cardElement(source),
+        },
       });
     } else if (result.status === "branch") {
       setConnectNotice(
@@ -838,15 +1015,24 @@ function GraphCanvas({
       <div className={`graph-view${zoom < 0.65 ? " map-zoom-compact" : ""}`} ref={wrapperRef}
         onMouseMove={(event) => setHovered(event.buttons ? null : nameUnder(event) ?? arrowUnder.current)}
         onMouseLeave={() => setHovered(null)}
+        onPointerDownCapture={() => window.clearTimeout(settle.current)}
+        onKeyDown={(event) => {
+          const id = (event.target as HTMLElement).closest<HTMLElement>(".react-flow__node")?.dataset.id;
+          if (!id || id.startsWith("missing:")) return;
+          if (event.key === "F2") {
+            event.preventDefault();
+            useEditor.getState().nameScene(id);
+          } else if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+            event.preventDefault();
+            openCardMenu(id);
+          }
+        }}
       >
         <div className="map-toolbar" data-testid="map-toolbar">
           <button
             type="button"
             className="small"
-            onClick={() => {
-              const id = useEditor.getState().addScene();
-              if (id) useEditor.getState().showSceneOnGraph(id);
-            }}
+            onClick={newScene}
           >
             {t("map.newScene")}
           </button>
@@ -871,7 +1057,7 @@ function GraphCanvas({
               if (query && hit) selectScene(hit.id);
             }}
           />
-          <button type="button" className="small" onClick={() => fitMap("all", 200)}>
+          <button type="button" className="small" onClick={() => { closeMenu(); fitMap("all", 200); }}>
             {t("map.showAll")}
           </button>
         </div>
@@ -886,16 +1072,28 @@ function GraphCanvas({
             setZoom(instance.getViewport().zoom);
             requestAnimationFrame(() => fitMap(graphFocus ? "focus" : "auto", 0));
           }}
-          onMove={(_event, viewport) => setZoom(viewport.zoom)}
+          onMove={(_event, viewport) => {
+            setZoom(viewport.zoom);
+            // The menu stands where a card was.
+            closeMenu();
+          }}
+          // Backspace took a card off the Map, but not out of the story.
+          deleteKeyCode={null}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onPaneClick={() => setCardHidden(true)}
           onNodeClick={(_event, node) => {
             if (node.id.startsWith("missing:")) openMissing(node.id.slice("missing:".length));
+            else if (node.id === sceneId) showPanel();
             else selectScene(node.id);
           }}
-          onNodeDoubleClick={(_event, node) => {
+          onNodeContextMenu={(event, node) => {
+            event.preventDefault();
+            openCardMenu(node.id, { x: event.clientX, y: event.clientY });
+          }}
+          onNodeDoubleClick={(event, node) => {
             if (node.id.startsWith("missing:")) openMissing(node.id.slice("missing:".length));
+            else if ((event.target as HTMLElement).closest(".graph-node-title")) useEditor.getState().nameScene(node.id);
             else useEditor.getState().openSceneInEditor(node.id);
           }}
           onEdgeMouseEnter={(_event, edge) => { arrowUnder.current = edge.id; }}
@@ -1021,40 +1219,54 @@ function GraphCanvas({
             <button type="button" className="small" onClick={() => setConnectNotice(null)}>✕</button>
           </div>
         )}
-        {connectMenu && (
-          <div
-            className="map-connect-menu"
-            role="menu"
-            data-testid="map-connect-menu"
-            style={{ left: connectMenu.x, top: connectMenu.y }}
+        {menu?.kind === "connect" && (
+          <PopMenu
+            at={menu.at}
+            testId="map-connect-menu"
+            label={t("map.connectMenu", {
+              source: snapshot.project.scenes[menu.source]?.title ?? "",
+              target: snapshot.project.scenes[menu.target]?.title ?? "",
+            })}
+            onClose={closeMenu}
           >
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                applyConnection(connectMenu.source, connectMenu.target, "replace");
-                setConnectMenu(null);
-              }}
-            >
-              {t("map.connectReplace", {
-                target: replacedTargetTitle(snapshot.project, connectMenu.source) ?? "",
-              })}
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                applyConnection(connectMenu.source, connectMenu.target, "choose");
-                setConnectMenu(null);
-              }}
-            >
-              {t("map.connectChoose")}
-            </button>
-            <button type="button" role="menuitem" onClick={() => setConnectMenu(null)}>
-              {t("common.cancel")}
-            </button>
-          </div>
+            {(["replace", "choose"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  closeMenu();
+                  applyConnection(menu.source, menu.target, mode);
+                }}
+              >
+                {mode === "replace"
+                  ? t("map.connectReplace", { target: replacedTargetTitle(snapshot.project, menu.source) ?? "" })
+                  : t("map.connectChoose")}
+              </button>
+            ))}
+          </PopMenu>
         )}
+        {menu?.kind === "card" && snapshot.project.scenes[menu.id] && (() => {
+          const { id, at } = menu;
+          const start = id === snapshot.project.meta.start_scene;
+          const item = (label: string, testId: string, run: () => void, more: { disabled?: boolean; title?: string; className?: string } = {}) => (
+            <button type="button" role="menuitem" data-testid={testId} {...more} onClick={() => { closeMenu(); run(); }}>
+              {label}
+            </button>
+          );
+          const back = () => at.opener?.focus({ preventScroll: true });
+          return (
+            <PopMenu at={at} testId="map-card-menu" label={t("map.cardMenu", { scene: snapshot.project.scenes[id].title || id })} onClose={closeMenu}>
+              {item(t("map.menuOpen"), "map-card-open", () => useEditor.getState().openSceneInEditor(id))}
+              {item(t("map.menuRename"), "map-card-rename", () => useEditor.getState().nameScene(id))}
+              {item(t("map.menuStart"), "map-card-start", () => { useEditor.getState().setStartScene(id, keepPlaces); back(); }, { disabled: start, title: start ? t("map.alreadyStart") : undefined })}
+              <hr />
+              {item(t("map.menuDelete"), "map-card-delete", () => { back(); void askDeleteScene(id, keepPlaces); }, {
+                disabled: start, title: deleteSceneRefusal(snapshot.project, id) ?? undefined, className: "danger",
+              })}
+            </PopMenu>
+          );
+        })()}
         {sceneId && snapshot.project.scenes[sceneId] && !cardHidden && (
           <MapSceneCard
             project={snapshot.project}

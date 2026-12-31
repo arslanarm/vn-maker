@@ -208,11 +208,13 @@ export function answerInNote(text: string): { text: string; full?: string } | nu
   return { text: `${words.replace(/[\s,;:–—-]+$/, "") || words}…`, full };
 }
 
-/** A title for the scene an answer opens: the answer's words, short. */
+/** A title for the scene an answer opens: the answer's words, short. `fallback`
+ * is a free title for an answer without words. */
 export function newSceneTitle(answer: string, taken: string[], fallback: string): string {
   const plain = plainAnswer(answer);
   const words = plain.length > 40 ? `${plain.slice(0, 39).replace(/\s+\S*$/, "")}…` : plain;
-  const base = words || fallback;
+  if (!words) return fallback;
+  const base = words;
   const used = new Set(taken.map((title) => title.toLocaleLowerCase()));
   if (!used.has(base.toLocaleLowerCase())) return base;
   let number = 2;
@@ -222,12 +224,12 @@ export function newSceneTitle(answer: string, taken: string[], fallback: string)
 
 /** "New scene" from an answer: the scene is made beside this one on the Map
  * and the answer leads to it. */
-export function answerToNewScene(project: Project, home: ChoiceHome, index: number, fallbackTitle: string): { project: Project; sceneId: string } {
+export function answerToNewScene(project: Project, home: ChoiceHome, index: number): { project: Project; sceneId: string } {
   const from = project.scenes[home.sceneId];
   const answer = answers(project, home)[index];
   if (!from || !answer) return { project, sceneId: home.sceneId };
   const scene = createScene(project);
-  const title = newSceneTitle(answer.text, Object.values(project.scenes).map((item) => item.title), fallbackTitle);
+  const title = newSceneTitle(answer.text, Object.values(project.scenes).map((item) => item.title), scene.title);
   const position = { x: from.graph_pos.x + 280, y: from.graph_pos.y + index * 120 };
   const added: Project = { ...project, scenes: { ...project.scenes, [scene.id]: { ...scene, title, graph_pos: position } } };
   return { project: setDestination(added, home, index, { scene: scene.id }), sceneId: scene.id };

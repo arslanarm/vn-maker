@@ -1,7 +1,7 @@
 import { expressionLabel } from "../scene/expressionLabel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sceneOptionLabel } from "../project/references";
-import { askConfirm } from "../confirm";
+import { askDeleteScene, deleteSceneRefusal } from "../scene/askDeleteScene";
 import type { BranchCase } from "../gen/BranchCase";
 import type { CompareOp } from "../gen/CompareOp";
 import type { Comparison } from "../gen/Comparison";
@@ -56,7 +56,6 @@ import {
   withShowPositionY,
   showStepWith,
   sceneIssues,
-  sceneReferences,
   stepKindKey,
   type Value,
 } from "../scene/model";
@@ -67,7 +66,6 @@ export function SceneEditor() {
   const selectScene = useEditor((state) => state.selectScene);
   const showSceneOnGraph = useEditor((state) => state.showSceneOnGraph);
   const addScene = useEditor((state) => state.addScene);
-  const deleteScene = useEditor((state) => state.deleteScene);
   const renameScene = useEditor((state) => state.renameScene);
   const setStartScene = useEditor((state) => state.setStartScene);
   const mutateProject = useEditor((state) => state.mutateProject);
@@ -88,6 +86,18 @@ export function SceneEditor() {
   );
   const scene = snapshot && sceneId ? snapshot.project.scenes[sceneId] : undefined;
   const step = scene?.steps[stepIndex];
+
+  // A new scene asks for its name at once: the numbered one is selected, so
+  // typing replaces it, and Escape leaves it.
+  const namingScene = useEditor((state) => state.namingScene);
+  const titleField = useRef<HTMLInputElement>(null);
+  const titleBefore = useRef("");
+  useEffect(() => {
+    if (!namingScene || namingScene !== scene?.id || !titleField.current) return;
+    titleField.current.focus();
+    titleField.current.select();
+    useEditor.getState().nameScene(null);
+  }, [namingScene, scene?.id]);
 
   const lastScene = useRef<string | null>(null);
 
@@ -241,7 +251,15 @@ export function SceneEditor() {
                 className="scene-title"
                 aria-label={t("scene.titleAria")}
                 value={scene.title}
+                ref={titleField}
+                onFocus={() => { titleBefore.current = scene.title; }}
                 onChange={(event) => renameScene(scene.id, event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" && event.key !== "Escape") return;
+                  event.stopPropagation();
+                  if (event.key === "Escape" && scene.title !== titleBefore.current) renameScene(scene.id, titleBefore.current);
+                  event.currentTarget.blur();
+                }}
               />
             </div>
             <div className="row scene-actions">
@@ -268,25 +286,9 @@ export function SceneEditor() {
                   scene.id === snapshot.project.meta.start_scene
                 }
                 title={
-                  scene.id === snapshot.project.meta.start_scene
-                    ? t("scene.deleteStartFirst")
-                    : t("scene.deleteTitle")
+                  deleteSceneRefusal(snapshot.project, scene.id) ?? t("scene.deleteTitle")
                 }
-                onClick={async () => {
-                  const references = sceneReferences(snapshot.project, scene.id);
-                  if (
-                    references.length > 0 &&
-                    !(await askConfirm({
-                      title: t("scene.deleteQuestion", { scene: scene.title || scene.id }),
-                      message: t("scene.deleteConfirm", { references: references.join("\n") }),
-                      action: t("scene.delete"),
-                      danger: true,
-                    }))
-                  ) {
-                    return;
-                  }
-                  deleteScene(scene.id);
-                }}
+                onClick={() => void askDeleteScene(scene.id)}
               >
                 {t("scene.delete")}
               </button>

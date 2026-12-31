@@ -30,7 +30,7 @@ test("Problems beside stage: single list, selected card moves stage/strip, detai
   expect(copied).toContain("code: unreachable_scene");
 
   await card.locator('[data-testid="problem-action"]').click();
-  await expect(page.getByLabel("Scene title")).toHaveValue("New Scene");
+  await expect(page.getByLabel("Scene title")).toHaveValue("New scene");
 });
 
 test("Problems: empty state says Nothing to fix", async ({ page }) => {

@@ -315,13 +315,21 @@ export function updateScene(
   return replaceScene(project, mutator(scene));
 }
 
+/** "New scene", then "New scene 2" and on: the first number that is free. */
+export function freeSceneTitle(project: Project, base: string): string {
+  const used = new Set(Object.values(project.scenes).map((scene) => scene.title.trim().toLocaleLowerCase()));
+  let title = base;
+  for (let number = 2; used.has(title.toLocaleLowerCase()); number += 1) title = `${base} ${number}`;
+  return title;
+}
+
 export function createScene(project: Project): Scene {
   let index = 1;
   let id = "scene_1";
   while (project.scenes[id]) id = `scene_${++index}`;
   return {
     id,
-    title: t("scene.newScene"),
+    title: freeSceneTitle(project, t("scene.newScene")),
     graph_pos: { x: 0, y: 0 },
     steps: [],
     exit: { type: "end" },

@@ -33,7 +33,7 @@ test("problems: filter tabs and jump-to-scene", async ({ page }) => {
   await unreachable.click();
 
   // Jumped back to the scene editor on the unreachable scene.
-  await expect(page.getByLabel("Scene title")).toHaveValue("New Scene");
+  await expect(page.getByLabel("Scene title")).toHaveValue("New scene");
 });
 
 test("graph: drag persists position, edge click selects target, controls visible", async ({ page }) => {

@@ -841,7 +841,7 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
                 onChange={(event) => {
                   const value = event.target.value;
                   if (value === "+new") {
-                    const made = answerToNewScene(project, home, index, t("stage.newScene"));
+                    const made = answerToNewScene(project, home, index);
                     change(() => made.project);
                     useStage.setState({ note: { text: t("stage.sceneMade", { name: made.project.scenes[made.sceneId].title }), action: { label: t("stage.openScene"), run: () => useEditor.getState().openSceneInEditor(made.sceneId) } } });
                   } else change((current) => setDestination(current, home, index, value === "continue" ? "continue" : { scene: value }));

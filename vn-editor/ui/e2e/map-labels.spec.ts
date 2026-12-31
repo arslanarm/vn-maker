@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./test";
+import { mapSettled } from "./map";
 
 // Which answer goes with which arrow is seen at once (#8w93cge4).
 
@@ -21,6 +22,8 @@ async function openMap(page: Page, options: { text: string; target: string }[]) 
   }, options);
   await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
   await expect(page.locator(".graph-edge-label").filter({ hasText: options[0].text })).toBeVisible();
+  // A name measured before the Map has fitted itself is somewhere else a moment later.
+  await mapSettled(page);
 }
 const boxOf = async (page: Page, text: string) => (await page.locator(".graph-edge-label").filter({ hasText: text }).boundingBox())!;
 const apart = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
