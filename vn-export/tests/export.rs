@@ -3759,7 +3759,7 @@ fn asset_credits_page_bytes_match_what_the_preview_sends_and_open_as_a_page() {
     assert_eq!(credits[0].title, "Thanks");
     assert_eq!(
         credits[0].sections[0].body,
-        "Jane Doe — bg roof — https://example.org/roof"
+        "bg roof — Jane Doe — https://example.org/roof"
     );
     std::fs::remove_dir_all(dir).ok();
 }
@@ -3919,7 +3919,7 @@ fn asset_credits_page_text_is_in_the_font_subset_only_with_the_page() {
     assert!(text.contains("Thanks\n"), "{text}");
     assert!(text.contains("CC BY 4.0\n"), "{text}");
     assert!(
-        text.contains("Jane Doe — bg roof — https://example.org/roof"),
+        text.contains("bg roof — Jane Doe — https://example.org/roof"),
         "{text}"
     );
     std::fs::remove_dir_all(dir).ok();

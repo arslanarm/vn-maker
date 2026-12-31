@@ -598,12 +598,12 @@ pub fn parse_asset_credits_screen(text: &str) -> Result<AssetCreditsScreen, Stri
     Ok(screen)
 }
 
-/// One line as the player shows it: author first, then the file, then the
-/// source (or the terms of an "Other" licence).
+/// One line as the player shows it: the file first, as in `CREDITS.md`, then
+/// the author, then the source (or the terms of an "Other" licence).
 pub fn screen_credit_line(entry: &ScreenCreditEntry) -> String {
     [
-        entry.author.as_deref(),
         Some(entry.name.as_str()),
+        entry.author.as_deref(),
         entry.terms.as_deref().or(entry.source.as_deref()),
     ]
     .into_iter()

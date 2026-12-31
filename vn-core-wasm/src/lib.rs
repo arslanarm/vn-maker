@@ -991,7 +991,7 @@ mod tests {
             serde_json::from_str(&asset_credits_page(&text, "null").unwrap()).unwrap();
         assert_eq!(page["title"], "Asset credits");
         assert_eq!(page["sections"][0]["heading"], "CC BY 4.0");
-        assert_eq!(page["sections"][0]["body"], "Jane — a");
+        assert_eq!(page["sections"][0]["body"], "a — Jane");
         assert_eq!(asset_credits_page("{}", "null"), None);
     }
 

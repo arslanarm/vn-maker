@@ -21073,7 +21073,7 @@ mod tests {
         assert_eq!(ids, ["c", vn_core::credits::ASSET_CREDITS_PAGE_ID]);
         assert_eq!(screens.credits[1].title, "Asset credits");
         assert_eq!(screens.credits[1].sections[0].heading, "CC BY 4.0");
-        assert_eq!(screens.credits[1].sections[0].body, "Jane Doe — bg");
+        assert_eq!(screens.credits[1].sections[0].body, "bg — Jane Doe");
     }
 
     #[test]

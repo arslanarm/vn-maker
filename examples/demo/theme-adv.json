@@ -278,7 +278,9 @@
       "load_game": "Загрузить игру",
       "settings": "Настройки",
       "backlog": "История",
-      "the_end": "Конец"
+      "the_end": "Конец",
+      "asset_credits": "Авторы файлов",
+      "other_licences": "Другие лицензии"
     },
     "settings": {
       "text_speed": "Скорость текста",

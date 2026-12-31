@@ -12,8 +12,8 @@ const L = {
     hint: "Adds a page at the end of the credits: who made the pictures, sounds and fonts",
     empty: "Nothing to show yet: no file has an author. Add one in the Library.",
     search: "authors",
-    title: "Asset credits",
-    other: "Other licences",
+    title: "Авторы файлов",
+    other: "Другие лицензии",
   },
   ru: {
     open: "Открыть демо-проект",
@@ -93,7 +93,7 @@ for (const lang of ["en", "ru"] as const) {
     // The theme's own font is named by what its licence says (#9efjegsa).
     await setFonts(fonts);
     await expect(inspector.getByTestId("asset-credits-empty")).toHaveCount(0);
-    await expect(frame.locator(".mock-asset-credit-line")).toHaveText([/Red Hat.*LiberationSerif/]);
+    await expect(frame.locator(".mock-asset-credit-line")).toHaveText([/^LiberationSerif Regular — .*Red Hat/]);
 
     // CC BY with an author, an "Other" licence with its terms, a CC0 file.
     await page.getByRole("button", { name: l.library, exact: true }).click();
@@ -127,9 +127,9 @@ for (const lang of ["en", "ru"] as const) {
     await expect(shown).toContainText("CC BY 4.0");
     await expect(shown).toContainText(l.other);
     await expect(shown.locator(".mock-asset-credit-line")).toHaveText([
-      "Jane Doe — bg rooftop — https://example.org/rooftop",
-      /Red Hat, Inc\. — LiberationSerif/,
-      "Kim — bg hallway — Free for this game",
+      "bg rooftop — Jane Doe — https://example.org/rooftop",
+      /^LiberationSerif Regular — .*Red Hat, Inc\.$/,
+      "bg hallway — Kim — Free for this game",
     ]);
 
     // Off again: the page goes.

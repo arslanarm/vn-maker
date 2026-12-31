@@ -64,7 +64,7 @@ fn the_page_lists_credit_licences_only_in_the_shared_order_with_library_names() 
     assert_eq!(other.terms.as_deref(), Some("Ask first"));
     // Author first; "Other" shows its terms in place of the source; empty
     // parts go with their separator.
-    assert_eq!(screen_credit_line(other), "Kim — logo — Ask first");
+    assert_eq!(screen_credit_line(other), "logo — Kim — Ask first");
     assert_eq!(
         screen_credit_line(&groups[1].entries[0]),
         "sky — example.org/sky"
@@ -157,7 +157,7 @@ fn the_page_takes_its_words_from_the_theme_and_licence_names() {
     );
     assert_eq!(
         page.sections[0].body,
-        "Jane Doe — bg roof — https://example.org/roof"
+        "bg roof — Jane Doe — https://example.org/roof"
     );
 
     let ru = Theme::from_json(

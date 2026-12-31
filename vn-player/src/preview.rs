@@ -1756,7 +1756,7 @@ mod tests {
         assert_eq!(swapped.credits[1].sections[0].heading, "Другие лицензии");
         assert_eq!(
             swapped.credits[1].sections[0].body,
-            "Kim — logo — Ask first"
+            "logo — Kim — Ask first"
         );
         // A page the loaded bundle does not have asks for a reload.
         assert!(swap_changes_screens(&bundle, Some(&swapped)));

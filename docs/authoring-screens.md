@@ -463,9 +463,9 @@ Turn on **Show who made the files** (Показывать, кто сделал
 inspector. A page follows your own credits pages:
 who made the pictures, sounds and fonts. It lists the files you marked in the
 **Library** as **CC BY**, **CC BY-SA**, **OFL** (fonts) or **Other**, grouped by
-licence. Each line is the author, the file's name as the Library shows it, and
+licence. Each line is the file's name as the Library shows it, the author, and
 the source (for **Other**, the licence terms), for example
-"Jane Doe — bg roof — example.org/roof". Empty parts are left out. **CC0**, your
+"bg roof — Jane Doe — example.org/roof". Empty parts are left out. **CC0**, your
 own work and files without a licence are not listed. A font the game uses is
 listed by itself: its author and licence come from its licence file, unless you
 filled them in in the **Library**.

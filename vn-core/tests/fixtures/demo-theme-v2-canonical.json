@@ -569,8 +569,10 @@
   },
   "strings": {
     "headings": {
+      "asset_credits": "Авторы файлов",
       "backlog": "История",
       "load_game": "Загрузить игру",
+      "other_licences": "Другие лицензии",
       "pause": "Пауза",
       "save_game": "Сохранить игру",
       "settings": "Настройки",

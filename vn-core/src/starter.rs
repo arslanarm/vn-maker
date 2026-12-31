@@ -192,7 +192,7 @@ fn russian_strings() -> Strings {
             settings: s("Настройки"),
             backlog: s("История"),
             the_end: s("Конец"),
-            asset_credits: s("Авторы материалов"),
+            asset_credits: s("Авторы файлов"),
             other_licences: s("Другие лицензии"),
         },
         settings: SettingsStrings {
@@ -308,7 +308,7 @@ mod tests {
     #[test]
     fn russian_starts_with_russian_asset_authors_page_words() {
         let ru = starter_strings("ru");
-        assert_eq!(ru.headings.asset_credits, "Авторы материалов");
+        assert_eq!(ru.headings.asset_credits, "Авторы файлов");
         assert_eq!(ru.headings.other_licences, "Другие лицензии");
         assert_eq!(starter_strings("en").headings, Headings::default());
         // The words alone leave the page off: an export packs no page.

@@ -54,7 +54,7 @@ describe("asset authors page", () => {
     expect(assetCreditsPage(text, ruOn)).toEqual({
       id: "asset-credits",
       title: "Авторы материалов",
-      sections: [{ heading: "Другие лицензии", body: "Kim — logo — Ask first" }],
+      sections: [{ heading: "Другие лицензии", body: "logo — Kim — Ask first" }],
     });
     expect(assetCreditsPage("null", ruOn)).toBeNull();
   });
