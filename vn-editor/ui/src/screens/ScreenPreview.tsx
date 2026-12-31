@@ -80,6 +80,8 @@ interface Incoming {
   seq: number;
   /** It has drawn what it was handed. */
   drawn: boolean;
+  /** Its page has loaded whole; it can be ready, and brought in, before that. */
+  loaded: boolean;
 }
 /** The question to an incoming player; the overlay counts its own from 1. */
 const INCOMING_SEQ = 1_000_000;
@@ -194,6 +196,8 @@ export function ScreenPreview({
   // The address whose page is in the frame. Until a new one has loaded, the
   // player before it is still there and answers.
   const loadedUrl = useRef("");
+  /** The page on the stage was brought in before its own `load` came. */
+  const ownLoadDue = useRef(false);
   const readyRef = useRef(false);
   readyRef.current = ready;
   const [reloadTick, setReloadTick] = useState(0);
@@ -225,6 +229,7 @@ export function ScreenPreview({
     disconnectStills(frameRef);
     stills.release();
     loadedUrl.current = next.url;
+    ownLoadDue.current = !next.loaded;
     built.current = next.built;
     swap.current = next.swap;
     builtContent.current = next.built.themeJson;
@@ -377,7 +382,7 @@ export function ScreenPreview({
           incoming.current = null;
           if (readyRef.current && urlRef.current && loadedView.current === view) {
             incoming.current = {
-              url: address, base, built: content, visual: false, ready: false, handed: null, swapped: false, seq: INCOMING_SEQ, drawn: false,
+              url: address, base, built: content, visual: false, ready: false, handed: null, swapped: false, seq: INCOMING_SEQ, drawn: false, loaded: false,
               swap: { known: false, supported: false, limit: PREVIEW_SWAP_LIMIT_BYTES },
             };
             elements.current += 1;
@@ -397,6 +402,7 @@ export function ScreenPreview({
           setShown(null);
           setPages((count) => count + 1);
           setNextUrl("");
+          ownLoadDue.current = false;
           setUrl(address);
         } catch (err) {
           if (cancelled) return;
@@ -571,8 +577,11 @@ export function ScreenPreview({
             src={url}
             onLoad={() => {
               loadedUrl.current = url;
-              // Whoever the cards were asking is gone with its page.
-              disconnectStills(frameRef);
+              // Whoever the cards were asking is gone with its page, unless this
+              // is the page they ask: it only had pictures still to load, and
+              // what they asked would be drawn again (#2fyyf28c).
+              if (!ownLoadDue.current) disconnectStills(frameRef);
+              ownLoadDue.current = false;
               // Out of date already: the cards go on waiting for the next one.
               if (loadedBase.current === base) stills.release();
               // It may have said what it can do before it finished loading.
@@ -593,6 +602,9 @@ export function ScreenPreview({
             ref={nextRef}
             title="player-preview-next"
             src={nextUrl}
+            onLoad={() => {
+              if (incoming.current?.url === nextUrl) incoming.current.loaded = true;
+            }}
             aria-hidden="true"
             tabIndex={-1}
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0, ...gameFrameStyle, opacity: 0, pointerEvents: "none" }}

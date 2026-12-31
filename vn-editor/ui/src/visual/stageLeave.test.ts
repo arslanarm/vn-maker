@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { keepsTyping, type StageNow, type TypingAt, startsElsewhere } from "./stageLeave";
 
-const line: TypingAt = { scene: "s", moment: 2, answer: null };
-const answer: TypingAt = { scene: "s", moment: 2, answer: 1 };
-const now = (patch: Partial<StageNow> = {}): StageNow => ({ scene: "s", moment: 2, selectedId: "game.dialogue.text", live: true, ...patch });
+const line: TypingAt = { scene: "s", moment: 2, ending: false, answer: null };
+const answer: TypingAt = { scene: "s", moment: 2, ending: false, answer: 1 };
+const now = (patch: Partial<StageNow> = {}): StageNow => ({ scene: "s", moment: 2, ending: false, selectedId: "game.dialogue.text", live: true, ...patch });
 
 describe("typing on the stage closes when the line is left", () => {
   it("stays while its line is selected on its moment", () => {
@@ -28,6 +28,11 @@ describe("typing on the stage closes when the line is left", () => {
     expect(keepsTyping(answer, now({ selectedId: "game.choice.0" }))).toBe(false);
     expect(keepsTyping(answer, now())).toBe(false);
     expect(keepsTyping(answer, now({ selectedId: "game.choice.1", moment: 1 }))).toBe(false);
+  });
+
+  it("closes on the ending's own card, which keeps the last step (#2fyyf28c)", () => {
+    expect(keepsTyping(answer, now({ selectedId: "game.choice.1", ending: true }))).toBe(false);
+    expect(keepsTyping({ ...answer, ending: true }, now({ selectedId: "game.choice.1", ending: true }))).toBe(true);
   });
 });
 

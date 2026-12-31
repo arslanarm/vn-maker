@@ -111,6 +111,7 @@ export function StoryStage({
   stepIndex,
   stateAt,
   choiceShown,
+  ending,
   iframeRef,
   frameUrl,
   drawnTheme,
@@ -121,6 +122,8 @@ export function StoryStage({
   stateAt: VisualStateAt | null;
   /** The moment ends with answers: a choice step or the scene's end choice. */
   choiceShown: boolean;
+  /** Those answers are the scene's ending. */
+  ending: boolean;
   iframeRef: RefObject<HTMLIFrameElement>;
   frameUrl: string;
   /** The theme the player was last given, as JSON. */
@@ -184,7 +187,7 @@ export function StoryStage({
   /** `fresh`: a new choice's answer, its default word selected (QA P2-8). */
   const [answerTyping, setAnswerTypingNow] = useState<{ index: number; at: TypingAt; fresh?: boolean } | null>(null);
   const sessionNote = useStage((state) => state.note);
-  const typingAt = (answer: number | null): TypingAt => ({ scene: sceneId, moment: stepIndex, answer });
+  const typingAt = (answer: number | null): TypingAt => ({ scene: sceneId, moment: stepIndex, ending, answer });
   const setAnswerTyping = (index: number | null, fresh = false) => {
     const before = answerTypingRef.current;
     setAnswerTypingNow(index === null ? null : { index, at: typingAt(index), fresh });
@@ -342,17 +345,23 @@ export function StoryStage({
     if (next !== selectedId) select(next);
   }, [hits, selectedId, select]);
 
+  // A click counts as the second one at a place only on the same moment: the
+  // first click on another moment takes what is on top there (#2fyyf28c).
+  useEffect(() => {
+    lastClick.current = null;
+  }, [sceneId, stepIndex, ending]);
+
   // Typing belongs to its line (or answer) on its moment: leaving either
   // closes the field, the bar and its "More" (QA F1).
   const live = mode !== "still";
   useEffect(() => {
-    const now = { scene: sceneId, moment: stepIndex, selectedId, live };
+    const now = { scene: sceneId, moment: stepIndex, ending, selectedId, live };
     if (typing && !keepsTyping(typing.at, now)) {
       setTyping(null);
       useStage.setState({ textField: null });
     }
     if (answerTyping && !keepsTyping(answerTyping.at, now)) setAnswerTypingNow(null);
-  }, [sceneId, stepIndex, selectedId, live, typing, answerTyping]);
+  }, [sceneId, stepIndex, ending, selectedId, live, typing, answerTyping]);
 
   // Typing stopped (Escape, another moment, Play): keys held for a next line
   // have no line to go to; the keyboard is the page's again.
@@ -1049,7 +1058,7 @@ export function StoryStage({
       data-stage-mode={mode}
       data-stage-frames={paused ? "waiting" : "ready"}
       data-stage-items={selectable.length}
-      data-pictures={hits.some((hit) => storyTarget(hit)?.kind === "sprite" && !hit.visible_rect) ? "loading" : "ready"}
+      data-pictures={(mode === "live" && hits.length === 0) || hits.some((hit) => storyTarget(hit)?.kind === "sprite" && !hit.visible_rect) ? "loading" : "ready"}
       onPointerDownCapture={() => { pressTaken.current = !paused; }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -1174,7 +1183,7 @@ export function StoryStage({
           box={hits.find((hit) => hit.id === "game.dialogue.box" || hit.id === "game.dialogue.adv.gradient")?.rect ?? null}
           onClose={stopTyping}
           onFallback={lineFallback}
-          onNext={(stepId, index) => setTyping({ stepId, start: { offset: 0 }, serial: Date.now(), at: { scene: sceneId, moment: index, answer: null } })}
+          onNext={(stepId, index) => setTyping({ stepId, start: { offset: 0 }, serial: Date.now(), at: { scene: sceneId, moment: index, ending, answer: null } })}
         />
       )}
       {holding && answerHome && answerIndex !== null && (
