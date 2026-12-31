@@ -997,6 +997,7 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
   const shown = groups.map((group) => ({ ...group, tiles: group.tiles.filter((tile) => tile.name.toLowerCase().includes(wanted)) }));
   const onStage = charactersAt(snapshot.project, sceneId, stepIndex);
   // Picked files land on this shelf; on Characters each picture is a character.
+  const shelfEmpty = shown.every((group) => group.tiles.length === 0);
   async function importPicked(files: Array<File | string>) {
     setShelfError(null);
     try {
@@ -1102,10 +1103,11 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
             </div>
           </div>
         ))}
-        {shown.every((group) => group.tiles.length === 0) && <p className="muted" data-testid="shelf-empty">{t(wanted || tab === "characters" ? "shelf.empty" : `shelf.empty.${tab}`)}</p>}
+        {shelfEmpty && <p className="muted" data-testid="shelf-empty">{t(wanted || tab === "characters" ? "shelf.empty" : `shelf.empty.${tab}`)}</p>}
         {shelfError && <p className="error" role="alert">{shelfError}</p>}
       </div>
-      <p className="muted shelf-hint">{t(tab === "sound" ? "shelf.hint.sound" : "shelf.hint")}</p>
+      {/* Nothing to drag or click on an empty shelf. */}
+      {!shelfEmpty && <p className="muted shelf-hint" data-testid="shelf-hint">{t(tab === "sound" ? "shelf.hint.sound" : "shelf.hint")}</p>}
     </section>
   );
 }

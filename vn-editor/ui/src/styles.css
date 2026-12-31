@@ -821,6 +821,10 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-shell .v2-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .v2-shell .dirty { color: var(--v2-warn); }
 .v2-shell .badge { background: var(--v2-raise2); color: var(--v2-mute); border: 0; font-size: 10.5px; }
+/* The colours of the problem list: red with an error, amber with warnings only. */
+.v2-shell .badge.scene-problems.warn { background: var(--v2-warn-bg); color: var(--v2-warn); }
+.v2-shell .badge.scene-problems.error { background: var(--v2-bad-bg); color: var(--v2-bad); }
+.scene-problems { white-space: nowrap; }
 .v2-shell .shell, .v2-shell .body { margin: 0; }
 .v2-shell .body { display: grid; grid-template-columns: 64px minmax(0, 1fr) 284px; min-height: 0; height: 100%; }
 .v2-shell .rail { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; width: auto; border-right: 1px solid #000; background: var(--v2-chrome); overflow: hidden; }

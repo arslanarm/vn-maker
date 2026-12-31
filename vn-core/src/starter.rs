@@ -125,6 +125,7 @@ fn english_strings() -> Strings {
     strings.quick.quickload = s("Quick load");
     strings.hints.save = s("Choose a slot");
     strings.hints.load = s("Choose a save");
+    strings.hints.settings = s("Esc or right-click to go back");
     strings.hints.choice = s("↑ ↓ to pick an answer, Enter to confirm");
     strings
 }
@@ -242,9 +243,7 @@ fn russian_strings() -> Strings {
             backlog: s("Колесо или вверх/вниз — прокрутка; Esc или правый клик — назад"),
             save: s("Выберите слот"),
             load: s("Выберите сохранение"),
-            settings: s(
-                "Клик или перетаскивание ползунка, колесо или влево/вправо; Esc или правый клик — назад",
-            ),
+            settings: s("Esc или правый клик — назад"),
             end: s("Клик или Enter — вернуться в меню"),
             choice: s("↑ ↓ — выбрать ответ, Enter — подтвердить"),
         },
@@ -475,6 +474,10 @@ mod tests {
             (&*ru.hints.save, &*ru.hints.load),
             ("Выберите слот", "Выберите сохранение")
         );
+        assert_eq!(
+            (&*en.hints.settings, &*ru.hints.settings),
+            ("Esc or right-click to go back", "Esc или правый клик — назад")
+        );
         assert_eq!(en.hints.choice, "↑ ↓ to pick an answer, Enter to confirm");
         assert_eq!(ru.hints.choice, "↑ ↓ — выбрать ответ, Enter — подтвердить");
         // Nothing else differs from the built-in English.
@@ -490,6 +493,7 @@ mod tests {
             ("Q.Save", "Q.Load")
         );
         assert!(old.hints.save.starts_with("Click a slot;"));
+        assert!(old.hints.settings.starts_with("Click or drag a slider"));
         // No word of any language: an old Russian game has no field for it.
         assert_eq!(old.hints.choice, "↑ ↓ · Enter");
     }

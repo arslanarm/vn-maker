@@ -616,7 +616,7 @@ sticks(heading, "title_positioning", tx("the title", "название"));
 const under = scope("title", "title.subtitle");
 letters(under, "subtitle_text", tx("the line under the title", "строки под названием"));
 sticks(under, "subtitle_positioning", tx("the line under the title", "строка под названием"));
-const titleButtons = scope("title", "title.buttons", tx("Arrangement", "Расположение"));
+const titleButtons = scope("title", "title.buttons", tx("Layout", "Расположение"));
 titleButtons("button_layout", ARRANGED_AS, tx("Buttons under each other or side by side", "Кнопки друг под другом или рядом"), pick(FLOW), ARRANGED_FIND);
 place(titleButtons, "button_position", tx("the group of buttons", "группа кнопок"));
 titleButtons("button_width", tx("Button width", "Ширина кнопок"), tx("All buttons have the same width. Small windows make them narrower", "У всех кнопок одна ширина. В маленьком окне они становятся уже"), px(80, 2000));
@@ -816,7 +816,7 @@ button("quick_bar.drawer.handle.style", HANDLE, tx("the handle", "язычка")
 // Choices and messages
 // ---------------------------------------------------------------------------
 
-const choices = scope("choices", "game.choices", tx("Arrangement", "Расположение"));
+const choices = scope("choices", "game.choices", tx("Layout", "Расположение"));
 choices("layout", ARRANGED_AS, tx("Answers under each other or side by side", "Ответы друг под другом или рядом"), pick(FLOW), ARRANGED_FIND);
 place(choices, "position", tx("the group of answers", "группа ответов"));
 choices("width", tx("Width", "Ширина"), tx("How much of the screen width an answer takes", "Какую часть ширины экрана занимает ответ"), percent(0.1, 1));
@@ -844,7 +844,7 @@ sticks(scope("toasts", "game.toast", tx("Place", "Место")), "positioning", 
 // ---------------------------------------------------------------------------
 
 const SLOTS = "save.slots";
-const saves = scope("save_slots", SLOTS, tx("Arrangement", "Расположение"));
+const saves = scope("save_slots", SLOTS, tx("Layout", "Расположение"));
 saves("thumbnail", tx("Pictures of the scene", "Картинки сцены"), tx("Each save shows where the player stopped. Large pictures take more space in the browser", "Каждое сохранение показывает, где остановился игрок. Крупные картинки занимают больше места в браузере"), pick({ off: tx("None", "Нет"), small: tx("Small", "Маленькие"), large: tx("Large", "Крупные") }), { find: ["thumbnail screenshot preview", "миниатюра скриншот"] });
 saves("layout", ARRANGED_AS, tx("One save per line, or cards in a grid", "Сохранения строками или карточками в сетке"), pick({ list: tx("List", "Список"), grid: tx("Cards", "Карточки") }), ARRANGED_FIND);
 saves("empty_align", tx("Empty slot label", "Подпись пустого слота"), tx("Where “— empty —” sits in the slot list. Filled slots are always left-aligned.", "Где стоит «— пусто —» в списке слотов. Занятые слоты всегда выровнены слева."), pick({ center: tx("Centered", "По центру"), left: tx("Left", "Слева") }, W.align), { find: ["empty label", "пусто пустой подпись"] });
@@ -897,9 +897,9 @@ letters(credits, "body_style", tx("the names in the credits", "имён в ти�
 const moving = scope("extras.credits", "extras.credits", tx("Movement", "Движение"));
 moving("auto_scroll", tx("Scroll automatically", "Прокручивать автоматически"), tx("The credits move by themselves to the end. The player can still scroll them. Off for players who reduce motion", "Титры движутся сами до конца. Игрок может листать их и сам. Не работает, если игрок уменьшил движение"), toggle, { find: ["scroll autoscroll move credits speed", "прокрутка автопрокрутка движение титры скорость"] });
 moving("scroll_speed", tx("Scrolling speed", "Скорость прокрутки"), tx("How fast the credits move", "Насколько быстро движутся титры"), { ...px(1, 500, W.time), unit: tx("px/s", "px/с") }, { onlyWhen: "extras.credits.auto_scroll" });
-const authors = scope("extras.credits", "extras.credits", tx("Asset authors", "Авторы файлов"));
-authors("asset_credits", tx("Show asset authors", "Показывать авторов файлов"), tx("Adds a page at the end of the credits: who made the pictures, sounds and fonts", "В конце титров появится страница: кто сделал картинки, звуки и шрифты"), toggle, { find: ["authors licences credits CC BY", "авторы лицензии титры CC BY"] });
-const authorWords = scope("strings.headings", "extras.credits", tx("Asset authors", "Авторы файлов"));
+const authors = scope("extras.credits", "extras.credits", tx("File authors", "Авторы файлов"));
+authors("asset_credits", tx("Show who made the pictures and sounds", "Показывать, кто сделал картинки и звуки"), tx("Adds a page at the end of the credits: who made the pictures, sounds and fonts", "В конце титров появится страница: кто сделал картинки, звуки и шрифты"), toggle, { find: ["show asset authors licences credits CC BY", "показывать авторов файлов авторы лицензии титры CC BY"] });
+const authorWords = scope("strings.headings", "extras.credits", tx("File authors", "Авторы файлов"));
 authorWords("asset_credits", tx("Page title", "Заголовок страницы"), tx("The title of the page with the authors of the files", "Заголовок страницы с авторами файлов"), typed(200), { onlyWhen: "extras.credits.asset_credits", find: ["authors credits", "авторы титры"] });
 authorWords("other_licences", tx("Heading for other licences", "Заголовок других лицензий"), tx("Stands above the files whose licence is “Other”", "Стоит над файлами с лицензией «Другая»"), typed(200), { onlyWhen: "extras.credits.asset_credits", find: ["authors licences", "авторы лицензии"] });
 

@@ -160,6 +160,24 @@ describe("settings inspector", () => {
     expect(technical.some((item) => item.owner !== null)).toBe(true);
   });
 
+  it("the page of file authors is found by its old names too", () => {
+    for (const [query, ru] of [["asset authors", false], ["file authors", false], ["авторы файлов", true], ["Показывать авторов файлов", true]] as const)
+      expect(searchSettings(query, ru).map((item) => item.path), query).toContain("extras.credits.asset_credits");
+  });
+
+  it("a setting called what was typed comes first, wherever the search starts", () => {
+    for (const [query, ru] of [["Поля у слов", true], ["Word margins", false]] as const) {
+      const plain = searchSettings(query, ru).map((item) => item.path);
+      expect(plain[0]).toBe("quick_bar.word_margin");
+      for (const owner of ["game.dialogue.box", "game.choices", "game.quick_menu"]) {
+        const found = searchSettings(query, ru, owner).map((item) => item.path);
+        expect(found[0], owner).toBe("quick_bar.word_margin");
+        // Only the order changes.
+        expect([...found].sort(), owner).toEqual([...plain].sort());
+      }
+    }
+  });
+
   it("materializes list wildcards for editing", () => {
     const theme = themeForEditing(null) as Theme;
     expect(materializePath("fonts.player_choices[].id", theme)).toBe("fonts.player_choices[0].id");

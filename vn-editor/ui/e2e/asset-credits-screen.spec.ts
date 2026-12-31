@@ -1,4 +1,4 @@
-// In-game asset authors page (#mia5mqx3): the "Show asset authors" switch in
+// In-game asset authors page (#mia5mqx3): the "Show who made the pictures and sounds" switch in
 // the Credits inspector, the page in the Screens preview, its words in All
 // settings, and the empty-state hint.
 import { expect, test, type Page } from "@playwright/test";
@@ -8,7 +8,7 @@ const L = {
     open: "Open demo project",
     library: "Library",
     screens: "Screens",
-    toggle: "Show asset authors",
+    toggle: "Show who made the pictures and sounds",
     hint: "Adds a page at the end of the credits: who made the pictures, sounds and fonts",
     empty: "Nothing to show yet: no file has an author. Add one in the Library.",
     search: "authors",
@@ -19,7 +19,7 @@ const L = {
     open: "Открыть демо-проект",
     library: "Библиотека",
     screens: "Экраны",
-    toggle: "Показывать авторов файлов",
+    toggle: "Показывать, кто сделал картинки и звуки",
     hint: "В конце титров появится страница: кто сделал картинки, звуки и шрифты",
     empty: "Пока пусто: ни у одного файла не указан автор. Укажите его в Библиотеке.",
     search: "авторы",

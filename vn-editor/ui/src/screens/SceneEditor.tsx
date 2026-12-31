@@ -55,7 +55,7 @@ import {
   showPositionForPreset,
   withShowPositionY,
   showStepWith,
-  sceneIssueCount,
+  sceneIssues,
   sceneReferences,
   stepKindKey,
   type Value,
@@ -207,7 +207,7 @@ export function SceneEditor() {
         </div>
         <ul>
           {scenes.map((item) => {
-            const warnings = sceneIssueCount(snapshot.issues, item.id);
+            const problems = sceneIssues(snapshot.issues, item.id);
             return (
               <li key={item.id}>
                 <button
@@ -219,7 +219,11 @@ export function SceneEditor() {
                     {item.id === snapshot.project.meta.start_scene && (
                       <span className="badge">{t("shell.start")}</span>
                     )}
-                    {warnings > 0 && <span className="badge warn" title={tp("scene.problemCount", warnings)}>{warnings}</span>}
+                    {problems && (
+                      <span className={`badge scene-problems ${problems.severity === "error" ? "error" : "warn"}`} title={tp("scene.problemCount", problems.count)}>
+                        <span aria-hidden="true">⚠ </span>{problems.count}
+                      </span>
+                    )}
                   </span>
                 </button>
               </li>
