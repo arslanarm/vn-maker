@@ -1518,7 +1518,7 @@ fn draw_screen_frame(
         layout.area.y + layout.area.h * 0.12,
         layout.area.w,
         1.0,
-        Color::from_rgba(60, 90, 150, 255),
+        theme_color(&theme.menus.line_color),
     );
     draw_menu_text(
         heading,
@@ -2485,7 +2485,7 @@ pub(super) fn draw_extras(
             geom.divider.y,
             geom.divider.w,
             geom.divider.h,
-            Color::from_rgba(60, 90, 150, (255.0 * divider.opacity.clamp(0.0, 1.0)) as u8),
+            with_opacity(theme_color(&theme.menus.line_color), divider.opacity),
         );
     }
     match collections[tab] {

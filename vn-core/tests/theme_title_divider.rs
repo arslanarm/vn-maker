@@ -97,17 +97,51 @@ fn validation_checks_colour_thickness_and_position() {
     );
 }
 
+/// The line of a style is as its buttons' borders (#mnxgnegh); the default blue
+/// stays in games without a style.
 #[test]
-fn presets_and_the_demo_keep_the_old_line() {
+fn the_demo_keeps_the_old_line_and_styles_colour_it() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let demo = std::fs::read_to_string(root.join("examples/demo/theme.json")).unwrap();
-    assert!(!theme(&demo).has_title_divider());
+    let demo = theme(&demo);
+    assert!(!demo.has_title_divider() && !demo.has_menu_line_color());
     for preset in vn_core::style::bundled_presets() {
-        assert!(
-            preset.theme.pointer("/title/divider").is_none(),
+        let look = preset
+            .apply(&Theme::default(), &vn_core::AssetIndex::new())
+            .unwrap()
+            .theme;
+        let border = &look.menus.button.normal.border.color;
+        assert_eq!(
+            Some(&look.title.divider.color),
+            border.as_ref(),
             "{}",
             preset.id
         );
+        assert_eq!(
+            Some(&look.menus.line_color),
+            border.as_ref(),
+            "{}",
+            preset.id
+        );
+        // The colour alone: where the line is and how thick stays.
+        let rest = vn_core::theme::TitleDivider {
+            color: "#4664a0".into(),
+            ..look.title.divider.clone()
+        };
+        assert_eq!(rest, vn_core::theme::TitleDivider::default());
+        for button in [
+            &look.title.button,
+            &look.menus.button,
+            &look.quick_bar.button,
+            &look.save_slots.pages.page_arrows,
+            &look.extras.tabs.style,
+            &look.extras.jukebox.transport_style,
+            &look.help.tabs.style,
+            &look.options.as_ref().unwrap().tabs.style,
+        ] {
+            let (usual, unavailable) = (&button.normal.border, &button.disabled.border);
+            assert_eq!(unavailable, usual, "{}", preset.id);
+        }
     }
 }
 

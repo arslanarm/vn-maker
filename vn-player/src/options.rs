@@ -1,7 +1,7 @@
 //! Options screen model: built-in settings, default layout, theme tabs/groups/
 //! columns and one pure geometry function shared by drawing and hit testing.
 
-use vn_core::theme::{OptionGroup, OptionsLayout, TabBarSpec, Theme};
+use vn_core::theme::{OptionGroup, OptionsLayout, PlayerFontChoice, TabBarSpec, Theme};
 
 use crate::layout::{Area, UiLayout};
 
@@ -103,6 +103,44 @@ pub fn setting_by_id(id: &str) -> Option<SettingDef> {
 
 pub fn setting_by_index(index: usize) -> Option<SettingDef> {
     SETTINGS.iter().copied().find(|s| s.index == index)
+}
+
+/// Whether the player can change anything with this setting. The font row has
+/// nothing to choose from without fonts of the theme for it, and the voice
+/// volume is the volume of the typing sound alone.
+pub fn setting_shown(theme: &Theme, id: &str) -> bool {
+    match id {
+        "text.typeface" => has_font_choice(&theme.fonts.player_choices),
+        "volume.voice" => theme.dialogue.typewriter_sound.is_some(),
+        _ => true,
+    }
+}
+
+/// The usual font is always one choice: any font file makes it two.
+fn has_font_choice(choices: &[PlayerFontChoice]) -> bool {
+    choices.iter().any(is_other_font)
+}
+
+/// A choice that is not the usual font.
+pub fn is_other_font(choice: &PlayerFontChoice) -> bool {
+    choice.path.is_some() && choice.id != "default"
+}
+
+/// The rows of a group on the screen.
+fn shown_settings<'a>(
+    theme: &'a Theme,
+    group: &'a OptionGroup,
+) -> impl Iterator<Item = SettingDef> + 'a {
+    group
+        .items
+        .iter()
+        .filter(|id| setting_shown(theme, id))
+        .filter_map(|id| setting_by_id(id))
+}
+
+/// A group whose settings are all left out goes with its title.
+fn group_shown(theme: &Theme, group: &OptionGroup) -> bool {
+    group.items.is_empty() || group.items.iter().any(|id| setting_shown(theme, id))
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -268,17 +306,13 @@ pub fn options_geometry(theme: &Theme, layout: &UiLayout, active_tab: usize) -> 
         let tab = &tabs[active_tab.min(tabs.len() - 1)];
         for column in 0..cols as u32 {
             let mut y = top;
-            let gs: Vec<&OptionGroup> = tab.groups.iter().filter(|g| g.column == column).collect();
-            // Count rows in this column to fit row height.
-            let items: usize = gs
+            let gs: Vec<&OptionGroup> = tab
+                .groups
                 .iter()
-                .map(|g| {
-                    g.items
-                        .iter()
-                        .filter(|id| setting_by_id(id).is_some())
-                        .count()
-                })
-                .sum();
+                .filter(|g| g.column == column && group_shown(theme, g))
+                .collect();
+            // Count rows in this column to fit row height.
+            let items: usize = gs.iter().map(|g| shown_settings(theme, g).count()).sum();
             let titles = gs.len();
             let title_size = layout.font_size(16.0);
             let title_h = title_size as f32 * 1.2 + layout.h(4.0);
@@ -303,10 +337,7 @@ pub fn options_geometry(theme: &Theme, layout: &UiLayout, active_tab: usize) -> 
                 };
                 let mut rows = Vec::new();
                 y += title_h;
-                for id in &g.items {
-                    let Some(def) = setting_by_id(id) else {
-                        continue;
-                    };
+                for def in shown_settings(theme, g) {
                     let row = Area {
                         x,
                         y,
@@ -418,6 +449,92 @@ mod tests {
         Theme {
             options,
             ..Theme::default()
+        }
+    }
+
+    fn typing_sound() -> Option<vn_core::theme::TypewriterSound> {
+        let json = r#"{"theme_version":4,"dialogue":{"typewriter_sound":{"path":"a.ogg"}}}"#;
+        Theme::from_json(json).unwrap().dialogue.typewriter_sound
+    }
+
+    fn all_rows(theme: &Theme) -> Vec<&'static str> {
+        (0..resolve_layout(theme).0.len())
+            .flat_map(|tab| options_geometry(theme, &layout(1280.0, 720.0), tab).groups)
+            .flat_map(|group| group.rows)
+            .map(|row| row.setting.id)
+            .collect()
+    }
+
+    /// Old and new projects alike: a row that changes nothing is not shown, and
+    /// neither keys nor the mouse find it (#mnxgnegh).
+    #[test]
+    fn a_setting_with_nothing_to_change_has_no_row() {
+        use vn_core::theme::PlayerFontChoice;
+        let choice = |id: &str, path: Option<&str>| PlayerFontChoice {
+            id: id.into(),
+            label: id.into(),
+            path: path.map(Into::into),
+            ..Default::default()
+        };
+        for mut theme in [
+            theme_with(None),
+            vn_core::starter::starter_theme("ru", 1280, 720),
+        ] {
+            let bare = all_rows(&theme);
+            assert_eq!(bare.len(), SETTINGS.len() - 2);
+            assert!(!bare.contains(&"text.typeface") && !bare.contains(&"volume.voice"));
+            // The rows below take its place, and the keys pass by.
+            let text = options_geometry(&theme, &layout(1280.0, 720.0), 1);
+            let first = &text.groups[0].rows[0];
+            assert_eq!(first.setting.id, "text.speed");
+            assert!((first.rect.y - text.groups[0].title.y - text.groups[0].title.h).abs() < 0.01);
+            assert!(!focus_rows(&text).contains(&10));
+
+            // The usual font alone, named or not, is no choice.
+            theme.fonts.player_choices = vec![choice("default", None), choice("sans", None)];
+            assert!(!all_rows(&theme).contains(&"text.typeface"));
+            theme.fonts.player_choices = vec![choice("big", Some("assets/big.ttf"))];
+            assert!(all_rows(&theme).contains(&"text.typeface"));
+            theme.dialogue.typewriter_sound = typing_sound();
+            assert_eq!(all_rows(&theme).len(), SETTINGS.len());
+        }
+    }
+
+    #[test]
+    fn a_group_left_without_rows_goes_with_its_title() {
+        let mut options = OptionsLayout::built_in();
+        options.groups.retain(|group| group.tab == "sound");
+        options.groups[1].items = vec!["volume.voice".into()];
+        let mut theme = theme_with(Some(options));
+        let titles = |theme: &Theme| {
+            options_geometry(theme, &layout(1280.0, 720.0), 2)
+                .groups
+                .len()
+        };
+        assert_eq!(titles(&theme), 1);
+        theme.dialogue.typewriter_sound = typing_sound();
+        assert_eq!(titles(&theme), 2);
+    }
+
+    #[test]
+    fn a_new_project_has_one_list_of_volumes_and_skipping_beside_the_text() {
+        for (lang, skipping) in [("en", "Skipping"), ("ru", "Пропуск")] {
+            let theme = vn_core::starter::starter_theme(lang, 1280, 720);
+            let lay = layout(1280.0, 720.0);
+            let heads = |tab| -> Vec<(String, u32, usize)> {
+                options_geometry(&theme, &lay, tab)
+                    .groups
+                    .iter()
+                    .map(|g| (group_label(&theme, &g.title_key), g.column, g.rows.len()))
+                    .collect()
+            };
+            let words = &theme.strings.settings;
+            assert_eq!(heads(0)[0], (words.group_display.clone(), 0, 1));
+            assert_eq!(
+                heads(1),
+                [(words.group_text.clone(), 0, 3), (skipping.into(), 1, 2)]
+            );
+            assert_eq!(heads(2), [(words.group_volume.clone(), 0, 4)]);
         }
     }
 
@@ -548,7 +665,8 @@ mod tests {
                 items: vec!["text.speed".into(), "volume.voice".into()],
             }],
         };
-        let theme = theme_with(Some(options));
+        let mut theme = theme_with(Some(options));
+        theme.dialogue.typewriter_sound = typing_sound();
         let g = options_geometry(&theme, &layout(1280.0, 720.0), 0);
         let rows = focus_rows(&g);
         assert!(rows.contains(&0));

@@ -117,7 +117,12 @@ bottom gradient (`dialogue.adv.gradient`: `height`, `top_opacity`,
 
 `theme.quick_bar.mode` selects the in-game quick menu:
 
-- `inline` (default): the strip inside the dialogue box, unchanged.
+- `inline` (default): the strip inside the dialogue box. The buttons have one
+  width while every word fits. A longer word gets a wider button. **Word margins**
+  (Поля у слов, `quick_bar.word_margin`) says how close to the edge a word may
+  come before that: 7 in a new project, 0 in an older one, where only a word that
+  doesn't fit changes the row. When the row is still too narrow, all the words get smaller alike (down to 12 px), and only
+  then the longest are cut with "…".
 - `drawer`: hides the inline strip, shows the vertical `MENU` handle
   (`quick_bar.drawer.handle`: width, height, offset_y, style, `label_key`), and
   slides in a side panel (`side`, `width`, `max_height`, `margin`, `frame`
@@ -351,13 +356,38 @@ the stage are edited there:
 | Area | What is here |
 | --- | --- |
 | **Sliders and switches** | The tabs and groups of the Settings screen: which settings are shown, where and in what order. Also the styles for pictures on top of the scene. |
-| **Save slots** | Pages, the number of rows and columns, the look of a card, and an estimate of how much room saves take in a browser. You can have up to 10 pages of saves, 1–3 columns and 1–6 rows per page, and at most 16 slots in all with large thumbnails (60 with small thumbnails or none). Without pages, a thin bar beside the slots shows that there are more of them than fit on the screen. Click a slot on the stage to open these settings. **Cards** can be dragged to a place of their own. The rows of a **List** are placed by the game, between the heading and the hint, and look like the menu buttons: **Menu button style →** (Вид кнопок меню →) opens that look. **Empty slot label** (Подпись пустого слота) puts “— empty —” in a list in the centre or on the left, in line with the words of the used slots; a new project starts with **Left**. With pages on, slots are always cards. |
+| **Save slots** | Pages, the number of rows and columns, the look of a card, and an estimate of how much room saves take in a browser. You can have up to 10 pages of saves, 1–3 columns and 1–6 rows per page, and at most 16 slots in all with large thumbnails (60 with small thumbnails or none). Without pages, a thin bar beside the slots shows that there are more of them than fit on the screen. Click a slot on the stage to open these settings. **Cards** can be dragged to a place of their own. The rows of a **List** are placed by the game, between the heading and the hint, and look like the menu buttons: **Menu button style →** (Вид кнопок меню →) opens that look. **Empty slot label** (Подпись пустого слота) puts “— empty —” in a list in the centre or on the left, in line with the words of the used slots; a new project starts with **Left**. **Back button** (Кнопка «Назад») puts a button under the slots, of a list, of cards and of pages alike, that leaves the screen like Esc does; it is on in a new project and off in an older one. With pages on, slots are always cards. |
 | **Fonts** | The game's fonts (easier to add [in the font menu](authoring-editor.md#a-font-of-your-own)) and up to three fonts the player can choose from. Export warns when the fonts the player can choose add more than 2 MB to the game in total. |
 | **Menus and buttons** | Decorations, watermark, side tab, close button, blur behind the menus. |
 | **Transitions** | The usual transitions of the whole game, see [transitions](authoring-transitions.md). |
 | **Hotspots & captions** | Caption styles and the look of [hotspots](authoring-hotspots.md). |
 
 Press **Design** to return to the short panel.
+
+### Settings the player doesn't see
+
+Two rows of the Settings screen show only when they change something:
+
+- **Font** (Шрифт), when the game has at least one font for the player to choose
+  under **Fonts**, besides its own;
+- **Voice volume** (Громкость голоса), when the game has a **Typing sound**
+  (Звук печати).
+
+A group left without rows goes with its title. Nothing is removed from your
+project: the row comes back as soon as you add the font or the sound.
+
+### The line in the menus
+
+The thin line under the heading of a menu and beside the tabs of Extras has its
+own **Line colour** (Цвет линии): click the heading. A ready-made style sets it
+too.
+
+### Hint at a choice
+
+When a choice is on the screen, none of the answers is picked and the player
+presses Enter or Space, a short message shows which keys to use: `↑ ↓ · Enter`. A new
+project says it in words. Change it under **All settings…** → **Hint at a
+choice** (Подсказка при выборе).
 
 ### Colour of the words on a button
 
@@ -478,8 +508,8 @@ says so: **Custom, based on “Paper”** (Свой, на основе «Бум�
 something in that look, it adds **with your changes** (с вашими правками).
 
 Press **Use the new version of the style** (Взять новую версию стиля) to get the
-new colours, borders and transparency. Everything you changed yourself stays, and
-so do the words, pictures, music and screen size of your story. A text and what
+new colours, borders, transparency and word margins of the quick menu. Everything
+you changed yourself stays, and so do the words, pictures, music and screen size of your story. A text and what
 lies under it change together: if you gave the dialogue box a colour of your own,
 the speaker's name in it keeps its old colour too, so that it stays readable. The
 window names what is kept. One **Undo** brings the old look back.

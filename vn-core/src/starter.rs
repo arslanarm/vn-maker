@@ -7,8 +7,8 @@
 //! defaults. Existing projects are never touched.
 
 use crate::theme::{
-    Headings, HintStrings, MenuStrings, QuickStrings, SettingsStrings, Strings, Theme,
-    TitleStrings, ToastStrings,
+    Headings, HintStrings, MenuStrings, OptionGroup, OptionsLayout, QuickStrings, SettingsStrings,
+    Strings, Theme, TitleStrings, ToastStrings,
 };
 
 /// The language of a new project's starter words: `"ru"` or English.
@@ -31,7 +31,7 @@ pub fn starter_strings(lang: &str) -> Strings {
     let mut strings = if is_russian(lang) {
         russian_strings()
     } else {
-        Strings::default()
+        english_strings()
     };
     strings.title = TitleStrings {
         subtitle: String::new(),
@@ -58,7 +58,72 @@ pub fn starter_theme(lang: &str, base_width: u32, base_height: u32) -> Theme {
     // New projects give an answer of two lines some room above and below. Old
     // themes keep 58, where the lines touch the button's edges.
     theme.choices.height = 66.0;
+    // New projects have a Back button under the saves. In old themes it would
+    // take the room of a slot.
+    theme.save_slots.back_button = true;
+    theme.quick_bar.word_margin = 7.0;
+    // New projects start the title buttons a little lower, so that five of them
+    // stay off the line above. Old themes keep the middle.
+    theme.title.button_position.y = 0.55;
+    theme.options = Some(starter_options(lang));
     theme
+}
+
+/// The Settings screen of a new project: the skipping switches are beside the
+/// text settings, and the volumes are one list. Old themes keep
+/// `OptionsLayout::built_in`.
+fn starter_options(lang: &str) -> OptionsLayout {
+    let mut options = OptionsLayout::built_in();
+    let is_skip = |item: &String| item.starts_with("skip.");
+    for group in &mut options.groups {
+        group.items.retain(|item| !is_skip(item));
+    }
+    let volumes: Vec<String> = options
+        .groups
+        .iter()
+        .filter(|group| group.tab == "sound")
+        .flat_map(|group| group.items.clone())
+        .collect();
+    options
+        .groups
+        .retain(|group| group.tab != "sound" || group.column == 0);
+    if let Some(sound) = options.groups.iter_mut().find(|group| group.tab == "sound") {
+        sound.items = volumes;
+    }
+    let after_text = options
+        .groups
+        .iter()
+        .position(|group| group.tab == "text")
+        .map_or(options.groups.len(), |index| index + 1);
+    options.groups.insert(
+        after_text,
+        OptionGroup {
+            id: "text-1".into(),
+            tab: "text".into(),
+            // The word itself: a title that is no known key is drawn as it is.
+            title_key: if is_russian(lang) {
+                "Пропуск"
+            } else {
+                "Skipping"
+            }
+            .into(),
+            column: 1,
+            items: vec!["skip.unread".into(), "skip.after_choices".into()],
+        },
+    );
+    options
+}
+
+/// The built-in words, but for the ones players found technical or cut
+/// (#mnxgnegh). Old themes keep those.
+fn english_strings() -> Strings {
+    let mut strings = Strings::default();
+    strings.quick.quicksave = s("Quick save");
+    strings.quick.quickload = s("Quick load");
+    strings.hints.save = s("Choose a slot");
+    strings.hints.load = s("Choose a save");
+    strings.hints.choice = s("↑ ↓ to pick an answer, Enter to confirm");
+    strings
 }
 
 fn s(text: &str) -> String {
@@ -98,8 +163,8 @@ fn russian_strings() -> Strings {
             auto: s("Авто"),
             save: s("Сохранить"),
             load: s("Загрузить"),
-            quicksave: s("Б.сохр."),
-            quickload: s("Б.загр."),
+            quicksave: s("Быстро сохранить"),
+            quickload: s("Быстро загрузить"),
             settings: s("Настройки"),
             show_hotspots: s("Показать зоны"),
             hint: s("Подсказка"),
@@ -172,12 +237,13 @@ fn russian_strings() -> Strings {
         title: TitleStrings::default(),
         hints: HintStrings {
             backlog: s("Колесо или вверх/вниз — прокрутка; Esc или правый клик — назад"),
-            save: s("Клик по слоту; колесо — прокрутка; Esc или правый клик — назад"),
-            load: s("Клик по сохранению; колесо — прокрутка; Esc или правый клик — назад"),
+            save: s("Выберите слот"),
+            load: s("Выберите сохранение"),
             settings: s(
                 "Клик или перетаскивание ползунка, колесо или влево/вправо; Esc или правый клик — назад",
             ),
             end: s("Клик или Enter — вернуться в меню"),
+            choice: s("↑ ↓ — выбрать ответ, Enter — подтвердить"),
         },
     }
 }
@@ -256,8 +322,7 @@ mod tests {
             "Пропустить прочитанное (удерживайте Ctrl)"
         );
         assert!(starter_theme("ru", 1280, 720).has_quick_tooltip_strings());
-        // English keeps the built-in texts, so its export needs no new player.
-        assert_eq!(starter_strings("en").quick, QuickStrings::default());
+        // English keeps the built-in tooltips.
         assert!(!starter_theme("en", 1280, 720).has_quick_tooltip_strings());
     }
 
@@ -375,6 +440,126 @@ mod tests {
                 preset.name
             );
             assert_eq!(styled.theme.choices.height, 66.0, "{}", preset.name);
+            assert!(styled.theme.save_slots.back_button, "{}", preset.name);
+            assert_eq!(styled.theme.quick_bar.word_margin, 7.0, "{}", preset.name);
+            assert_eq!(
+                styled.theme.title.button_position.y, 0.55,
+                "{}",
+                preset.name
+            );
+            let groups = |theme: &Theme| theme.options.clone().unwrap().groups;
+            assert_eq!(groups(&styled.theme), groups(&theme), "{}", preset.name);
+        }
+    }
+
+    #[test]
+    fn new_projects_have_whole_words_and_old_themes_keep_theirs() {
+        let (en, ru) = (starter_strings("en"), starter_strings("ru"));
+        assert_eq!(
+            (&*en.quick.quicksave, &*en.quick.quickload),
+            ("Quick save", "Quick load")
+        );
+        assert_eq!(
+            (&*ru.quick.quicksave, &*ru.quick.quickload),
+            ("Быстро сохранить", "Быстро загрузить")
+        );
+        assert_eq!(
+            (&*en.hints.save, &*en.hints.load),
+            ("Choose a slot", "Choose a save")
+        );
+        assert_eq!(
+            (&*ru.hints.save, &*ru.hints.load),
+            ("Выберите слот", "Выберите сохранение")
+        );
+        assert_eq!(en.hints.choice, "↑ ↓ to pick an answer, Enter to confirm");
+        assert_eq!(ru.hints.choice, "↑ ↓ — выбрать ответ, Enter — подтвердить");
+        // Nothing else differs from the built-in English.
+        let mut same = en.clone();
+        same.quick = QuickStrings::default();
+        same.hints = HintStrings::default();
+        same.title = TitleStrings::default();
+        assert_eq!(same, Strings::default());
+
+        let old = Strings::default();
+        assert_eq!(
+            (&*old.quick.quicksave, &*old.quick.quickload),
+            ("Q.Save", "Q.Load")
+        );
+        assert!(old.hints.save.starts_with("Click a slot;"));
+        // No word of any language: an old Russian game has no field for it.
+        assert_eq!(old.hints.choice, "↑ ↓ · Enter");
+    }
+
+    #[test]
+    fn new_projects_have_a_back_button_and_lower_title_buttons() {
+        for lang in ["en", "ru"] {
+            let theme = starter_theme(lang, 1280, 720);
+            assert!(theme.save_slots.back_button, "{lang}");
+            assert_eq!(theme.quick_bar.word_margin, 7.0, "{lang}");
+            assert_eq!(theme.title.button_position.y, 0.55, "{lang}");
+        }
+        let old = Theme::from_json(r##"{"theme_version":4,"save_slots":{"rows":4}}"##).unwrap();
+        assert!(!old.save_slots.back_button);
+        assert_eq!(old.quick_bar.word_margin, 0.0);
+        assert_eq!(old.title.button_position.y, 0.5);
+        let text = old.to_json().unwrap();
+        for field in [
+            "back_button",
+            "line_color",
+            "\"choice\"",
+            "button_position",
+            "word_margin",
+        ] {
+            assert!(!text.contains(field), "{field}: {text}");
+        }
+    }
+
+    #[test]
+    fn new_projects_sort_the_settings_and_show_each_once() {
+        for (lang, skipping) in [("en", "Skipping"), ("ru", "Пропуск")] {
+            let options = starter_theme(lang, 1280, 720).options.unwrap();
+            let built_in = OptionsLayout::built_in();
+            assert_eq!(options.tabs, built_in.tabs);
+            let groups = |tab: &str| -> Vec<(&str, u32, Vec<&str>)> {
+                let of_tab = options.groups.iter().filter(|group| group.tab == tab);
+                of_tab
+                    .map(|group| {
+                        let items = group.items.iter().map(String::as_str).collect();
+                        (group.title_key.as_str(), group.column, items)
+                    })
+                    .collect()
+            };
+            let text = vec![
+                "text.typeface",
+                "text.speed",
+                "text.auto_advance",
+                "text.auto_delay",
+            ];
+            assert_eq!(
+                groups("text"),
+                [
+                    ("options.group.text", 0, text),
+                    (skipping, 1, vec!["skip.unread", "skip.after_choices"]),
+                ]
+            );
+            let sound = vec![
+                "volume.master",
+                "volume.music",
+                "volume.sound",
+                "volume.voice",
+                "volume.mute_all",
+            ];
+            assert_eq!(groups("sound"), [("options.group.volume", 0, sound)]);
+            let all = |options: &OptionsLayout| {
+                let mut all: Vec<String> = options
+                    .groups
+                    .iter()
+                    .flat_map(|group| group.items.clone())
+                    .collect();
+                all.sort();
+                all
+            };
+            assert_eq!(all(&options), all(&built_in));
         }
     }
 }

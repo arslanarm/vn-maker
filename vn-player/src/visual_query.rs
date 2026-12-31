@@ -128,6 +128,8 @@ pub struct QueryEnv<'a> {
     /// Width, ascent and descent of a title-screen text in the font and size
     /// `draw_title` uses, so its frame encloses the drawn glyphs.
     pub measure_title_text: Option<&'a dyn Fn(TitleText, &str) -> NameMetrics>,
+    /// How wide a quick-menu word is at a letter size (`layout::quick_row`).
+    pub measure_quick: Option<&'a dyn Fn(&str, u16) -> f32>,
     /// Logical size of an image or animation asset.
     pub asset_dims: Option<&'a dyn Fn(&str) -> Option<(f32, f32)>>,
     pub sprite_bounds: Option<&'a dyn Fn(&str) -> Option<crate::layout::OpaqueBounds>>,
@@ -389,7 +391,10 @@ pub fn slots_room(
         blocks.push(ink(TitleText::MenuHeading, heading, size, baseline));
     }
     let end = area.y + area.h;
-    let bottom = if hint.trim().is_empty() {
+    let back = slots_back_area(theme, layout);
+    let bottom = if let Some(back) = back {
+        back.y - layout.h(SLOTS_BACK_GAP)
+    } else if hint.trim().is_empty() {
         end - layout.h(crate::runtime::MENU_SCREEN_MARGIN)
     } else {
         let size = theme.menus.hint.size;
@@ -403,7 +408,56 @@ pub fn slots_room(
             divider: None,
         },
         bottom,
+        closed: back.is_some(),
     }
+}
+
+/// Space between the slots and the Back button: one and a half of the usual one
+/// between two slots, so that it doesn't look like one more slot. All nine slots
+/// of a new project still fit above it.
+pub(crate) const SLOTS_BACK_GAP: f64 = 18.0;
+
+/// The Back button of the save and load screens (`save_slots.back_button`):
+/// above the hint and as wide as the list.
+/// Drawing, hit-test, focus and the editor's frames use it.
+pub fn slots_back_area(theme: &Theme, layout: &UiLayout) -> Option<Area> {
+    if !theme.save_slots.back_button {
+        return None;
+    }
+    let area = layout.area;
+    let h = layout.h(40.0);
+    let w = (area.w * 0.7).min(layout.w(820.0));
+    let hint = layout.font_size(theme.menus.hint.size) as f32;
+    let hint_top = area.y + area.h - layout.h(24.0) - hint;
+    Some(Area {
+        x: area.x + (area.w - w) * 0.5,
+        y: hint_top - layout.h(crate::runtime::MENU_TEXT_MARGIN) - h,
+        w,
+        h,
+    })
+}
+
+/// The save and load screens with pages: cards, arrows and page numbers, above
+/// the Back button when there is one.
+pub fn slot_pages(
+    theme: &Theme,
+    layout: &UiLayout,
+    pages: usize,
+    slots_on_page: usize,
+) -> crate::ui_blocks::SavePagesGeometry {
+    let slots = &theme.save_slots;
+    let above = slots_back_area(theme, layout).map(|back| back.y - layout.h(SLOTS_BACK_GAP));
+    crate::ui_blocks::save_pages_geometry_with_positioning(
+        layout.area,
+        layout,
+        slots.columns,
+        slots.rows,
+        &slots.grid,
+        pages,
+        slots_on_page,
+        slots.grid_positioning.as_ref(),
+        above,
+    )
 }
 
 /// The title divider line: full stage width, `y_pct` down the stage,
@@ -1506,8 +1560,13 @@ fn game_screen(
     // show: true, and not the actions drawn elsewhere).
     let buttons = crate::runtime::quick_buttons(theme);
     if theme.quick_bar.mode == vn_core::theme::QuickMode::Inline && !buttons.is_empty() {
-        let rects = crate::layout::quick_menu_rects(theme, layout, buttons.len());
-        let areas: Vec<Area> = rects.clone();
+        let areas = match env.measure_quick {
+            Some(measure) => {
+                let words = crate::runtime::quick_words(theme);
+                crate::layout::quick_row(theme, layout, &words, measure).rects
+            }
+            None => crate::layout::quick_menu_rects(theme, layout, buttons.len()),
+        };
         if !areas.is_empty() {
             push(
                 out,
@@ -1822,6 +1881,10 @@ fn save_screen(
         None,
     );
     push(out, "menus.hint", hint, theme, screens, screen, state, None);
+    if let Some(back) = slots_back_area(theme, layout) {
+        let id = "menus.buttons";
+        push(out, id, back, theme, screens, screen, state, None);
+    }
     if !theme.save_slots.pages.enabled {
         slots_without_pages(out, theme, screens, layout, screen, measure);
         return;
@@ -1835,16 +1898,7 @@ fn save_screen(
     if pages.is_empty() || slot_count == 0 {
         return;
     }
-    let geom = crate::ui_blocks::save_pages_geometry_with_positioning(
-        layout.area,
-        layout,
-        theme.save_slots.columns,
-        theme.save_slots.rows,
-        &theme.save_slots.grid,
-        pages.len(),
-        slot_count,
-        theme.save_slots.grid_positioning.as_ref(),
-    );
+    let geom = slot_pages(theme, layout, pages.len(), slot_count);
     push_slots(out, &geom.cards, true, theme, screens, layout, screen);
     let mut page_areas = geom.tabs.clone();
     page_areas.push(geom.prev_arrow);
@@ -4455,6 +4509,7 @@ mod tests {
                     pages.len(),
                     slot_count,
                     theme.save_slots.grid_positioning.as_ref(),
+                    None,
                 );
                 assert_eq!(
                     geom.grid_area,
@@ -4508,6 +4563,7 @@ mod tests {
                 pages.len(),
                 slot_count,
                 clamped.save_slots.grid_positioning.as_ref(),
+                None,
             );
             assert!(
                 (geom.grid_area.x + geom.grid_area.w - (layout.area.x + layout.area.w)).abs()
@@ -5665,6 +5721,36 @@ mod tests {
         assert!(!achievements
             .iter()
             .any(|id| id.starts_with("extras.jukebox") || id.starts_with("extras.credits")));
+    }
+
+    /// The editor frames the wider button of a long word where it is drawn.
+    #[test]
+    fn the_quick_menu_frames_follow_the_words() {
+        let project = demo_project();
+        let mut theme = vn_core::starter::starter_theme("ru", 1280, 720);
+        theme.quick_bar.button.text.size = 24.0;
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let width = |word: &str, size: u16| word.chars().count() as f32 * size as f32 * 0.5;
+        let env = QueryEnv {
+            measure_quick: Some(&width),
+            ..Default::default()
+        };
+        let op = VisualOp::Rects;
+        let window = (1280.0, 720.0);
+        let snap = visual_query_with_env(
+            &theme, &project, None, "game", "normal", window, op, None, None, None, env,
+        );
+        let words = crate::runtime::quick_words(&theme);
+        let row = crate::layout::quick_row(&theme, &layout, &words, &width);
+        let frames = |id: &str| snap.elements.iter().find(|e| e.id == id).unwrap().clone();
+        let inline = frames("game.quick.inline");
+        assert_eq!(inline.item_rects.as_deref(), Some(row.rects.as_slice()));
+        let (auto, quick) = (
+            frames("game.quick.button.auto"),
+            frames("game.quick.button.quicksave"),
+        );
+        assert!(quick.rect.w > auto.rect.w * 1.5);
+        assert_eq!(row.words, words);
     }
 
     #[test]

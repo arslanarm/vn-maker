@@ -232,6 +232,30 @@ impl Theme {
         self.save_slots.empty_align != EmptySlotAlign::default()
     }
 
+    /// True when the Save and Load screens have a Back button and need the
+    /// `save_back_button_version` template gate.
+    pub fn has_save_back_button(&self) -> bool {
+        self.save_slots.back_button
+    }
+
+    /// True when the line under the menus' headings has a colour of its own and
+    /// needs the `menu_line_color_version` template gate.
+    pub fn has_menu_line_color(&self) -> bool {
+        self.menus.line_color != Menus::default().line_color
+    }
+
+    /// True when the hint about the keys of a choice has words of its own and
+    /// needs the `choice_hint_version` template gate.
+    pub fn has_choice_hint(&self) -> bool {
+        self.strings.hints.choice != HintStrings::default().choice
+    }
+
+    /// True when the quick menu keeps space beside its words and needs the
+    /// `quick_word_margin_version` template gate.
+    pub fn has_quick_word_margin(&self) -> bool {
+        self.quick_bar.word_margin != QuickBar::default().word_margin
+    }
+
     /// True when a button has words of another colour in one of its states, or
     /// the settings' values have a colour of their own, and the theme needs the
     /// `text_colors_version` template gate.
@@ -1763,6 +1787,10 @@ pub struct Menus {
     pub background_opacity: f64,
     pub background_images: MenuImages,
     pub heading: TextStyle,
+    /// The thin line under the heading of a menu, and the one under the tabs of
+    /// Extras when it has no picture. The default is the blue older players
+    /// always drew.
+    pub line_color: String,
     pub hint: TextStyle,
     pub button: ButtonStyle,
     pub slider: MenuSliderStyle,
@@ -1783,6 +1811,7 @@ impl Default for Menus {
             background_opacity: 0.78,
             background_images: MenuImages::default(),
             heading: text_style(FontRole::Ui, "#ffffff", 34.0),
+            line_color: "#3c5a96".into(),
             hint: text_style(FontRole::Ui, "#96aad2", 18.0),
             button: standard_button("#465a82", FontRole::Ui, 24.0),
             slider: MenuSliderStyle::default(),
@@ -2058,6 +2087,9 @@ pub struct QuickBar {
     pub align: Align,
     pub margin: f64,
     pub gap: f64,
+    /// Least space between a word and the edge of its button in the row, before
+    /// long words get wider buttons. 0: only when a word doesn't fit at all.
+    pub word_margin: f64,
     pub button: ButtonStyle,
     pub buttons: Vec<QuickButton>,
     pub mode: QuickMode,
@@ -2084,6 +2116,7 @@ impl Default for QuickBar {
             align: Align::Center,
             margin: 8.0,
             gap: 6.0,
+            word_margin: 0.0,
             button: quick_button(),
             buttons: actions
                 .into_iter()
@@ -2250,6 +2283,9 @@ pub struct SaveSlots {
     pub thumbnail: Thumbnail,
     pub layout: SaveLayout,
     pub empty_align: EmptySlotAlign,
+    /// A Back button under the slots, as on the Settings screen. Off when
+    /// absent: it takes room from the slots, and older projects keep theirs.
+    pub back_button: bool,
     pub columns: u32,
     pub rows: u32,
     #[serde(default)]
@@ -2273,6 +2309,7 @@ impl Default for SaveSlots {
             thumbnail: Thumbnail::Off,
             layout: SaveLayout::List,
             empty_align: EmptySlotAlign::Center,
+            back_button: false,
             columns: 1,
             rows: 3,
             grid: GridSpec::default(),
@@ -3572,6 +3609,10 @@ pub struct HintStrings {
     pub load: String,
     pub settings: String,
     pub end: String,
+    /// Shown for a moment when the player confirms a choice with no answer
+    /// highlighted. The default has no words, for games of any language made
+    /// before it.
+    pub choice: String,
 }
 
 impl Default for HintStrings {
@@ -3584,6 +3625,7 @@ impl Default for HintStrings {
                 "Click or drag a slider, wheel or Left/Right to adjust; Esc/right-click to go back"
                     .into(),
             end: "Click or press Enter to return to the title".into(),
+            choice: "↑ ↓ · Enter".into(),
         }
     }
 }
@@ -4456,6 +4498,7 @@ impl<'a> Validator<'a> {
             self.asset(&format!("menus.background_images.{name}"), path.as_deref());
         }
         self.text_style("menus.heading", &menus.heading);
+        self.color("menus.line_color", Some(&menus.line_color));
         self.text_style("menus.hint", &menus.hint);
         self.button("menus.button", &menus.button);
         for (name, color) in [
@@ -4574,6 +4617,7 @@ impl<'a> Validator<'a> {
         self.positioning("quick_bar.positioning", quick.positioning.as_ref());
         self.number("quick_bar.margin", quick.margin, 0.0, 100.0);
         self.number("quick_bar.gap", quick.gap, 0.0, 40.0);
+        self.number("quick_bar.word_margin", quick.word_margin, 0.0, 40.0);
         self.button("quick_bar.button", &quick.button);
         self.actions(
             "quick_bar.buttons",
@@ -5424,6 +5468,7 @@ impl<'a> Validator<'a> {
             ("hints.load", &strings.hints.load),
             ("hints.settings", &strings.hints.settings),
             ("hints.end", &strings.hints.end),
+            ("hints.choice", &strings.hints.choice),
             ("menu.extras", &strings.menu.extras),
             ("menu.help", &strings.menu.help),
             ("menu.credits", &strings.menu.credits),

@@ -9,8 +9,11 @@ export const SLOT_LAYOUT_PATH = "save_slots.layout";
 /** Where an empty slot's label stands. Only a list uses it. */
 export const EMPTY_ALIGN_PATH = "save_slots.empty_align";
 
+/** The button under the slots, of a list and of cards alike. */
+export const BACK_BUTTON_PATH = "save_slots.back_button";
+
 /** What a save list shows of the slot settings (vn-core's popover for a list). */
-export const LIST_SLOT_PATHS: readonly string[] = [SLOT_LAYOUT_PATH, "save_slots.thumbnail", EMPTY_ALIGN_PATH];
+export const LIST_SLOT_PATHS: readonly string[] = [SLOT_LAYOUT_PATH, "save_slots.thumbnail", EMPTY_ALIGN_PATH, BACK_BUTTON_PATH];
 
 /** `save.slots` or one of its slots. */
 export function isSlotOwner(owner: string | null | undefined): boolean {

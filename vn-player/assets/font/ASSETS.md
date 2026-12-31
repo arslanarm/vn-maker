@@ -10,7 +10,8 @@ next font (`Font::set_fallbacks`, `vendor/macroquad/PATCHES.md`).
 
 - **Coverage (wave 3, placeholder):** ASCII/Latin, basic Cyrillic, and the
   characters used by the demo/spike text (Cyrillic + a small set of common CJK
-  ideographs and CJK punctuation). It is **not** a full CJK font: characters
+  ideographs and CJK punctuation), and ↑ ↓ for the hint of a choice (`pyftsubset
+  --layout-features=` of the font pinned in `scripts/fetch-font.sh`). It is **not** a full CJK font: characters
   outside this subset render blank.
 - **Wave 4:** `vn-export` subsets the full Noto Sans CJK SC to exactly the
   characters a project uses and ships `OFL.txt` plus a broad "common" subset for

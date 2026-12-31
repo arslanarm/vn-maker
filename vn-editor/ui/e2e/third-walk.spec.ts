@@ -88,10 +88,10 @@ for (const [locale, words] of [
   });
 }
 
-test("ru: a style of one's own that is an earlier version offers the new one beside its name (8)", async ({ page }) => {
+for (const version of ["", ".2"]) test(`ru: a style of one's own that is an earlier version (paper${version}) offers the new one beside its name (8)`, async ({ page }) => {
   const { readFileSync } = await import("node:fs");
   const { fileURLToPath } = await import("node:url");
-  const old = JSON.parse(readFileSync(fileURLToPath(new URL("../../../presets/previous/paper.vnstyle.json", import.meta.url)), "utf8"));
+  const old = JSON.parse(readFileSync(fileURLToPath(new URL(`../../../presets/previous/paper${version}.vnstyle.json`, import.meta.url)), "utf8"));
   await openDemo(page, "ru");
   await page.evaluate((preset) => (window as any).__VN_EDITOR_STORE__.getState().api.myStylesSave(JSON.stringify(preset)), { ...old, id: "my_paper", name: "Paper" });
   await screens(page, "ru");

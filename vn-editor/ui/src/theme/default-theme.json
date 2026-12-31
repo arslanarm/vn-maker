@@ -305,6 +305,7 @@
       "size": 34.0,
       "line_spacing": 0.0
     },
+    "line_color": "#3c5a96",
     "hint": {
       "font": "ui",
       "color": "#96aad2",
@@ -429,6 +430,7 @@
     "align": "center",
     "margin": 8.0,
     "gap": 6.0,
+    "word_margin": 0.0,
     "button": {
       "normal": {
         "color": "#182032",
@@ -777,6 +779,7 @@
     "thumbnail": "off",
     "layout": "list",
     "empty_align": "center",
+    "back_button": false,
     "columns": 1,
     "rows": 3,
     "grid": {
@@ -1072,7 +1075,8 @@
       "save": "Click a slot; wheel to scroll; Esc/right-click to go back",
       "load": "Click a saved slot; wheel to scroll; Esc/right-click to go back",
       "settings": "Click or drag a slider, wheel or Left/Right to adjust; Esc/right-click to go back",
-      "end": "Click or press Enter to return to the title"
+      "end": "Click or press Enter to return to the title",
+      "choice": "↑ ↓ · Enter"
     }
   },
   "extras": {

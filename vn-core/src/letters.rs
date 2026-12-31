@@ -505,6 +505,16 @@ impl Collector<'_> {
         ] {
             self.theme_text(&theme.menus.hint, ui, format!("strings.hints.{key}"), text);
         }
+        // The hint without words is the player's own: a player from before it
+        // shows none, so its arrows ask for no newer one.
+        if theme.has_choice_hint() {
+            self.theme_text(
+                &theme.menus.button.text,
+                ui,
+                "strings.hints.choice".into(),
+                &hints.choice,
+            );
+        }
         for (field, text) in [
             ("strings.headings.the_end", &headings.the_end),
             ("strings.hints.end", &hints.end),

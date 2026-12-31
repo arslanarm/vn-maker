@@ -74,6 +74,26 @@ pub const SUPPORTED_CONTROL_SOUNDS_VERSION: u32 = 1;
 #[allow(dead_code)]
 pub const SUPPORTED_EMPTY_SLOT_ALIGN_VERSION: u32 = 1;
 
+/// Narrow gate for the Back button of the Save and Load screens
+/// (`save_slots.back_button`).
+#[allow(dead_code)]
+pub const SUPPORTED_SAVE_BACK_BUTTON_VERSION: u32 = 1;
+
+/// Narrow gate for the colour of the line under the menus' headings
+/// (`menus.line_color`).
+#[allow(dead_code)]
+pub const SUPPORTED_MENU_LINE_COLOR_VERSION: u32 = 1;
+
+/// Narrow gate for the words about the keys of a choice
+/// (`strings.hints.choice`).
+#[allow(dead_code)]
+pub const SUPPORTED_CHOICE_HINT_VERSION: u32 = 1;
+
+/// Narrow gate for the space beside the words of the quick menu
+/// (`quick_bar.word_margin`).
+#[allow(dead_code)]
+pub const SUPPORTED_QUICK_WORD_MARGIN_VERSION: u32 = 1;
+
 /// Narrow gate for the words of a button in another colour in one of its states
 /// (`text_colors`) and for the colour of the settings' values
 /// (`menus.slider.value_color`).

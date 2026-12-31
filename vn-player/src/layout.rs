@@ -467,6 +467,109 @@ pub fn quick_menu_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<A
         .collect()
 }
 
+/// Least space between a word and the edge of its button in a row that had to
+/// change (theme units).
+const QUICK_WORD_PAD: f64 = 7.0;
+/// The words of the quick menu are not made smaller than this (window pixels).
+const QUICK_WORD_MIN: u16 = 12;
+
+/// The quick menu's row as it is drawn, clicked and shown in the editor.
+#[derive(Clone, Debug, PartialEq)]
+pub struct QuickRow {
+    pub rects: Vec<Area>,
+    pub words: Vec<String>,
+    /// Letter size in window pixels.
+    pub size: u16,
+}
+
+/// Buttons of one width while every word fits its own with
+/// `quick_bar.word_margin` to spare (0 in older themes: a row whose words fit is
+/// left as the artist saw it). Otherwise a long word
+/// gets a wider button and the short ones share the rest; when the row is still
+/// too narrow all the words get smaller alike, and at the smallest size the
+/// longest are cut with "…". `width` measures a word at a letter size.
+pub fn quick_row(
+    theme: &Theme,
+    layout: &UiLayout,
+    words: &[&str],
+    width: &dyn Fn(&str, u16) -> f32,
+) -> QuickRow {
+    let full = layout.font_size(theme.quick_bar.button.text.size);
+    let mut row = QuickRow {
+        rects: quick_menu_rects(theme, layout, words.len()),
+        words: words.iter().map(|word| word.to_string()).collect(),
+        size: full,
+    };
+    let Some(first) = row.rects.first().copied() else {
+        return row;
+    };
+    let asked = theme.quick_bar.word_margin;
+    if words
+        .iter()
+        .all(|word| width(word, full) + layout.w(asked) * 2.0 <= first.w)
+    {
+        return row;
+    }
+    let pad = layout.w(asked.max(QUICK_WORD_PAD)) * 2.0;
+    let gap = layout.w(theme.quick_bar.gap);
+    let room = first.w * words.len() as f32;
+    let needs = |size: u16| -> Vec<f32> { words.iter().map(|w| width(w, size) + pad).collect() };
+    let fits = |needs: &[f32]| needs.iter().sum::<f32>() <= room;
+    let mut need = needs(full);
+    let least = QUICK_WORD_MIN.min(full);
+    if !fits(&need) {
+        // Letters grow about evenly, so start near the answer.
+        let pads = pad * words.len() as f32;
+        let letters = need.iter().sum::<f32>() - pads;
+        let guess = (full as f32 * (room - pads).max(0.0) / letters.max(1.0)).ceil();
+        row.size = (guess as u16).clamp(least, full);
+        need = needs(row.size);
+        while row.size > least && !fits(&need) {
+            row.size -= 1;
+            need = needs(row.size);
+        }
+    }
+    let widths: Vec<f32> = if fits(&need) {
+        let level = level(room, first.w, |level| {
+            need.iter().map(|need| need.max(level)).sum()
+        });
+        need.iter().map(|need| need.max(level)).collect()
+    } else {
+        let level = level(room, room, |level| {
+            need.iter().map(|need| need.min(level)).sum()
+        });
+        for (word, need) in row.words.iter_mut().zip(&need) {
+            if *need > level {
+                *word = crate::slot_list::cut_to_width(word, (level - pad).max(0.0), |text| {
+                    width(text, row.size)
+                });
+            }
+        }
+        need.iter().map(|need| need.min(level)).collect()
+    };
+    let mut x = first.x;
+    for (rect, w) in row.rects.iter_mut().zip(widths) {
+        rect.x = x;
+        rect.w = w;
+        x += w + gap;
+    }
+    row
+}
+
+/// The largest level up to `most` whose sum still fits `room`; `sum` grows with it.
+fn level(room: f32, most: f32, sum: impl Fn(f32) -> f32) -> f32 {
+    let (mut low, mut high) = (0.0, most);
+    for _ in 0..24 {
+        let middle = (low + high) * 0.5;
+        if sum(middle) <= room {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    low
+}
+
 /// Padding inside the ADV bottom gradient band (theme units).
 pub const ADV_GRADIENT_PAD: f32 = 14.0;
 
@@ -672,6 +775,34 @@ pub fn toast_layout(
 }
 
 const TOAST_SECONDS: f64 = 3.0;
+
+/// How far down (or up, when negative) a message goes so as not to lie on
+/// `parts`: under them, else over them, else to the bottom of the screen.
+/// A message that touches none of them stays.
+pub fn shift_off(message: Area, parts: &[Area], screen: Area, gap: f32) -> f32 {
+    let touches = |part: &Area| {
+        message.x < part.x + part.w
+            && part.x < message.x + message.w
+            && message.y < part.y + part.h
+            && part.y < message.y + message.h
+    };
+    if !parts.iter().any(touches) {
+        return 0.0;
+    }
+    let bottom = parts.iter().map(|p| p.y + p.h).fold(f32::MIN, f32::max);
+    let top = parts.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+    let last = screen.y + screen.h - message.h;
+    let under = bottom + gap;
+    let over = top - gap - message.h;
+    let y = if under <= last {
+        under
+    } else if over >= screen.y {
+        over
+    } else {
+        last
+    };
+    y - message.y
+}
 
 /// Geometry of the drawer quick menu: handle, panel/frame and item rects all
 /// come from this one function (also used for hit-testing and focus mapping).
@@ -1945,5 +2076,155 @@ mod theme_layout_tests {
         assert!((visible.y - (moved.y + moved.h * 0.1)).abs() < 0.001);
         assert!((visible.w - moved.w * 0.5).abs() < 0.001);
         assert!((visible.h - moved.h * 0.6).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_hint_goes_under_the_answers_or_over_them() {
+        let area = |x: f32, y: f32, w: f32, h: f32| Area { x, y, w, h };
+        let screen = area(0.0, 0.0, 1280.0, 720.0);
+        let hint = area(400.0, 380.0, 480.0, 40.0);
+        let answers = |from: f32, count: usize| -> Vec<Area> {
+            (0..count)
+                .map(|i| area(260.0, from + i as f32 * 80.0, 760.0, 64.0))
+                .collect()
+        };
+        let shift = |parts: &[Area]| shift_off(hint, parts, screen, 16.0);
+        assert_eq!(shift(&[]), 0.0);
+        assert_eq!(shift(&answers(500.0, 2)), 0.0);
+        // Three in the middle: under the last (244 + 160 + 64 + 16).
+        assert_eq!(hint.y + shift(&answers(244.0, 3)), 484.0);
+        // Down to the bottom edge: over the first.
+        assert_eq!(hint.y + shift(&answers(300.0, 5)), 244.0);
+        // No room at all: the last line of the screen.
+        assert_eq!(hint.y + shift(&answers(20.0, 9)), 680.0);
+    }
+
+    /// Letters as wide as in the game's own font, about.
+    fn word_width(text: &str, size: u16) -> f32 {
+        text.chars().count() as f32 * size as f32 * 0.56
+    }
+
+    const RU: [&str; 8] = [
+        "История",
+        "Пропуск",
+        "Авто",
+        "Сохранить",
+        "Загрузить",
+        "Быстро сохранить",
+        "Быстро загрузить",
+        "Настройки",
+    ];
+
+    fn check_row(theme: &Theme, layout: &UiLayout, words: &[&str]) -> QuickRow {
+        let row = quick_row(theme, layout, words, &word_width);
+        let equal = quick_menu_rects(theme, layout, words.len());
+        let (first, last) = (equal[0], equal[equal.len() - 1]);
+        assert!((row.rects[0].x - first.x).abs() < 0.01);
+        let end = row.rects.last().unwrap();
+        assert!(end.x + end.w <= last.x + last.w + 0.5);
+        for pair in row.rects.windows(2) {
+            let gap = pair[1].x - pair[0].x - pair[0].w;
+            assert!((gap - layout.w(theme.quick_bar.gap)).abs() < 0.01);
+        }
+        for (rect, word) in row.rects.iter().zip(&row.words) {
+            let free = rect.w - word_width(word, row.size);
+            assert!(free >= layout.w(14.0) - 0.5, "{word}: {free}");
+            assert_eq!((rect.y, rect.h), (first.y, first.h));
+        }
+        row
+    }
+
+    #[test]
+    fn quick_words_that_fit_keep_buttons_of_one_width() {
+        let theme = Theme::default();
+        for (w, h) in [(1280.0, 720.0), (800.0, 450.0), (1920.0, 1080.0)] {
+            let layout = UiLayout::new(&theme, w, h);
+            let words = [
+                "Backlog", "Skip", "Auto", "Save", "Load", "Q.Save", "Q.Load",
+            ];
+            let row = quick_row(&theme, &layout, &words, &word_width);
+            assert_eq!(row.rects, quick_menu_rects(&theme, &layout, 7));
+            assert_eq!(row.words, words);
+            assert_eq!(row.size, layout.font_size(16.0));
+        }
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        assert!(quick_row(&theme, &layout, &[], &word_width)
+            .rects
+            .is_empty());
+    }
+
+    /// An older theme's row moves only when a word doesn't fit; a new project
+    /// also keeps the words 7 off the edges (@lead).
+    #[test]
+    fn a_word_close_to_the_edge_moves_the_row_only_in_a_new_theme() {
+        let (old, mut new) = (Theme::default(), Theme::default());
+        new.quick_bar.word_margin = 7.0;
+        for (w, h) in [(1280.0, 720.0), (800.0, 450.0), (1920.0, 1080.0)] {
+            let layout = UiLayout::new(&old, w, h);
+            let equal = quick_menu_rects(&old, &layout, 8);
+            let words = ["a", "b", "c", "d", "e", "long", "f", "g"];
+            let row = |theme: &Theme, left: f32| {
+                let width = |word: &str, size: u16| {
+                    let whole = if word == "long" {
+                        equal[0].w - layout.w(left as f64)
+                    } else {
+                        layout.w(40.0)
+                    };
+                    whole * size as f32 / layout.font_size(16.0) as f32
+                };
+                quick_row(theme, &layout, &words, &width)
+            };
+            // In all, on both sides of the word.
+            for left in [0.0, 1.0, 3.0, 6.0, 12.0, 13.9] {
+                assert_eq!(row(&old, left).rects, equal, "{w}: {left}");
+                let moved = row(&new, left);
+                assert!(moved.rects[5].w > equal[5].w, "{w}: {left}");
+                assert_eq!(moved.size, layout.font_size(16.0));
+            }
+            assert_eq!(row(&new, 14.1).rects, equal);
+            assert!(row(&old, -1.0).rects[5].w > equal[5].w);
+        }
+    }
+
+    #[test]
+    fn a_long_quick_word_gets_a_wider_button() {
+        let mut theme = Theme::default();
+        theme.quick_bar.button.text.size = 22.0;
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let row = check_row(&theme, &layout, &RU);
+        let equal = quick_menu_rects(&theme, &layout, 8)[0].w;
+        assert_eq!((row.size, row.words[5].as_str()), (22, RU[5]));
+        assert!(row.rects[5].w > equal && row.rects[2].w < equal);
+        // The row still reaches the other end.
+        let end = row.rects[7];
+        assert!(
+            (end.x + end.w - row.rects[0].x - 8.0 * equal - 7.0 * layout.w(theme.quick_bar.gap))
+                .abs()
+                < 0.5
+        );
+    }
+
+    #[test]
+    fn a_crowded_quick_row_gets_smaller_letters_and_then_cuts_the_longest() {
+        let mut theme = Theme::default();
+        theme.quick_bar.button.text.size = 40.0;
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let row = check_row(&theme, &layout, &RU);
+        assert!(row.size < 40 && row.size >= 12);
+        assert_eq!(row.words, RU);
+
+        let words = [
+            "Авто",
+            "Настройки",
+            &"очень длинное слово ".repeat(12),
+            &"w".repeat(150),
+        ];
+        let row = check_row(&theme, &layout, &words);
+        assert_eq!(row.size, 12);
+        assert_eq!(row.words[..2], words[..2]);
+        assert!(row.words[2..].iter().all(|word| word.ends_with('…')));
+        // Letters that are small already stay as they are.
+        theme.quick_bar.button.text.size = 10.0;
+        assert_eq!(check_row(&theme, &layout, &words).size, 10);
     }
 }

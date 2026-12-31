@@ -303,7 +303,7 @@ fn a_style_keeps_the_settings_screen_of_a_theme_without_options() {
 /// Every colour and opacity of an earlier style, changed one at a time as the
 /// artist could: the change survives the new version, and no words get harder
 /// to read than they were, unless they are still read well (#82baaisc).
-fn the_new_version_never_spoils_words(id: &str) {
+fn the_new_version_never_spoils_words(id: &str, version: usize) {
     use vn_core::style_versions::{previous_presets, style_origin};
     fn leaves(value: &serde_json::Value, path: &str, out: &mut Vec<String>) {
         match value.as_object() {
@@ -316,7 +316,10 @@ fn the_new_version_never_spoils_words(id: &str) {
         }
     }
     let mut bad = Vec::new();
-    for old in previous_presets().iter().filter(|old| old.id == id) {
+    let olds = previous_presets();
+    let olds: Vec<_> = olds.iter().filter(|old| old.id == id).collect();
+    assert_eq!(olds.len(), 2, "a test for each version");
+    for old in [olds[version]] {
         let worn = vn_core::style::merge_theme_patch(&Theme::default(), &old.theme).unwrap();
         let worn = serde_json::to_value(worn).unwrap();
         let mut paths = Vec::new();
@@ -425,18 +428,25 @@ fn the_new_version_never_spoils_words_on_buttons_of_another_kind() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// One test a style: they run side by side.
+/// One test a style and version: they run side by side.
 macro_rules! never_spoils_words {
     ($($id:ident),*) => {
         mod the_new_version_never_spoils_words_over_the_artists_changes {
-            $(#[test]
-            fn $id() {
-                super::the_new_version_never_spoils_words(stringify!($id));
+            $(mod $id {
+                #[test]
+                fn from_the_first() {
+                    crate::the_new_version_never_spoils_words(stringify!($id), 0);
+                }
+
+                #[test]
+                fn from_the_second() {
+                    crate::the_new_version_never_spoils_words(stringify!($id), 1);
+                }
             })*
 
             #[test]
             fn every_style_is_here() {
-                let ids: Vec<String> = vn_core::style_versions::previous_presets()
+                let ids: Vec<String> = vn_core::style::bundled_presets()
                     .into_iter()
                     .map(|preset| preset.id)
                     .collect();
