@@ -19,6 +19,7 @@ import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import http from "node:http";
+import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -1536,9 +1537,8 @@ async function runLoadingScreenSmoke(browser, shots = process.env.VN_SMOKE_LOADI
 /** The editor's preview stops drawing a picture that stands still, and nothing
  * else (#tf3x9mm5). Frames are counted as the browser draws them. */
 async function runStillPictureSmoke(browser, consoleErrors) {
-  const contexts = [];
   /** A page with a storage of its own: a save in one is not on another's picture. */
-  const open = async (address) => {
+  const openIn = async (contexts, address) => {
     const context = await browser.newContext({ viewport: { width: 640, height: 360 } });
     contexts.push(context);
     await context.addInitScript(() => {
@@ -1589,166 +1589,172 @@ async function runStillPictureSmoke(browser, consoleErrors) {
     throw new Error(`still picture: ${what}`);
   };
   const scene = `scene=${ZONES.scene}`;
-  try {
-    await Promise.all([
-      // The game itself is left alone.
-      (async () => {
-        const page = await open("demo/?debug_state=1");
-        await waitState(page, (state) => state.screen === "splash", "splash");
-        await page.keyboard.press("Enter");
-        await waitState(page, (state) => state.screen === "title", "title");
-        for (let i = 0; i < 3; i++) await live(page, 1000, "the title of an exported game");
-      })(),
-      // The editor's stage: an edit and a new size are drawn at once.
-      (async () => {
-        const page = await open(`demo/?${scene}&step=s4&still=1&audio=0`);
-        await stops(page, "a still");
-        const before = await page.screenshot();
-        check(await same(page, before), "a still that stands is not the same picture");
-        const edit = await page.evaluate((scene) => new Promise((resolve) => {
-          let [old, sent] = [null, 0];
-          window.onDrawn = () => {
-            const picture = window.pictureNow();
-            if (sent) {
-              window.onDrawn = null;
-              resolve({ shown: picture !== old, ms: performance.now() - sent });
-            } else if (old === null) {
-              old = picture;
-              setTimeout(() => {
-                sent = performance.now();
-                window.postMessage({ type: "show_state", scene, step: "s5", still: true }, "*");
-              }, 400);
-            }
-          };
-        }), ZONES.scene);
-        check(edit.shown, "an edit is not on the first frame after it");
-        check(edit.ms < 400, `an edit waited ${Math.round(edit.ms)} ms`);
-        await until(async () => !(await same(page, before)), "an edit is not on the picture");
-        await stops(page, "a still after an edit");
-        const edited = await page.screenshot();
-        const fresh = await open(`demo/?${scene}&step=s5&still=1&audio=0`);
-        await stops(fresh, "a fresh still");
-        check(await same(fresh, edited), "the edited still differs from a fresh one");
-        const resized = page.evaluate(() => new Promise((resolve) => {
-          window.addEventListener("resize", () => {
-            const from = window.drawn;
-            setTimeout(() => resolve(window.drawn - from), 250);
-          }, { once: true });
-        }));
-        await page.setViewportSize({ width: 800, height: 450 });
-        check((await resized) >= 1, "a new size waited for the once-a-second frame");
-        await stops(page, "a still after a new size");
-        // The frames stopped on the finished picture: more of them add nothing.
-        const wide = await page.screenshot();
-        for (let i = 0; i < 10; i++) await page.mouse.move(300 + i, 40);
-        await drawn(page, 500);
-        check(await same(page, wide), "the frames stopped before a new size was drawn whole");
-      })(),
-      // "Play from here": a line is typed after a long stop as after a short one.
-      (async () => {
-        const page = await open(`demo/?${scene}&step=s4&debug_state=1`);
-        await waitState(page, (state) => state.screen === "story", "the first line");
-        await stops(page, "a read line");
-        await page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 3000); }));
-        await page.mouse.click(320, 100);
-        for (let i = 0; i < 2; i++) await live(page, 1000, "typing after a stop");
-        await stops(page, "a long line that has been read", 30);
-      })(),
-      // The stop is no time: a transition after it runs from its beginning.
-      (async () => {
-        const page = await open("demo-zones/?scene=slow_fade&debug_state=1");
-        await waitState(page, (state) => state.screen === "story", "the line before a fade");
-        await stops(page, "the line before a fade");
-        const lasted = await page.evaluate(() => new Promise((resolve) => {
-          const canvas = document.getElementById("glcanvas");
-          const before = window.drawn;
-          let clicked = 0;
-          let last = 0;
-          let seen = 0;
-          const timer = setInterval(() => {
-            // Late after the once-a-second frame, when the last one is oldest.
-            if (!clicked && window.drawn > before) {
-              clicked = Infinity;
-              setTimeout(() => {
-                clicked = last = performance.now();
-                seen = window.drawn;
-                for (const type of ["mousedown", "mouseup"]) canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 320, clientY: 60 }));
-              }, 850);
-            }
-            if (!last) return;
-            if (window.drawn !== seen) [seen, last] = [window.drawn, performance.now()];
-            if (performance.now() - last > 700) {
-              clearInterval(timer);
-              resolve(last - clicked);
-            }
-          }, 10);
-        }));
-        check(lasted > SLOW_FADE_MS, `a fade of ${SLOW_FADE_MS} ms took ${Math.round(lasted)} ms after a stop`);
-      })(),
-      // A message goes away by itself, and Auto goes on by itself.
-      (async () => {
-        const page = await open(`demo/?${scene}&step=s4&debug_state=1`);
-        await waitState(page, (state) => state.screen === "story", "the first line");
-        await stops(page, "a read line");
-        const before = await page.screenshot();
-        await page.keyboard.press("F5");
-        await until(async () => !(await same(page, before)), "no message about the save");
-        await stops(page, "a read line after a message");
-        // Quick load is on now, so the picture is not the one before the save.
-        const after = await page.screenshot();
-        await drawn(page, 1500);
-        check(await same(page, after), "the message was still there when the frames stopped");
-        const { step } = await page.evaluate(() => window.__VN_DEBUG_STATE__);
-        const asked = Date.now();
-        await page.mouse.click(205, 334);
-        await waitState(page, (state) => state.step > step, "Auto to go on by itself", 20000);
-        // The wait is 2 s: neither cut by the stop before it nor stretched.
-        const waited = Date.now() - asked;
-        check(waited > 1800 && waited < 4000, `Auto waited ${waited} ms`);
-      })(),
-      // What moves by itself never stops, though its picture may stand for a while.
-      (async () => {
-        const page = await open(`demo-moves/?${scene}&step=s4&debug_state=1`);
-        await waitState(page, (state) => state.screen === "story", "the line with a pulsing arrow");
-        for (let i = 0; i < 4; i++) await live(page, 1000, "a pulsing arrow");
-      })(),
-      (async () => {
-        const page = await open("demo-moves/?scene=hallway&debug_state=1");
-        await waitState(page, (state) => state.screen === "choice", "the choice over a slow picture");
-        const first = await page.screenshot();
-        for (let i = 0; i < 4; i++) await live(page, 1000, "a picture that changes once a second");
-        await until(async () => !(await same(page, first)), "the slow picture stands");
-      })(),
-      (async () => {
-        const page = await open("demo-moves/?scene=talk&debug_state=1");
-        await waitState(page, (state) => state.screen === "choice", "the choice over a blinking picture");
-        // When the top corner of the picture changed, for three rounds.
-        const changes = await page.evaluate(() => new Promise((resolve) => {
-          const changes = [];
-          let last = null;
-          window.onDrawn = () => {
-            const now = window.pictureNow(8, gl.drawingBufferHeight - 16, 8, 8);
-            if (now !== last && last !== null) changes.push(performance.now());
-            last = now;
-            if (changes.length >= 6) resolve(changes);
-          };
-          setTimeout(() => resolve(changes), 20000);
-        }));
-        const lengths = changes.slice(1).map((at, i) => Math.round(at - changes[i]));
-        // From the first change: shut, open, shut, open, shut.
-        check(lengths.length === 5 && lengths.every((ms, i) => (i % 2 ? ms > 2700 && ms < 4000 : ms > 30 && ms < 500)), `a blink of ${BLINK_MS} ms came as ${lengths}`);
-      })(),
-      (async () => {
-        const page = await open("demo-moves/?screen=extras&tab=credits&still=1&audio=0");
-        await live(page, 1000, "credits before they move");
-        const first = await page.screenshot();
-        for (let i = 0; i < 3; i++) await live(page, 1000, "credits that scroll");
-        check(!(await same(page, first)), "the credits stand");
-      })(),
-    ]);
-  } finally {
-    await Promise.all(contexts.map((context) => context.close()));
-  }
+  const parts = [
+    // The game itself is left alone.
+    async (open) => {
+      const page = await open("demo/?debug_state=1");
+      await waitState(page, (state) => state.screen === "splash", "splash");
+      await page.keyboard.press("Enter");
+      await waitState(page, (state) => state.screen === "title", "title");
+      for (let i = 0; i < 3; i++) await live(page, 1000, "the title of an exported game");
+    },
+    // The editor's stage: an edit and a new size are drawn at once.
+    async (open) => {
+      const page = await open(`demo/?${scene}&step=s4&still=1&audio=0`);
+      await stops(page, "a still");
+      const before = await page.screenshot();
+      check(await same(page, before), "a still that stands is not the same picture");
+      const edit = await page.evaluate((scene) => new Promise((resolve) => {
+        let [old, sent] = [null, 0];
+        window.onDrawn = () => {
+          const picture = window.pictureNow();
+          if (sent) {
+            window.onDrawn = null;
+            resolve({ shown: picture !== old, ms: performance.now() - sent });
+          } else if (old === null) {
+            old = picture;
+            setTimeout(() => {
+              sent = performance.now();
+              window.postMessage({ type: "show_state", scene, step: "s5", still: true }, "*");
+            }, 400);
+          }
+        };
+      }), ZONES.scene);
+      check(edit.shown, "an edit is not on the first frame after it");
+      check(edit.ms < 400, `an edit waited ${Math.round(edit.ms)} ms`);
+      await until(async () => !(await same(page, before)), "an edit is not on the picture");
+      await stops(page, "a still after an edit");
+      const edited = await page.screenshot();
+      const fresh = await open(`demo/?${scene}&step=s5&still=1&audio=0`);
+      await stops(fresh, "a fresh still");
+      check(await same(fresh, edited), "the edited still differs from a fresh one");
+      const resized = page.evaluate(() => new Promise((resolve) => {
+        window.addEventListener("resize", () => {
+          const from = window.drawn;
+          setTimeout(() => resolve(window.drawn - from), 250);
+        }, { once: true });
+      }));
+      await page.setViewportSize({ width: 800, height: 450 });
+      check((await resized) >= 1, "a new size waited for the once-a-second frame");
+      await stops(page, "a still after a new size");
+      // The frames stopped on the finished picture: more of them add nothing.
+      const wide = await page.screenshot();
+      for (let i = 0; i < 10; i++) await page.mouse.move(300 + i, 40);
+      await drawn(page, 500);
+      check(await same(page, wide), "the frames stopped before a new size was drawn whole");
+    },
+    // "Play from here": a line is typed after a long stop as after a short one.
+    async (open) => {
+      const page = await open(`demo/?${scene}&step=s4&debug_state=1`);
+      await waitState(page, (state) => state.screen === "story", "the first line");
+      await stops(page, "a read line");
+      await page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 3000); }));
+      await page.mouse.click(320, 100);
+      for (let i = 0; i < 2; i++) await live(page, 1000, "typing after a stop");
+      await stops(page, "a long line that has been read", 30);
+    },
+    // The stop is no time: a transition after it runs from its beginning.
+    async (open) => {
+      const page = await open("demo-zones/?scene=slow_fade&debug_state=1");
+      await waitState(page, (state) => state.screen === "story", "the line before a fade");
+      await stops(page, "the line before a fade");
+      const lasted = await page.evaluate(() => new Promise((resolve) => {
+        const canvas = document.getElementById("glcanvas");
+        const before = window.drawn;
+        let clicked = 0;
+        let last = 0;
+        let seen = 0;
+        const timer = setInterval(() => {
+          // Late after the once-a-second frame, when the last one is oldest.
+          if (!clicked && window.drawn > before) {
+            clicked = Infinity;
+            setTimeout(() => {
+              clicked = last = performance.now();
+              seen = window.drawn;
+              for (const type of ["mousedown", "mouseup"]) canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 320, clientY: 60 }));
+            }, 850);
+          }
+          if (!last) return;
+          if (window.drawn !== seen) [seen, last] = [window.drawn, performance.now()];
+          if (performance.now() - last > 700) {
+            clearInterval(timer);
+            resolve(last - clicked);
+          }
+        }, 10);
+      }));
+      check(lasted > SLOW_FADE_MS, `a fade of ${SLOW_FADE_MS} ms took ${Math.round(lasted)} ms after a stop`);
+    },
+    // A message goes away by itself, and Auto goes on by itself.
+    async (open) => {
+      const page = await open(`demo/?${scene}&step=s4&debug_state=1`);
+      await waitState(page, (state) => state.screen === "story", "the first line");
+      await stops(page, "a read line");
+      const before = await page.screenshot();
+      await page.keyboard.press("F5");
+      await until(async () => !(await same(page, before)), "no message about the save");
+      await stops(page, "a read line after a message");
+      // Quick load is on now, so the picture is not the one before the save.
+      const after = await page.screenshot();
+      await drawn(page, 1500);
+      check(await same(page, after), "the message was still there when the frames stopped");
+      const { step } = await page.evaluate(() => window.__VN_DEBUG_STATE__);
+      const asked = Date.now();
+      await page.mouse.click(205, 334);
+      await waitState(page, (state) => state.step > step, "Auto to go on by itself", 20000);
+      // The wait is 2 s: neither cut by the stop before it nor stretched.
+      const waited = Date.now() - asked;
+      check(waited > 1800 && waited < 4000, `Auto waited ${waited} ms`);
+    },
+    // What moves by itself never stops, though its picture may stand for a while.
+    async (open) => {
+      const page = await open(`demo-moves/?${scene}&step=s4&debug_state=1`);
+      await waitState(page, (state) => state.screen === "story", "the line with a pulsing arrow");
+      for (let i = 0; i < 4; i++) await live(page, 1000, "a pulsing arrow");
+    },
+    async (open) => {
+      const page = await open("demo-moves/?scene=hallway&debug_state=1");
+      await waitState(page, (state) => state.screen === "choice", "the choice over a slow picture");
+      const first = await page.screenshot();
+      for (let i = 0; i < 4; i++) await live(page, 1000, "a picture that changes once a second");
+      await until(async () => !(await same(page, first)), "the slow picture stands");
+    },
+    async (open) => {
+      const page = await open("demo-moves/?scene=talk&debug_state=1");
+      await waitState(page, (state) => state.screen === "choice", "the choice over a blinking picture");
+      // When the top corner of the picture changed, for three rounds.
+      const changes = await page.evaluate(() => new Promise((resolve) => {
+        const changes = [];
+        let last = null;
+        window.onDrawn = () => {
+          const now = window.pictureNow(8, gl.drawingBufferHeight - 16, 8, 8);
+          if (now !== last && last !== null) changes.push(performance.now());
+          last = now;
+          if (changes.length >= 6) resolve(changes);
+        };
+        setTimeout(() => resolve(changes), 20000);
+      }));
+      const lengths = changes.slice(1).map((at, i) => Math.round(at - changes[i]));
+      // From the first change: shut, open, shut, open, shut.
+      check(lengths.length === 5 && lengths.every((ms, i) => (i % 2 ? ms > 2700 && ms < 4000 : ms > 30 && ms < 500)), `a blink of ${BLINK_MS} ms came as ${lengths}`);
+    },
+    async (open) => {
+      const page = await open("demo-moves/?screen=extras&tab=credits&still=1&audio=0");
+      await live(page, 1000, "credits before they move");
+      const first = await page.screenshot();
+      for (let i = 0; i < 3; i++) await live(page, 1000, "credits that scroll");
+      check(!(await same(page, first)), "the credits stand");
+    },
+  ];
+  // Without a graphics card every moving page takes cores of its own, and
+  // these parts are timed: a small machine gets them one by one.
+  const lanes = Math.max(1, Math.floor(os.availableParallelism() / 6));
+  await Promise.all(Array.from({ length: lanes }, async () => {
+    for (let part = parts.shift(); part; part = parts.shift()) {
+      const contexts = [];
+      await part((address) => openIn(contexts, address));
+      await Promise.all(contexts.map((context) => context.close()));
+    }
+  }));
 }
 
 async function main() {
