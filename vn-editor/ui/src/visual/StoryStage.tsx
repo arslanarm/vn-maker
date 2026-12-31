@@ -35,7 +35,7 @@ import { keepHeld, StageTyping, type LineFallback } from "./StageTyping";
 import { typeAhead } from "./typeAhead";
 import { keepsTyping, STAGE_LEAVE_EVENT, startsElsewhere, waitPlace, type TypingAt } from "./stageLeave";
 import { askAction } from "./stageAsk";
-import { drawnLine, stackAt, type DrawnLine, type LinePart } from "./drawnLine";
+import { DIALOGUE_BOXES, drawnLine, lineFrame, stackAt, type DrawnLine, type LinePart } from "./drawnLine";
 import { answerHits, answerId, cycleHit, outlineRect, reachOf, remapLineSelection, storyTarget, type Reach } from "./storyElements";
 import { stageTab } from "./keyboardRegions";
 import { EverySceneNote, StageNote } from "./StageNote";
@@ -195,6 +195,9 @@ export function StoryStage({
   const [typing, setTyping] = useState<{ stepId: string; start: { x: number; y: number } | { offset: number }; serial: number; at: TypingAt; waits?: boolean } | null>(null);
   /** `fresh`: a new choice's answer, its default word selected (QA P2-8). */
   const [answerTyping, setAnswerTypingNow] = useState<{ index: number; at: TypingAt; fresh?: boolean } | null>(null);
+  /** Counts the letters pressed while the dialogue box is selected, not its
+   * line; 0: no hint. */
+  const [boxHint, setBoxHint] = useState(0);
   const sessionNote = useStage((state) => state.note);
   const typingAt = (answer: number | null): TypingAt => ({ scene: sceneId, moment: stepIndex, ending, answer });
   const setAnswerTyping = (index: number | null, fresh = false) => {
@@ -446,6 +449,13 @@ export function StoryStage({
     return () => { cancelled = true; };
   }, [hits, wordsStep, mode, isTyping]);
 
+  useEffect(() => setBoxHint(0), [selectedId, sceneId, stepIndex]);
+  useEffect(() => {
+    if (boxHint === 0) return;
+    const timer = window.setTimeout(() => setBoxHint(0), BOX_HINT_MS);
+    return () => window.clearTimeout(timer);
+  }, [boxHint]);
+
   // The highlighted speaker goes with its line, and once words are typed.
   const lineSelected = selectedId !== null && storyTarget({ id: selectedId, source: "scene" })?.kind === "text";
   useEffect(() => {
@@ -592,8 +602,14 @@ export function StoryStage({
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 0 || (event.target as HTMLElement).closest(`button, .visual-drag-root, ${OWN_CONTROLS}`)) return;
     event.preventDefault();
-    overlay.current?.focus({ preventScroll: true });
     const point = pointOf(event);
+    // On the line being typed but beside its letters: typing goes on there.
+    const field = typing && useStage.getState().textField;
+    if (field && point && stackAt(selectable, line, point.x, point.y).part === "words") {
+      field.api.point(event.clientX, event.clientY);
+      return;
+    }
+    overlay.current?.focus({ preventScroll: true });
     // Between two players a drag may begin too: the one that comes is told where
     // the thing is, as in the middle of a drag (#2fyyf28c).
     if (!point || mode === "still" || paused) return;
@@ -880,6 +896,21 @@ export function StoryStage({
     const kind = selected && storyTarget(selected);
     // The name was clicked, or the thing is the same in every scene: keys
     // pressed by habit change nothing and open nothing. Tab goes to the panel.
+    const boxText = selected && DIALOGUE_BOXES.has(selected.id) ? hits.find((hit) => storyTarget(hit)?.kind === "text") : undefined;
+    if (boxText && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        setBoxHint(0);
+        select(boxText.id);
+        editLine();
+        return;
+      }
+      if (event.key.length === 1 || event.key === "Backspace" || event.key === "Delete") {
+        event.preventDefault();
+        setBoxHint((count) => count + 1);
+        return;
+      }
+    }
     const quiet = selected && (reachOf(selected) === "all" || (kind?.kind === "text" && speakerOf !== null && speakerOf === shownLineStep()));
     if (quiet && ["Enter", "Delete", "Backspace"].includes(event.key)) {
       event.preventDefault();
@@ -1125,8 +1156,9 @@ export function StoryStage({
   // ---- drawing -------------------------------------------------------------
 
   const draftRect = draft ? draftBox(draft) : null;
+  const frameOf = (hit: VisualElementHit) => lineFrame(hit, line) ?? outlineRect(hit);
   const outline = (hit: VisualElementHit, kind: "hover" | "selected") => {
-    const rect = kind === "selected" && draft?.id === hit.id && draftRect ? draftRect : outlineRect(hit);
+    const rect = kind === "selected" && draft?.id === hit.id && draftRect ? draftRect : frameOf(hit);
     const reach: Reach = reachOf(hit);
     // A line's name plate sits at its left end: the tag goes to the right one.
     const end = storyTarget(hit)?.kind === "text";
@@ -1176,7 +1208,7 @@ export function StoryStage({
           key={hit.id}
           type="button"
           className="stage-item"
-          style={percent(outlineRect(hit))}
+          style={percent(frameOf(hit))}
           tabIndex={leaving ? -1 : 0}
           aria-pressed={hit.id === selectedId}
           data-stage-item={hit.id}
@@ -1203,6 +1235,9 @@ export function StoryStage({
         </div>
       ))}
       {/* While words are typed, a pointer left on a character frames nothing over them. */}
+      {boxHint > 0 && selected && DIALOGUE_BOXES.has(selected.id) && (
+        <p className="stage-box-hint" role="status" data-testid="stage-box-hint" style={{ bottom: `${Math.min(0.8, 1 - selected.rect.y) * 100}%` }}>{t("stage.boxSelected")}</p>
+      )}
       {hovered && hovered.id !== selected?.id && !draft && !typing && answerTyping === null && outline(hovered, "hover")}
       {selected && outline(selected, "selected")}
       {draft?.kind === "character" && draft.resizing && draftRect && feet && (
@@ -1298,6 +1333,10 @@ export function StoryStage({
           box={hits.find((hit) => hit.id === "game.dialogue.box" || hit.id === "game.dialogue.adv.gradient")?.rect ?? null}
           onClose={stopTyping}
           onFallback={lineFallback}
+          onMeasured={(metrics) => {
+            const { w, h } = size();
+            setLine(drawnLine(typing.stepId, metrics, stageFrame({ width: w, height: h }, useEditor.getState().snapshot?.theme)));
+          }}
           onNext={(stepId, index) => setTyping({ stepId, start: { offset: 0 }, serial: Date.now(), at: { scene: sceneId, moment: index, ending, answer: null } })}
         />
       )}
@@ -1390,6 +1429,8 @@ function noteKey(note: object): number {
 
 /** The editor's own controls on the stage: clicks there are not for the player. */
 const OWN_CONTROLS = ".stage-question, .stage-text-field, .stage-answer-field, .stage-destination, .stage-speaker, .stage-format-place, .stage-menu, .stage-note";
+
+const BOX_HINT_MS = 3000;
 
 function insertLimit(value: number): number {
   return round(Math.min(1, Math.max(0, value)));

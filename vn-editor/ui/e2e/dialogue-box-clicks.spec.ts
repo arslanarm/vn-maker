@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "./test";
 
 // What a click in the dialogue box selects, and that keys pressed after it
-// change nothing by accident (#g8qjncuz).
+// change nothing by accident (#g8qjncuz). Right of a short line is the line
+// too, and letters pressed for the box say so (#njcjg6pz).
 
 const TEXT = {
-  en: { open: "Open demo project", box: "Dialogue box" },
-  ru: { open: "Открыть демо-проект", box: "Окно диалога" },
+  en: { open: "Open demo project", box: "Dialogue box", hint: "The dialogue box is selected, not the line. To change the text, click it or press Enter." },
+  ru: { open: "Открыть демо-проект", box: "Окно диалога", hint: "Выбрано окно диалога, а не реплика. Чтобы изменить текст, нажмите на него или нажмите Enter." },
 } as const;
 const store = (page: Page) =>
   page.evaluate(() => {
@@ -40,34 +41,87 @@ async function openShortLine(page: Page, locale: "en" | "ru", text = "Hi, you.")
   if (text) await expect(stage).toHaveAttribute("data-line", step);
   const words = (await frame.locator("#still-line .still-text").boundingBox())!;
   const name = (await frame.locator("#still-line .still-speaker").boundingBox())!;
+  const box = (await page.locator('[data-stage-item="game.dialogue.box"]').boundingBox())!;
   return {
     words: { x: words.x + 12, y: words.y + 11 },
-    empty: { x: words.x + words.width * 0.8, y: words.y + 11 },
+    right: { x: words.x + words.width * 0.8, y: words.y + 11 },
+    // The box's own: its left margin, and under the line.
+    margin: { x: box.x + (words.x - box.x) / 2, y: words.y + 11 },
+    empty: { x: box.x + box.width * 0.6, y: box.y + box.height * 0.6 },
     name: { x: name.x + name.width / 2, y: name.y + name.height / 2 },
   };
 }
 
 for (const locale of ["en", "ru"] as const) {
-  test(`${locale}: an empty part of the box selects the box, and Enter and letters do nothing`, async ({ page }) => {
+  test(`${locale}: an empty part of the box selects the box, and letters only say so`, async ({ page }) => {
     const at = await openShortLine(page, locale);
     const stage = page.getByTestId("story-stage");
+    const hover = page.getByTestId("stage-hover");
     // What a click takes is shown before it.
-    await page.mouse.move(at.empty.x, at.empty.y);
-    await expect(page.getByTestId("stage-hover")).toHaveAttribute("data-stage-id", "game.dialogue.box");
-    await expect(stage).toHaveCSS("cursor", "default");
-    await page.mouse.move(at.words.x, at.words.y);
-    await expect(page.getByTestId("stage-hover")).toHaveAttribute("data-stage-id", "game.dialogue.text");
-    await expect(stage).toHaveCSS("cursor", "text");
+    for (const place of [at.empty, at.margin]) {
+      await page.mouse.move(place.x, place.y);
+      await expect(hover).toHaveAttribute("data-stage-id", "game.dialogue.box");
+      await expect(stage).toHaveCSS("cursor", "default");
+    }
+    for (const place of [at.words, at.right]) {
+      await page.mouse.move(place.x, place.y);
+      await expect(hover).toHaveAttribute("data-stage-id", "game.dialogue.text");
+      await expect(stage).toHaveCSS("cursor", "text");
+    }
 
     await page.mouse.click(at.empty.x, at.empty.y);
     expect(await selected(page)).toBe("game.dialogue.box");
     await expect(page.locator(".v2-panel .stage-theme h2")).toHaveText(TEXT[locale].box);
+    const hint = page.getByTestId("stage-box-hint");
     const before = await store(page);
-    for (const key of ["Enter", "Enter", "a", "Space", "Backspace", "Delete", "Enter"]) await page.keyboard.press(key);
+    // Shortcuts are not letters.
+    for (const key of ["Control+z", "Control+c", "Shift"]) await page.keyboard.press(key);
+    await expect(hint).toHaveCount(0);
+    for (const key of ["a", "Space", "Backspace", "Delete"]) await page.keyboard.press(key);
+    await expect(hint).toHaveText(TEXT[locale].hint);
     expect(await store(page)).toEqual(before);
     expect(await page.evaluate(() => Boolean(document.activeElement?.closest(".v2-panel")))).toBe(false);
+    // It goes by itself, and comes back with the next letter; Esc ends both.
+    await expect(hint).toHaveCount(0);
+    await page.keyboard.press("Backspace");
+    await expect(hint).toBeVisible();
     await page.keyboard.press("Escape");
     expect(await selected(page)).toBeNull();
+    await expect(hint).toHaveCount(0);
+  });
+
+  test(`${locale}: Enter with the box selected types at the end of the line`, async ({ page }) => {
+    const at = await openShortLine(page, locale);
+    await page.mouse.click(at.empty.x, at.empty.y);
+    await page.keyboard.press("x");
+    await expect(page.getByTestId("stage-box-hint")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".stage-text-field")).toBeFocused();
+    await expect(page.getByTestId("stage-box-hint")).toHaveCount(0);
+    expect(await selected(page)).toBe("game.dialogue.text");
+    await page.keyboard.type(" Yes");
+    expect((await store(page)).project).toContain("Hi, you. Yes");
+  });
+
+  test(`${locale}: a click right of a short row puts the cursor at its end`, async ({ page }) => {
+    const at = await openShortLine(page, locale, "One\nTwo");
+    const row = async () => (await page.locator(".stage-text-field").evaluate((node) => Number.parseFloat(getComputedStyle(node).lineHeight) * (node.getBoundingClientRect().height / (node as HTMLElement).offsetHeight)));
+    // Opens the first row at its end.
+    await page.mouse.click(at.right.x, at.right.y);
+    await expect(page.locator(".stage-text-field")).toBeFocused();
+    await page.keyboard.type("1");
+    await expect.poll(async () => (await store(page)).project).toContain("One1\\nTwo");
+    // While typing, the same for the second row and for the room under it.
+    const field = (await page.locator(".stage-text-field").boundingBox())!;
+    const height = await row();
+    await page.mouse.click(at.right.x, field.y + height * 1.5);
+    await page.keyboard.type("2");
+    await expect.poll(async () => (await store(page)).project).toContain("One1\\nTwo2");
+    await page.keyboard.press("Home");
+    await page.mouse.click(field.x + 4, field.y + height * 2 + 4);
+    await expect(page.locator(".stage-text-field")).toBeFocused();
+    await page.keyboard.type("3");
+    await expect.poll(async () => (await store(page)).project).toContain("One1\\nTwo23");
   });
 
   test(`${locale}: the name selects its line and shows who says it, no key changes that`, async ({ page }) => {

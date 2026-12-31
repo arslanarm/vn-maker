@@ -196,7 +196,7 @@ keep working.
 | Key | What it does |
 | --- | --- |
 | **Tab** / **Shift+Tab** on the stage | Selects the next or the previous thing. After the last one, **Tab** goes to its settings in the panel. |
-| **Enter** on a selected thing | Types in a line or an answer. For a character or a picture it goes to its settings in the panel. For a thing that is the same in every scene, such as the dialogue box, it does nothing, so that a stray key changes nothing: press **Tab** or **F6** to go to its settings. |
+| **Enter** on a selected thing | Types in a line or an answer. For a character or a picture it goes to its settings in the panel. With the dialogue box selected, it puts the cursor at the end of the line in it. For any other thing that is the same in every scene it does nothing, so that a stray key changes nothing: press **Tab** or **F6** to go to its settings. |
 | **Shift+Tab** at the top of the panel | Goes back to the selected thing on the stage. |
 | **Esc** in the panel | Goes back to the selected thing on the stage. It stays selected. |
 | **Esc** on the stage | Lets go of the selected thing. While you type, the first **Esc** stops typing and the second lets go. |
@@ -219,8 +219,8 @@ keep working.
 | Move by a tiny step | Select a character or a picture on top and press the arrow keys: 1 pixel. With **Shift**: 10 pixels. |
 | Go back | **Usual place** (Обычное место) in the panel resets the character to the middle and its usual size. |
 | Set exact numbers | Use the place and the size in the panel. Nothing needs dragging. |
-| Change what is said | Click the words, or select the line and press **Enter**. See below. |
-| Change the dialogue box in every scene | Click the box where there are no words: beside them or under them. The frame under the pointer shows what the click takes. Its violet outline means the change applies to every scene; a note offers **Undo** (Отменить). |
+| Change what is said | Click the words, or beside them in the same row: right of a short row the cursor goes to its end. Or select the line and press **Enter**. See below. |
+| Change the dialogue box in every scene | Click the box where there is no line: under it, at the box's edges, or beside the name. Letters typed then change nothing: a hint says that the box is selected, not the line. The frame under the pointer shows what the click takes. Its violet outline means the change applies to every scene; a note offers **Undo** (Отменить). |
 | Change who says the line | Click the name: the panel points out **Speaker** (Кто говорит). Click the name again for its plate, which is the same in every scene. |
 | Remove a line or an answer | With the line or answer selected (press **Esc** if you are typing), press **Delete**. The editor offers **Undo** (Отменить). |
 

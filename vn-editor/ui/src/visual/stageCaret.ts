@@ -93,6 +93,23 @@ export function caretAt(root: HTMLElement, offset: number, measure = (start: num
   return { left, top, width: CARET_WIDTH, height };
 }
 
+/** Where a click at a point puts the caret: in the row at its height, at the end
+ * of a row it is right of; under the last row, after the last letter. `carets`
+ * are the places of the caret after 0, 1, 2… letters. */
+export function letterAt(carets: ReadonlyArray<Box | null>, x: number, y: number): number {
+  const last = carets.length - 1;
+  const bottom = Math.max(...carets.map((box) => (box ? box.top + box.height : -Infinity)));
+  if (y > bottom) return last;
+  let best = last;
+  let nearest = [Infinity, Infinity];
+  carets.forEach((box, index) => {
+    if (!box) return;
+    const off = [Math.max(box.top - y, y - box.top - box.height, 0), Math.abs(box.left - x)];
+    if (off[0] < nearest[0] || (off[0] === nearest[0] && off[1] < nearest[1])) [best, nearest] = [index, off];
+  });
+  return best;
+}
+
 /** The field's box inside its padding, in window pixels (the field may be
  * drawn scaled), with its line height and whether its rows are centred. */
 function contentBox(root: HTMLElement, box: DOMRect) {
