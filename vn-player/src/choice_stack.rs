@@ -85,7 +85,8 @@ pub fn fit(
 }
 
 /// The stack beside a dialogue box that stays on screen while the player picks
-/// (`choices.keep_last_line`): above or below `kept`, whichever has more room,
+/// (`choices.keep_last_line`): in the largest free room above, below or between
+/// `kept` (the box, a name plate that stands out of it, the quick menu), with
 /// `position` counted within that room. The gaps shrink and the room around the
 /// words, never the letters: their size may be the player's own setting. `None`:
 /// the answers don't fit, the box goes and [`fit`] has the whole screen.
@@ -94,7 +95,7 @@ pub fn fit_beside(
     layout: &UiLayout,
     text_scale: f64,
     count: usize,
-    kept: Area,
+    kept: &[Area],
     mut rows: impl FnMut(f64, f32) -> Vec<usize>,
 ) -> Option<ChoiceStack> {
     let size = choices.button.text.size * text_scale.clamp(1.0, 1.5);
@@ -120,20 +121,28 @@ pub fn fit_beside(
     })
 }
 
-/// The larger of the two areas above and below `kept`, clear of the box and of
-/// the screen's edge. `None` when the box leaves none.
-fn room_beside(layout: &UiLayout, kept: Area) -> Option<Area> {
+/// The tallest strip of the screen clear of `kept` and of the screen's edge.
+/// `None` when nothing is left.
+pub fn room_beside(layout: &UiLayout, kept: &[Area]) -> Option<Area> {
     let area = layout.area;
     let (edge, beside) = (layout.h(EDGE), layout.h(BESIDE));
-    let above = kept.y - beside - (area.y + edge);
-    let top_below = kept.y + kept.h + beside;
-    let below = area.y + area.h - edge - top_below;
-    let (y, h) = if above >= below {
-        (area.y + edge, above)
-    } else {
-        (top_below, below)
-    };
-    (h > 0.0).then_some(Area { y, h, ..area })
+    let mut taken: Vec<(f32, f32)> = kept
+        .iter()
+        .map(|rect| (rect.y - beside, rect.y + rect.h + beside))
+        .collect();
+    taken.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let bottom = area.y + area.h - edge;
+    taken.push((bottom, bottom));
+    let mut from = area.y + edge;
+    let mut best: Option<(f32, f32)> = None;
+    for (top, end) in taken {
+        let h = top.min(bottom) - from;
+        if h > best.map_or(0.0, |(_, h)| h) {
+            best = Some((from, h));
+        }
+        from = from.max(end);
+    }
+    best.map(|(y, h)| Area { y, h, ..area })
 }
 
 /// Whether the letters had to become smaller than the theme's: the author has
@@ -646,7 +655,7 @@ mod tests {
                 for kept in [low, high] {
                     for count in 1..=5 {
                         let stack =
-                            fit_beside(&theme.choices, &layout, 1.0, count, kept, |_, _| {
+                            fit_beside(&theme.choices, &layout, 1.0, count, &[kept], |_, _| {
                                 vec![1; count]
                             })
                             .unwrap();
@@ -671,7 +680,7 @@ mod tests {
         let layout = window(1280.0, 720.0);
         let kept = low_box(&layout);
         let at = |choices: &Choices, scale: f64, rows: usize, count: usize| {
-            let stack = fit_beside(choices, &layout, scale, count, kept, |_, _| {
+            let stack = fit_beside(choices, &layout, scale, count, &[kept], |_, _| {
                 vec![rows; count]
             });
             if let Some(stack) = &stack {
@@ -708,7 +717,7 @@ mod tests {
         let kept = low_box(&layout);
         for (scale, fits) in [(1.0, 6), (1.5, 5)] {
             for count in [fits, 6] {
-                let stack = fit_beside(&new_project(), &layout, scale, count, kept, |_, _| {
+                let stack = fit_beside(&new_project(), &layout, scale, count, &[kept], |_, _| {
                     vec![1; count]
                 });
                 assert_eq!(stack.is_some(), count <= fits, "{count} at {scale}");
@@ -731,7 +740,7 @@ mod tests {
                     ..Default::default()
                 };
                 let stack =
-                    fit_beside(&choices, &layout, 1.0, 3, kept, |_, _| vec![1, 2, 1]).unwrap();
+                    fit_beside(&choices, &layout, 1.0, 3, &[kept], |_, _| vec![1, 2, 1]).unwrap();
                 off_the_box(&stack, &layout, kept);
                 stack.rects[0].y
             };
@@ -752,7 +761,7 @@ mod tests {
             },
         ] {
             assert!(
-                fit_beside(&Choices::default(), &layout, 1.0, 2, kept, |_, _| vec![
+                fit_beside(&Choices::default(), &layout, 1.0, 2, &[kept], |_, _| vec![
                     1;
                     2
                 ])
@@ -765,7 +774,7 @@ mod tests {
             h: 150.0,
             ..layout.area
         };
-        let stack = fit_beside(&Choices::default(), &layout, 1.0, 2, middle, |_, _| {
+        let stack = fit_beside(&Choices::default(), &layout, 1.0, 2, &[middle], |_, _| {
             vec![1; 2]
         })
         .unwrap();

@@ -28,7 +28,7 @@ pub struct ThemeGate {
 }
 
 /// In the order the preview's note names them.
-pub const THEME_GATES: [ThemeGate; 17] = [
+pub const THEME_GATES: [ThemeGate; 18] = [
     ThemeGate {
         gate: "player_fonts",
         version: 1,
@@ -203,6 +203,12 @@ pub const THEME_GATES: [ThemeGate; 17] = [
         version: 1,
         fields: &["quick_bar.word_margin"],
         in_use: Theme::has_quick_word_margin,
+    },
+    ThemeGate {
+        gate: "choice_last_line",
+        version: 1,
+        fields: &["choices.keep_last_line"],
+        in_use: Theme::has_choice_last_line,
     },
 ];
 

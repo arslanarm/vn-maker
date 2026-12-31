@@ -22,6 +22,7 @@ import { loadVisualElements } from "./registry";
 import { parseStageCapabilities, StageClient, stageMode } from "./stageProtocol";
 import { choiceKey } from "./answerFit";
 import { homeOnStage, StageAnswers } from "./StageAnswers";
+import { StageQuestion } from "./StageQuestion";
 import { ChoiceHint, StageTag } from "./StageTag";
 import { answersInRow } from "./stageTagPlace";
 import { answers, buttonsOf, choiceHome, removeAnswer, setAnswerText } from "./stageChoices";
@@ -1219,6 +1220,10 @@ export function StoryStage({
       {longPause && (
         <div className="visual-note" role="status" data-testid="stage-updating">{t("visual.updating")}</div>
       )}
+      {/* Under the quick menu, which stands in the same box. */}
+      {mode === "live" && !paused && !typing && !scrubbingChip && !draft && (
+        <StageQuestion sceneId={sceneId} hit={hits.find((hit) => hit.id === "game.question")} />
+      )}
       {selected && selectedInfo && (
         <DragHandles
           active
@@ -1384,7 +1389,7 @@ function noteKey(note: object): number {
 }
 
 /** The editor's own controls on the stage: clicks there are not for the player. */
-const OWN_CONTROLS = ".stage-text-field, .stage-answer-field, .stage-destination, .stage-speaker, .stage-format-place, .stage-menu, .stage-note";
+const OWN_CONTROLS = ".stage-question, .stage-text-field, .stage-answer-field, .stage-destination, .stage-speaker, .stage-format-place, .stage-menu, .stage-note";
 
 function insertLimit(value: number): number {
   return round(Math.min(1, Math.max(0, value)));

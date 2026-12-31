@@ -823,6 +823,7 @@ choices("width", tx("Width", "Ширина"), tx("How much of the screen width a
 choices("max_width", tx("Widest size", "Предел ширины"), tx("On wide screens an answer stops growing here", "На широком экране ответ не станет шире"), px(120, 1400));
 choices("height", tx("Height", "Высота"), tx("How tall one answer is", "Высота одного ответа"), px(24, 200));
 choices("gap", tx("Space between answers", "Между ответами"), tx("Gap between neighbouring answers", "Расстояние между соседними ответами"), px(0, 60, W.space));
+choices("keep_last_line", tx("Show the line while choosing", "Показывать реплику во время выбора"), tx("The dialogue box with the last line stays, and the answers stand beside it. When they don't fit there, the box goes", "Окно с последней репликой остаётся, а ответы стоят рядом с ним. Если они там не помещаются, окно скрывается"), toggle, { find: ["question dialogue box", "вопрос окно диалога"] });
 button("choices.button", "game.choices", tx("the answers", "ответов"), { sounds: "both" });
 
 const toast = scope("toasts", "game.toast", tx("Look", "Вид"));
@@ -1234,7 +1235,7 @@ export const MAIN_SETTINGS: Record<string, string[]> = {
   "game.quick.inline": [...under_("quick_bar", "enabled", "mode", "position", "align", "margin", "gap"), ...under_("quick_bar.button", "variant", "normal.color", "normal.opacity", "text.size", "text.color")],
   "game.quick.drawer": [...under_("quick_bar.drawer", "side", "width", "max_height", "margin"), ...under_("quick_bar.drawer.frame", "background", "opacity", "image", "border", "padding"), "quick_bar.drawer.item.gap", "quick_bar.drawer.open_ms"],
   "game.quick.drawer.handle": [...under_("quick_bar.drawer.handle", "label_key", "width", "height", "offset_y"), ...under_("quick_bar.drawer.handle.style", "normal.color", "normal.opacity", "normal.border", "text.size", "text.color")],
-  "game.choices": [...under_("choices", "layout", "position", "width", "height", "gap"), ...under_("choices.button", "normal.color", "normal.opacity", "normal.border", "hover.color", "text.font", "text.size", "text.color")],
+  "game.choices": [...under_("choices", "layout", "width", "height", "gap", "keep_last_line"), ...under_("choices.button", "normal.color", "normal.opacity", "normal.border", "hover.color", "text.font", "text.size", "text.color")],
   "game.hotspots.overlay": ["hotspots.highlight.fill", "hotspots.highlight.opacity", "hotspots.focus.fill", "hotspots.focus.opacity", "hotspots.outline", "hotspots.hover_image", "hotspots.visited.dim", "hotspots.visited.mark", "hotspots.tooltip.style.size", "hotspots.tooltip.background", "hotspots.dialogue", "hotspots.hint_seconds"],
   "game.toast": ["toasts.positioning.anchor", ...under_("toasts", "background", "border", "radius", "padding", "font", "size", "color", "icon_size")],
   "game.caption.*": under_("captions.styles.*", "font", "size", "color", "align", "outline", "shadow.color", "shadow.offset", "shadow.blur", "position", "max_width", "frame.image", "frame.color"),

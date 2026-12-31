@@ -78,6 +78,7 @@
       <!-- Like the player: the camera moves the scene, never the line or the answers. -->
       <div id="still-choices" class="still-choices"></div>
       <div class="still-line" id="still-line"></div>
+      <div class="still-line" id="still-question" hidden></div>
     </div>
     <script>
       // The page says it is there only once all its scripts are: the editor
@@ -590,6 +591,35 @@
           choices.appendChild(item);
         });
         growChoices();
+        drawQuestion(state, list.length);
+      }
+
+      // As the player with `choices.keep_last_line`: the line before the choice
+      // stays in its box. No room is measured here: the box goes at three answers.
+      function drawQuestion(state, answers) {
+        const node = document.getElementById("still-question");
+        const project = lastGoodProject || (window.parent.__vnMockSnapshot || {}).project;
+        const theme = lastGoodTheme || (window.parent.__vnMockSnapshot || {}).theme || {};
+        const steps = ((((project || {}).scenes || {})[state.scene] || {}).steps) || [];
+        const end = state.choiceStep ? steps.findIndex((step) => step.id === state.choiceStep) : steps.length;
+        let line = null;
+        if ((theme.choices || {}).keep_last_line && answers > 0 && answers < 3 && state.choiceStep !== undefined) {
+          for (const step of steps.slice(0, Math.max(0, end)).reverse()) {
+            if (["choice", "hotspots"].includes(step.type)) break;
+            if (step.type === "line") {
+              if (step.presentation !== "caption") line = step;
+              break;
+            }
+          }
+        }
+        node.hidden = !line;
+        node.textContent = "";
+        if (!line) return;
+        node.dataset.step = line.id;
+        const text = document.createElement("span");
+        text.className = "still-text";
+        text.textContent = line.text;
+        node.appendChild(text);
       }
 
       // As the player (`choice_stack`): a button grows to its rows and keeps the
@@ -2113,6 +2143,12 @@
                   el("game.dialogue.text", shift(0.08, 0.75, 0.84, 0.12)),
                 ]),
           ];
+          const question = document.getElementById("still-question");
+          if (!question.hidden) {
+            question.style.left = `${box.x * 100}%`;
+            question.style.top = `${box.y * 100}%`;
+            items.push(el("game.question", box, { source: "scene", move: "none", resize: "none", scene_id: shownState.scene, step_id: question.dataset.step, field: "text" }));
+          }
           const drawnChoices = Array.from(document.querySelectorAll("#still-choices > div"));
           if (state === "choice" && drawnChoices.length && shownState) {
             // The mock draws its buttons under the camera; the player's stay on
@@ -2126,7 +2162,7 @@
             const top = Math.min(...rects.map((one) => one.y));
             const right = Math.max(...rects.map((one) => one.x + one.w));
             const bottom = Math.max(...rects.map((one) => one.y + one.h));
-            items.push(el("game.choices", r(left, top, right - left, bottom - top)));
+            items.push(el("game.choices", r(left, top, right - left, bottom - top), question.hidden ? {} : { room_rect: r(0, 0.033, 1, Math.max(0.1, box.y - 0.055)) }));
             // `vn-mock-max-answers=N`: a player that draws only N answer
             // buttons, so a new answer never reaches the stage (#29ztwput).
             const cap = Number(localStorage.getItem("vn-mock-max-answers")) || Infinity;

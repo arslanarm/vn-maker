@@ -1,5 +1,8 @@
 {
   "theme_version": 4,
+  "choices": {
+    "keep_last_line": true
+  },
   "menus": {
     "line_color": "#c8b89a"
   },

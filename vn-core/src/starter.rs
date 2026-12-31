@@ -58,6 +58,9 @@ pub fn starter_theme(lang: &str, base_width: u32, base_height: u32) -> Theme {
     // New projects give an answer of two lines some room above and below. Old
     // themes keep 58, where the lines touch the button's edges.
     theme.choices.height = 66.0;
+    // New projects keep the question on screen while the player answers it. In
+    // old ones the box goes and the answers have the whole screen.
+    theme.choices.keep_last_line = true;
     // New projects have a Back button under the saves. In old themes it would
     // take the room of a slot.
     theme.save_slots.back_button = true;
@@ -410,9 +413,10 @@ mod tests {
             assert_eq!(theme.choices.height, 66.0, "{lang}");
             let others = crate::theme::Choices {
                 height: 58.0,
+                keep_last_line: false,
                 ..theme.choices
             };
-            assert_eq!(others, Theme::default().choices, "{lang}: only the height");
+            assert_eq!(others, Theme::default().choices, "{lang}: only these");
         }
         assert_eq!(Theme::default().choices.height, 58.0);
         // An existing theme without the field keeps 58 and writes no height.
@@ -488,6 +492,23 @@ mod tests {
         assert!(old.hints.save.starts_with("Click a slot;"));
         // No word of any language: an old Russian game has no field for it.
         assert_eq!(old.hints.choice, "↑ ↓ · Enter");
+    }
+
+    #[test]
+    fn new_projects_keep_the_question_while_the_player_picks() {
+        for lang in ["en", "ru"] {
+            assert!(starter_theme(lang, 1280, 720).choices.keep_last_line);
+        }
+        let old = Theme::from_json(r##"{"theme_version":4,"choices":{"height":60}}"##).unwrap();
+        assert!(!old.choices.keep_last_line);
+        assert!(!old.to_json().unwrap().contains("keep_last_line"));
+        // A ready style changes the look, not this.
+        for preset in crate::style::bundled_presets() {
+            let styled = preset
+                .apply(&starter_theme("en", 1280, 720), &crate::AssetIndex::new())
+                .unwrap();
+            assert!(styled.theme.choices.keep_last_line, "{}", preset.name);
+        }
     }
 
     #[test]

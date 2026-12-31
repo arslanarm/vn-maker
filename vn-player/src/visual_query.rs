@@ -77,6 +77,9 @@ pub struct VisualElementRect {
     /// frame differs from it: a text's frame is its glyphs, while its place is
     /// the layout box above the baseline. Editor drags convert through it.
     pub place_rect: Option<Area>,
+    /// The part of the screen the theme's `position` is counted in, when that
+    /// is not all of it (answers beside the line they answer).
+    pub room_rect: Option<Area>,
     /// Per-item row rectangles for list elements whose content is edited by
     /// item (`help.rows`), in order; the element frame stays the union.
     pub item_rects: Option<Vec<Area>>,
@@ -144,6 +147,19 @@ pub struct QueryEnv<'a> {
     /// The answer buttons on show, grown to their words. Without them, or for
     /// another choice, every answer counts as one row.
     pub choice_areas: Option<&'a [Area]>,
+    /// The line the choice on show answers, when it stands beside the answers
+    /// (`choices.keep_last_line`).
+    pub question: Option<&'a QuestionBox>,
+}
+
+/// Where the line a choice answers is on show, and the step it comes from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct QuestionBox {
+    pub area: Area,
+    /// The free part of the screen the answers are placed in.
+    pub room: Area,
+    pub scene: String,
+    pub step: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -707,6 +723,7 @@ fn push(
         visible_rect: None,
         hit_rect: None,
         place_rect: None,
+        room_rect: None,
         item_rects: None,
         item_section: None,
         shape: None,
@@ -1179,6 +1196,7 @@ fn story_elements(
             visible_rect,
             hit_rect: None,
             place_rect: None,
+            room_rect: None,
             item_rects: None,
             item_section: None,
             shape: None,
@@ -1390,6 +1408,9 @@ fn game_screen(
                 state_name,
                 None,
             );
+            if let Some(element) = out.last_mut() {
+                element.room_rect = env.question.map(|question| question.room);
+            }
             for (i, area) in areas.iter().enumerate() {
                 push(
                     out,
@@ -1410,6 +1431,26 @@ fn game_screen(
                     }
                 }
             }
+        }
+    }
+    if let Some(question) = env.question.filter(|_| choice_count > 0) {
+        // Its words belong to the line's own moment: nothing is moved or typed
+        // here, the editor only leads there.
+        push(
+            out,
+            "game.question",
+            question.area,
+            theme,
+            screens,
+            screen,
+            state_name,
+            None,
+        );
+        if let Some(element) = out.last_mut() {
+            element.source = "scene";
+            element.scene_id = Some(question.scene.clone());
+            element.step_id = Some(question.step.clone());
+            element.field = Some("text".into());
         }
     }
     if is_line {
@@ -2515,6 +2556,9 @@ fn response_element(element: &VisualElementRect, layout: &UiLayout) -> serde_jso
     }
     if let Some(place_rect) = element.place_rect {
         value["place_rect"] = norm_area(place_rect, layout);
+    }
+    if let Some(room_rect) = element.room_rect {
+        value["room_rect"] = norm_area(room_rect, layout);
     }
     if let Some(item_rects) = &element.item_rects {
         value["item_rects"] = serde_json::json!(item_rects
@@ -5538,6 +5582,79 @@ mod tests {
             assert_eq!(found.at.map(|element| element.id), Some(id));
         }
         assert!(drawn.rects[0].h > layout.h(theme.choices.height));
+    }
+
+    #[test]
+    fn the_question_beside_the_answers_names_its_line_and_is_not_moved() {
+        let project = stage_project();
+        let question = QuestionBox {
+            area: Area {
+                x: 128.0,
+                y: 500.0,
+                w: 1024.0,
+                h: 180.0,
+            },
+            room: Area {
+                x: 0.0,
+                y: 24.0,
+                w: 1280.0,
+                h: 460.0,
+            },
+            scene: "s".into(),
+            step: "talk".into(),
+        };
+        let query = |step: usize, question: Option<&QuestionBox>| {
+            let view = stage_view_at(&project, step);
+            let snap = visual_query_with_env(
+                &Theme::default(),
+                &project,
+                None,
+                "game",
+                "normal",
+                (1280.0, 720.0),
+                VisualOp::Rects,
+                None,
+                None,
+                None,
+                QueryEnv {
+                    view: Some(&view),
+                    question,
+                    ..Default::default()
+                },
+            );
+            snap.elements
+                .iter()
+                .find(|element| element.id == "game.question")
+                .map(|element| response_element(element, &snap.layout))
+        };
+        let room = |question: Option<&QuestionBox>| {
+            let view = stage_view_at(&project, 8);
+            let env = QueryEnv {
+                view: Some(&view),
+                question,
+                ..Default::default()
+            };
+            let mut out = Vec::new();
+            let theme = Theme::default();
+            let layout = UiLayout::new(&theme, 1280.0, 720.0);
+            game_screen(&mut out, &theme, &project, None, &layout, "normal", env);
+            let answers = out.iter().find(|element| element.id == "game.choices");
+            answers.expect("answers").room_rect
+        };
+        // A drag of the answers counts their place in the room they have.
+        assert_eq!(room(Some(&question)), Some(question.room));
+        assert_eq!(room(None), None);
+        let told = query(8, Some(&question)).expect("a question at the choice");
+        assert_eq!(told["source"], "scene");
+        assert_eq!(told["step_id"], "talk");
+        assert_eq!(told["scene_id"], "s");
+        assert_eq!(told["field"], "text");
+        assert_eq!(
+            (&told["move"], &told["resize"]),
+            (&"none".into(), &"none".into())
+        );
+        assert!(query(8, None).is_none(), "the answers took the screen");
+        assert!(query(6, Some(&question)).is_none(), "a line is its own box");
     }
 
     #[test]

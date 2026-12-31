@@ -204,6 +204,12 @@ if "quick_word_margin_version" not in template:
 if int(template["quick_word_margin_version"]) != 1:
     print(f"template.json declares quick word margin v{template['quick_word_margin_version']}, expected 1")
     sys.exit(1)
+if "choice_last_line_version" not in template:
+    print("template.json has no choice_last_line_version")
+    sys.exit(1)
+if int(template["choice_last_line_version"]) != 1:
+    print(f"template.json declares choice last line v{template['choice_last_line_version']}, expected 1")
+    sys.exit(1)
 if "letter_fallback_version" not in template:
     print("template.json has no letter_fallback_version")
     sys.exit(1)
@@ -720,7 +726,8 @@ PYEOF
 fi
 
 # The Back button of the save screens, the colour of the menus' lines, the hint
-# of a choice and the space beside quick menu words: a gate each, needed only when the theme sets the field. An
+# of a choice, the space beside quick menu words and the line kept on screen during
+# a choice: a gate each, needed only when the theme sets the field. An
 # older template refuses each in plain words; the built template packs them.
 if [ -n "$OLD_TARGET" ]; then
     echo "==> screen words with a $OLD_TARGET template from before their gates"
@@ -733,11 +740,11 @@ if [ -n "$OLD_TARGET" ]; then
 import json, sys
 path, theme = sys.argv[1:]
 meta = json.load(open(path, encoding="utf-8"))
-for key in ["save_back_button_version", "menu_line_color_version", "choice_hint_version", "quick_word_margin_version"]:
+for key in ["save_back_button_version", "menu_line_color_version", "choice_hint_version", "quick_word_margin_version", "choice_last_line_version"]:
     assert meta.pop(key, None) == 1, f"built template should declare {key} 1"
 json.dump(meta, open(path, "w", encoding="utf-8"))
 text = open(theme, encoding="utf-8").read()
-assert "back_button" not in text and "line_color" not in text and "word_margin" not in text, "the demo should not set these fields"
+assert "back_button" not in text and "line_color" not in text and "word_margin" not in text and "keep_last_line" not in text, "the demo should not set these fields"
 PYEOF
     "$CLI" "$SW_DIR/project" --target "$OLD_TARGET" --templates "$SW_DIR/templates" --out "$SW_DIR/out-default"
     echo "older template without the fields: export ok"
@@ -746,7 +753,8 @@ PYEOF
         'save_slots|back_button|true|no Back button on the Save and Load screens' \
         'menus|line_color|"#b9a98a"|only in blue' \
         'strings.hints|choice|"Pick one"|no hint about the keys of a choice' \
-        'quick_bar|word_margin|7|no space beside the words of the quick menu'; do
+        'quick_bar|word_margin|7|no space beside the words of the quick menu' \
+        'choices|keep_last_line|true|hides the line while the player picks'; do
         IFS='|' read -r SW_AT SW_KEY SW_VALUE SW_WORDS <<<"$case"
         "$PY" - "$SW_DIR/theme.json" "$SW_DIR/project/theme.json" "$SW_AT" "$SW_KEY" "$SW_VALUE" <<'PYEOF'
 import json, sys
