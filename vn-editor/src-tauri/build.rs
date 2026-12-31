@@ -13,6 +13,8 @@ const COMMANDS: &[&str] = &[
     "recovery_read",
     "recovery_write",
     "recovery_clear",
+    "recovery_set_aside",
+    "recovery_drop_aside",
     "window_restarted",
     "window_restart",
     "editor_close",

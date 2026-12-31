@@ -2930,3 +2930,23 @@ select.unfilled { border-color: var(--v2-here) !important; box-shadow: 0 0 0 1px
    and what one may want to copy, is still selectable. */
 .v2-shell { -webkit-user-select: none; user-select: none; }
 .v2-shell :is(input, textarea, [contenteditable], .error, .notice, [role="alert"], [role="dialog"] p, code, pre) { -webkit-user-select: text; user-select: text; }
+
+/* Something could not be drawn (src/broken): the same window as crashed.html,
+   in the place of what broke. */
+.broken { grid-column: 2 / -1; min-width: 0; min-height: 0; overflow: auto; display: grid; place-items: center; padding: 16px; box-sizing: border-box; background: var(--v2-well); color: var(--v2-ink); }
+.broken-editor { position: fixed; inset: 0; z-index: 100; }
+.broken-panel { width: min(420px, 100%); box-sizing: border-box; display: grid; gap: 14px; padding: 16px; border: 1px solid var(--v2-line); border-radius: 8px; background: var(--v2-chrome); font: 13px/1.45 var(--v2-font); }
+.broken-panel h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.broken-panel p { margin: 0; overflow-wrap: anywhere; }
+.broken-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.broken button, .close-warning button { min-height: 26px; padding: 0 12px; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font: 12.5px var(--v2-font); cursor: pointer; }
+.broken button:hover, .close-warning button:hover { background: var(--v2-raise2); }
+.broken button:focus-visible, .close-warning button:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 1px; }
+.broken button.primary { background: var(--v2-ink); color: #171717; border-color: var(--v2-ink); font-weight: 600; }
+.broken button.primary:hover:not(:disabled) { background: #e7e7ea; }
+.broken-bad { color: var(--v2-bad); }
+.broken-details { min-width: 0; color: var(--v2-mute); }
+.broken-details summary { cursor: pointer; }
+.broken-details pre { max-height: 180px; overflow: auto; margin: 8px 0; padding: 8px; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-well); font: 11px/1.4 monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.close-warning { position: fixed; top: 0; left: 0; right: 0; z-index: 170; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 8px 16px; background: var(--v2-bad-bg); color: var(--v2-bad); border-bottom: 1px solid var(--v2-bad); font: 13px/1.45 var(--v2-font); }
+.recovery-hint { color: var(--v2-mute); font-size: 12px; }

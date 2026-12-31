@@ -2,7 +2,7 @@
 // in is stored in picture coordinates (`spec/hotspots`), so the game, which
 // passes zones through the camera, shows it where it was drawn. Each runs in
 // English and Russian.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { addStep } from "./v2";
 import { readFileSync } from "node:fs";
 

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // #hjnmsegm (QA "artist from scratch" P1-1, P2-8): letters typed right after
 // Enter on the stage reach the new line, a stray Enter while a line field

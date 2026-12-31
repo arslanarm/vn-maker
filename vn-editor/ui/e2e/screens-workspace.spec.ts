@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { openAllSettingsFor, themeAt } from "./design";
 
 test("Screens workspace switches preview screens, state and reloads on theme edit", async ({ page }) => {

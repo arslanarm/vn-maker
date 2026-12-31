@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // #w3djrmeg: after a style, a neutral note counts the pictures the old look
 // left unused; "Show in Library" selects them there; Undo takes the note away.

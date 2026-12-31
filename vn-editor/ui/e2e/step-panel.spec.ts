@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 
 // #z28cc3hj: step order, duplicate and delete in the moment strip; the line's
 // "Show as" segments; the selected step's own panel and the scene's ending.

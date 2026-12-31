@@ -3,7 +3,7 @@
 // the same scene; one from before it would lose the scene, so there the old
 // picture stays until a page built with the edit has come. What the real player
 // keeps is checked by scripts/smoke-web-player.mjs.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type Lang = "en" | "ru";
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };

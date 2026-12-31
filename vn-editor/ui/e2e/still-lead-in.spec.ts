@@ -3,7 +3,7 @@
 // it, so its moments show Rooftop's background, as in play. Hallway sets its
 // own and keeps it. A player without `still_lead_in` gets no `lead_in` and
 // draws a clean stage, as before.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type LogEntry = { name: string; scene?: string; step?: string; exit?: boolean; lead_in?: string[]; background?: string | null; unchanged: boolean };
 

@@ -3,7 +3,7 @@
 // without leaving the stage.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type Lang = "en" | "ru";
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };

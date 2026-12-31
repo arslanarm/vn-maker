@@ -1,4 +1,4 @@
-import { expect, test, type Frame } from "@playwright/test";
+import { expect, test, type Frame } from "./test";
 import { selectStepByText, typeLineOnStage } from "./v2";
 
 function previewFrame(page: import("@playwright/test").Page): Frame {

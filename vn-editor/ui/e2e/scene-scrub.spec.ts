@@ -2,7 +2,7 @@
 // the stage when the player declares `scene_transition_scrub` (the mock does;
 // `vn-mock-no-scene-scrub=1` is a player from R8, without it). Each test runs
 // in English and Russian.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type Lang = "en" | "ru";
 const LANGS: Lang[] = ["en", "ru"];

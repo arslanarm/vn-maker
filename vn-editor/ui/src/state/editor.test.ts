@@ -51,6 +51,8 @@ function api(): EditorApi {
       ...req,
     })),
     recoveryClear: vi.fn(async () => undefined),
+    recoverySetAside: vi.fn(async () => undefined),
+    recoveryDropAside: vi.fn(async () => undefined),
     assetsList: vi.fn(async () => []),
     fontFile: vi.fn(async () => new ArrayBuffer(0)),
     fontCheck: vi.fn(async () => ({ name: "", licence: null })),

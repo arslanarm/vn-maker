@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { everyStep } from "./v2";
 
 // The stage shows the project as it is after adding from the shelf, Undo and

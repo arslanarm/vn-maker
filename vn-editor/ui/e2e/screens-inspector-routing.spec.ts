@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { SETTINGS } from "../src/theme/settingsCatalog";
 
 async function openDemo(page: Page) {

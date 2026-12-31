@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 import { lineField, selectStepByText } from "./v2";
 
 // Ctrl+S saves from any field, with what was just typed in it, and the typing

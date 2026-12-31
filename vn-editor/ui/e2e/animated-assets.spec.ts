@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { addStep, panel, selectStepByText } from "./v2";
 
 const PNG = Buffer.from(

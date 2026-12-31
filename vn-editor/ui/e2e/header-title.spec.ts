@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const rename = (page: Page, title: string) =>
   page.evaluate((next) => {

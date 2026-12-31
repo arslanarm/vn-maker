@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 async function openScreensDesign(page: Page) {
   await page.setViewportSize({ width: 1280, height: 720 });

@@ -7,7 +7,7 @@
 //
 // The mock player of a screen never counts past 1, so the first player here is
 // given a higher count, as a real player has after a few states.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // The demo opens in Scenes, and its stage loads the same mock player a moment
 // later: on a busy computer that page comes before the one of Screens. Only the

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // The top bar in windows up to 900 px wide: names are cut, Help, Undo and Redo
 // are icons, and nothing lies over anything else (#avz8qbzy).

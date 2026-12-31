@@ -2,7 +2,7 @@
 // goes away while the mode is on (its toggle moves to the «Превью шага» row),
 // so no editor element but the click note lies over the frame. Leaving the
 // mode brings the toolbar back where it was. Each runs in English and Russian.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { addStep } from "./v2";
 
 type Lang = "en" | "ru";

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { addStep, answerConditionEditor, panel } from "./v2";
 
 // #9rn8byth: a new line or choice is typed on the stage as soon as the player

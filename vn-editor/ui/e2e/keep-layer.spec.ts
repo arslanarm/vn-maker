@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // A later change of a character keeps their layer, and «Поверх остальных»
 // brings them to the front (#xnci4j2b). Mira stands behind Anna.

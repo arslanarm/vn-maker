@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // Fixes from the QA walk `reports/qa-r8-stage` (task #nxnj7eyy). Each test
 // names its finding.

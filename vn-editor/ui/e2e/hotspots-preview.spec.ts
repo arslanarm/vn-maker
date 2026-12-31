@@ -1,4 +1,4 @@
-import { expect, test, type FrameLocator, type Page } from "@playwright/test";
+import { expect, test, type FrameLocator, type Page } from "./test";
 import { lastPlayerShown } from "./player-ready";
 import { addStep, panel } from "./v2";
 

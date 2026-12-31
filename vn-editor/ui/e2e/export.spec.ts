@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 test("export dialog lists targets, streams progress and reports success", async ({ page }) => {
   await page.goto("/");

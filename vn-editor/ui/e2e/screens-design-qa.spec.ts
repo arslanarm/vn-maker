@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { openAllSettingsFor, searchAllSettings, setInvalidBaseWidth, themeAt } from "./design";
 
 test("Design edits do not log React update-while-rendering errors", async ({ page }) => {

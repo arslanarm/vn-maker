@@ -2,7 +2,7 @@
 // "Use for every entrance" with undo, the camera frame dragged and zoomed,
 // hotspots drawn on the stage and clicked as the player would, and the
 // greyed bar of an old player template. Each runs in English and Russian.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type Lang = "en" | "ru";
 const LANGS: Lang[] = ["en", "ru"];

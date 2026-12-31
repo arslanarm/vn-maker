@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // #65765ut8 (qa-first-run-v2): C2 deleting a used, unsaved asset; M7 credits
 // without code; D2 the export window in ru with the real size.

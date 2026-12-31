@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // Closing the editor's window with unsaved edits (#y6enwmh6). An event stands
 // for the cross; the host's side is src-tauri/src/window_close.rs.

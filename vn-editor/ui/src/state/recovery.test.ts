@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { useConfirm, type ConfirmAnswer } from "../confirm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setConfirmBroken, useConfirm, type ConfirmAnswer } from "../confirm";
 import type {
   AssetEntry,
   EditorApi,
@@ -11,6 +11,7 @@ import type {
 } from "../api/types";
 import type { Screens } from "../gen/Screens";
 import {
+  CLOSE_AGAIN_MS,
   RECOVERY_FIRST_DELAY_MS,
   RECOVERY_INTERVAL_MS,
   RECOVERY_LONGEST_WAIT_MS,
@@ -76,6 +77,8 @@ function api(snapshot: ProjectSnapshot = makeSnapshot()): EditorApi {
       editor_instance_id: "test-instance-1234",
     })),
     recoveryClear: vi.fn(async () => undefined),
+    recoverySetAside: vi.fn(async () => undefined),
+    recoveryDropAside: vi.fn(async () => undefined),
     assetsList: vi.fn(async () => []),
     fontFile: vi.fn(async () => new ArrayBuffer(0)),
     fontCheck: vi.fn(async () => ({ name: "", licence: null })),
@@ -771,5 +774,142 @@ describe("recovery prompt", () => {
       "Recovered tutorial edit",
     );
     expect(store2.getState().editingBlocked).toBe(true);
+  });
+});
+
+describe("the edits when a screen breaks", () => {
+  const written = (client: EditorApi) => vi.mocked(client.recoveryWrite).mock.calls.map(([slices]) => slices.project.scenes.start.title);
+
+  it("are written down at once, the last ones too", async () => {
+    const client = api();
+    const store = await open(client);
+    await expect(store.getState().keepCopy()).resolves.toBe(true);
+    expect(client.recoveryWrite).not.toHaveBeenCalled();
+    let finish = () => {};
+    vi.mocked(client.recoveryWrite).mockImplementationOnce(() => new Promise((resolve) => {
+      finish = () => resolve({ saved_at_ms: 1, base_hash: "", editor_instance_id: "" });
+    }));
+    store.getState().renameScene("start", "A");
+    void store.getState().flushRecovery();
+    // Typed while an older copy was on its way to the disk.
+    store.getState().renameScene("start", "B");
+    const kept = store.getState().keepCopy();
+    finish();
+    await expect(kept).resolves.toBe(true);
+    expect(written(client)).toEqual(["A", "B"]);
+    await store.getState().keepCopy();
+    expect(client.recoveryWrite).toHaveBeenCalledTimes(2);
+  });
+
+  it("are not said to be kept when they are not, and a failed copy is tried again", async () => {
+    const client = api();
+    vi.mocked(client.recoveryWrite).mockRejectedValueOnce(new Error("disk full")).mockRejectedValueOnce(new Error("disk full"));
+    const store = await open(client);
+    store.getState().renameScene("start", "A");
+    await store.getState().flushRecovery();
+    await expect(store.getState().keepCopy()).resolves.toBe(false);
+    await expect(store.getState().keepCopy()).resolves.toBe(true);
+  });
+});
+
+describe("closing the window when no question can be shown", () => {
+  beforeEach(() => vi.stubGlobal("document", { activeElement: null }));
+  afterEach(() => {
+    setConfirmBroken(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("goes on with a copy; without one only a second press in time counts", async () => {
+    const client = api();
+    const store = await open(client);
+    setConfirmBroken(true);
+    vi.useFakeTimers();
+    vi.mocked(client.recoveryWrite).mockRejectedValue(new Error("disk full"));
+    store.getState().renameScene("start", "A");
+    await expect(store.getState().closeWindow()).resolves.toBe(false);
+    expect(store.getState().closeWarning).toBe(true);
+    await vi.advanceTimersByTimeAsync(CLOSE_AGAIN_MS + 1);
+    expect(store.getState().closeWarning).toBe(false);
+    // Too late: a first press again.
+    await expect(store.getState().closeWindow()).resolves.toBe(false);
+    await vi.advanceTimersByTimeAsync(CLOSE_AGAIN_MS - 1);
+    await expect(store.getState().closeWindow()).resolves.toBe(true);
+
+    const other = api();
+    const kept = await open(other);
+    kept.getState().renameScene("start", "A");
+    await expect(kept.getState().closeWindow()).resolves.toBe(true);
+    expect(other.recoveryWrite).toHaveBeenCalledTimes(1);
+    expect(other.recoveryClear).not.toHaveBeenCalled();
+    expect(kept.getState().closeWarning).toBe(false);
+  });
+});
+
+describe("a copy set aside", () => {
+  const read = (title: string, overrides: Partial<RecoveryReadResult> = {}) => {
+    const snapshot = makeSnapshot();
+    snapshot.project.scenes.start.title = title;
+    return recoveryFrom(snapshot, overrides);
+  };
+
+  it("is kept by the saved version, and the question stays when it can't be", async () => {
+    const client = api();
+    client.recoveryRead = vi.fn(async () => read("Fresh"));
+    vi.mocked(client.recoverySetAside).mockRejectedValueOnce(new Error("disk full"));
+    const store = await open(client);
+    await store.getState().setRecoveryAside();
+    expect(store.getState().recoveryPrompt).toMatchObject({ notKept: true });
+    expect(store.getState().editingBlocked).toBe(true);
+    await store.getState().setRecoveryAside();
+    expect(store.getState()).toMatchObject({ recoveryPrompt: null, editingBlocked: false, dirty: false });
+    expect(client.recoveryClear).not.toHaveBeenCalled();
+  });
+
+  it("another window's copy is neither set aside nor removed", async () => {
+    const client = api();
+    client.recoveryRead = vi.fn(async () => read("Theirs", { other_instance_alive: true }));
+    const store = await open(client);
+    await store.getState().setRecoveryAside();
+    expect(store.getState().recoveryPrompt).toBeNull();
+    expect(client.recoverySetAside).not.toHaveBeenCalled();
+    expect(client.recoveryClear).not.toHaveBeenCalled();
+  });
+
+  it("goes only when discarded, and then the next is offered", async () => {
+    const client = api();
+    client.recoveryRead = vi.fn()
+      .mockResolvedValueOnce(read("Fresh", { earlier_ms: 2 }))
+      .mockResolvedValueOnce(read("Second", { aside: 2, earlier_ms: 1 }))
+      .mockResolvedValueOnce(read("First", { aside: 1 }));
+    const store = await open(client);
+    expect(store.getState().recoveryPrompt).toMatchObject({ aside: null, earlierMs: 2 });
+    await store.getState().discardRecovery();
+    expect(store.getState().recoveryPrompt).toMatchObject({ aside: 2, earlierMs: 1 });
+    expect(client.recoveryDropAside).not.toHaveBeenCalled();
+    await store.getState().discardRecovery();
+    expect(client.recoveryDropAside).toHaveBeenCalledWith(2);
+    expect(store.getState().recoveryPrompt).toMatchObject({ aside: 1, earlierMs: null });
+    await store.getState().setRecoveryAside();
+    expect(client.recoveryDropAside).toHaveBeenCalledTimes(1);
+    expect(client.recoverySetAside).not.toHaveBeenCalled();
+    expect(store.getState().recoveryPrompt).toBeNull();
+  });
+
+  it("restored, it goes with a save that worked, not with \"Don't save\"", async () => {
+    const client = api();
+    client.recoveryRead = vi.fn(async () => read("First", { aside: 1 }));
+    const store = await open(client);
+    store.getState().restoreRecovery();
+    vi.mocked(client.projectSave).mockRejectedValueOnce(new Error("disk full"));
+    await store.getState().save();
+    const leaving = store.getState().leaveToStart();
+    await vi.waitFor(() => expect(useConfirm.getState().question).not.toBeNull());
+    useConfirm.getState().answer("other");
+    await leaving;
+    expect(client.recoveryDropAside).not.toHaveBeenCalled();
+    await store.getState().openPath("demo");
+    store.getState().restoreRecovery();
+    await expect(store.getState().save()).resolves.toBe(true);
+    expect(client.recoveryDropAside).toHaveBeenCalledWith(1);
   });
 });

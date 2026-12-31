@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 // #5viqyvy3: trying a style on by hovering its card swaps it into the player
 // already on the stage. The player is not loaded again, and the stills it is

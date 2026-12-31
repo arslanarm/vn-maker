@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 
 const TEXT = {
   en: { open: "Open demo project", screens: "Screens", reset: "Reset", scroll: "scroll", label: "Scroll automatically", searchToggle: "turn on" },

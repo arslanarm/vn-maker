@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // A character added without pointing at a place takes a free usual one, and
 // another expression of one on the stage changes only its picture (#earapi65).

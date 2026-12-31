@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { selectStepByText } from "./v2";
 
 test("preview validation errors show a plain message and open Problems", async ({ page }) => {

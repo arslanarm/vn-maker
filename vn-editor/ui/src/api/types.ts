@@ -165,6 +165,10 @@ export interface RecoveryReadResult {
   own?: boolean;
   other_instance_id?: string | null;
   other_pid?: number | null;
+  /** A copy the artist set aside to open the saved version; its number. */
+  aside?: number | null;
+  /** When the newest of the older copies set aside was written. */
+  earlier_ms?: number | null;
 }
 
 export interface StyleImportResult {
@@ -294,6 +298,10 @@ export interface EditorApi {
   recoveryWrite(req: RecoverySlices): Promise<RecoveryWriteResult>;
   /** Of the open project, or of the one in `path` that was just left. */
   recoveryClear(path?: string): Promise<void>;
+  /** Keep the copy under a name of its own: new copies and saving go past it. */
+  recoverySetAside(): Promise<void>;
+  /** Remove a copy that was set aside. */
+  recoveryDropAside(aside: number): Promise<void>;
   /** The project is left for the start screen: nothing is open any more. */
   projectClose(): Promise<void>;
   /** Close the window of "Play from here". */
@@ -305,6 +313,8 @@ export interface EditorApi {
    * ends after a true. Returns the unsubscribe function; without a subscriber
    * the window closes at once. */
   onWindowClose?(mayClose: () => Promise<boolean>): () => void;
+  /** End the editor without asking. */
+  editorClose?(): Promise<void>;
   /** Bring the editor's window up, desktop only: a question waits in it. */
   windowShow?(): Promise<void>;
   assetsList(): Promise<AssetEntry[]>;

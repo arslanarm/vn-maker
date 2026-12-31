@@ -3,7 +3,7 @@
 // player had the edit of the theme, inserts and characters until it had
 // reported where they are now. A drag now counts from the new place, or, while
 // the frames are of the theme before, does not start.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };
 const TEXT = {

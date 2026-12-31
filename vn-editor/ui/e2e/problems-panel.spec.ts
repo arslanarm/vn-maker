@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { addStep, showMoments } from "./v2";
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { addStep, panel, selectStepByText, typeLineOnStage } from "./v2";
 
 test("step preview follows the selected step, edits and camera", async ({ page }) => {

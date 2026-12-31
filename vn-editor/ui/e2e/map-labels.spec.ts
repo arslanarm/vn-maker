@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // Which answer goes with which arrow is seen at once (#8w93cge4).
 

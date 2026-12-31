@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // #cy9e4fyb (QA P1-2): «Use this style» keeps the artist's own files — the
 // title background and logo here — under every built-in style, the try-on bar

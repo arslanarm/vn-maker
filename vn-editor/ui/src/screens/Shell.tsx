@@ -1,3 +1,5 @@
+import { BreakHere } from "../broken/breakHere";
+import { BrokenBoundary } from "../broken/Broken";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { InfoNotice } from "../components/InfoNotice";
 import { BannerSlotContext, StageNoteSlotContext } from "../components/BannerSlot";
@@ -646,6 +648,8 @@ export function Shell() {
             </button>
           </nav>
 
+          <BrokenBoundary place={tab}>
+          <BreakHere place={tab} />
           {fullBleed ? (
             <div className={`v2-full-surface${tab === "library" ? " v2-library-surface" : " v2-map-surface"}`} data-testid="v2-full-surface">
               {tab === "library" ? <LibraryScreen /> : <GraphView />}
@@ -769,6 +773,7 @@ export function Shell() {
               </aside>
             </>
           )}
+          </BrokenBoundary>
         </div>
       </StageContext.Provider>
 

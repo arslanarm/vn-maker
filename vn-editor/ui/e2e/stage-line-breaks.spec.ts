@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 
 // #vc6auts6 (finding 19): the field a line is typed in breaks its rows where
 // the game does: at spaces only, never after a hyphen or a dash, and a text

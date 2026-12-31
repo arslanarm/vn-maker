@@ -1,7 +1,7 @@
 // The scope band above an inspector names the screen the settings act on
 // (#246fxkby): Credits and Title rows no longer say "every scene"; the
 // dialogue box still does.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const L = {
   en: {

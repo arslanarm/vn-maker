@@ -1,7 +1,7 @@
 // In-game asset authors page (#mia5mqx3): the "Show who made the files" switch in
 // the Credits inspector, the page in the Screens preview, its words in All
 // settings, and the empty-state hint.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const L = {
   en: {
