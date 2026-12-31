@@ -67,6 +67,8 @@ pub struct CreditsScroll {
     offset: f64,
     idle_ms: f64,
     last_y: Option<f64>,
+    /// Left alone, the credits move by themselves, now or after the wait.
+    self_moving: bool,
 }
 
 impl CreditsScroll {
@@ -80,6 +82,11 @@ impl CreditsScroll {
         self.offset = offset.clamp(0.0, max.max(0.0));
         self.idle_ms = 0.0;
         self.last_y = None;
+    }
+
+    /// Left alone, the credits go on by themselves, now or after the wait.
+    pub fn moves_by_itself(&self) -> bool {
+        self.self_moving
     }
 
     /// The pointer held the credits in the last frame.
@@ -97,6 +104,12 @@ impl CreditsScroll {
         };
         self.last_y = input.held_y;
         self.offset = (self.offset + input.by + dragged).clamp(0.0, max);
+        self.self_moving = should_autoscroll(
+            area.auto_scroll,
+            area.reduce_motion,
+            f64::INFINITY,
+            self.offset >= max,
+        );
         if input.by != 0.0 || input.held_y.is_some() || input.key_held {
             self.idle_ms = 0.0;
             return;
@@ -158,6 +171,35 @@ mod tests {
         assert!(!should_autoscroll(true, true, idle, false));
         assert!(!should_autoscroll(true, false, RESUME_AFTER_MS, false));
         assert!(!should_autoscroll(true, false, idle, true));
+    }
+
+    #[test]
+    fn credits_move_by_themselves_from_the_first_frame_to_the_end() {
+        let mut scroll = CreditsScroll::default();
+        // Still waiting: the picture stands, the clock runs.
+        run(&mut scroll, AREA, 100.0, 100.0);
+        assert_eq!(scroll.offset(), 0.0);
+        assert!(scroll.moves_by_itself());
+        run(&mut scroll, AREA, 60_000.0, 100.0);
+        assert!(!scroll.moves_by_itself());
+        for still in [
+            ScrollArea {
+                auto_scroll: false,
+                ..AREA
+            },
+            ScrollArea {
+                reduce_motion: true,
+                ..AREA
+            },
+            ScrollArea {
+                content: 300.0,
+                ..AREA
+            },
+        ] {
+            let mut scroll = CreditsScroll::default();
+            run(&mut scroll, still, 100.0, 100.0);
+            assert!(!scroll.moves_by_itself());
+        }
     }
 
     #[test]

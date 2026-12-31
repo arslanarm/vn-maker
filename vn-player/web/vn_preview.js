@@ -213,6 +213,65 @@
       }
     } catch (e) {}
   }
+  // Drawing a picture that stands still costs CPU cores without a graphics
+  // card, so the preview stops its frames when the player needs none
+  // (`frame_need.rs`) and starts again at once when anything happens. Only
+  // mq_js_bundle.js's own `animation` loop is held; an exported game's page
+  // keeps the browser's functions untouched.
+  var WAKE_MS = 300;
+  // One frame now and then all the same: whatever woke nobody shows up by itself.
+  var CHECK_MS = 1000;
+  function holdStillFrames() {
+    var request = window.requestAnimationFrame.bind(window);
+    var cancel = window.cancelAnimationFrame.bind(window);
+    var awakeUntil = 0;
+    /** The loop's next frame: asked of the browser, or put off by a timer. */
+    var frame = 0;
+    var timer = 0;
+    function queued() {
+      return pendingStill.length || pendingSwaps.length || pendingVisual.length ||
+        pendingStage.some(function (queue) { return queue.length; });
+    }
+    function needed() {
+      var ask = typeof wasm_exports === "object" && wasm_exports && wasm_exports.vn_preview_frame_needed;
+      // Asked every time: the player watches the picture from frame to frame.
+      var player = typeof ask === "function" ? ask() !== 0 : true;
+      return player || queued() || performance.now() < awakeUntil;
+    }
+    function drop() {
+      if (frame) cancel(frame);
+      if (timer) clearTimeout(timer);
+      frame = timer = 0;
+    }
+    function draw() {
+      drop();
+      frame = request(function (time) {
+        frame = 0;
+        window.animation(time);
+      });
+    }
+    window.requestAnimationFrame = function (callback) {
+      if (callback !== window.animation) return request(callback);
+      drop();
+      if (needed()) draw();
+      else timer = setTimeout(draw, CHECK_MS);
+      // The loop cancels the number it got before it asks again: none to cancel,
+      // `drop` has done it.
+      return 0;
+    };
+    function wake() {
+      awakeUntil = performance.now() + WAKE_MS;
+      if (timer) draw();
+    }
+    ["message", "resize", "focus", "blur", "pageshow", "pointermove", "pointerdown", "pointerup", "mousemove",
+      "mousedown", "mouseup", "wheel", "keydown", "keyup", "touchstart", "touchmove", "touchend", "touchcancel",
+    ].forEach(function (type) {
+      window.addEventListener(type, wake, { capture: true, passive: true });
+    });
+    document.addEventListener("mouseleave", wake);
+    document.addEventListener("visibilitychange", wake);
+  }
+  if (IS_PREVIEW) holdStillFrames();
   if (IS_PREVIEW) window.addEventListener("message", function (event) {
     var data = event.data || {};
     if (data.type === "vn-preview-visual") {

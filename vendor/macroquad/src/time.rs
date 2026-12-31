@@ -25,6 +25,14 @@ pub fn get_frame_time() -> f32 {
     }
 }
 
+/// Counts the last frame as at most `seconds` long, for what is timed by
+/// [`get_frame_time`] after a pause nobody watched (local patch, #tf3x9mm5).
+pub fn cap_frame_time(seconds: f64) {
+    let context = get_context();
+
+    context.frame_time = context.frame_time.min(seconds);
+}
+
 /// Returns elapsed wall-clock time in seconds since start
 ///
 /// Note that as real world time progresses during computation,

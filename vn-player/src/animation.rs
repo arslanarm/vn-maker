@@ -280,6 +280,10 @@ impl AtlasQueue {
         }
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.queue.is_empty()
+    }
+
     pub fn next(&mut self) -> Option<String> {
         if self.queue.is_empty() {
             None

@@ -32,6 +32,12 @@ Upstream: `macroquad 0.4.16` (crates.io).
   the alpha (`a²`) and dropped brightness; text outlines/shadows rendered into
   the caption cache, faux-italic render targets and backdrop-blur captures came
   out with wrong alpha. RGB when drawing to the screen is unchanged.
+- `src/frame_print.rs` (new), called from `QuadGl::draw`, `QuadGl::clear` and
+  `Context::end_frame`: a fingerprint of the drawn frame, so the editor's
+  preview can stop drawing a picture that stands still. Off until `enable()`,
+  which only the preview calls; it reads the draw calls and changes none.
+- `src/time.rs`: `cap_frame_time`, so what is timed by frames doesn't jump
+  after such a stop (task #tf3x9mm5).
 
 ## Updating
 
