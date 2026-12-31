@@ -662,8 +662,8 @@ Click a file to see where it is used, to listen to a sound with **Play**
   scenes, characters, styles and screens. Nothing breaks. The file gets its new
   name at once, so **Undo** can't take it back, but you can rename it again.
   Your other unsaved changes stay unsaved.
-- **Delete** (Удалить) first shows the places that still use the file. **Keep**
-  (Оставить) leaves it alone. **Delete anyway** (Всё равно удалить) leaves those
+- **Delete** (Удалить) first shows the places that still use the file. **Cancel**
+  (Отмена) leaves it alone. **Delete anyway** (Всё равно удалить) leaves those
   places without a file, and they will show up in **Problems**.
 
 ### Author and licence
