@@ -1583,6 +1583,27 @@ async function runStillPictureSmoke(browser, consoleErrors) {
     for (let i = 0; i < seconds && rate > STOPPED; i++) rate = await drawn(page, 1000);
     check(rate <= STOPPED, `${what}: still ${rate.toFixed(1)} frames a second`);
   };
+  /** A preview that has stopped shows what the editor sends in its next frame. */
+  const shownAtOnce = async (page, state, what) => {
+    const { shown, ms } = await page.evaluate((state) => new Promise((resolve) => {
+      let [old, sent] = [null, 0];
+      window.onDrawn = () => {
+        const picture = window.pictureNow();
+        if (sent) {
+          window.onDrawn = null;
+          resolve({ shown: picture !== old, ms: performance.now() - sent });
+        } else if (old === null) {
+          old = picture;
+          setTimeout(() => {
+            sent = performance.now();
+            window.postMessage({ type: "show_state", still: true, ...state }, "*");
+          }, 400);
+        }
+      };
+    }), state);
+    check(shown, `${what} is not on the first frame after it`);
+    check(ms < 400, `${what} waited ${Math.round(ms)} ms`);
+  };
   const same = async (page, picture) => Buffer.compare(await page.screenshot(), picture) === 0;
   const until = async (ready, what, ms = 10000) => {
     for (const end = Date.now() + ms; Date.now() < end; ) if (await ready()) return;
@@ -1604,24 +1625,7 @@ async function runStillPictureSmoke(browser, consoleErrors) {
       await stops(page, "a still");
       const before = await page.screenshot();
       check(await same(page, before), "a still that stands is not the same picture");
-      const edit = await page.evaluate((scene) => new Promise((resolve) => {
-        let [old, sent] = [null, 0];
-        window.onDrawn = () => {
-          const picture = window.pictureNow();
-          if (sent) {
-            window.onDrawn = null;
-            resolve({ shown: picture !== old, ms: performance.now() - sent });
-          } else if (old === null) {
-            old = picture;
-            setTimeout(() => {
-              sent = performance.now();
-              window.postMessage({ type: "show_state", scene, step: "s5", still: true }, "*");
-            }, 400);
-          }
-        };
-      }), ZONES.scene);
-      check(edit.shown, "an edit is not on the first frame after it");
-      check(edit.ms < 400, `an edit waited ${Math.round(edit.ms)} ms`);
+      await shownAtOnce(page, { scene: ZONES.scene, step: "s5" }, "an edit");
       await until(async () => !(await same(page, before)), "an edit is not on the picture");
       await stops(page, "a still after an edit");
       const edited = await page.screenshot();
@@ -1642,6 +1646,18 @@ async function runStillPictureSmoke(browser, consoleErrors) {
       for (let i = 0; i < 10; i++) await page.mouse.move(300 + i, 40);
       await drawn(page, 500);
       check(await same(page, wide), "the frames stopped before a new size was drawn whole");
+    },
+    // A scene without a background opens on the one it is reached from, also
+    // from its middle (still_lead_in_version 2).
+    async (open) => {
+      const address = (lead) => `demo/?scene=talk&step=s3&still=1&audio=0&lead_in=${encodeURIComponent(lead)}`;
+      const page = await open(address("hallway"));
+      await stops(page, "a scene reached from the hallway");
+      await shownAtOnce(page, { scene: "talk", step: "s3", lead_in: ["rooftop:s4"] }, "another way into the scene");
+      await stops(page, "a scene reached from the rooftop");
+      const fresh = await open(address("rooftop:s4"));
+      await stops(fresh, "a fresh still of the scene");
+      check(await same(fresh, await page.screenshot()), "another way into the scene differs from a fresh still");
     },
     // "Play from here": a line is typed after a long stop as after a short one.
     async (open) => {
