@@ -40,11 +40,16 @@ async function openTitle(page: Page, lang: "en" | "ru" = "en") {
   await expect(handle(page)).toBeVisible();
 }
 
-/** Takes the title by its middle, without snapping. */
-async function take(page: Page) {
-  // On a slow machine the handle of the last drag may just be giving way to the next one.
+/** On a slow machine the handle of the last drag may just be giving way to the next one. */
+async function handleBox(page: Page) {
   let box!: { x: number; y: number; width: number; height: number };
   await expect(async () => { box = (await handle(page).boundingBox())!; expect(box).not.toBeNull(); }).toPass();
+  return box;
+}
+
+/** Takes the title by its middle, without snapping. */
+async function take(page: Page) {
+  const box = await handleBox(page);
   const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await page.keyboard.down("Alt");
   await page.mouse.move(at.x, at.y);
@@ -553,7 +558,7 @@ test("a drag that snaps lands in the same place when the new page comes in under
   await drop(page);
   await ready(page);
   const start = await place(page), places: unknown[] = [];
-  const box = (await handle(page).boundingBox())!;
+  const box = await handleBox(page);
   at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   // First with the page still away, then with the page coming in halfway.
   for (const comes of [false, true]) {

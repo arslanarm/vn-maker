@@ -156,6 +156,9 @@ for (const lang of ["en", "ru"] as const) {
     await page.getByTestId(`moment-${count - 1}`).click();
     await expect(shown(page)).toContainText(before.ending[0]);
     await expect(shown(page)).not.toContainText("Talk on");
+    // Drawn is not yet reported: until it is, the stage's answers are those of
+    // the choice before, in other places.
+    await expect(page.locator('[data-stage-item^="game.choice."]')).toHaveCount(before.ending.length);
     await typeOnAnswer(page, 0);
     await expect(anyField(page)).toBeFocused({ timeout: 15_000 });
     await expect(page.getByTestId("stage-answer-input-0")).toHaveValue(before.ending[0]);

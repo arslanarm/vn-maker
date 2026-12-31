@@ -5,6 +5,9 @@ import { storyTarget } from "./storyElements";
 export interface TypingAt {
   scene: string;
   moment: number;
+  /** The answers are the scene's ending. Its own card keeps the scene's last
+   * step, so the moment alone does not tell it from that step's card. */
+  ending: boolean;
   /** `null`: the line; a number: that answer. */
   answer: number | null;
 }
@@ -13,6 +16,7 @@ export interface TypingAt {
 export interface StageNow {
   scene: string;
   moment: number;
+  ending: boolean;
   selectedId: string | null;
   live: boolean;
 }
@@ -24,7 +28,7 @@ export function keepsTyping(typing: TypingAt, now: StageNow): boolean {
   if (!now.live || typing.scene !== now.scene || typing.moment !== now.moment || !now.selectedId) return false;
   const target = storyTarget({ id: now.selectedId, source: "scene" });
   if (typing.answer === null) return target?.kind === "text";
-  return target?.kind === "answer" && target.index === typing.answer;
+  return target?.kind === "answer" && target.index === typing.answer && typing.ending === now.ending;
 }
 
 /** Sent when the story starts playing (Play, Play from here): whatever is

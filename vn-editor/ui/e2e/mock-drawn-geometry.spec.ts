@@ -93,7 +93,11 @@ for (const lang of ["en", "ru"] as Lang[]) {
     }
 
     // The tabs element frames every drawn tab.
+    // The preview opens the first section on a new page; the shown tab is bold,
+    // so the tabs are not as wide as before: measure on that page.
     await click(page, await box(tabs.first()));
+    await expect(player(page).locator('[data-mock-help="tabs"]')).toHaveAttribute("data-mock-help-shown", "0");
+    await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1");
     await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "help.tabs");
     const tabsFrame = await box(page.getByTestId("visual-outline-selected"));
     for (let tab = 0; tab < help.length; tab += 1) contains(tabsFrame, await box(tabs.nth(tab)));

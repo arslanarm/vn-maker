@@ -272,13 +272,14 @@ for (const [locale, labels] of Object.entries({
     await expect(label).toContainText(labels.background);
     await page.mouse.up();
     await expect(label).toHaveCount(0);
-    expect((await steps(page)).filter((step) => step.type === "background").map((step) => step.asset)).toEqual([asset]);
+    // The label goes at once; the project has the step a little later.
+    await expect.poll(async () => (await steps(page)).filter((step) => step.type === "background").map((step) => step.asset)).toEqual([asset]);
 
     await shelf.getByRole("radio", { name: labels.characters }).click();
     await dragTile(page, shelf.locator('[data-shelf-item^="character:"][data-shelf-item*="anna"]').last(), stage, 0.18, 0.4);
     await expect(page.getByTestId("stage-drop-character")).toBeVisible();
     await page.mouse.up();
-    expect((await shown(page)).map((step) => step.position)).toEqual(["left"]);
+    await expect.poll(async () => (await shown(page)).map((step) => step.position)).toEqual(["left"]);
     await expect(page.getByTestId("stage-inspector")).toBeVisible();
 
     await page.getByTestId("stage-back").click();
@@ -289,7 +290,7 @@ for (const [locale, labels] of Object.entries({
     if (kind === "sound") await expect(label).toContainText(labels.sound);
     else await expect(label).toBeVisible();
     await page.mouse.up();
-    expect((await steps(page)).filter((step) => step.type === kind)).toHaveLength(1);
+    await expect.poll(async () => (await steps(page)).filter((step) => step.type === kind).length).toBe(1);
   });
 }
 

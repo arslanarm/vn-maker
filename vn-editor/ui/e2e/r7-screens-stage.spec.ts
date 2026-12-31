@@ -13,11 +13,6 @@ async function openGame(page: Page) {
   if (!box) throw new Error("overlay has no box");
   await page.mouse.click(box.x + box.width * 0.95, box.y + box.height * 0.8);
   await expect(page.getByTestId("v2-inspector")).toBeVisible();
-  await page.waitForTimeout(450);
-  if (await page.getByTestId("visual-popover-close").count()) {
-    await page.getByTestId("visual-popover-close").click();
-    await expect(page.getByTestId("visual-popover")).toHaveCount(0);
-  }
   return overlay;
 }
 
@@ -368,8 +363,6 @@ test("R3 QA leftovers: add element not cut, labels do not split, Name colour wid
   if (!box) throw new Error("overlay has no box");
   await page.mouse.click(box.x + box.width * 0.95, box.y + box.height * 0.8);
   await expect(page.getByTestId("visual-outline-selected")).toBeVisible();
-  await page.waitForTimeout(400);
-  if (await page.getByTestId("visual-popover-close").count()) await page.getByTestId("visual-popover-close").click();
   const tagColors = await page.getByTestId("visual-outline-selected-label").evaluate((el) => {
     const style = getComputedStyle(el);
     return { bg: style.backgroundColor, fg: style.color };
