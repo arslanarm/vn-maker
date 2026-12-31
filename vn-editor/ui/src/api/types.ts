@@ -313,6 +313,9 @@ export interface EditorApi {
    * ends after a true. Returns the unsubscribe function; without a subscriber
    * the window closes at once. */
   onWindowClose?(mayClose: () => Promise<boolean>): () => void;
+  /** The "Play from here" window is the one in use (has the focus), or no
+   * longer; desktop only. Returns the unsubscribe function. */
+  onGameInUse?(handler: (inUse: boolean) => void): () => void;
   /** End the editor without asking. */
   editorClose?(): Promise<void>;
   /** Bring the editor's window up, desktop only: a question waits in it. */

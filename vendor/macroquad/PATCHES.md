@@ -36,8 +36,8 @@ Upstream: `macroquad 0.4.16` (crates.io).
   `Context::end_frame`: a fingerprint of the drawn frame, so the editor's
   preview can stop drawing a picture that stands still. Off until `enable()`,
   which only the preview calls; it reads the draw calls and changes none.
-- `src/time.rs`: `cap_frame_time`, so what is timed by frames doesn't jump
-  after such a stop (task #tf3x9mm5).
+- `src/time.rs`: `skip_stop`, so what runs on `get_time` or `get_frame_time`
+  doesn't jump after such a stop (task #tf3x9mm5).
 
 ## Updating
 

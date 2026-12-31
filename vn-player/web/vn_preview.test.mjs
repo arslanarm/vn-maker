@@ -140,7 +140,7 @@ function loop(search) {
     clearTimeout: (id) => timers.delete(id),
     performance: { now: () => now },
     console: { warn: () => state.warnings++ },
-    exports: { vn_preview_frame_needed: () => (state.needed ? 1 : 0) },
+    exports: { vn_preview_frame_needed: (resting) => (state.needed && !resting ? 1 : 0) },
   });
   // As mq_js_bundle.js does it.
   let timeout = 0;
@@ -222,6 +222,23 @@ test("frames go on while a request waits for the player", () => {
   page.read();
   page.run(500);
   assert.ok(page.run(3200) <= 4);
+});
+
+test("a resting preview draws only what it is asked for, and goes on at once", () => {
+  const page = loop("?scene=intro&debug_state=1");
+  assert.ok(page.run(1600) >= 95);
+  page.send({ type: "vn-preview-rest", rest: true });
+  page.run(400);
+  assert.equal(page.run(10_000), 0, "not even the check");
+  page.send({ type: "show_state", scene: "intro" });
+  assert.equal(page.run(16), 1);
+  while (page.still());
+  page.run(400);
+  assert.equal(page.run(5000), 0);
+  page.send({ type: "vn-preview-rest", rest: false });
+  assert.equal(page.run(16), 1);
+  assert.ok(page.run(1600) >= 95);
+  assert.equal(page.state.warnings, 0);
 });
 
 test("waking a loop that runs asks for no second frame", () => {

@@ -421,6 +421,10 @@ async fn run_loaded(
     let mut debug_last = String::new();
     let mut loader_ready_sent = false;
     loop {
+        #[cfg(target_arch = "wasm32")]
+        if PREVIEW_STOPPED.with(|cell| cell.take()) {
+            macroquad::time::skip_stop(1.0 / 30.0);
+        }
         drop(ui.retired_menus.flush_next_frame());
         drop(ui.retired_textures.flush_next_frame());
         macroquad::text::flush_pending_texture_deletes();
@@ -1289,6 +1293,7 @@ async fn run_loaded(
                 bundle,
                 &persistent.settings,
                 crate::hotspots::hotspots_active(&story),
+                !loader_ready_sent,
             )))
         });
         next_frame().await;
@@ -1313,26 +1318,24 @@ thread_local! {
     static PREVIEW_PICTURE: RefCell<crate::frame_need::PictureWatch> =
         RefCell::new(Default::default());
     /// The page was told that no frame is needed: the next one may come late.
+    /// Nothing moves meanwhile, so the stop is no time (`skip_stop`).
     static PREVIEW_STOPPED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Asked by `vn_preview.js` right after a frame: is another one needed?
+/// `resting`: the editor says that nobody sees the preview.
 #[cfg(target_arch = "wasm32")]
 #[no_mangle]
-pub extern "C" fn vn_preview_frame_needed() -> i32 {
+pub extern "C" fn vn_preview_frame_needed(resting: i32) -> i32 {
     macroquad::frame_print::enable();
     let print = macroquad::frame_print::last();
     let now_ms = macroquad::miniquad::date::now() * 1000.0;
     let unchanged = PREVIEW_PICTURE.with(|cell| cell.borrow_mut().unchanged_ms(print, now_ms));
-    let needed = PREVIEW_TIMED
-        .with(|cell| cell.get())
-        .is_none_or(|timed| crate::frame_need::frame_needed(unchanged, &timed));
-    if PREVIEW_STOPPED.with(|cell| cell.replace(!needed)) {
-        // The frame just drawn ended a stop, and its length is what the next
-        // one moves by. Nothing was on a clock meanwhile, so the stop is no
-        // time: what starts now runs from its beginning.
-        macroquad::time::cap_frame_time(1.0 / 30.0);
-    }
+    let needed = PREVIEW_TIMED.with(|cell| cell.get()).is_none_or(|timed| {
+        let resting = resting != 0;
+        crate::frame_need::frame_needed(unchanged, &crate::frame_need::Timed { resting, ..timed })
+    });
+    PREVIEW_STOPPED.with(|cell| cell.set(!needed));
     needed as i32
 }
 
@@ -1342,6 +1345,7 @@ fn preview_timed(
     bundle: &Bundle,
     settings: &Settings,
     hotspots_active: bool,
+    loading: bool,
 ) -> crate::frame_need::Timed {
     let in_story = ui.menu.is_none();
     let line = match &ui.story_screen {
@@ -1367,6 +1371,7 @@ fn preview_timed(
     };
     crate::frame_need::Timed {
         still: crate::preview::still(),
+        resting: false,
         scrubbed: scrub_at().is_some(),
         typing: between_lines || line.is_some_and(|line| !line.page_fully_revealed()),
         auto: line.is_some() && (settings.auto_advance || SKIP_ACTIVE.with(|c| c.get())),
@@ -1384,7 +1389,8 @@ fn preview_timed(
         credits,
         hint: hotspots_ui::hint_timed(),
         frames: ANIM_FRAMES_TO_COME.with(|cell| cell.replace(false)),
-        work: ui.capture_game_frame
+        work: loading
+            || ui.capture_game_frame
             || ui.screenshot_flow.pending
             || ui.screenshot_flow.capturing
             || aux_thumbnails_pending()

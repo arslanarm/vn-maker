@@ -17,6 +17,9 @@ pub const STILL_AFTER_MS: f64 = 300.0;
 pub struct Timed {
     /// The preview is a still: the story, menus and toasts wait for the editor.
     pub still: bool,
+    /// Nobody sees the preview: only what the editor asks for is drawn, and
+    /// what moves waits.
+    pub resting: bool,
     /// The editor holds an effect part-way: its clock stands.
     pub scrubbed: bool,
     /// Text is being typed (or pauses), or the story is between two lines.
@@ -42,6 +45,9 @@ pub struct Timed {
 }
 
 pub fn frame_needed(unchanged_ms: f64, timed: &Timed) -> bool {
+    if timed.resting {
+        return timed.work;
+    }
     let game = !timed.still
         && (timed.typing || timed.auto || timed.toast || timed.splash || timed.jukebox);
     let stage = !timed.scrubbed && timed.moving;
@@ -121,6 +127,31 @@ mod tests {
                 set(&mut timed);
                 assert_eq!(frame_needed(LONG, &timed), !still, "{name}, still: {still}");
             }
+        }
+    }
+
+    #[test]
+    fn a_resting_preview_only_finishes_its_work() {
+        let everything = Timed {
+            resting: true,
+            typing: true,
+            auto: true,
+            toast: true,
+            splash: true,
+            jukebox: true,
+            moving: true,
+            credits: true,
+            hint: true,
+            frames: true,
+            ..Default::default()
+        };
+        for unchanged in [0.0, LONG] {
+            assert!(!frame_needed(unchanged, &everything));
+            let work = Timed {
+                work: true,
+                ..everything
+            };
+            assert!(frame_needed(unchanged, &work));
         }
     }
 

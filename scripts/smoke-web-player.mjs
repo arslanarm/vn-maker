@@ -1721,6 +1721,102 @@ async function runStillPictureSmoke(browser, consoleErrors) {
       const waited = Date.now() - asked;
       check(waited > 1800 && waited < 4000, `Auto waited ${waited} ms`);
     },
+    // Under the game's window the preview rests in the middle of whatever moves,
+    // and goes on from there.
+    async (open) => {
+      const page = await open("demo-zones/?scene=slow_fade&debug_state=1");
+      await waitState(page, (state) => state.screen === "story", "the line before a fade");
+      await stops(page, "the line before a fade");
+      const fade = await page.evaluate((rested) => new Promise((resolve) => {
+        const canvas = document.getElementById("glcanvas");
+        const later = (ms) => new Promise((done) => { setTimeout(done, ms); });
+        const rest = (rest) => window.postMessage({ type: "vn-preview-rest", rest }, "*");
+        (async () => {
+          for (const type of ["mousedown", "mouseup"]) canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 320, clientY: 60 }));
+          await later(200);
+          rest(true);
+          // The word itself wakes the preview for a moment.
+          await later(500);
+          const from = window.drawn;
+          await later(rested);
+          const meanwhile = window.drawn - from;
+          rest(false);
+          const again = performance.now();
+          let [first, last] = [0, 0];
+          window.onDrawn = () => { last = performance.now(); first ||= last - again; };
+          do await later(50); while (!last || performance.now() - last < 700);
+          resolve({ meanwhile, first, went: last - again });
+        })();
+      }), 2 * SLOW_FADE_MS);
+      check(fade.meanwhile === 0, `a resting preview drew ${fade.meanwhile} frames`);
+      check(fade.first < 400, `after the rest the first frame took ${Math.round(fade.first)} ms`);
+      // 0.7 s of it have gone. One that ran under the rest is over at once.
+      check(fade.went > SLOW_FADE_MS - 800, `after the rest a fade went on for ${Math.round(fade.went)} ms only`);
+    },
+    async (open) => {
+      const page = await open(`demo/?${scene}&step=s4&debug_state=1`);
+      await waitState(page, (state) => state.screen === "story", "the first line");
+      await stops(page, "a read line");
+      const rest = (rest) => page.evaluate((rest) => window.postMessage({ type: "vn-preview-rest", rest }, "*"), rest);
+      const before = await page.screenshot();
+      await page.keyboard.press("F5");
+      await until(async () => !(await same(page, before)), "no message about the save");
+      await rest(true);
+      await drawn(page, 5000);
+      const message = await page.screenshot();
+      await rest(false);
+      await drawn(page, 200);
+      const still = await page.screenshot();
+      await stops(page, "a read line after a message");
+      check(!(await same(page, still)) && !(await same(page, message)), "a message ran out while the preview rested");
+    },
+    // A preview that rests from its start gets ready and draws stills as ever.
+    async (open) => {
+      const page = await open("demo/");
+      const run = (rested) => page.evaluate(async ({ scene, rested }) => {
+        const later = (ms) => new Promise((done) => { setTimeout(done, ms); });
+        const load = async (query) => {
+          const frame = document.createElement("iframe");
+          const heard = [];
+          window.addEventListener("message", (event) => {
+            if (event.source !== frame.contentWindow) return;
+            heard.push(event.data);
+            if (rested && event.data.type === "vn-preview-capabilities") frame.contentWindow.postMessage({ type: "vn-preview-rest", rest: true }, "*");
+          });
+          frame.src = `/demo-moves/index.html?${query}&still=1&audio=0&visual_edit=1`;
+          frame.style.cssText = "position:fixed;inset:0;z-index:9;border:0;width:640px;height:360px";
+          document.body.append(frame);
+          const wait = async (ready, what) => {
+            for (let i = 0; i < 400; i++, await later(50)) { const found = ready(); if (found) return found; }
+            throw new Error(`${what} (${query}, resting: ${rested})`);
+          };
+          await wait(() => frame.contentDocument?.getElementById("vn-loading")?.hidden, "the page never got ready");
+          return { frame, heard, wait };
+        };
+        const title = await load("screen=title");
+        await title.wait(() => title.heard.some((data) => data.type === "vn-preview-ready"), "no vn-preview-ready");
+        title.frame.remove();
+        const stage = await load(`${scene}&step=s4`);
+        const stills = [];
+        for (const [seq, ask] of [{ scene: "rooftop", step: "s5" }, { screen: "settings", large: true }].entries()) {
+          stage.frame.contentWindow.postMessage({ type: "vn-preview-moment-still", seq, ...ask }, "*");
+          const answer = await stage.wait(() => stage.heard.find((data) => data.type === "vn-preview-moment-still-result" && data.seq === seq), "no still");
+          stills.push([...new Uint8Array(answer.bytes ?? [])].join());
+        }
+        await later(500);
+        const from = stage.frame.contentWindow.drawn;
+        await later(1500);
+        const drawn = stage.frame.contentWindow.drawn - from;
+        stage.frame.remove();
+        return { stills, drawn };
+      }, { scene, rested });
+      const usual = await run(false);
+      const rested = await run(true);
+      check(usual.stills.every((bytes) => bytes.length > 1000), "no stills");
+      check(JSON.stringify(usual.stills) === JSON.stringify(rested.stills), "stills of a resting preview differ");
+      check(usual.drawn > LIVE, `the pulsing arrow was drawn ${usual.drawn} times`);
+      check(rested.drawn === 0, `a preview resting from its start drew ${rested.drawn} frames`);
+    },
     // What moves by itself never stops, though its picture may stand for a while.
     async (open) => {
       const page = await open(`demo-moves/?${scene}&step=s4&debug_state=1`);

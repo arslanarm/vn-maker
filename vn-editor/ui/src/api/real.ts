@@ -100,6 +100,10 @@ export const tauriApi: EditorApi = {
       void stop.then((unlisten) => unlisten());
     };
   },
+  onGameInUse(handler) {
+    const stop = listen<boolean>("preview://in-use", ({ payload }) => handler(payload));
+    return () => void stop.then((unlisten) => unlisten());
+  },
   editorClose: () => invoke("editor_close"),
   windowShow: () => invoke("window_show"),
   async assetsList() {

@@ -149,7 +149,12 @@ After every frame it asks the player's `vn_preview_frame_needed()`:
   frame a second is drawn all the same, so nothing stays frozen for good. With
   `?debug_state=1` a change found only by that frame is a console warning: a flag
   is missing in `Timed`;
-- the stop is no time for the game: what starts after it runs from its beginning.
+- the stop is no time for the game: what starts after it runs from its beginning;
+- `{type: "vn-preview-rest", rest: true}` from the editor says that nobody sees
+  the preview (the "Play from here" window is in use). Then only what is asked for
+  is drawn, without the check frame, and what was moving goes on after
+  `rest: false` from where it stood. A hidden document or a frame outside the
+  view needs no message: the browser gives it no frames.
 
 An exported game's page never asks and draws every frame.
 

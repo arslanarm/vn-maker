@@ -9,6 +9,8 @@ import { RecoveryPrompt } from "./components/RecoveryPrompt";
 import { TutorialController } from "./components/TutorialUI";
 import "./projectReset";
 import { ControlsSheet } from "./v2/ControlsSheet";
+import { restPreviewsUnderGame } from "./previewRest";
+import { api } from "./api";
 import { BreakHere } from "./broken/breakHere";
 
 function AppInner() {
@@ -22,6 +24,8 @@ function AppInner() {
     void useEditor.getState().reopenAfterRestart();
     void loadRecent();
   }, [loadRecent]);
+
+  useEffect(() => restPreviewsUnderGame(api), []);
 
   useEffect(() => {
     const inTauri = "__TAURI_INTERNALS__" in window;

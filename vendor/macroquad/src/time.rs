@@ -25,12 +25,17 @@ pub fn get_frame_time() -> f32 {
     }
 }
 
-/// Counts the last frame as at most `seconds` long, for what is timed by
-/// [`get_frame_time`] after a pause nobody watched (local patch, #tf3x9mm5).
-pub fn cap_frame_time(seconds: f64) {
+/// Takes the time since the last frame, but for `seconds`, out of both clocks:
+/// [`get_time`] and the next [`get_frame_time`]. For the first frame after a
+/// pause in which the game stood (local patch, #tf3x9mm5).
+pub fn skip_stop(seconds: f64) {
     let context = get_context();
+    let stood = miniquad::date::now() - context.last_frame_time - seconds;
 
-    context.frame_time = context.frame_time.min(seconds);
+    if stood > 0. {
+        context.start_time += stood;
+        context.last_frame_time += stood;
+    }
 }
 
 /// Returns elapsed wall-clock time in seconds since start

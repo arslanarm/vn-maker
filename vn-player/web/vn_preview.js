@@ -230,6 +230,10 @@
     var timer = 0;
     /** The frame being drawn is only the check: nothing asked for it. */
     var checking = false;
+    /** The loop stands: with a timer for the check, or without one while resting. */
+    var parked = false;
+    /** Nobody sees the preview (the game's window is in use): the editor says so. */
+    var resting = false;
     function queued() {
       return pendingStill.length || pendingSwaps.length || pendingVisual.length ||
         pendingStage.some(function (queue) { return queue.length; });
@@ -237,13 +241,14 @@
     function needed() {
       var ask = typeof wasm_exports === "object" && wasm_exports && wasm_exports.vn_preview_frame_needed;
       // Asked every time: the player watches the picture from frame to frame.
-      var player = typeof ask === "function" ? ask() !== 0 : true;
+      var player = typeof ask === "function" ? ask(resting ? 1 : 0) !== 0 : true;
       return player || queued() || performance.now() < awakeUntil;
     }
     function drop() {
       if (frame) cancel(frame);
       if (timer) clearTimeout(timer);
       frame = timer = 0;
+      parked = false;
     }
     function check() {
       checking = true;
@@ -266,7 +271,10 @@
       }
       checking = false;
       if (more) draw();
-      else timer = setTimeout(check, CHECK_MS);
+      else {
+        parked = true;
+        if (!resting) timer = setTimeout(check, CHECK_MS);
+      }
       // The loop cancels the number it got before it asks again: none to cancel,
       // `drop` has done it.
       return 0;
@@ -274,8 +282,12 @@
     function wake() {
       awakeUntil = performance.now() + WAKE_MS;
       checking = false;
-      if (timer) draw();
+      if (parked) draw();
     }
+    window.addEventListener("message", function (event) {
+      if (event.source !== window.parent || !event.data || event.data.type !== "vn-preview-rest") return;
+      resting = event.data.rest === true;
+    });
     ["message", "resize", "focus", "blur", "pageshow", "pointermove", "pointerdown", "pointerup", "mousemove",
       "mousedown", "mouseup", "wheel", "keydown", "keyup", "touchstart", "touchmove", "touchend", "touchcancel",
     ].forEach(function (type) {
