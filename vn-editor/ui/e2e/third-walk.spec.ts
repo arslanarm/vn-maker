@@ -54,8 +54,8 @@ const screens = async (page: Page, locale: Lang) => {
 };
 
 for (const [locale, words] of [
-  ["en", { plain: "Active style: Default look", custom: "Custom", create: "Create a new project…", music: "Nothing here yet. Add your own music and sounds: press Import above or drop files here.", pictures: "Nothing here yet. Add your own pictures: press Import above or drop files here." }],
-  ["ru", { plain: "Активный стиль: Обычный вид", custom: "Свой", create: "Создать новый проект…", music: "Здесь пока пусто. Добавьте свою музыку и звуки: «Импорт» вверху или перетащите файлы сюда.", pictures: "Здесь пока пусто. Добавьте свои картинки: «Импорт» вверху или перетащите файлы сюда." }],
+  ["en", { plain: "Active style: Default look", custom: "Custom", create: "Create a new project…", music: "Nothing here yet. Press Import or drop files here.", pictures: "Nothing here yet. Press Import or drop files here." }],
+  ["ru", { plain: "Активный стиль: Обычный вид", custom: "Свой", create: "Создать новый проект…", music: "Здесь пока пусто. Нажмите «Импорт» или перетащите файлы сюда.", pictures: "Здесь пока пусто. Нажмите «Импорт» или перетащите файлы сюда." }],
 ] as const) {
   test(`${locale}: an untouched look is the default one until the first edit, and again after a reset (10)`, async ({ page }) => {
     await openDemo(page, locale);
@@ -83,8 +83,10 @@ for (const [locale, words] of [
     if (await page.getByTestId("stage-back").isVisible()) await page.getByTestId("stage-back").click();
     const shelf = page.getByTestId("stage-shelf");
     await expect(shelf.getByTestId("shelf-empty")).toHaveText(words.pictures);
+    await expect(shelf.getByTestId("shelf-hint")).toHaveCount(0);
     await shelf.getByRole("radio", { name: locale === "ru" ? "Звук" : "Sound" }).click();
     await expect(shelf.getByTestId("shelf-empty")).toHaveText(words.music);
+    await expect(shelf.getByTestId("shelf-hint")).toHaveCount(0);
   });
 }
 
@@ -178,5 +180,30 @@ test("ru: where an answer leads is whole, in two rows if need be, and the digit 
   await page.getByTestId("moment-1").click();
   await expect(page.getByTestId("stage-destination-0").locator(".stage-destination-button span").last()).toHaveText("→ Продолжить здесь");
   await expect(page.getByTestId("stage-destination-1").locator(".stage-destination-button span").last()).toHaveText("→ Продолжить здесь");
-  await expect(page.locator(".scene-list .badge.warn").first()).toHaveAttribute("title", /^Проблем в сцене: \d+$/);
+  // The number has a sign and the colour of the gravest problem (#epdah6ze):
+  // an unchosen scene is an error, an unreachable scene only a warning.
+  const counts = page.locator(".scene-list .scene-problems");
+  await expect(counts.first()).toHaveAttribute("title", /^Проблем в сцене: \d+$/);
+  await expect(counts.first()).toHaveText(/^⚠ \d+$/);
+  const colours = () => page.evaluate(() => {
+    const state = (window as any).__VN_EDITOR_STORE__.getState();
+    const probe = document.querySelector(".v2-shell")!.appendChild(document.createElement("i"));
+    const token = (name: string) => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; };
+    const known = { error: token("--v2-bad"), warning: token("--v2-warn") };
+    probe.remove();
+    const scenes = Object.values<any>(state.snapshot.project.scenes);
+    return [...document.querySelectorAll(".scene-list button.scene")].flatMap((row) => {
+      const id = scenes.find((scene) => scene.title === row.querySelector("span")!.textContent)!.id;
+      const own = state.snapshot.issues.filter((issue: any) => issue.scene === id);
+      const badge = row.querySelector(".scene-problems");
+      const worst = own.some((issue: any) => issue.severity === "error") ? "error" : "warning";
+      const right = own.length ? Boolean(badge) && getComputedStyle(badge!).color === known[worst] : !badge;
+      return [`${own.length ? worst : "none"}:${right}`];
+    });
+  });
+  await expect.poll(colours).toContain("error:true");
+  expect((await colours()).filter((row) => row.endsWith("false"))).toEqual([]);
+  // One line high, as the "start" sign beside it.
+  const height = async (sign: string) => (await page.locator(`.scene-list ${sign}`).first().boundingBox())!.height;
+  expect(await height(".scene-problems.of-error")).toBeLessThanOrEqual((await height(".badge:not(.scene-problems)")) + 1);
 });

@@ -667,9 +667,12 @@ export function sceneReferences(project: Project, sceneId: string): string[] {
   return references;
 }
 
-export function sceneIssueCount(
-  issues: { scene?: string | null }[],
+/** The problems of a scene for its row in the list: how many, and the gravest. */
+export function sceneIssues(
+  issues: { scene?: string | null; severity: string }[],
   sceneId: string,
-): number {
-  return issues.filter((issue) => issue.scene === sceneId).length;
+): { count: number; severity: "error" | "warning" } | null {
+  const own = issues.filter((issue) => issue.scene === sceneId);
+  if (own.length === 0) return null;
+  return { count: own.length, severity: own.some((issue) => issue.severity === "error") ? "error" : "warning" };
 }

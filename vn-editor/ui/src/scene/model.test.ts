@@ -31,7 +31,7 @@ import {
   positionX,
   removeScene,
   sceneReferences,
-  sceneIssueCount,
+  sceneIssues,
   stepSummary,
 } from "./model";
 
@@ -300,18 +300,16 @@ describe("scene model", () => {
     expect(showStepWith(show, { scale: 2.5 }).position).toEqual({ x: 0.35, y: 1.4 });
   });
 
-  it("counts issues per scene", () => {
-    expect(
-      sceneIssueCount(
-        [
-          { scene: "start" },
-          { scene: "start" },
-          { scene: "next" },
-          { scene: null },
-        ],
-        "start",
-      ),
-    ).toBe(2);
+  it("counts the problems of a scene and takes the gravest", () => {
+    const issues = [
+      { scene: "start", severity: "warning" },
+      { scene: "start", severity: "error" },
+      { scene: "next", severity: "warning" },
+      { scene: null, severity: "error" },
+    ];
+    expect(sceneIssues(issues, "start")).toEqual({ count: 2, severity: "error" });
+    expect(sceneIssues(issues, "next")).toEqual({ count: 1, severity: "warning" });
+    expect(sceneIssues(issues, "end")).toBeNull();
   });
 
   it("summarises jump steps and counts jump references", () => {

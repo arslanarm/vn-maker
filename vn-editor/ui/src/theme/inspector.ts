@@ -554,6 +554,9 @@ export function searchSettings(query: string, ru: boolean, currentOwner?: string
     const label = (ru ? setting.label.ru : setting.label.en).toLowerCase();
     let score = label === normalized ? 0 : label.startsWith(normalized) ? 1 : label.includes(normalized) ? 2 : 3;
     if (currentOwner && ownerPatternMatches(setting.owner, normalizeOwner(currentOwner))) score -= 100;
+    // A setting called just what was typed comes before all that is only near.
+    // The sides of one row ("Space inside, left") are called what the row is.
+    if (label === normalized || label.startsWith(`${normalized},`)) score -= 200;
     return { setting, score };
   }).filter((entry): entry is { setting: Setting; score: number } => entry !== null);
   scored.sort((a, b) => a.score - b.score || (a.setting.top ?? 999) - (b.setting.top ?? 999) || a.setting.path.localeCompare(b.setting.path));

@@ -1599,7 +1599,7 @@ fn game_screen(
     }
     // Quick bar: only the buttons the player draws (enabled, not hidden mode,
     // show: true, and not the actions drawn elsewhere).
-    let buttons = crate::runtime::quick_buttons(theme);
+    let buttons = crate::layout::quick_buttons(theme);
     if theme.quick_bar.mode == vn_core::theme::QuickMode::Inline && !buttons.is_empty() {
         let areas = match env.measure_quick {
             Some(measure) => {
