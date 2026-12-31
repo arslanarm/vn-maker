@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """A click right after typing cuts nothing off, in the real editor on Linux.
 
-    cd vn-editor/src-tauri && ../ui/node_modules/.bin/tauri build --debug --no-bundle
+    (cd vn-editor/ui && npm ci && npm run build)
+    (cd vn-editor/src-tauri && ../ui/node_modules/.bin/tauri build --debug --no-bundle --config '{"build":{"beforeBuildCommand":""}}')
     python3 scripts/key-order.py [target/debug/vn-editor] [--runs 5] [--jobs 6] [--only NAME]
 
 Types into a text field of the editor's window and clicks elsewhere at once,
 while every key takes the page longer than usual (VN_EDITOR_SLOW_KEYS), then
 saves and looks at what the project's file has. Every row is done twice: with
 the window's input as WebKitGTK gives it (VN_EDITOR_ANY_KEY_ORDER, "before") and
-in order ("after"). Both switches work in debug builds only. Fails when "after"
+in order ("after"). Both switches work in debug builds only, and the window is
+empty in one made by plain cargo (scripts/check.sh leaves such a one in target/):
+other editors than the one built above are refused. Fails when "after"
 lost a letter, or when "before" lost none anywhere: then nothing was proved.
 
 Needs Xvfb, setxkbmap, dbus-run-session, python3-xlib and the player templates
@@ -18,6 +21,7 @@ five minutes; see vn-editor/src-tauri/tests/input_order_window.rs for the rest.
 import argparse
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -214,6 +218,29 @@ def measure(binary, row, in_order, runs):
     return results
 
 
+def unfit(binary):
+    """Why this editor can't be measured; None when it can."""
+    if not binary.is_file():
+        return f"no editor at {binary}"
+    page = ROOT / "vn-editor/ui/dist/index.html"
+    if not page.is_file():
+        return "vn-editor/ui is not built"
+    made = binary.read_bytes()
+    # Printed by debug builds only (src-tauri/src/lib.rs).
+    if b"[vn-editor] player templates: " not in made:
+        return "not a debug build"
+    script = re.search(r"assets/index-[\w-]+\.js", page.read_text(encoding="utf-8")).group()
+    if script.encode() not in made:
+        return "the editor does not have the interface in vn-editor/ui/dist: made by plain cargo, or older"
+    sources = subprocess.run(["git", "ls-files", "-z", "Cargo.lock", "vn-core", "vn-export", "vn-editor/src-tauri", "vn-editor/ui/src"],
+                             cwd=ROOT, capture_output=True, check=True, text=True).stdout.split("\0")
+    for name in filter(None, sources):
+        source = ROOT / name
+        if source.is_file() and source.stat().st_mtime > binary.stat().st_mtime:
+            return f"the editor is older than {name}"
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("editor", nargs="?", default=ROOT / "target/debug/vn-editor", type=Path)
@@ -221,8 +248,9 @@ def main():
     parser.add_argument("--jobs", type=int, default=6, help="editors open at the same time")
     parser.add_argument("--only", help="rows with this in their name")
     args = parser.parse_args()
-    if not args.editor.is_file():
-        sys.exit(f"key order: no editor at {args.editor}")
+    reason = unfit(args.editor)
+    if reason:
+        sys.exit(f"key order: {reason}.\nBuild it as the top of scripts/key-order.py says.")
     rows = [row for row in ROWS if not args.only or args.only in row]
     with ThreadPoolExecutor(args.jobs) as pool:
         made = {(row, in_order): pool.submit(measure, args.editor.resolve(), row, in_order, args.runs)
