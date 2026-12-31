@@ -7054,6 +7054,10 @@ thread_local! {
 struct SceneSide<'r> {
     scene: &'r str,
     step: &'r str,
+    /// The outgoing side: the ways into the incoming scene, oldest first, the
+    /// last one out of this scene (`still_lead_in_version` 2). Empty: this
+    /// scene opens clean and is left at its end, as before.
+    lead_in: &'r [&'r str],
 }
 
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
@@ -7070,6 +7074,61 @@ fn side_index(scene: &vn_core::model::Scene, step: &str, last: bool) -> Result<u
         .iter()
         .position(|item| item.id() == step)
         .ok_or_else(|| format!("unknown step `{step}` in scene `{}`", scene.id))
+}
+
+/// The step the outgoing side is left from; none at the scene's end.
+fn left_from<'r>(side: Option<&SceneSide<'r>>) -> Option<&'r str> {
+    let way = side?.lead_in.last()?;
+    vn_core::story::LeadIn::parse(way).step
+}
+
+/// What the outgoing side of a scrubbed scene change shows.
+fn outgoing_visual(
+    project: &vn_core::Project,
+    side: &SceneSide<'_>,
+    index: usize,
+) -> Result<vn_core::story::VisualState, String> {
+    use vn_core::story::{carried_visual, leaving_visual, visual_state_from, LeadIn};
+    let (way, before) = match side.lead_in.split_last() {
+        Some((way, before)) => (Some(LeadIn::parse(way)), before),
+        None => (None, side.lead_in),
+    };
+    let start = carried_visual(project, before).map_err(|error| error.to_string())?;
+    match way.filter(|way| way.step.is_some()) {
+        Some(way) => leaving_visual(project, way, start.as_ref()),
+        None => visual_state_from(project, side.scene, index, start.as_ref()).map(|at| at.visual),
+    }
+    .map_err(|error| error.to_string())
+}
+
+/// The transition the way out itself asks for, as in play: a jump's own, or
+/// that of answer `option` of the choice (the step's, or the scene's end). A
+/// zone has none.
+fn route_transition<'s>(
+    scene: &'s vn_core::model::Scene,
+    step: Option<&str>,
+    option: Option<usize>,
+) -> Result<Option<&'s vn_core::model::Transition>, String> {
+    use vn_core::model::{Exit, Step};
+    let step = step.and_then(|id| scene.steps.iter().find(|step| step.id() == id));
+    let missing = |option| format!("scene `{}` has no answer {option}", scene.id);
+    Ok(match (step, option) {
+        (Some(Step::Jump { transition, .. }), _) => transition.as_ref(),
+        (Some(Step::Choice { options, .. }), Some(option)) => options
+            .get(option)
+            .ok_or_else(|| missing(option))?
+            .transition
+            .as_ref(),
+        (None, Some(option)) => match &scene.exit {
+            Exit::Choice { options } => options
+                .get(option)
+                .ok_or_else(|| missing(option))?
+                .transition
+                .as_ref(),
+            _ => None,
+        },
+        _ => None,
+    })
 }
 
 /// The scene change from `from` (None: from the theme colour) to `to`, with
@@ -7094,22 +7153,14 @@ fn scene_scrub_moment<'a>(
                 .scene(side.scene)
                 .ok_or_else(|| format!("unknown scene `{}`", side.scene))?;
             let index = side_index(scene, side.step, true)?;
-            let at = vn_core::story::visual_state_at(project, side.scene, index)
-                .map_err(|error| error.to_string())?;
-            Some((scene, index, at.visual))
+            let visual = outgoing_visual(project, side, index)?;
+            Some((scene, index, visual))
         }
         None => None,
     };
-    let explicit = match (&outgoing, option) {
-        (Some((scene, _, _)), Some(option)) => match &scene.exit {
-            vn_core::model::Exit::Choice { options } => options
-                .get(option)
-                .ok_or_else(|| format!("scene `{}` has no answer {option}", scene.id))?
-                .transition
-                .as_ref(),
-            _ => None,
-        },
-        _ => None,
+    let explicit = match &outgoing {
+        Some((scene, _, _)) => route_transition(scene, left_from(from.as_ref()), option)?,
+        None => None,
     };
     let defaults = vn_core::transitions::TransitionDefaults::from_theme(transitions);
     let transition = vn_core::transitions::resolve_scene_change(
@@ -7124,6 +7175,23 @@ fn scene_scrub_moment<'a>(
     // the ending, so what stays on the stage across a scene change (the
     // background, the characters) stays. From nothing: the scene's own start.
     let story = match &outgoing {
+        Some(_) if from.as_ref().is_some_and(|side| !side.lead_in.is_empty()) => {
+            let lead_in: Vec<String> = from
+                .iter()
+                .flat_map(|side| side.lead_in.iter().map(|entry| entry.to_string()))
+                .collect();
+            settled_story_at(
+                project,
+                to_scene,
+                to_index,
+                StillView {
+                    lead_in: &lead_in,
+                    ..StillView::default()
+                },
+                transitions,
+            )?
+            .0
+        }
         Some((scene, index, _)) => scene_change_into(
             project,
             scene,
@@ -7288,25 +7356,27 @@ fn apply_scrub_request<'a>(
     });
     let t_ms = request["t_ms"].as_f64().unwrap_or(0.0);
     // `to_scene`: a scene change (`scene_transition_scrub_version`).
+    // `lead_in`: the scenes leading in, as the still gets them.
+    let lead_in: Vec<&str> = request["lead_in"]
+        .as_array()
+        .map(|ids| ids.iter().filter_map(|id| id.as_str()).collect())
+        .unwrap_or_default();
     let shown = if let Some(to_scene) = request["to_scene"].as_str() {
         let from = request["from_scene"].as_str().map(|scene| SceneSide {
             scene,
             step: request["from_step"].as_str().unwrap_or_default(),
+            lead_in: &lead_in,
         });
         let to = SceneSide {
             scene: to_scene,
             step: request["to_step"].as_str().unwrap_or_default(),
+            lead_in: &[],
         };
         let option = request["option"].as_u64().map(|option| option as usize);
         scene_scrub_moment(project, from, to, option, t_ms, &theme.transitions)
     } else {
         let scene = request["scene"].as_str().unwrap_or_default();
         let step = request["step"].as_str().unwrap_or_default();
-        // `lead_in`: the scenes leading in, as the still gets them.
-        let lead_in: Vec<&str> = request["lead_in"]
-            .as_array()
-            .map(|ids| ids.iter().filter_map(|id| id.as_str()).collect())
-            .unwrap_or_default();
         scrub_moment(project, scene, step, &lead_in, t_ms, &theme.transitions)
     };
     match shown {
@@ -21276,7 +21346,116 @@ mod tests {
     }
 
     fn side<'r>(scene: &'r str, step: &'r str) -> SceneSide<'r> {
-        SceneSide { scene, step }
+        SceneSide {
+            scene,
+            step,
+            lead_in: &[],
+        }
+    }
+
+    /// `a` leaves for `c` by a jump and for `n` by an answer, both before its
+    /// end, where Anna has gone and the background is another one.
+    fn middle_ways_project() -> vn_core::Project {
+        let mut files = std::collections::BTreeMap::new();
+        files.insert(
+            "project.json".to_string(),
+            format!(
+                r#"{{"format_version":{},"title":"T","start_scene":"o","variables":[{{"id":"met","kind":"bool","default":false}}]}}"#,
+                vn_core::FORMAT_VERSION
+            ),
+        );
+        for (id, steps, exit) in [
+            (
+                "o",
+                r#"{"id":"bg","type":"background","asset":"bg_o.png"},
+                   {"id":"say","type":"line","text":"First"}"#,
+                r#"{"type":"goto","scene":"a"}"#,
+            ),
+            (
+                "a",
+                r#"{"id":"in","type":"show","character":"anna","expression":"neutral","position":"center"},
+                   {"id":"go","type":"jump","to":"c",
+                    "when":{"all":[{"variable":"met","op":"eq","value":true}]},
+                    "transition":{"kind":"dissolve","duration_ms":700,"easing":"linear"}},
+                   {"id":"ask","type":"choice","options":[
+                     {"label":"Stay","then":"continue"},
+                     {"label":"Go","then":{"goto":"n"},
+                      "transition":{"kind":"wipe","duration_ms":300,"easing":"linear"}}]},
+                   {"id":"out","type":"hide","character":"anna"},
+                   {"id":"late","type":"background","asset":"bg_late.png"},
+                   {"id":"end","type":"line","text":"End"}"#,
+                r#"{"type":"end"}"#,
+            ),
+            (
+                "c",
+                r#"{"id":"say","type":"line","text":"C"}"#,
+                r#"{"type":"end"}"#,
+            ),
+            (
+                "n",
+                r#"{"id":"say","type":"line","text":"N"}"#,
+                r#"{"type":"end"}"#,
+            ),
+        ] {
+            files.insert(
+                format!("scenes/{id}.json"),
+                format!(
+                    r#"{{"id":"{id}","title":"{id}","graph_pos":{{"x":0.0,"y":0.0}},"steps":[{steps}],"exit":{exit}}}"#
+                ),
+            );
+        }
+        vn_core::Project::from_files(files).unwrap()
+    }
+
+    #[test]
+    fn scene_scrub_leaves_from_the_jump_or_the_answer_that_leads_there() {
+        let project = middle_ways_project();
+        let theme = Theme::default();
+        for (to, way, step, option, ms) in [
+            ("c", "a:go", "go", None, 700.0),
+            ("n", "a:ask", "ask", Some(1), 300.0),
+        ] {
+            let lead_in = ["o", way];
+            let scrub = |t: f64| {
+                let from = SceneSide {
+                    scene: "a",
+                    step,
+                    lead_in: &lead_in,
+                };
+                scene_scrub_moment(
+                    &project,
+                    Some(from),
+                    side(to, "say"),
+                    option,
+                    t,
+                    &theme.transitions,
+                )
+                .unwrap()
+            };
+            // The way's own transition, over the stage at that moment: Anna is
+            // there, on the background the scene before `a` left.
+            let (_, length) = scrub(0.0);
+            assert_eq!(length, ms, "{way}");
+            let old = SCENE_SNAPSHOT.with(|cell| cell.borrow().clone()).unwrap();
+            assert_eq!(old.visual.background.as_deref(), Some("bg_o.png"), "{way}");
+            assert!(old.visual.sprite("anna").is_some(), "{way}");
+            // The end is the still of the scene it leads to.
+            let (story, _) = scrub(ms);
+            assert_eq!(story.current_scene(), to);
+            let still = settled_story_at(
+                &project,
+                project.scene(to).unwrap(),
+                0,
+                StillView::player(&lead_in.map(String::from)),
+                &theme.transitions,
+            )
+            .unwrap()
+            .0;
+            assert_eq!(story.visual(), still.visual(), "{way}");
+            assert!(story.visual().sprite("anna").is_some(), "{way}");
+        }
+        scrub_clear();
+        scene_transition_finish();
     }
 
     fn held_composite() -> Option<crate::player_transitions::Composite> {

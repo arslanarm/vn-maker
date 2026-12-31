@@ -231,8 +231,8 @@ if int(template["scene_transition_scrub_version"]) != 1:
 if "still_lead_in_version" not in template:
     print("template.json has no still_lead_in_version")
     sys.exit(1)
-if int(template["still_lead_in_version"]) != 1:
-    print(f"template.json declares still lead-in v{template['still_lead_in_version']}, expected 1")
+if int(template["still_lead_in_version"]) != 2:
+    print(f"template.json declares still lead-in v{template['still_lead_in_version']}, expected 2")
     sys.exit(1)
 if "swap_keeps_stage_version" not in template:
     print("template.json has no swap_keeps_stage_version")

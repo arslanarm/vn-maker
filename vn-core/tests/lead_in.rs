@@ -2,7 +2,10 @@
 //! on the stage its lead-in scenes left, as in play.
 use std::collections::BTreeMap;
 
-use vn_core::story::{carried_visual, visual_state_at, visual_state_from};
+use vn_core::story::{
+    carried_visual, lead_ins_differ, visual_state_at, visual_state_from, Event, LeadIn, Story,
+    VisualState,
+};
 use vn_core::{Project, FORMAT_VERSION};
 
 /// `scenes`: (id, steps, exit) with `a` the start scene.
@@ -135,4 +138,236 @@ fn the_held_jump_is_an_explicit_flag_and_the_project_is_untouched() {
     let start = carried_visual(&p, &["b"]).unwrap();
     let carried = visual_state_from(&p, "a", 2, start.as_ref()).unwrap();
     assert_eq!(carried.scene, "a");
+}
+
+// Leaving from the middle of a scene (#wwv3udgy). Each way out is checked
+// against a story that is really played up to the same scene.
+
+const DAY: &str = r#"{"type":"background","id":"a1","asset":"assets/images/day.png"},
+    {"type":"show","id":"a2","character":"anna","expression":"neutral","position":"center"}"#;
+/// What only the scene's end shows, never the step it is left from.
+const LATER: &str = r#"{"type":"background","id":"z1","asset":"assets/images/night.png"},
+    {"type":"hide","id":"z2","character":"anna"},
+    {"type":"show","id":"z3","character":"mira","expression":"neutral","position":"left"},
+    {"type":"line","id":"z4","text":"The end of A"}"#;
+
+/// Plays from the start until `scene` opens: `answer` picks at a choice,
+/// `view` is opened at zones and `zone` is clicked there.
+fn played_into(
+    p: &Project,
+    scene: &str,
+    answer: usize,
+    view: Option<&str>,
+    zone: usize,
+) -> VisualState {
+    let mut story = Story::start_at(p, "a").unwrap();
+    for _ in 0..50 {
+        let event = story.advance();
+        if story.state().scene == scene {
+            return story.state().visual.clone();
+        }
+        match event {
+            Event::Choice { .. } => story.choose(answer).unwrap(),
+            Event::Hotspots { .. } => {
+                if let Some(view) = view {
+                    story.switch_view(view).unwrap();
+                }
+                story.choose_hotspot(zone).unwrap();
+            }
+            _ => {}
+        }
+    }
+    panic!("the story never reached `{scene}`");
+}
+
+/// The still of `b`'s first line, opened after `lead_in`, shows the stage the
+/// played story has there.
+fn assert_as_played(p: &Project, lead_in: &[&str], played: &VisualState) {
+    let start = carried_visual(p, lead_in).unwrap();
+    let still = visual_state_from(p, "b", 0, start.as_ref()).unwrap().visual;
+    assert_eq!(still.background, played.background);
+    assert_eq!(
+        still.sprites_in_draw_order(),
+        played.sprites_in_draw_order()
+    );
+    assert_eq!(still.camera, played.camera);
+}
+
+#[test]
+fn a_lead_in_entry_names_the_scene_the_step_and_the_view() {
+    let read = |entry| {
+        let lead = LeadIn::parse(entry);
+        (lead.scene, lead.step, lead.view)
+    };
+    assert_eq!(read("a"), ("a", None, None));
+    assert_eq!(read("a:s1"), ("a", Some("s1"), None));
+    assert_eq!(read("a:s1:v2"), ("a", Some("s1"), Some("v2")));
+    assert_eq!(read("a:"), ("a", None, None));
+}
+
+#[test]
+fn a_jump_step_carries_the_stage_it_leaves_from() {
+    for when in [
+        "",
+        r#","when":{"all":[{"variable":"met","op":"eq","value":false}]}"#,
+    ] {
+        let steps = format!(r#"{DAY},{{"type":"jump","id":"aj","to":"b"{when}}},{LATER}"#);
+        let p = project(&[("a", &steps, END), ("b", LINE_B, END)]);
+        let played = played_into(&p, "b", 0, None, 0);
+        assert_eq!(played.background.as_deref(), Some("assets/images/day.png"));
+        assert!(played.sprite("anna").is_some() && played.sprite("mira").is_none());
+        assert_as_played(&p, &["a:aj"], &played);
+    }
+}
+
+#[test]
+fn an_answer_carries_the_stage_of_its_choice() {
+    let steps = format!(
+        r#"{DAY},{{"type":"choice","id":"ac","options":[{{"label":"Wait","then":"continue"}},{{"label":"Go","then":{{"goto":"b"}}}}]}},{LATER}"#
+    );
+    let p = project(&[("a", &steps, END), ("b", LINE_B, END)]);
+    assert_as_played(&p, &["a:ac"], &played_into(&p, "b", 1, None, 0));
+}
+
+#[test]
+fn an_answer_the_defaults_hide_still_leaves_from_its_choice() {
+    // `met` is false by default: the replay alone would pass the choice over.
+    let steps = format!(
+        r#"{DAY},{{"type":"choice","id":"ac","options":[{{"label":"Go","then":{{"goto":"b"}},"condition":{{"all":[{{"variable":"met","op":"eq","value":true}}]}}}}]}},{LATER}"#
+    );
+    let p = project(&[("a", &steps, END), ("b", LINE_B, END)]);
+    let start = carried_visual(&p, &["a:ac"]).unwrap().unwrap();
+    assert_eq!(start.background.as_deref(), Some("assets/images/day.png"));
+    assert!(start.sprite("anna").is_some());
+}
+
+const ZONE: &str =
+    r#"{"id":"go","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2},"then":{"goto":"b"}}"#;
+
+#[test]
+fn a_zone_carries_the_stage_of_its_step() {
+    let steps = format!(r#"{DAY},{{"type":"hotspots","id":"ah","hotspots":[{ZONE}]}},{LATER}"#);
+    let p = project(&[("a", &steps, END), ("b", LINE_B, END)]);
+    assert_as_played(&p, &["a:ah"], &played_into(&p, "b", 0, None, 0));
+}
+
+#[test]
+fn a_zone_in_a_view_carries_that_views_background() {
+    let steps = format!(
+        r#"{DAY},{{"type":"hotspots","id":"ah","views":[
+            {{"id":"desk","background":"assets/images/desk.png","hotspots":[{ZONE}]}},
+            {{"id":"door","background":"assets/images/door.png","camera":{{"zoom":1.5}},"hotspots":[{ZONE}]}}]}},{LATER}"#
+    );
+    let p = project(&[("a", &steps, END), ("b", LINE_B, END)]);
+    for view in ["desk", "door"] {
+        let played = played_into(&p, "b", 0, Some(view), 0);
+        assert_eq!(played.background, Some(format!("assets/images/{view}.png")));
+        assert_as_played(&p, &[&format!("a:ah:{view}")], &played);
+    }
+}
+
+#[test]
+fn a_chain_of_middles_keeps_carrying() {
+    // The shape of the fourth walk: C is entered from the middle of B, which
+    // was itself entered from the middle of A.
+    let a = format!(r#"{DAY},{{"type":"jump","id":"aj","to":"c"}}"#);
+    let c = r#"{"type":"show","id":"c1","character":"mira","expression":"neutral","position":"left"},
+        {"type":"jump","id":"cj","to":"b"},
+        {"type":"hide","id":"c2","character":"mira"}"#;
+    let p = project(&[("a", &a, END), ("b", LINE_B, END), ("c", c, END)]);
+    let played = played_into(&p, "b", 0, None, 0);
+    assert!(played.sprite("anna").is_some() && played.sprite("mira").is_some());
+    assert_as_played(&p, &["a:aj", "c:cj"], &played);
+}
+
+#[test]
+fn a_lead_in_from_a_step_or_view_that_is_gone_means_the_scenes_end() {
+    let zones = format!(r#"{BG_A},{{"type":"hotspots","id":"ah","hotspots":[{ZONE}]}},{LATER}"#);
+    let p = project(&[("a", &zones, TO_B), ("b", LINE_B, END)]);
+    let end = carried_visual(&p, &["a"]).unwrap();
+    assert_eq!(carried_visual(&p, &["a:nope"]).unwrap(), end);
+    // A view that is gone: the zones step itself.
+    assert_eq!(
+        carried_visual(&p, &["a:ah:nope"]).unwrap(),
+        carried_visual(&p, &["a:ah"]).unwrap()
+    );
+    assert_ne!(carried_visual(&p, &["a:ah"]).unwrap(), end);
+    assert!(carried_visual(&p, &["nope"]).is_err());
+}
+
+#[test]
+fn a_scenes_end_is_its_end_even_when_its_first_zone_leaves_earlier() {
+    let on = ZONE.replacen("\"id\":\"", "\"id\":\"on_", 1);
+    let on = on.replace(r#"{"goto":"b"}"#, r#""continue""#);
+    assert!(on.contains(r#""continue""#), "{on}");
+    let steps =
+        format!(r#"{BG_A},{{"type":"hotspots","id":"ah","hotspots":[{ZONE},{on}]}},{LATER}"#);
+    let p = project(&[("a", &steps, TO_B), ("b", LINE_B, END)]);
+    let end = carried_visual(&p, &["a"]).unwrap().unwrap();
+    let mut story = Story::start_at(&p, "a").unwrap();
+    while !matches!(story.advance(), Event::Hotspots { .. }) {}
+    story.choose_hotspot(1).unwrap();
+    while story.state().scene == "a" {
+        story.advance();
+    }
+    assert_eq!(end.background, story.visual().background);
+    assert_eq!(
+        end.sprites_in_draw_order(),
+        story.visual().sprites_in_draw_order()
+    );
+}
+
+#[test]
+fn ways_in_differ_only_while_their_pictures_do() {
+    let a = format!(
+        r#"{DAY},{{"type":"jump","id":"aj","to":"b","when":{{"all":[{{"variable":"met","op":"eq","value":true}}]}}}},{LATER}"#
+    );
+    let own = r#"{"type":"line","id":"b1","text":"In B"},
+        {"type":"hide","id":"bh","character":"anna"},
+        {"type":"background","id":"b2","asset":"assets/images/own.png"}"#;
+    let p = project(&[("a", &a, TO_B), ("b", own, END)]);
+    let differ = |step, chains: &[Vec<&str>]| lead_ins_differ(&p, "b", step, chains).unwrap();
+    let two = [vec!["a"], vec!["a:aj"]];
+    assert!(differ(0, &two));
+    assert!(!differ(0, &two[..1]));
+    assert!(!differ(0, &[vec!["a"], vec!["a"]]));
+    assert!(lead_ins_differ(&p, "b", 0, &[vec!["gone"]]).is_err());
+}
+
+#[test]
+fn a_way_its_condition_closes_now_still_leaves_from_its_own_step() {
+    // The defaults pass the jump and the zones over; the way in is the one
+    // taken once the condition holds (`met` set by an answer).
+    const MET: &str = r#"{"all":[{"variable":"met","op":"eq","value":true}]}"#;
+    const ASK: &str = r#"{"type":"choice","id":"ask","options":[
+        {"label":"No","then":"continue"},
+        {"label":"Yes","then":"continue","effects":[{"type":"set","variable":"met","value":true}]}]}"#;
+    let zone = ZONE.replacen('{', &format!(r#"{{"condition":{MET},"#), 1);
+    let steps = [
+        format!(r#"{{"type":"jump","id":"way","to":"b","when":{MET}}}"#),
+        format!(r#"{{"type":"hotspots","id":"way","hotspots":[{zone}]}}"#),
+    ];
+    for way in steps {
+        let a = format!(
+            r#"{DAY},{ASK},{{"type":"set","id":"st","variable":"met","value":false}},{way},{LATER}"#
+        );
+        let set = r#"{"type":"set","id":"st","variable":"met","value":false},"#;
+        let played = project(&[("a", &a.replace(set, ""), END), ("b", LINE_B, END)]);
+        let played = played_into(&played, "b", 1, None, 0);
+        assert_eq!(played.background.as_deref(), Some("assets/images/day.png"));
+        let p = project(&[("a", &a, END), ("b", LINE_B, END)]);
+        assert_as_played(&p, &["a:way"], &played);
+    }
+}
+
+#[test]
+fn a_way_behind_an_earlier_jump_leaves_from_its_own_step() {
+    let a = format!(
+        r#"{DAY},{{"type":"jump","id":"first","to":"c","when":{{"all":[{{"variable":"met","op":"eq","value":false}}]}}}},
+        {{"type":"hide","id":"gone","character":"anna"}},{{"type":"jump","id":"way","to":"b"}},{LATER}"#
+    );
+    let p = project(&[("a", &a, END), ("b", LINE_B, END), ("c", LINE_B, END)]);
+    let start = carried_visual(&p, &["a:way"]).unwrap().unwrap();
+    assert_eq!(start.background.as_deref(), Some("assets/images/day.png"));
+    assert!(start.sprites_in_draw_order().is_empty());
 }

@@ -170,7 +170,8 @@ function EffectSettings({ sceneId, chip, stepId }: { sceneId: string; chip: Effe
 function SceneChangeLinesView({ sceneId, chip }: { sceneId: string; chip: "sceneIn" | "sceneOut" }) {
   const project = useEditor((state) => state.snapshot?.project);
   const scrubs = useStage((state) => state.mode === "live" && state.effectScrub && state.sceneScrub);
-  const lines = useMemo(() => (project ? sceneChangeLines(project as never, sceneId, chip) : null), [project, sceneId, chip]);
+  const leadInVersion = useStage((state) => state.stillLeadIn);
+  const lines = useMemo(() => (project ? sceneChangeLines(project as never, sceneId, chip, leadInVersion) : null), [project, sceneId, chip, leadInVersion]);
   if (!project || !scrubs || !lines) return null;
   const title = (id: string) => project.scenes[id]?.title || id;
   const shown = lines.shown;
@@ -185,7 +186,7 @@ function SceneChangeLinesView({ sceneId, chip }: { sceneId: string; chip: "scene
         <div className="scene-change-override" data-testid="scene-change-override" data-kind={override.kind}>
           <small>{t(`sceneScrub.override.${override.kind}` as MessageKey, { scene: title(override.scene) })}</small>
           <button type="button" className="v2-button" data-testid="scene-change-open"
-            onClick={() => openInScene(override.scene, override.kind === "exit" ? "sceneOut" : "ending")}>
+            onClick={() => openInScene(override.scene, override.kind === "exit" ? "sceneOut" : override.step ? { step: override.step } : "ending")}>
             {t("sceneScrub.open")}
           </button>
         </div>

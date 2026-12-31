@@ -12,7 +12,8 @@
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { useEditor } from "../store";
 import { visualStateAt, type VisualStateAt } from "./visual-state";
-import { leadInChain } from "./leadIn";
+import { LEAD_IN_MIDDLES, leadInChain } from "./leadIn";
+import { playerLeadInVersion } from "../visual/playerLeadInSupport";
 import type { CameraValues, Size } from "../visual/cameraFrame";
 import { useImageSize } from "../visual/CameraStage";
 import { zoneSpace, type ZoneSpace } from "./hotspot-geometry";
@@ -63,7 +64,7 @@ export function useZoneSpace(sceneId: string, stepIndex: number, view: ZoneView 
   useEffect(() => {
     let alive = true;
     if (!project?.scenes?.[sceneId]) return;
-    void visualStateAt(project, sceneId, stepIndex, leadInChain(project, sceneId))
+    void visualStateAt(project, sceneId, stepIndex, leadInChain(project, sceneId, playerLeadInVersion() || LEAD_IN_MIDDLES))
       .then((state) => { if (alive) setFound({ key, ...zoneVisual(state, view) }); })
       .catch(() => { if (alive) setFound({ key, camera: view?.camera ?? null, picture: backgroundPicture(view?.background, undefined) }); });
     return () => { alive = false; };

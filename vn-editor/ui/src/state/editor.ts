@@ -68,7 +68,7 @@ import { leaveStage } from "../visual/stageLeave";
 import { playStart } from "../scene/moments";
 import { playerLeadIn } from "../scene/leadIn";
 import type { CreditsSelection, HelpRowSelection } from "../scene/helpRow";
-import { playerTakesLeadIn } from "../visual/playerLeadInSupport";
+import { playerLeadInVersion } from "../visual/playerLeadInSupport";
 import { getSceneExitSelected, getSceneStepIndex } from "../v2/stage";
 
 export type Tab = "scenes" | "map" | "project" | "library" | "theme" | "problems" | "export";
@@ -1656,7 +1656,7 @@ export function createEditorStore(api: EditorApi) {
       const sceneData = snapshot.project.scenes[scene];
       const start = get().tab === "scenes" && sceneData ? playStart(sceneData, getSceneStepIndex(), getSceneExitSelected()) : null;
       // The stage the scenes leading in left, as the scene's still shows it (#f7na4bzp).
-      const leadIn = sceneData ? playerLeadIn(snapshot.project, scene, playerTakesLeadIn()) : [];
+      const leadIn = sceneData ? playerLeadIn(snapshot.project, scene, playerLeadInVersion()) : [];
       try {
         const info = await get().api.previewStart({
           start_scene: scene,

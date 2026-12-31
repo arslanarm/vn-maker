@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Scene } from "../gen/Scene";
 import { setCurrentLocale } from "../i18n";
-import { assumedNote, stageAssumedLine, withAfterChoice } from "./assumedNote";
+import { assumedNote, stageAssumedLine, withAfterChoice, type LeadInNote } from "./assumedNote";
 
 afterEach(() => setCurrentLocale("en"));
 
@@ -79,18 +79,38 @@ describe("the note above the stage says what the still assumed (#29ztwput)", () 
 
 describe("stageAssumedLine", () => {
   it("names what came over from the scene leading in, first, under one prefix with the rest", () => {
-    const rooftop = (what: "background" | "characters" | "both", count = 1) => ({ what, scene: "Rooftop", count });
+    const rooftop = (what: "background" | "characters" | "both", count = 0) => ({ what, scene: "Rooftop", way: { kind: "exit" as const }, ways: count });
     expect(stageAssumedLine(rooftop("both"), [], scene)).toBe("Shown: background and characters as at the end of “Rooftop”.");
     expect(stageAssumedLine(rooftop("background"), [], scene)).toBe("Shown: background as at the end of “Rooftop”.");
     expect(stageAssumedLine(rooftop("characters"), [], scene)).toBe("Shown: characters as at the end of “Rooftop”.");
-    expect(stageAssumedLine(rooftop("both", 3), [], scene)).toBe("Shown: background and characters as at the end of “Rooftop” (first of 3 scenes).");
+    expect(stageAssumedLine(rooftop("both", 3), [], scene)).toBe("Shown: background and characters as at the end of “Rooftop” (first of 3 ways in).");
     expect(stageAssumedLine(rooftop("background"), ["step 0: took the first visible choice option"], scene)).toBe(
       "Shown: background as at the end of “Rooftop”; at moment 1, the first answer the player can pick was chosen.",
     );
     expect(stageAssumedLine(null, [], scene)).toBeNull();
     setCurrentLocale("ru");
-    expect(stageAssumedLine({ what: "both", scene: "Крыша", count: 2 }, [], scene)).toBe("Показано: фон и персонажи — как в конце «Крыша» (первая из 2 сцен).");
-    expect(stageAssumedLine({ what: "background", scene: "Крыша", count: 1 }, [], scene)).toBe("Показано: фон — как в конце «Крыша».");
-    expect(stageAssumedLine({ what: "characters", scene: "Крыша", count: 1 }, [], scene)).toBe("Показано: персонажи — как в конце «Крыша».");
+    expect(stageAssumedLine({ what: "both", scene: "Крыша", way: { kind: "exit" }, ways: 2 }, [], scene)).toBe("Показано: фон и персонажи — как в конце «Крыша» (первый из 2 путей сюда).");
+    expect(stageAssumedLine({ what: "background", scene: "Крыша", way: { kind: "exit" }, ways: 0 }, [], scene)).toBe("Показано: фон — как в конце «Крыша».");
+    expect(stageAssumedLine({ what: "characters", scene: "Крыша", way: { kind: "exit" }, ways: 0 }, [], scene)).toBe("Показано: персонажи — как в конце «Крыша».");
+  });
+
+  it("names the way it came: a jump, an answer, a zone (#wwv3udgy)", () => {
+    const line = (way: LeadInNote["way"], ways = 0, full = false) =>
+      stageAssumedLine({ what: "characters", scene: "Pier", way, ways }, [], scene, {}, full);
+    expect(line({ kind: "jump" })).toBe("Shown: characters as in “Pier” before the jump.");
+    expect(line({ kind: "answer", answer: "{b}Stay{/b}" }, 2)).toBe("Shown: characters as in “Pier” at the answer “Stay” (first of 2 ways in).");
+    expect(line({ kind: "zone" })).toBe("Shown: characters as in “Pier” when the zone is clicked.");
+    expect(line({ kind: "zone", zone: "Door" })).toBe("Shown: characters as in “Pier” when the zone “Door” is clicked.");
+    // Without words an answer goes by its number.
+    expect(line({ kind: "answer", answer: " ", option: 1 })).toBe("Shown: characters as in “Pier” at the answer “2”.");
+    // A long answer is cut; the hint has all of it.
+    const long = "Take the lantern and go down to the pier alone";
+    expect(line({ kind: "answer", answer: long })).toBe("Shown: characters as in “Pier” at the answer “Take the lantern and go down to…”.");
+    expect(line({ kind: "answer", answer: long }, 0, true)).toContain(long);
+    setCurrentLocale("ru");
+    expect(line({ kind: "jump" }, 3)).toBe("Показано: персонажи — как в сцене «Pier» перед переходом (первый из 3 путей сюда).");
+    expect(line({ kind: "answer", answer: "Остаться" })).toBe("Показано: персонажи — как в сцене «Pier» при ответе «Остаться».");
+    expect(line({ kind: "zone" })).toBe("Показано: персонажи — как в сцене «Pier» при нажатии на зону.");
+    expect(line({ kind: "zone", zone: "Дверь" })).toBe("Показано: персонажи — как в сцене «Pier» при нажатии на зону «Дверь».");
   });
 });

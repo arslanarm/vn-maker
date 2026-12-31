@@ -282,7 +282,7 @@ export function StoryStage({
       const caps = parseStageCapabilities(event.data);
       if (caps) {
         window.clearInterval(retry);
-        useStage.setState({ mode: stageMode(caps), choiceText: caps.choiceText >= 1, captionText: caps.captionText >= 1, effectScrub: caps.effectScrub >= 1, sceneScrub: caps.sceneScrub >= 1, stillLeadIn: caps.stillLeadIn >= 1 });
+        useStage.setState({ mode: stageMode(caps), choiceText: caps.choiceText >= 1, captionText: caps.captionText >= 1, effectScrub: caps.effectScrub >= 1, sceneScrub: caps.sceneScrub >= 1, stillLeadIn: caps.stillLeadIn });
         if (caps.visualQuery >= 1) refresh();
         return;
       }
@@ -290,7 +290,7 @@ export function StoryStage({
       client.handle(event.data);
     };
     window.addEventListener("message", onMessage);
-    useStage.setState({ client, mode: "pending", choiceText: false, captionText: false, effectScrub: false, sceneScrub: false, stillLeadIn: false });
+    useStage.setState({ client, mode: "pending", choiceText: false, captionText: false, effectScrub: false, sceneScrub: false, stillLeadIn: 0 });
     ask();
     // A player that takes the stage in the middle of a drag shows the project's
     // own places: it is told where the thing is now, or it would jump back.
