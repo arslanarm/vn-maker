@@ -98,6 +98,15 @@ export function leadInEntry(way: WayIn): string {
   return [way.from, ...(way.step ? [way.step.id, ...(way.view ? [way.view] : [])] : [])].join(":");
 }
 
+/** The steps an entry of a chain plays: up to the one it leaves from, else the
+ * whole scene. */
+export function leadInSteps(project: Pick<ProjectLike, "scenes">, entry: string): Step[] {
+  const [scene, step] = entry.split(":");
+  const steps = project.scenes[scene]?.steps ?? [];
+  const last = step ? steps.findIndex((item) => item.id === step) : -1;
+  return last < 0 ? steps : steps.slice(0, last + 1);
+}
+
 /** The chain of every way into `sceneId`, the one its stills show first; ways
  * that leave from the same moment are one chain. */
 export function leadInChains(project: ProjectLike, sceneId: string, version = LEAD_IN_MIDDLES): string[][] {

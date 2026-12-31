@@ -26,6 +26,7 @@ import {
   placeWithoutPointing,
   type SceneEdit,
   type ShelfItem,
+  removeCarried,
 } from "./storyElements";
 import { setInFront } from "./inFront";
 import { answerInNote } from "./stageChoices";
@@ -295,6 +296,12 @@ function commit(make: (sceneId: string, stepIndex: number) => SceneEdit | null):
   mutateProject(() => edit.project);
   setSceneStepIndex(edit.stepIndex);
   return true;
+}
+
+/** "Remove from the stage" for a character who stayed from the scene before. */
+export function removeCarriedCharacter(character: string) {
+  const data = project();
+  if (data) commit((scene, stepIndex) => removeCarried(data, scene, stepIndex, character));
 }
 
 const project = () => useEditor.getState().snapshot?.project;

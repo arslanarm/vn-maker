@@ -371,3 +371,26 @@ fn a_way_behind_an_earlier_jump_leaves_from_its_own_step() {
     assert_eq!(start.background.as_deref(), Some("assets/images/day.png"));
     assert!(start.sprites_in_draw_order().is_empty());
 }
+
+#[test]
+fn hiding_somebody_who_is_not_there_changes_nothing_and_is_no_problem() {
+    // "Remove from the stage" adds such a step: on another way in the
+    // character may not have come at all.
+    let hide = r#"{"type":"hide","id":"h","character":"anna"},"#;
+    let cast = |p: &mut Project| {
+        let anna = serde_json::json!({"id":"anna","display_name":"Anna","expressions":{"neutral":"assets/images/anna.png"}});
+        p.characters
+            .insert("anna".into(), serde_json::from_value(anna).unwrap());
+    };
+    let mut without = project(&[("a", LINE_B, END)]);
+    let mut with = project(&[("a", &format!("{hide}{LINE_B}"), END)]);
+    cast(&mut without);
+    cast(&mut with);
+    let shown = visual_state_at(&with, "a", 1).unwrap();
+    assert_eq!(
+        shown.visual,
+        visual_state_at(&without, "a", 0).unwrap().visual
+    );
+    let issues = |p: &Project| vn_core::validate(p, &vn_core::AssetIndex::default()).len();
+    assert_eq!(issues(&with), issues(&without));
+}

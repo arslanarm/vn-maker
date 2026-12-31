@@ -47,7 +47,7 @@ import { LineForm, type LineStepData } from "./LineForm";
 import { RichTextField } from "./RichTextField";
 import { inFrontAt } from "./inFront";
 import { swallowNextClick } from "./clickGuard";
-import { answerRemovedNote, openInScene, openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, importToShelf, renameCharacter, moveCharacter, moveInsert, pictureUseOf, putInFront, undoNote, useStage, type ShelfTab } from "./stageSession";
+import { answerRemovedNote, openInScene, removeCarriedCharacter, openEffect, addFromShelf, characterFromPicture, currentCharacter, importCharacters, importToShelf, renameCharacter, moveCharacter, moveInsert, pictureUseOf, putInFront, undoNote, useStage, type ShelfTab } from "./stageSession";
 import { guessPictureUse } from "./pictureUse";
 import { shapeOfPicture } from "./pictureShape";
 import { AddExpression, MorePictures, useOfferLife } from "./ExpressionTools";
@@ -58,11 +58,12 @@ import { expressionLabel } from "../scene/expressionLabel";
 import { lineAt, removeStep } from "./stageLines";
 import { parseLine, retype, writeLine } from "./stageRich";
 import { sceneListOrder } from "../scene/sceneListOrder";
+import { playerLeadIn } from "../scene/leadIn";
 import { sceneChangeLines } from "./sceneScrub";
 import type { Project } from "../gen/Project";
 import { inspectorOwnerLabel } from "../theme/inspector";
 import { getLocale } from "../i18n";
-import { charactersAt, positionFor, storyTarget, type ShelfItem } from "./storyElements";
+import { carriedCharacters, charactersAt, positionFor, storyTarget, type ShelfItem } from "./storyElements";
 import { clampPlacement, scaleKeepingFeet, STAGE_SCALE_MAX, USUAL_PLACE, USUAL_X, type Placement } from "./storyPlacement";
 import { scrollAtEdges } from "./pageScroll";
 
@@ -940,6 +941,7 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
 function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
   const snapshot = useEditor((state) => state.snapshot);
   const select = useEditor((state) => state.setVisualSelectedId);
+  const leadInVersion = useStage((state) => state.stillLeadIn);
   const tab = useStage((state) => state.shelfTab);
   const setTab = (shelfTab: ShelfTab) => useStage.setState({ shelfTab });
   const [query, setQuery] = useState("");
@@ -997,6 +999,9 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
   const wanted = query.trim().toLowerCase();
   const shown = groups.map((group) => ({ ...group, tiles: group.tiles.filter((tile) => tile.name.toLowerCase().includes(wanted)) }));
   const onStage = charactersAt(snapshot.project, sceneId, stepIndex);
+  const leadIn = playerLeadIn(snapshot.project, sceneId, leadInVersion);
+  const carried = carriedCharacters(snapshot.project, sceneId, stepIndex, leadIn);
+  const before = leadIn.at(-1)?.split(":")[0] ?? "";
   // Picked files land on this shelf; on Characters each picture is a character.
   const shelfEmpty = shown.every((group) => group.tiles.length === 0);
   async function importPicked(files: Array<File | string>) {
@@ -1036,13 +1041,21 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
           }}
         />
       </div>
-      {onStage.length > 0 && (
+      {onStage.length + carried.length > 0 && (
         <div className="stage-now">
           <span>{t("shelf.onStage")}</span>
           {onStage.map((character) => (
             <button key={character} type="button" className="small" onClick={() => select(`game.sprite.${character}`)} data-testid={`stage-now-${character}`}>
               {characterName(snapshot.project, character)}
             </button>
+          ))}
+          {carried.map((character) => (
+            <CarriedCharacter
+              key={character}
+              id={character}
+              name={characterName(snapshot.project, character)}
+              scene={snapshot.project.scenes[before]?.title || before}
+            />
           ))}
         </div>
       )}
@@ -1113,12 +1126,12 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
   );
 }
 
-/** A sound's tile, with a menu for the use the shelf did not guess. */
-function AudioShelfTile({ tile, kind }: { tile: Tile; kind: AudioUse }) {
+/** A small menu under a button of the shelf: beside the button and inside the
+ * window; a press elsewhere, Esc, Tab or scrolling closes it. */
+function useShelfMenu(menu: { width: number; height: number }) {
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
-  const other: AudioUse = kind === "music" ? "sound" : "music";
   useEffect(() => {
     if (!at) return;
     root.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
@@ -1150,10 +1163,49 @@ function AudioShelfTile({ tile, kind }: { tile: Tile; kind: AudioUse }) {
   function open() {
     const button = more.current!.getBoundingClientRect();
     setAt({
-      left: Math.max(4, Math.min(button.left, window.innerWidth - AUDIO_MENU.width - 4)),
-      top: button.bottom + AUDIO_MENU.height > window.innerHeight ? button.top - AUDIO_MENU.height : button.bottom + 2,
+      left: Math.max(4, Math.min(button.left, window.innerWidth - menu.width - 4)),
+      top: button.bottom + menu.height > window.innerHeight ? button.top - menu.height : button.bottom + 2,
     });
   }
+  return { at, setAt, root, more, open };
+}
+
+/** A character who stayed from the scene before. */
+function CarriedCharacter({ id, name, scene }: { id: string; name: string; scene: string }) {
+  const { at, setAt, root, more, open } = useShelfMenu(CARRIED_MENU);
+  return (
+    <div className="stage-carried" ref={root}>
+      <button
+        ref={more}
+        type="button"
+        className="small"
+        aria-haspopup="menu"
+        aria-expanded={at !== null}
+        title={t("shelf.carriedHint", { scene })}
+        data-testid={`stage-carried-${id}`}
+        onClick={() => (at ? setAt(null) : open())}
+      >
+        {name} <small>{t("shelf.carried")}</small>
+      </button>
+      {at && (
+        <ul className="stage-menu shelf-menu" role="menu" aria-label={name} style={{ ...at, width: CARRIED_MENU.width }} data-testid="carried-menu">
+          <li role="none">
+            <button type="button" role="menuitem" data-testid="carried-remove" onClick={() => { setAt(null); removeCarriedCharacter(id); }}>
+              {t("shelf.removeCarried")}
+            </button>
+          </li>
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const CARRIED_MENU = { width: 190, height: 36 };
+
+/** A sound's tile, with a menu for the use the shelf did not guess. */
+function AudioShelfTile({ tile, kind }: { tile: Tile; kind: AudioUse }) {
+  const { at, setAt, root, more, open } = useShelfMenu(AUDIO_MENU);
+  const other: AudioUse = kind === "music" ? "sound" : "music";
   return (
     <div className="shelf-audio" ref={root} onContextMenu={(event) => { event.preventDefault(); open(); }}>
       <ShelfTile tile={tile} />

@@ -15,6 +15,9 @@ const TEXT = {
     note: "Shown: background as at the end of “Rooftop”.",
     jump: "Shown: background and characters as in “Rooftop” before the jump.",
     answer: "Shown: background and characters as in “Rooftop” at the answer “Down the stairs” (first of 2 ways in).",
+    carried: "Анна from the previous scene",
+    since: "On the stage since “Rooftop”. Click to remove at the start of this scene.",
+    remove: "Remove from the stage",
     many: "Shown: background and characters as at the end of “Rooftop” (first of 2 ways in).",
   },
   ru: {
@@ -22,6 +25,9 @@ const TEXT = {
     note: "Показано: фон — как в конце «Rooftop».",
     jump: "Показано: фон и персонажи — как в сцене «Rooftop» перед переходом.",
     answer: "Показано: фон и персонажи — как в сцене «Rooftop» при ответе «Down the stairs» (первый из 2 путей сюда).",
+    carried: "Анна из прошлой сцены",
+    since: "На сцене с «Rooftop». Нажмите, чтобы убрать в начале этой сцены.",
+    remove: "Убрать со сцены",
     many: "Показано: фон и персонажи — как в конце «Rooftop» (первый из 2 путей сюда).",
   },
 } as const;
@@ -149,6 +155,34 @@ for (const locale of ["en", "ru"] as const) {
     await addPier(page, ANSWER, true);
     await expect(page.getByTestId("preview-assumed")).toHaveText(TEXT[locale].answer);
     await expect(stageBg(page)).toHaveAttribute("src", /bg_rooftop\.png$/);
+  });
+}
+
+for (const locale of ["en", "ru"] as const) {
+  test(`a character who stayed is named on the shelf and leaves from there, with undo (${locale})`, async ({ page }) => {
+    const text = TEXT[locale];
+    await open(page, locale, /Rooftop/);
+    await addPier(page, JUMP, false);
+    const anna = page.getByTestId("stage-carried-anna");
+    await expect(anna).toHaveText(text.carried);
+    await expect(anna).toHaveAttribute("title", text.since);
+    const steps = () => page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().snapshot.project.scenes.pier.steps.map((step: any) => step.type));
+
+    // The click alone removes nobody; Esc closes the menu.
+    await anna.click();
+    await expect(page.getByTestId("carried-remove")).toHaveText(text.remove);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("carried-menu")).toHaveCount(0);
+    expect(await steps()).toEqual(["line"]);
+
+    await anna.click();
+    await page.getByTestId("carried-remove").click();
+    await expect(anna).toHaveCount(0);
+    expect(await steps()).toEqual(["hide", "line"]);
+    await expect(page.getByTestId("moment-0")).toContainText("− Анна");
+    await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().undo());
+    await expect(anna).toBeVisible();
+    expect(await steps()).toEqual(["line"]);
   });
 }
 

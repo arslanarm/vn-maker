@@ -3,6 +3,7 @@
 import type { AssetEntry } from "../api/types";
 import type { Project } from "../gen/Project";
 import type { Step } from "../gen/Step";
+import { leadInSteps } from "../scene/leadIn";
 import { freshStepId, positionPoint } from "../scene/model";
 import { answerIndex } from "./stageChoices";
 import { mayStandBefore } from "../scene/mayStand";
@@ -146,7 +147,7 @@ export function charactersAt(project: Project, sceneId: string, stepIndex: numbe
  * over from the scenes leading in (`leadIn`, oldest first). */
 function standingAt(project: Project, sceneId: string, stepIndex: number, leadIn: readonly string[]): Map<string, Placement> {
   const played = [
-    ...leadIn.flatMap((scene) => project.scenes[scene]?.steps ?? []),
+    ...leadIn.flatMap((entry) => leadInSteps(project, entry)),
     ...(project.scenes[sceneId]?.steps ?? []).slice(0, stepIndex + 1),
   ];
   const standing = new Map<string, Placement>();
@@ -156,6 +157,23 @@ function standingAt(project: Project, sceneId: string, stepIndex: number, leadIn
     } else if (step.type === "hide") standing.delete(step.character);
   }
   return standing;
+}
+
+/** Those who stayed from the scenes leading in: on the stage at this step, and
+ * this scene has not shown them itself. */
+export function carriedCharacters(project: Project, sceneId: string, stepIndex: number, leadIn: readonly string[]): string[] {
+  const own = new Set(charactersAt(project, sceneId, stepIndex));
+  return [...standingAt(project, sceneId, stepIndex, leadIn).keys()].filter((character) => !own.has(character));
+}
+
+/** A character who stayed from the scene before leaves as this one starts: an
+ * ordinary "Character leaves" step, first in the scene. */
+export function removeCarried(project: Project, sceneId: string, stepIndex: number, character: string): SceneEdit | null {
+  const scene = project.scenes[sceneId];
+  if (!scene) return null;
+  const step: Step = { type: "hide", id: freshStepId(scene), character };
+  const steps = [step, ...scene.steps];
+  return { project: { ...project, scenes: { ...project.scenes, [sceneId]: { ...scene, steps } } }, stepIndex: Math.min(stepIndex + 1, steps.length - 1) };
 }
 
 /** Where a character goes when nobody pointed at a place (a click on the

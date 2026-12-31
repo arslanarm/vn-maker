@@ -2267,6 +2267,10 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .stage-panel :is(.stage-faces, .shelf-tiles) span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stage-panel .shelf-tiles .shelf-note { height: 34px; display: grid; place-items: center; background: #111; border-radius: 4px; font-size: 16px; }
 .stage-now { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; color: var(--v2-mute); }
+.stage-carried { position: relative; }
+.v2-shell .v2-panel .content .stage-carried > button { border-style: dashed; }
+.stage-carried > button small { color: var(--v2-mute); }
+.stage-carried .stage-menu.shelf-menu { position: fixed; z-index: 90; }
 .shelf-hint { margin: 0 0 8px; font-size: 11.5px; }
 .shelf-audio { position: relative; min-width: 0; display: grid; }
 .v2-shell .v2-panel .content .shelf-audio .shelf-more { position: absolute; top: 4px; right: 4px; width: 20px; height: 18px; min-height: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--v2-mute); font: 13px/18px var(--v2-font); cursor: pointer; }
