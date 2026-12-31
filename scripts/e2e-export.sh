@@ -449,7 +449,7 @@ path = sys.argv[1]
 meta = json.load(open(path, encoding="utf-8"))
 assert meta.pop("effect_scrub_version", None) == 1, "built template should declare effect_scrub_version 1"
 assert meta.pop("scene_transition_scrub_version", None) == 1, "built template should declare scene_transition_scrub_version 1"
-assert meta.pop("still_lead_in_version", None) == 1, "built template should declare still_lead_in_version 1"
+assert meta.pop("still_lead_in_version", None) == 2, "built template should declare still_lead_in_version 2"
 assert meta.pop("caption_text_version", None) == 1, "built template should declare caption_text_version 1"
 assert meta.pop("swap_keeps_stage_version", None) == 1, "built template should declare swap_keeps_stage_version 1"
 json.dump(meta, open(path, "w", encoding="utf-8"))
