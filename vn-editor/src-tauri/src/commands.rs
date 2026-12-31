@@ -871,18 +871,19 @@ pub fn example_open(
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn dialog_pick_import_files(app: tauri::AppHandle, kind: String) -> Vec<String> {
+pub fn dialog_pick_import_files(
+    app: tauri::AppHandle,
+    kind: String,
+    title: String,
+    filter: String,
+) -> Vec<String> {
     use tauri_plugin_dialog::DialogExt;
-    let mut dialog = app.dialog().file().set_title(match kind.as_str() {
-        "one_font" => "Font file".to_string(),
-        "one_licence" => "Licence".to_string(),
-        _ => format!("Import {kind}s"),
-    });
+    let mut dialog = app.dialog().file().set_title(title);
     dialog = match kind.as_str() {
-        "image" => dialog.add_filter("Images", &["png", "jpg", "jpeg", "webp"]),
-        "audio" => dialog.add_filter("Audio", &["ogg", "mp3", "wav"]),
-        "font" | "one_font" => dialog.add_filter("Fonts", &["ttf", "otf"]),
-        "one_licence" => dialog.add_filter("Text", &["txt", "md"]),
+        "image" => dialog.add_filter(filter, &["png", "jpg", "jpeg", "webp"]),
+        "audio" => dialog.add_filter(filter, &["ogg", "mp3", "wav"]),
+        "font" | "one_font" => dialog.add_filter(filter, &["ttf", "otf"]),
+        "one_licence" => dialog.add_filter(filter, &["txt", "md"]),
         _ => dialog,
     };
     let picked = if kind.starts_with("one_") {
@@ -911,7 +912,12 @@ fn style_command_error(error: crate::style_host::StyleHostError) -> CommandError
 /// `.vnstyle.json` through a native dialog. Returns the chosen file name or
 /// `"cancelled"`; JS never supplies a path.
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn style_save(app: tauri::AppHandle, style_json: String) -> CommandResult<String> {
+pub fn style_save(
+    app: tauri::AppHandle,
+    style_json: String,
+    title: String,
+    filter: String,
+) -> CommandResult<String> {
     use tauri_plugin_dialog::DialogExt;
     let canonical =
         crate::style_host::prepare_style_save(&style_json).map_err(style_command_error)?;
@@ -920,8 +926,8 @@ pub fn style_save(app: tauri::AppHandle, style_json: String) -> CommandResult<St
     let Some(file_path) = app
         .dialog()
         .file()
-        .set_title("Save style")
-        .add_filter("VN-Maker style", crate::style_host::STYLE_FILE_FILTER)
+        .set_title(title)
+        .add_filter(filter, crate::style_host::STYLE_FILE_FILTER)
         .set_file_name(format!("{}.vnstyle.json", preset.id))
         .blocking_save_file()
     else {
@@ -946,13 +952,15 @@ pub fn style_save(app: tauri::AppHandle, style_json: String) -> CommandResult<St
 pub fn style_import(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
+    title: String,
+    filter: String,
 ) -> CommandResult<Option<crate::style_host::StyleImportResult>> {
     use tauri_plugin_dialog::DialogExt;
     let Some(file_path) = app
         .dialog()
         .file()
-        .set_title("Import style")
-        .add_filter("VN-Maker style", crate::style_host::STYLE_FILE_FILTER)
+        .set_title(title)
+        .add_filter(filter, crate::style_host::STYLE_FILE_FILTER)
         .blocking_pick_file()
     else {
         return Ok(None);
@@ -1284,7 +1292,9 @@ pub fn preview_start(
     project_json: String,
     theme_json: Option<String>,
     screens_json: Option<String>,
+    words: Option<crate::preview::PreviewWords>,
 ) -> CommandResult<PreviewInfo> {
+    let words = words.unwrap_or_default();
     let root = active_root(&state)?;
     let templates = crate::templates::for_app_or_error(&app).map_err(|raw| {
         CommandError::from(
@@ -1353,6 +1363,7 @@ pub fn preview_start(
         start_step.as_deref(),
         lead_in.as_deref().unwrap_or_default(),
         audio.available,
+        &words,
     ) {
         if let Some(window) = &existing {
             let _ = window.show();
@@ -1376,6 +1387,7 @@ pub fn preview_start(
         )
     })?;
     if let Some(window) = existing {
+        let _ = window.set_title(&words.title);
         window.navigate(parsed).map_err(|error| {
             structured_command_error(
                 "preview.internal",
@@ -1403,7 +1415,7 @@ pub fn preview_start(
         #[cfg(not(any(windows, target_os = "android")))]
         let target = tauri::WebviewUrl::CustomProtocol(parsed);
         tauri::WebviewWindowBuilder::new(&app, "preview", target)
-            .title("Preview")
+            .title(&words.title)
             .inner_size(1280.0, 720.0)
             .build()
             .map_err(|error| {

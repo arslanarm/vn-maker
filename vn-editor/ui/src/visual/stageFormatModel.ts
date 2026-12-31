@@ -42,7 +42,7 @@ const BAR_GAP = 6;
 /** Where the formatting bar goes, in pixels of the stage: centred on the
  * selection, inside the stage, and never over the line. Above the box and
  * name plate when it fits there, else under the box. */
-export function barPlace({ stage, bar, x, top, bottom, avoid }: {
+export function barPlace({ stage, bar, x, top, bottom, avoid, others = [] }: {
   stage: { width: number; height: number };
   bar: { width: number; height: number };
   /** Middle of the selection, as a share of the stage width. */
@@ -52,6 +52,9 @@ export function barPlace({ stage, bar, x, top, bottom, avoid }: {
   bottom: number;
   /** A label (the selected line's tag) the bar must not cover, in stage pixels. */
   avoid?: { left: number; top: number; width: number; height: number };
+  /** The other answers of the choice, in stage pixels: the bar stands over or
+   * under them too, where there is room (#qf5f34m2). */
+  others?: { left: number; top: number; width: number; height: number }[];
 }): { left: number; top: number; below: boolean } {
   const centred = Math.min(Math.max(BAR_GAP, x * stage.width - bar.width / 2), Math.max(BAR_GAP, stage.width - bar.width - BAR_GAP));
   const fits = (atLeft: number) => atLeft >= BAR_GAP && atLeft + bar.width <= stage.width - BAR_GAP;
@@ -62,6 +65,19 @@ export function barPlace({ stage, bar, x, top, bottom, avoid }: {
     atTop < avoid.top + avoid.height &&
     atTop + bar.height > avoid.top;
   const above = top * stage.height - BAR_GAP - bar.height;
+  if (others.length) {
+    const near = bottom * stage.height + BAR_GAP;
+    const free = (atTop: number) =>
+      atTop >= 0 &&
+      atTop + bar.height <= stage.height &&
+      (atTop + bar.height <= top * stage.height || atTop >= bottom * stage.height) &&
+      others.every((other) =>
+        centred >= other.left + other.width || centred + bar.width <= other.left ||
+        atTop >= other.top + other.height || atTop + bar.height <= other.top);
+    const spots = [above, near, ...others.flatMap((other) => [other.top - BAR_GAP - bar.height, other.top + other.height + BAR_GAP])];
+    const spot = spots.filter(free).sort((a, b) => Math.min(Math.abs(a - above), Math.abs(a - near)) - Math.min(Math.abs(b - above), Math.abs(b - near)))[0];
+    if (spot !== undefined) return { left: centred, top: spot, below: spot > above };
+  }
   if (above >= 0) {
     const shifted = avoid
       ? [centred, avoid.left - BAR_GAP - bar.width, avoid.left + avoid.width + BAR_GAP]

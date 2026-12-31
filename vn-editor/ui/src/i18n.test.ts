@@ -19,6 +19,11 @@ describe("i18n", () => {
     expect(detectLocale("de-DE")).toBe("en");
   });
 
+  it("does not speak of the editor in the first person", () => {
+    const own = (Object.keys(ru) as (keyof typeof ru)[]).filter((key) => /^[а-яё]+(аю|яю|ирую)([ …]|$)/i.test(ru[key]));
+    expect(own.map((key) => ru[key])).toEqual([]);
+  });
+
   it("writes yes and no in lowercase everywhere: they are values inside a phrase", () => {
     const keys = (Object.keys(en) as (keyof typeof en)[]).filter((key) => /\.(yes|no)$/.test(key));
     expect(keys).toEqual(expect.arrayContaining(["project.yes", "project.no", "condition.yes", "condition.no", "hotspots.clickNote.yes", "hotspots.clickNote.no"]));

@@ -272,6 +272,7 @@ export function StageAnswers({
                 text={answer.text}
                 whole={fresh}
                 rect={rect}
+                others={rects.filter((_, other) => other !== at)}
                 frame={frame}
                 onText={(text) => useEditor.getState().mutateProject((current) => setAnswerText(current, home, index, text))}
                 onEnter={() => {
@@ -369,7 +370,7 @@ type AnswerProps = {
  * in the button's font, size and colour, where the player draws them (like a
  * line, see `StageTextField`). A player that can't measure answers (an old
  * template), or a font that can't load, gets the editor's own box instead. */
-function AnswerOnButton({ place, frame, ...props }: AnswerProps & { place: number; frame: StageFrame }) {
+function AnswerOnButton({ place, frame, others, ...props }: AnswerProps & { place: number; frame: StageFrame; others: VisualRect[] }) {
   // A player that can't measure answers (an old template) says so up front:
   // straight to the editor's own box, no wait for a reply that never comes.
   const measures = useStage((state) => state.choiceText);
@@ -440,6 +441,7 @@ function AnswerOnButton({ place, frame, ...props }: AnswerProps & { place: numbe
           x={selection.x}
           top={props.rect.y - 24 / frame.height}
           bottom={props.rect.y + props.rect.h}
+          others={others}
           stage={frame}
         />
       )}

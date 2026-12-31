@@ -9,7 +9,7 @@ import { useEditor } from "../store";
 import { removeAssetCredit } from "../project/references";
 import { DetailsFold } from "../components/DetailsFold";
 import { cleanAssetName, groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
-import { placeLabel, stepKindName } from "../project/references";
+import { placeLabel, sceneOptionLabel, stepKindName } from "../project/references";
 import { setSceneStepIndex } from "../v2/stage";
 import { t, tp } from "../i18n";
 import { exportWarningLines } from "../problems/exportWarnings";
@@ -132,7 +132,7 @@ export function ProblemsPanel({ onClose }: { onClose?: () => void } = {}) {
     const place = scene
       ? `${placeLabel(scene.title, scene.id, sceneOnly || momentIndex < 0 ? null : momentIndex + 1, stepType ? stepKindName(stepType) : null)}${file ? ` · ${file}` : ""}`
       : file;
-    const location = [scene ? `${scene.title} (${scene.id})` : issue.scene, issue.step == null ? null : t("problems.step", { number: issue.step + 1 }), issue.field || null].filter(Boolean).join(" · ");
+    const location = [scene ? sceneOptionLabel(scene, Object.values(snapshot.project.scenes)) : issue.scene, issue.step == null ? null : t("problems.step", { number: issue.step + 1 }), issue.field || null].filter(Boolean).join(" · ");
     const why = consequence(issue, snapshot!.project);
     const licenceCredits = issue.kind === "asset_missing_licence"
       && !Object.values(snapshot.project.meta.assets ?? {}).some((credit) => Boolean(credit?.licence));

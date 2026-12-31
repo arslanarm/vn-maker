@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { assetDisplayName } from "../project/assetNames";
 import { focusLater } from "./focusLater";
 import { createPortal } from "react-dom";
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from "@dnd-kit/core";
@@ -10,7 +11,7 @@ import type { StepType } from "./model";
 import { stepKindKey } from "./model";
 import { cardWords, stepCardKind, stepCardLabel } from "./cardLabel";
 import { formatCondition } from "../graph/condition";
-import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentSounds, momentThumbnail, newMomentPlacement, soundBadge, stepForMoment, stripEnding } from "./moments";
+import { characterName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentSounds, momentThumbnail, newMomentPlacement, soundBadge, stepForMoment, stripEnding } from "./moments";
 import { previewFor } from "../assets/preview";
 import { leadInChain } from "./leadIn";
 import { StillImage } from "../visual/StillImage";
@@ -335,7 +336,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                 const speaker = wait?.type === "line" && wait.presentation !== "caption" ? characterName(project as any, wait.speaker) : "";
                 const lineText = speaker && wait?.type === "line" ? (cardWords(wait.text) || t("card.emptyLine")) : summary;
                 const picUrl = thumb.background ? previews[thumb.background] : null;
-                const fallback = thumb.background ? cleanAssetName(thumb.background) : thumb.waiting === "choice" ? t("strip.add.choice") : t(stepKindKey((thumb.waiting ?? "line") as any));
+                const fallback = thumb.background ? assetDisplayName(thumb.background) : thumb.waiting === "choice" ? t("strip.add.choice") : t(stepKindKey((thumb.waiting ?? "line") as any));
                 return (
                   <div className={`v2-moment-col${index === selectedMoment ? " active" : ""}`} data-testid={`moment-col-${index}`} key={moment.stepIds.join("|") || `exit-${index}`}>
                     <button type="button" data-testid={`moment-${index}`} className={`v2-moment-card${index === selectedMoment ? " active" : ""}${marks.some((m) => m.moment === index) ? ` mark-${marks.find((m) => m.moment === index)?.severity ?? "warning"}` : ""}`} onClick={() => onSelectMoment ? onSelectMoment(index) : onSelectStep(stepForMoment(moments, index))}>

@@ -25,7 +25,7 @@ The checklist baseline in the editor relies on these IDs (§3.3/§5.2 of the spe
 | `welcome` | Welcome / «Знакомство» | Change a line, swap the background, meet Scenes |
 | `workshop` | Make a Choice / «Выбор» | Add a third option to the choice |
 | `gallery` | Make It Yours / «Сделай своим» | Screens → Design: box colour, quick bar, Styles |
-| `finale` | Show It Off / «Покажи друзьям» | Press Play, export a web build, wrap up |
+| `finale` | Show It Off / «Покажи друзьям» | Press Play, export for the browser, wrap up |
 
 Baseline targets:
 - `scenes/welcome.json`: background step `bg` (`assets/images/bg_rooftop.png`);
@@ -40,10 +40,10 @@ Baseline targets:
 2. Add a choice (a third option in `branch` in `workshop`).
 3. Swap a background (`bg` in `welcome`, e.g. to `assets/images/bg_hallway.png`).
 4. Change the dialogue box colour in Screens → Design (a style change does not tick it).
-5. Move the quick bar (Configure…; drag after the C follow-up ships).
+5. Move the quick bar (drag it on the stage).
 6. Apply a style from Styles.
 7. Press Play (start the preview).
-8. Export a web build.
+8. Export for the browser.
 
 ## Pack and play
 

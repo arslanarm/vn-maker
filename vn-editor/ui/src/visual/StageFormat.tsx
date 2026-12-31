@@ -10,6 +10,7 @@ import {
   toggleFlag,
   type RichDoc,
 } from "./stageRich";
+import type { VisualRect } from "./types";
 import { barPlace, nearestStep, SPEEDS, STRENGTH } from "./stageFormatModel";
 
 export type FormatState = ReturnType<typeof styleIn>;
@@ -231,6 +232,7 @@ export function StageFormatBar({
   x,
   top,
   bottom,
+  others,
   stage,
 }: {
   state: FormatState;
@@ -243,6 +245,8 @@ export function StageFormatBar({
   /** Top and bottom of the thing being edited, shares of the stage height. */
   top: number;
   bottom: number;
+  /** The other answers of the choice, shares of the stage: not to be covered. */
+  others?: VisualRect[];
   stage: { width: number; height: number };
 }) {
   const bar = useRef<HTMLDivElement>(null);
@@ -257,6 +261,7 @@ export function StageFormatBar({
         x,
         top,
         bottom,
+        others: others?.map((rect) => ({ left: rect.x * stage.width, top: rect.y * stage.height, width: rect.w * stage.width, height: rect.h * stage.height })),
       });
       node.style.left = `${spot.left}px`;
       node.style.top = `${spot.top}px`;
@@ -267,7 +272,8 @@ export function StageFormatBar({
     const observer = new ResizeObserver(place);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [stage.width, stage.height, x, top, bottom]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage.width, stage.height, x, top, bottom, JSON.stringify(others)]);
   return (
     <div ref={bar} className={`stage-format-place${below ? " below" : ""}`} style={{ visibility: "hidden" }}>
       <FormatControls state={state} edit={edit} wait={wait} words={words} variant="bar" context={context} />

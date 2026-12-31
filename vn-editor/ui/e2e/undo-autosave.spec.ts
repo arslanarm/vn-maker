@@ -465,6 +465,7 @@ test("recovery timer writes after 2s, ru prompt/undo labels, quota + too-large n
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => EditorSlice } }).__VN_EDITOR_STORE__;
     await store.getState().flushRecovery();
   });
-  await expect(page.locator('.notice[role="status"]')).toContainText("проект слишком большой");
+  await expect(page.getByTestId("recovery-too-big")).toContainText("2 МиБ");
+  await expect(page.locator('.notice[role="status"]')).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("vn-editor-recovery:demo"))).toBeNull();
 });

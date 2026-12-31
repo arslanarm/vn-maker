@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { sceneOptionLabel } from "../project/references";
 import { askConfirm } from "../confirm";
 import type { BranchCase } from "../gen/BranchCase";
 import type { CompareOp } from "../gen/CompareOp";
@@ -689,6 +690,7 @@ export function StepForm({ project, scene, step, assets, theme, onChange, fieldP
           </label>
           {step.variable === "" && <p className="stage-format-hint" data-testid="set-variable-hint">{t("scene.variableUnset")}</p>}
           <ValueField
+            caption
             field="value"
             variables={variables}
             variable={step.variable}
@@ -1291,7 +1293,7 @@ function SceneSelect({
     >
       {scenes.map((scene) => (
         <option key={scene.id} value={scene.id}>
-          {scene.title} ({scene.id})
+          {sceneOptionLabel(scene, scenes)}
         </option>
       ))}
     </select>

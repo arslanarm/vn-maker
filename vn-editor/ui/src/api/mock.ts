@@ -81,6 +81,7 @@ const RECOVERY_PREFIX = "vn-editor-recovery:";
 const DISK_OVERRIDE_PREFIX = "vn-editor-mock-disk:";
 /** Less than the app has (16 MiB): the browser's storage holds about 5 MB. */
 const MAX_RECOVERY_BYTES = 2 * 1024 * 1024;
+const MAX_RECOVERY_MIB = String(MAX_RECOVERY_BYTES / (1024 * 1024));
 const recoveryMemory = new Map<string, string>();
 let wasmReady: Promise<unknown> | null = null;
 let snapshot: ProjectSnapshot | null = null;
@@ -862,7 +863,8 @@ export const mockApi: EditorApi = {
     };
     const text = JSON.stringify(recovery, null, 2) + "\n";
     if (new TextEncoder().encode(text).length > MAX_RECOVERY_BYTES) {
-      failApp("recovery.too_large", "The recovery copy is larger than 2 MiB.", {
+      failApp("recovery.too_large", `The recovery copy is larger than ${MAX_RECOVERY_MIB} MiB.`, {
+        params: { mib: MAX_RECOVERY_MIB },
         target: noneTarget(),
         details: `recovery copy is ${new TextEncoder().encode(text).length} bytes`,
       });
@@ -873,7 +875,8 @@ export const mockApi: EditorApi = {
     } catch (error) {
       const textError = errorMessageText(error);
       if ((error as { code?: string })?.code === "too_large") {
-        failApp("recovery.too_large", "The recovery copy is larger than 2 MiB.", {
+        failApp("recovery.too_large", `The recovery copy is larger than ${MAX_RECOVERY_MIB} MiB.`, {
+          params: { mib: MAX_RECOVERY_MIB },
           target: noneTarget(),
           details: textError,
         });

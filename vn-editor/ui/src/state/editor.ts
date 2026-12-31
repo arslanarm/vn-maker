@@ -147,6 +147,9 @@ export interface EditorState {
   /// An "info" notice closes by itself and lets clicks through; an "error"
   /// notice stays until it is closed (#xxy9c2rp).
   noticeTone: NoticeTone;
+  /** Too big for a recovery copy (the limit in MiB): said once each time the
+   * project is opened. */
+  recoveryTooBig: { mib: string } | null;
   /// Successful saves so far: the status bar's "Saved" highlight follows it
   /// (a save shows no banner, #xxy9c2rp).
   saveCount: number;
@@ -427,6 +430,7 @@ export function createEditorStore(api: EditorApi) {
     let recoveryWritten: SnapshotSlices | null = null;
     let recoveryInFlight: Promise<void> | null = null;
     let recoveryNoticeShown = false;
+    let tooBigTold = false;
     let recoveryFailed = false;
     let recoveryNeedsEditAfterFailure = false;
     let recoveryTook = 0;
@@ -487,7 +491,11 @@ export function createEditorStore(api: EditorApi) {
         } catch (error) {
           recoveryFailed = true;
           recoveryNeedsEditAfterFailure = true;
-          if (!recoveryNoticeShown) {
+          const { code, params } = (error ?? {}) as { code?: string; params?: Record<string, string> };
+          if (code === "recovery.too_large") {
+            if (!tooBigTold) set({ recoveryTooBig: { mib: params?.mib ?? "" } });
+            tooBigTold = true;
+          } else if (!recoveryNoticeShown) {
             recoveryNoticeShown = true;
             set({ notice: errorMessage(error), noticeKey: null, noticeTone: "error" });
           }
@@ -662,6 +670,7 @@ export function createEditorStore(api: EditorApi) {
       resetRecoveryTracking();
       history.reset();
       savedBaseline = snapshot ? sliceOf(snapshot) : null;
+      tooBigTold = false;
       void api.previewClose().catch(() => undefined);
       set({
         openings: get().openings + 1,
@@ -677,6 +686,7 @@ export function createEditorStore(api: EditorApi) {
         errorPreviewSource: null,
         notice: null,
         noticeKey: null,
+        recoveryTooBig: null,
         ...historyFlags(),
         historyRevision: get().historyRevision + 1,
         visualEditMode: false,
@@ -754,6 +764,7 @@ export function createEditorStore(api: EditorApi) {
     notice: null,
     noticeKey: null,
     noticeTone: "info",
+    recoveryTooBig: null,
     saveCount: 0,
     tab: "scenes",
     sceneView: "editor",

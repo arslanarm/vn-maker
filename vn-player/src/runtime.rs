@@ -527,7 +527,8 @@ async fn run_loaded(
                 &mut layout,
                 &mut ui,
                 preview_screen,
-                &fonts,
+                &mut fonts,
+                persistent.settings.player_font.as_deref(),
                 &mut swap_count,
             ) {
                 // The look may have a drawer now: open it as a fresh page does.
@@ -1218,7 +1219,7 @@ async fn run_loaded(
                 },
             );
             if crate::preview::visual_edit_enabled() {
-                service_font_requests(bundle);
+                service_font_requests(bundle, &theme);
                 // One still per frame, and none while a drag is being drawn.
                 if !patched && crate::preview::still() {
                     service_still(
@@ -1410,6 +1411,8 @@ pub(crate) struct FontRoles {
     faces: [[Option<Font>; 3]; 3],
     base: FontRoleSet,
     choices: std::collections::BTreeMap<String, FontRoleSet>,
+    /// What the theme they were loaded for asks for.
+    spec: vn_core::theme::Fonts,
     /// Another number for every other set of faces: what is measured with them
     /// may be kept while it stays.
     revision: u64,
@@ -1658,6 +1661,7 @@ fn load_font_roles(bundle: &Bundle, theme: Option<&Theme>) -> Result<FontRoles, 
         faces,
         base,
         choices,
+        spec: theme.map(|theme| theme.fonts.clone()).unwrap_or_default(),
         revision: next_font_revision(),
     })
 }
@@ -1993,11 +1997,12 @@ fn preview_menu(
     splash_entry: usize,
 ) -> Option<Menu> {
     use crate::preview::PreviewScreen;
+    let (scene_title, line_preview) = crate::preview::sample_save_words(bundle.project());
     let sample = |index: usize| SaveSlot {
         format_version: vn_core::save::SAVE_FORMAT_VERSION,
         story_state: story.state().clone(),
-        scene_title: "Sample scene".into(),
-        line_preview: Some("A sample preview line.".into()),
+        scene_title: scene_title.clone(),
+        line_preview: line_preview.clone(),
         timestamp: 1_700_000_000 - index as i64 * 3600,
         thumbnail: None,
     };
@@ -2418,8 +2423,9 @@ fn menu_input(
             if is_key_pressed(KeyCode::Up) {
                 *selected = (*selected + actions.len() - 1) % actions.len();
             }
+            let keys_lead = menu_keys_lead(arrow_pressed(), false);
             let rects = title_rects(theme, layout, actions.len(), &room.heading);
-            if let Some(index) = hovered(&rects) {
+            if let Some(index) = hovered(&rects).filter(|_| !keys_lead) {
                 *selected = index;
             }
             let clicked_index = clicked(&rects).or_else(|| {
@@ -2656,7 +2662,8 @@ fn menu_input(
             }
             let (mx, my) = mouse_position();
             let hovered_row = crate::options::hit_row(&geom, mx, my);
-            if let Some(index) = hovered_row {
+            let keys_lead = menu_keys_lead(arrow_pressed(), false);
+            if let Some(index) = hovered_row.filter(|_| !keys_lead) {
                 *selected = index;
             }
             // Shared button automaton: toggles/selectors/Back arm on press and
@@ -3353,8 +3360,9 @@ fn list_input(
             *selected = next;
         }
     }
+    let keys_lead = menu_keys_lead(arrow_pressed(), false);
     let rects = pause_menu_rects(theme, layout, items.len());
-    if let Some(index) = hovered(&rects) {
+    if let Some(index) = hovered(&rects).filter(|_| !keys_lead) {
         if items.get(index).is_some_and(|(_, enabled)| *enabled) {
             *selected = index;
         }
@@ -3374,9 +3382,26 @@ fn list_input(
 }
 
 thread_local! {
-    /// The slots were last moved over with keys: a pointer that only rests on
-    /// them must not take the selection back.
-    static SLOT_KEYS_LEAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// A menu was last moved over with keys: a pointer that only rests on it
+    /// must not take the selection back.
+    static MENU_KEYS_LEAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the keys lead the selection now. `keys`: pressed in this frame.
+/// `scrolled`: the wheel moved the list, which is the pointer's doing.
+fn menu_keys_lead(keys: bool, scrolled: bool) -> bool {
+    let held = is_mouse_button_down(MouseButton::Left)
+        || is_mouse_button_released(MouseButton::Left)
+        || is_mouse_button_pressed(MouseButton::Left);
+    let pointer = held || scrolled || mouse_delta_position() != Vec2::ZERO;
+    MENU_KEYS_LEAD.with(|lead| {
+        lead.set(crate::ui_blocks::keys_lead(lead.get(), keys, pointer));
+        lead.get()
+    })
+}
+
+fn arrow_pressed() -> bool {
+    is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::Up)
 }
 
 /// Save and load without pages: keys, wheel, hover and click over the slots
@@ -3412,11 +3437,7 @@ fn slot_menu_input(
     } else {
         -(wheel.signum() as i32) * columns as i32
     };
-    let moved = mouse_delta_position() != Vec2::ZERO;
-    let keys_lead = SLOT_KEYS_LEAD.with(|lead| {
-        lead.set((lead.get() || focus.is_some()) && !(held || wheel != 0 || moved));
-        lead.get()
-    });
+    let keys_lead = menu_keys_lead(focus.is_some(), wheel != 0);
     let at = crate::slot_list::Position {
         selected: *selected,
         scroll: *scroll,
@@ -5484,7 +5505,8 @@ fn apply_swap_request(
         crate::preview::PreviewScreen,
         Option<crate::preview::PreviewState>,
     )>,
-    fonts: &FontRoles,
+    fonts: &mut FontRoles,
+    player_font: Option<&str>,
     swaps_used: &mut usize,
 ) -> bool {
     let request = match crate::preview::take_swap_request() {
@@ -5512,12 +5534,28 @@ fn apply_swap_request(
         crate::preview::report_error("Preview screens changed; reloading.");
         return false;
     }
+    // The files are in the bundle: a page is opened anew when they change.
+    let new_fonts = if fonts.spec == new_theme.fonts {
+        None
+    } else {
+        match load_font_roles(bundle, Some(&new_theme)) {
+            Ok(mut loaded) => {
+                loaded.apply_choice(player_font);
+                Some(loaded)
+            }
+            Err(error) => {
+                crate::preview::report_error(&error);
+                return false;
+            }
+        }
+    };
     let leaked = Box::leak(Box::new(new_project));
     let new_layout = UiLayout::new(&new_theme, screen_width(), screen_height());
     let shown_seen = match &ui.story_screen {
         StoryScreen::Line(line) => Some(line.was_seen),
         _ => None,
     };
+    let drawn_fonts = new_fonts.as_ref().unwrap_or(&*fonts);
     let built = game_setup(leaked, preview_screen).and_then(|setup| {
         let (next, frame) = story_after_swap(
             story,
@@ -5529,7 +5567,8 @@ fn apply_swap_request(
         let seen = setup
             .as_ref()
             .map_or(shown_seen.unwrap_or(false), |setup| setup.line_seen);
-        let screen = frame.map(|frame| frame_screen(&frame, seen, fonts, &new_theme, &new_layout));
+        let screen =
+            frame.map(|frame| frame_screen(&frame, seen, drawn_fonts, &new_theme, &new_layout));
         Ok(((next, screen), setup.is_some_and(|setup| setup.toast)))
     });
     let ((next_story, next_screen), toast) = match built {
@@ -5541,6 +5580,9 @@ fn apply_swap_request(
     };
     // What runs on the stage goes on, unless the edit put something else there.
     let same_stage = story.visual() == next_story.visual();
+    if let Some(new_fonts) = new_fonts {
+        *fonts = new_fonts;
+    }
     *project = leaked;
     *theme = new_theme;
     *story = next_story;
@@ -5699,16 +5741,16 @@ const BUILTIN_FONT: &str = "builtin";
 /// Regular/bold/italic/bold-italic font files of the dialogue, name and ui
 /// roles, as the editor's text fields load them.
 #[cfg(target_arch = "wasm32")]
-fn font_faces(bundle: &Bundle) -> [[Option<String>; 4]; 3] {
+fn font_faces(bundle: &Bundle, theme: &Theme) -> [[Option<String>; 4]; 3] {
     // Same fallbacks as `load_font_roles`: the file, the bundled subset, the
     // built-in font. A missing bold/italic face is drawn faux (`None`).
     let exists = |path: &str| bundle.entry_hash(path).is_some();
-    let specs = bundle.theme().map(|theme| &theme.fonts);
-    let dialogue_spec = specs.and_then(|fonts| fonts.dialogue.as_ref());
+    let specs = &theme.fonts;
+    let dialogue_spec = specs.dialogue.as_ref();
     [
         dialogue_spec,
-        specs.and_then(|f| f.name.as_ref()).or(dialogue_spec),
-        specs.and_then(|f| f.ui.as_ref()).or(dialogue_spec),
+        specs.name.as_ref().or(dialogue_spec),
+        specs.ui.as_ref().or(dialogue_spec),
     ]
     .map(|spec| {
         let face = |face: Option<&vn_core::theme::FontFace>| {
@@ -5809,7 +5851,7 @@ fn text_overlay(
             (start, end, line.width)
         })
         .collect();
-    let faces = font_faces(bundle);
+    let faces = font_faces(bundle, theme);
     let spans = crate::stage::text_spans(&dialogue.raw, |font, bold, italic| {
         let role = match font {
             Some("name") => FontRole::Name,
@@ -5869,7 +5911,7 @@ fn text_overlay(
 /// Answer font requests with the file's bytes, so the editor can draw its text
 /// field in the player's own font (`new FontFace(name, bytes)`).
 #[cfg(target_arch = "wasm32")]
-fn service_font_requests(bundle: &Bundle) {
+fn service_font_requests(bundle: &Bundle, theme: &Theme) {
     use crate::preview::{take_stage_request, StageQueue};
     use crate::stage::{plan_font, FontPlan};
     while let Some(text) = take_stage_request(StageQueue::Font) {
@@ -5884,9 +5926,7 @@ fn service_font_requests(bundle: &Bundle) {
         });
         let is_font = file == FONT_PATH
             || file == SECOND_FONT_PATH
-            || bundle
-                .theme()
-                .is_some_and(|theme| crate::stage::theme_font_files(theme).any(|f| f == file));
+            || crate::stage::theme_font_files(theme).any(|f| f == file);
         let (hash, bytes) = if file == BUILTIN_FONT {
             (Some(BUILTIN_FONT), Some(FONT_BYTES.to_vec()))
         } else if is_font {
@@ -5975,11 +6015,9 @@ fn answer_still(
     let assets = vn_core::AssetIndex::from_paths(bundle.paths().map(str::to_string));
     let parsed = parse_still(request, &assets)?;
     let theme = parsed.theme.as_ref().unwrap_or(theme);
-    // The player's fonts are those of its bundle. A style with fonts of its own
-    // gets a second set, kept until a still needs another one.
-    let fonts = if bundle.theme().map(|own| &own.fonts) == Some(&theme.fonts)
-        || (bundle.theme().is_none() && theme.fonts == Default::default())
-    {
+    // The player's fonts are those of the theme it shows. A style with fonts of
+    // its own gets a second set, kept until a still needs another one.
+    let fonts = if fonts.spec == theme.fonts {
         fonts
     } else {
         if own_fonts.as_ref().map(|(spec, _)| spec) != Some(&theme.fonts) {
@@ -11648,7 +11686,7 @@ fn choice_overlay(
     };
     // Answers are drawn in the button's font only (no `{font=…}` runs): every
     // role the field might ask for is that one.
-    let faces = font_faces(bundle);
+    let faces = font_faces(bundle, theme);
     let faces = [
         faces[role].clone(),
         faces[role].clone(),

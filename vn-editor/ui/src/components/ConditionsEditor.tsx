@@ -150,12 +150,15 @@ export function ValueField({
   variable,
   value,
   field,
+  caption = false,
   onChange,
 }: {
   variables: Variable[];
   variable: string;
   value: Value;
   field?: string;
+  /** Its name in words over it; in a row of a condition the row says it. */
+  caption?: boolean;
   onChange: (value: Value) => void;
 }) {
   const kind = findVariable(variables, variable)?.kind;
@@ -164,6 +167,7 @@ export function ValueField({
   if (kind === "bool") {
     return (
       <label>
+        {caption && t("scene.value")}
         <select
           aria-label={t("scene.value")}
           data-issue-field={field}
@@ -179,6 +183,7 @@ export function ValueField({
   if (kind === "int") {
     return (
       <label>
+        {caption && t("scene.value")}
         <input
           aria-label={t("scene.value")}
           data-issue-field={field}
@@ -191,6 +196,7 @@ export function ValueField({
   }
   return (
     <label>
+      {caption && t("scene.value")}
       <input
         aria-label={t("scene.value")}
         data-issue-field={field}

@@ -91,9 +91,15 @@ impl RecoveryError {
             RecoveryError::Invalid(_) => "recovery.invalid",
             RecoveryError::Io(_) => "recovery.write_failed",
         };
-        AppError::new(code, &raw)
+        let error = AppError::new(code, &raw)
             .with_target(FixTarget::none("global"))
-            .with_details(&raw)
+            .with_details(&raw);
+        match self {
+            RecoveryError::TooLarge => {
+                error.with_param("mib", (MAX_RECOVERY_BYTES / (1024 * 1024)).to_string())
+            }
+            _ => error,
+        }
     }
 }
 
@@ -1191,6 +1197,44 @@ mod tests {
         prune_stale_recoveries(&data_dir, now_ms());
         assert!(!recovery_path(&data_dir, &root).exists());
     }
+    #[test]
+    fn a_copy_of_the_largest_size_is_written_and_one_byte_more_is_not() {
+        let data = temp_root("limit-data");
+        let folder = temp_root("limit-project");
+        let (root, sample, _, _) = sample_project(&folder);
+        let data_dir = data.to_path_buf();
+        let write = |title: String| {
+            let mut project = sample.clone();
+            project.meta.title = title;
+            write_recovery(RecoveryWriteInput {
+                data_dir: &data_dir,
+                project_root: &root,
+                project: &project,
+                theme: None,
+                screens: None,
+                credits: None,
+                base_hash: "fnv1a64:0000000000000000",
+                editor_instance_id: "limit-instance-1234",
+                pid: None,
+                saved_at_ms: 1,
+            })
+        };
+        let size = || {
+            std::fs::metadata(recovery_path(&data_dir, &root))
+                .unwrap()
+                .len() as usize
+        };
+        write("x".into()).unwrap();
+        // The title is written twice: in the project and beside it.
+        let room = MAX_RECOVERY_BYTES - size();
+        let title = "x".repeat(1 + room / 2);
+        write(title.clone()).unwrap();
+        assert!(size() <= MAX_RECOVERY_BYTES && size() + 2 > MAX_RECOVERY_BYTES);
+        let error = write(title + "x").unwrap_err();
+        assert_eq!(error, RecoveryError::TooLarge);
+        assert_eq!(error.to_app_error().params["mib"], "16");
+    }
+
     #[test]
     fn recovery_errors_map_to_stable_app_error_codes_and_none_targets() {
         let cases = [

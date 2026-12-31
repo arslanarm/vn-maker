@@ -17,6 +17,15 @@ export function historyShortcutAction(
   return null;
 }
 
+/** Ctrl/Cmd+A outside a text field would select every word of the editor's own
+ * windows and buttons: there is nothing there to copy. */
+export function selectsWholeEditor(
+  event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "target"> & { code?: string },
+): boolean {
+  if (event.altKey || !(event.ctrlKey || event.metaKey)) return false;
+  return physicalLetter(event) === "a" && !isEditableTarget(event.target);
+}
+
 const TEXT_ENTRY_INPUT_TYPES = new Set([
   "text",
   "search",

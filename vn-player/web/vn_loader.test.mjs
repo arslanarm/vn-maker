@@ -32,6 +32,15 @@ test("phase labels name both downloads", () => {
   assert.equal(loader.phaseLabel("ready"), "Starting game");
 });
 
+test("the editor's previews load in its language", () => {
+  assert.equal(loader.phaseLabel("wasm", "ru"), "Загрузка движка игры");
+  assert.equal(loader.formatProgress(256 * 1024, 0, "ru").text, "загружено 0,3 МБ");
+  assert.equal(loader.formatProgress(512 * 1024, 1024 * 1024, "ru").text, "50% \u00b7 0,5 МБ / 1,0 МБ");
+  assert.equal(loader.words(null).reload, "Reload");
+  assert.equal(loader.phaseLabel("wasm", "constructor"), "Loading game engine");
+  assert.deepEqual(Object.keys(loader.words("ru")), Object.keys(loader.words("en")));
+});
+
 test("compressed responses report an unknown total", () => {
   assert.equal(loader.contentLengthForProgress("1024", "gzip"), 0);
   assert.equal(loader.contentLengthForProgress("1024", "br, gzip"), 0);

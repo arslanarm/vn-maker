@@ -9,15 +9,26 @@ import type {
   DeleteReport,
   EditorApi,
   ImportReport,
+  PreviewInfo,
   ProjectSnapshot,
   RenameReport,
   StyleImportResult,
 } from "./types";
+import { getLocale, t } from "../i18n";
 import { localizeStyleError } from "./style";
 import { localizeTutorialError } from "./tutorial";
 import { assetFingerprints, assetsChanged } from "./asset-fingerprint";
 
 const args = (value: object) => value as Record<string, unknown>;
+
+/** Titles and filters of the system's file window: the host has no texts of its own. */
+const IMPORT_WORDS = {
+  image: ["dialog.importImages", "dialog.images"],
+  audio: ["dialog.importAudio", "dialog.audio"],
+  font: ["dialog.importFonts", "dialog.fonts"],
+  one_font: ["addFont.font", "dialog.fonts"],
+  one_licence: ["addFont.licence", "dialog.texts"],
+} as const;
 
 let assetGeneration = 1;
 let assetState = new Map<string, string>();
@@ -148,7 +159,10 @@ export const tauriApi: EditorApi = {
   validateProject: (req) => invoke("validate_project", args(req)),
   defaultProjectsDir: () => invoke("default_projects_dir"),
   pickFolder: (title) => invoke("dialog_pick_folder", { title }),
-  pickImportFiles: (kind) => invoke("dialog_pick_import_files", { kind }),
+  pickImportFiles: (kind) => {
+    const [title, filter] = IMPORT_WORDS[kind as keyof typeof IMPORT_WORDS] ?? IMPORT_WORDS.image;
+    return invoke("dialog_pick_import_files", { kind, title: t(title), filter: t(filter) });
+  },
   pickSaveFolder: (title) => invoke("dialog_pick_save_folder", { title }),
   exportTargets: () => invoke("export_targets"),
   async buildTemplates(targets, onProgress) {
@@ -176,19 +190,31 @@ export const tauriApi: EditorApi = {
     }
   },
   revealExport: () => invoke("export_reveal"),
-  previewStart: (req) => invoke("preview_start", args(req)),
-  previewStill: (req) => invoke("preview_still", args(req)),
+  previewStart: (req) => invoke("preview_start", {
+    ...args(req),
+    words: {
+      lang: getLocale(),
+      title: t("preview.window"),
+      ended: t("mock.end"),
+      stuck: t("preview.stuckHere"),
+      failed: t("mock.failed", { message: "{message}" }),
+    },
+  }),
+  async previewStill(req) {
+    const info = await invoke<PreviewInfo>("preview_still", args(req));
+    return { ...info, url: `${info.url}&lang=${getLocale()}` };
+  },
   previewStillCleanup: (req) => invoke("preview_still_cleanup", args(req)),
   async styleSave(styleJson) {
     try {
-      return await invoke<string>("style_save", { style_json: styleJson });
+      return await invoke<string>("style_save", { style_json: styleJson, title: t("dialog.saveStyle"), filter: t("dialog.styleFile") });
     } catch (error) {
       throw localizeStyleError(error);
     }
   },
   async styleImport() {
     try {
-      return await invoke<StyleImportResult | null>("style_import");
+      return await invoke<StyleImportResult | null>("style_import", { title: t("dialog.importStyle"), filter: t("dialog.styleFile") });
     } catch (error) {
       throw localizeStyleError(error);
     }

@@ -27,7 +27,7 @@ const SOUND_BYTES = [...readFileSync(`${audio}door_close.ogg`)];
 const TEXT = {
   en: {
     open: "Open demo project",
-    pictureCharacter: "Show as a character: kai_wave · Shift — make it the background",
+    pictureCharacter: "Show as a character: kai wave · Shift — make it the background",
     pictureBackground: "Change the background from this moment on · Shift — show as a character",
     characters: "Characters",
     audio: "Sound",
@@ -35,18 +35,18 @@ const TEXT = {
     newCharacter: "+ Character",
     useSelected: "Use selected",
     madeNote: "New character Kai wave is in moment 1.",
-    soundsBadge: "Sounds: door_close, chime",
+    soundsBadge: "Sounds: door close, chime",
     filePicture: "Show the picture as the background or a character, by its look · Shift — the other one",
     importTwo: "Import to the shelf: 2 files · characters also go on the stage",
     imported: "Added 2 files — they're on the shelf",
     background: "Background changed.",
     undo: "Undo",
     sound: "Sound door close is in moment 2.",
-    soundBadge: "Sound: door_close",
+    soundBadge: "Sound: door close",
   },
   ru: {
     open: "Открыть демо-проект",
-    pictureCharacter: "Показать как персонажа: kai_wave · Shift — сделать фоном",
+    pictureCharacter: "Показать как персонажа: kai wave · Shift — сделать фоном",
     pictureBackground: "Сменить фон с этого момента · Shift — показать как персонажа",
     characters: "Персонажи",
     audio: "Звук",
@@ -54,14 +54,14 @@ const TEXT = {
     newCharacter: "+ Персонаж",
     useSelected: "Выбрать",
     madeNote: "Новый персонаж Kai wave — в моменте 1.",
-    soundsBadge: "Звуки: door_close, chime",
+    soundsBadge: "Звуки: door close, chime",
     filePicture: "Показать картинку фоном или персонажем — по её виду · Shift — наоборот",
     importTwo: "Импортировать на полку: 2 файла · персонажи встанут и на сцену",
     imported: "Добавлено 2 файла — они на полке",
     background: "Фон сменён.",
     undo: "Отменить",
     sound: "Звук door close — в моменте 2.",
-    soundBadge: "Звук: door_close",
+    soundBadge: "Звук: door close",
   },
 } as const;
 
@@ -281,6 +281,8 @@ for (const locale of ["en", "ru"] as const) {
     await shelf.getByRole("radio", { name: text.audio }).click();
     const tile = shelf.locator('[data-shelf-item="sound:assets/audio/door_close.ogg"]');
     await dragTile(page, tile, stage, 0.5, 0.4);
+    // Named as on its tile, not as its file.
+    await expect(page.getByTestId("stage-drop")).toContainText("door close");
     await page.mouse.up();
     const note = page.getByTestId("stage-note");
     await expect(note).toContainText(text.sound);

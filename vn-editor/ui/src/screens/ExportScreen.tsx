@@ -143,7 +143,7 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
                   <span className="v2-export-target-text">
                     <span className="v2-export-target-name">{t(("export.targetLabel." + item.target) as Parameters<typeof t>[0])}</span>
                     {item.available && t(("export.targetDesc." + item.target) as Parameters<typeof t>[0]) && <span className="muted">{t(("export.targetDesc." + item.target) as Parameters<typeof t>[0])}</span>}
-                    {!item.available && <span className="muted">{staleTargets.includes(item.target) ? t("export.missingPart") : item.problem ? presentError(item.problem, locale).message : item.reason}</span>}
+                    {!item.available && <span className="muted">{item.target === "macos" ? t("export.noMacos") : staleTargets.includes(item.target) ? t("export.missingPart") : item.problem ? presentError(item.problem, locale).message : item.reason}</span>}
                   </span>
                 </label>
               ))}

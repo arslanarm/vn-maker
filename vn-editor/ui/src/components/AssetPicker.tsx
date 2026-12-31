@@ -186,7 +186,7 @@ export function AssetPreview({ path }: { path: string | null }) {
             });
           }}
         >
-          ▶ Play
+          ▶ {t("assets.play")}
         </button>
         {audioStatus?.state === "unavailable" && (
           <p className="error" role="alert">
@@ -565,14 +565,16 @@ export function AssetPicker({
               </div>
               <aside className="asset-modal-preview">
                 <h3>{t("assetPicker.preview")}</h3>
-                <AssetPreview path={selected} />
+                <div className={kind === "image" ? "asset-modal-picture" : undefined}>
+                  <AssetPreview path={selected} />
+                </div>
                 {audioStatus?.state === "unavailable" && (
                   <p className="error" role="alert">
                     {audioStatus.message}
                   </p>
                 )}
-                <p className="muted">
-                  {selected ? selected.split("/").pop() || selected : t("assetPicker.selectAsset")}
+                <p className="muted asset-modal-name">
+                  <span title={selected ?? undefined}>{selected ? selected.split("/").pop() || selected : t("assetPicker.selectAsset")}</span>
                   {previewInfo.width ? ` · ${previewInfo.width}×${previewInfo.height}` : ""}
                 </p>
                 <div className="row">

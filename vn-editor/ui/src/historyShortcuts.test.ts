@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { historyShortcutAction, isEditableTarget } from "./historyShortcuts";
+import { historyShortcutAction, isEditableTarget, selectsWholeEditor } from "./historyShortcuts";
 
 function key(key: string, mods: Partial<KeyboardEvent> = {}): KeyboardEvent {
   return { key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...mods } as KeyboardEvent;
@@ -55,5 +55,17 @@ describe("isEditableTarget", () => {
       expect(isEditableTarget(input), type).toBe(false);
     }
     expect(isEditableTarget(document.createElement("select"))).toBe(false);
+  });
+});
+
+describe("selectsWholeEditor", () => {
+  it("is Ctrl/Cmd+A outside a text field, on any keyboard layout", () => {
+    const button = document.createElement("button");
+    const field = document.createElement("textarea");
+    expect(selectsWholeEditor(key("a", { ctrlKey: true, target: button }))).toBe(true);
+    expect(selectsWholeEditor(key("ф", { code: "KeyA", metaKey: true, target: button }))).toBe(true);
+    expect(selectsWholeEditor(key("a", { ctrlKey: true, target: field }))).toBe(false);
+    expect(selectsWholeEditor(key("a", { target: button }))).toBe(false);
+    expect(selectsWholeEditor(key("s", { ctrlKey: true, target: button }))).toBe(false);
   });
 });

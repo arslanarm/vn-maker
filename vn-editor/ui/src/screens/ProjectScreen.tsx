@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { sceneOptionLabel } from "../project/references";
 import {
   DndContext,
   PointerSensor,
@@ -214,7 +215,7 @@ export function ProjectScreen() {
               >
                 {scenes.map((scene) => (
                   <option key={scene.id} value={scene.id}>
-                    {scene.title} ({scene.id})
+                    {sceneOptionLabel(scene, scenes)}
                   </option>
                 ))}
               </select>

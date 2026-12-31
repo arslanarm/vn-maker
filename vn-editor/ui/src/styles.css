@@ -336,6 +336,12 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .asset-audio-list li > button:first-child { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .asset-modal-preview { border-left: 1px solid #2a354b; padding-left: 1rem; display: grid; gap: 0.5rem; align-content: start; }
 .asset-preview-image { max-width: 100%; max-height: 220px; object-fit: contain; background: #0b101a; border: 1px solid #2a354b; border-radius: 8px; }
+/* The buttons under the picture stay where they are while it, its size and its
+   name come in (#qf5f34m2). */
+.asset-modal-picture { height: 222px; display: flex; align-items: flex-start; }
+.asset-modal-picture .asset-preview-image { box-sizing: border-box; }
+.asset-modal-name { display: flex; white-space: pre; margin: 0; }
+.asset-modal-name span { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) { .asset-modal-body { grid-template-columns: 1fr; } .asset-modal-preview { border-left: 0; padding-left: 0; } }
 .sortable-option { position: relative; }
 .sortable-option.drop-target::before {
@@ -778,10 +784,15 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 /* Editor v2 shell */
 .v2-shell { height: 100vh; min-height: 0; overflow: hidden; display: grid; grid-template-rows: auto auto 1fr auto; font-family: var(--v2-font); color: var(--v2-ink); background: var(--v2-well); }
 .v2-shell .topbar { height: 44px; min-height: 44px; padding: 0 10px; gap: 6px; background: var(--v2-chrome); border-bottom: 1px solid #000; color: var(--v2-ink); display: flex; align-items: center; overflow: hidden; }
-.v2-shell .topbar > div:first-child { min-width: 0; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-.v2-shell .topbar strong { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+/* The buttons keep their place, the names take the room that is left. When it
+   is short the novel's name gives way first, down to 90 px, then the scene's. */
+.v2-shell .topbar > div:first-child { display: contents; }
+.v2-shell .topbar strong { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-shell .topbar .dirty, .v2-shell .topbar .badge { flex: none; }
 /* The novel's name opens the project menu. */
 .project-menu-wrap { position: relative; min-width: 0; }
+/* 28 px: the rest of the button, its padding, the gap and the arrow. */
+.v2-shell .topbar .project-menu-wrap { flex: 0 99999 auto; min-width: calc(min(90px, var(--title-whole, 90px)) + 28px); }
 .project-menu-title { min-width: 0; }
 .v2-shell .topbar .project-menu-button { display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; padding: 0 7px; background: none; }
 .v2-shell .topbar .project-menu-button:hover, .v2-shell .topbar .project-menu-button[aria-expanded="true"] { background: var(--v2-raise); }
@@ -795,7 +806,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .project-menu-heading { padding: 4px 8px 3px; color: var(--v2-mute); font: 11px var(--v2-font); }
 .v2-shell .tutorial-own { flex: none; height: 28px; margin: 6px 8px; padding: 0 12px; border: 0; border-radius: 5px; background: var(--v2-ink) !important; color: #171717 !important; font: 600 12px var(--v2-font); white-space: nowrap; cursor: pointer; }
 .v2-shell .tutorial-panel .tutorial-own { margin: 4px 0; }
-.v2-shell .topbar .actions { display: flex; gap: 4px; align-items: center; flex: 1; justify-content: flex-end; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.v2-shell .topbar .actions { display: flex; gap: 4px; align-items: center; flex: none; margin-left: auto; }
 .v2-shell .topbar button, .v2-shell .v2-panel button, .v2-shell .v2-strip button { font-family: var(--v2-font); }
 .v2-shell .topbar button, .v2-shell .topbar select { height: 26px; padding: 0 8px; border: 0; border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .language-switch:focus, .v2-shell .topbar button:focus, .v2-shell .topbar select:focus { outline: none; }
@@ -845,7 +856,7 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 @media (max-width: 1360px) {
   .v2-shell .topbar { height: 40px; min-height: 40px; padding: 0 8px; gap: 4px; }
   .v2-shell .topbar button, .v2-shell .topbar select { height: 24px; padding: 0 6px; font-size: 11.5px; }
-  .v2-shell .topbar strong { max-width: 120px; font-size: 12.5px; }
+  .v2-shell .topbar strong { font-size: 12.5px; }
   .v2-shell .v2-scene-switch select { max-width: 110px; }
   .v2-shell .body { grid-template-columns: 48px minmax(0, 1fr) 260px; }
   .v2-shell .rail button { width: 40px; min-height: 38px; font-size: 9px; padding: 2px; }
@@ -1571,6 +1582,8 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 @media (max-width: 1360px), (max-height: 780px) {
   .v2-shell .v2-moment-card, .v2-shell .v2-new-moment { height: 52px; }
   .v2-shell .v2-next { width: auto; align-self: center; }
+  /* Room for the scrollbar under the ways out (#qf5f34m2). */
+  .v2-shell .v2-moments-scroll { padding-bottom: 12px; }
 }
 
 /* A strip with the room shows whole 16:9 frames. Its height is what the stage
@@ -1588,6 +1601,11 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
     .v2-shell .v2-moment-pic { height: 65px; box-sizing: border-box; }
     .v2-shell .v2-moment-plus { top: 47px; }
   }
+  /* The ways out stand under the part that scrolls, so its scrollbar never
+     lies over them (#qf5f34m2). One row, whatever the names. */
+  .v2-shell .v2-next, .v2-shell .v2-next .v2-next-earlier { flex-wrap: nowrap; }
+  .v2-shell .v2-next { position: absolute; left: 8px; bottom: 2px; max-width: calc(100% - 16px); }
+  .v2-shell .v2-next > *, .v2-shell .v2-next .v2-next-earlier > * { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 /* R9 library detail: stack the character editor inside the 260/284 px panel */
@@ -2685,7 +2703,7 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
    stay put, so a scrollbar never lies over the collapse button. */
 .v2-shell .v2-panel .tutorial-panel { display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
 .v2-shell .v2-panel .tutorial-panel > .tutorial-head, .v2-shell .v2-panel .tutorial-panel > .tutorial-reset, .v2-shell .v2-panel .tutorial-panel > .tutorial-updated { flex: none; }
-.v2-shell .v2-panel .tutorial-panel > .tutorial-steps { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.v2-shell .v2-panel .tutorial-panel > .tutorial-steps { flex: 1 1 auto; min-height: 0; overflow: auto; padding-right: 12px; }
 .v2-shell .v2-panel .tutorial-panel > .tutorial-reset { align-self: flex-start; }
 
 /* #29ztwput: holds the typing of a new answer until its button is on the stage. */
@@ -2836,20 +2854,13 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
    Last in the file: the rules above for wider windows set the same properties. */
 @media (max-width: 900px) {
   .v2-shell { --rail-row: 49px; }
-  /* The buttons keep their place, the names take the room that is left. When it
-     is short the novel's name gives way first, down to 90 px, then the scene's. */
-  .v2-shell .topbar > div:first-child { display: contents; }
-  /* The rest of the button: its padding, the gap and the arrow. */
-  .v2-shell .topbar .project-menu-wrap { flex: 0 99999 auto; min-width: calc(min(90px, var(--title-whole, 90px)) + 24px); }
+  .v2-shell .topbar .project-menu-wrap { min-width: calc(min(90px, var(--title-whole, 90px)) + 24px); }
   .v2-shell .topbar .project-menu-button { padding: 0 5px; }
-  .v2-shell .topbar strong { max-width: none; white-space: nowrap; }
-  .v2-shell .topbar .dirty, .v2-shell .topbar .badge { flex: none; }
   .v2-shell .topbar select { appearance: none; -webkit-appearance: none; padding: 0 18px 0 7px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23a8a8ad'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 6px center; background-size: 8px 5px; }
   /* As wide as the chosen scene's name, not as the longest one in the list. */
   .v2-shell .v2-scene-switch { flex: 0 1 auto; position: relative; }
   .v2-shell .v2-scene-switch select { position: absolute; inset: 0; width: 100%; min-width: 0; max-width: none; }
   .v2-shell .v2-scene-name { display: block; position: relative; z-index: 1; margin: 2px 18px 2px 7px; min-width: 0; background: var(--v2-raise); font: 500 11.5px/20px var(--v2-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
-  .v2-shell .topbar .actions { flex: none; margin-left: auto; }
   .v2-shell .topbar .topbar-icon { width: 28px; padding: 0; display: grid; place-items: center; }
   .v2-shell .topbar .topbar-icon img { display: block; width: 16px; height: 16px; filter: invert(0.82); }
   .v2-shell .topbar .topbar-icon span { display: none; }

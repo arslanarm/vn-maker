@@ -134,6 +134,12 @@ query string behave exactly as before. `window.vnPreviewNotifyStuck(scene)` /
 bridge directly.
 
 
+## Language of the loading screen (`?lang=ru`)
+
+The words shown while the engine loads (and when it can't) are English. With
+`lang=ru` they are Russian: the editor adds it to its previews. Exported games
+open without it.
+
 ## Still-frame mode (`?scene=&step=&still=1`)
 
 The editor's step preview uses the same web player in still mode:

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { InfoNotice } from "../components/InfoNotice";
 import { BannerSlotContext, StageNoteSlotContext } from "../components/BannerSlot";
 import { ProjectMenu } from "../components/ProjectMenu";
+import { RecoveryTooBigNote } from "../components/RecoveryTooBigNote";
 import { WindowRestartedNote } from "../components/WindowRestartedNote";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
@@ -11,7 +12,7 @@ import { isTutorialProjectPath } from "../tutorial/types";
 import type { Tab } from "../state/editor";
 import { isSaveShortcut, saveDisabled } from "../save";
 import { historyTargetOf, runHistoryKey, watchFieldTyping } from "../fieldTyping";
-import { historyShortcutAction, isEditableTarget } from "../historyShortcuts";
+import { historyShortcutAction, isEditableTarget, selectsWholeEditor } from "../historyShortcuts";
 import { useEditor } from "../store";
 import { LibraryScreen } from "./LibraryScreen";
 import { ExportScreen } from "./ExportScreen";
@@ -130,6 +131,14 @@ export function Shell() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (selectsWholeEditor(event)) event.preventDefault();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, []);
 
   useEffect(watchFieldTyping, []);
@@ -558,6 +567,7 @@ export function Shell() {
         } : undefined}
       >
         <WindowRestartedNote />
+        <RecoveryTooBigNote />
         <div className="v2-banner-slot" ref={setBannerSlot} />
         {error && (
           <StoreErrorBanner
