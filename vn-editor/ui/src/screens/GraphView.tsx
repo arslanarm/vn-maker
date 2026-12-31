@@ -686,14 +686,25 @@ function GraphCanvas({
   // The names' real sizes: they are placed clear of each other by them.
   const [labelSizes, setLabelSizes] = useState<Record<string, { w: number; h: number }>>({});
   const [hovered, setHovered] = useState<string | null>(null);
+  const knownSizes = useRef(labelSizes);
   const measureLabels = useCallback(() => {
-    const next: Record<string, { w: number; h: number }> = {};
+    const known = knownSizes.current;
+    const next = { ...known };
+    let changed = false;
     wrapperRef.current?.querySelectorAll<HTMLElement>("[data-edge-label]").forEach((label) => {
+      const id = label.dataset.edgeLabel!;
+      const [w, h] = [label.offsetWidth, label.offsetHeight];
       // Shown whole under the pointer, or hidden on a small map: as it was.
-      if (label.offsetWidth && !label.classList.contains("lit")) next[label.dataset.edgeLabel!] = { w: label.offsetWidth, h: label.offsetHeight };
+      if (!w || label.classList.contains("lit") || (known[id]?.w === w && known[id]?.h === h)) return;
+      next[id] = { w, h };
+      changed = true;
     });
-    setLabelSizes((current) =>
-      Object.entries(next).every(([id, size]) => current[id]?.w === size.w && current[id]?.h === size.h) ? current : { ...current, ...next });
+    // This runs after every redraw, so the state is set only for a new size. Setting it to what it
+    // was asks for one more redraw while a card's change is waiting, and that one for the next:
+    // React stops at fifty by taking the whole editor down (#3m3263gh).
+    if (!changed) return;
+    knownSizes.current = next;
+    setLabelSizes(next);
   }, []);
   useLayoutEffect(measureLabels);
   useEffect(() => {
@@ -905,6 +916,9 @@ function GraphCanvas({
             applyConnection(connection.source, connection.target);
             setConnectDrag(null);
           }}
+          // The card is held where it was pressed. With a threshold it is held where the first
+          // move ended, so a quick drag leaves it behind the pointer and misses the scene under it.
+          nodeDragThreshold={0}
           onNodeDrag={(_event, node) => {
             if (node.id.startsWith("missing:")) return;
             const target = overlapTarget(node, nodes);
@@ -914,15 +928,29 @@ function GraphCanvas({
             const moved = dragged.filter((item) => !item.id.startsWith("missing:"));
             setConnectDrag(null);
             if (moved.length === 0) return;
+            const home = new Map(initialNodes.map((item) => [item.id, item.position]));
+            const putBack = () =>
+              setNodes((current) =>
+                current.map((item) => ({ ...item, position: home.get(item.id) ?? item.position })),
+              );
+            // Every press ends here, a plain click too. A card within a pixel of its place has not
+            // been moved: it saves nothing, and is put back only if it did shift, since redrawing the
+            // cards between the two clicks of a quick double click loses the second one.
+            const scale = flow.current?.getZoom() ?? 1;
+            const shift = Math.max(...moved.map((item) => {
+              const from = home.get(item.id) ?? item.position;
+              return Math.hypot(item.position.x - from.x, item.position.y - from.y) * scale;
+            }));
+            if (shift <= 1.01) {
+              if (shift > 0) putBack();
+              return;
+            }
             const source = moved[0];
             const target = overlapTarget(source, nodes);
             if (target) {
               // A drop on another scene asks for a connection, it never moves the card: put it back
               // whether the scenes get connected or the connection is refused.
-              const home = new Map(initialNodes.map((item) => [item.id, item.position]));
-              setNodes((current) =>
-                current.map((item) => ({ ...item, position: home.get(item.id) ?? item.position })),
-              );
+              putBack();
               const point = "clientX" in event ? { x: event.clientX, y: event.clientY } : undefined;
               applyConnection(source.id, target.id, undefined, point);
               return;
