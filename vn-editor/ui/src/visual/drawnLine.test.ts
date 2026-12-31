@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { drawnLine, stackAt } from "./drawnLine";
+import { drawnLine, lineFrame, stackAt } from "./drawnLine";
 import type { StageTextMetrics } from "./stageText";
 import type { VisualElementHit } from "./types";
 
@@ -28,22 +28,24 @@ const at = (x: number, y: number, line = drawnLine("s1", metrics(), frame), item
 };
 
 describe("where the line is in the dialogue box", () => {
-  it("measures the rows of letters with half a row around them", () => {
+  it("goes from margin to margin, half a row above and below the rows", () => {
     const line = drawnLine("s1", metrics(), frame)!;
-    // 20 px of the player's are 0.01 of the width and 0.02 of the height.
-    expect(line.rows[0].x).toBeCloseTo(0.09);
-    expect(line.rows[0].y).toBeCloseTo(0.68);
-    expect(line.rows[0].w).toBeCloseTo(0.32);
-    expect(line.rows[0].h).toBeCloseTo(0.08);
-    expect(line.rows[1].w).toBeCloseTo(0.07);
+    // 20 px of the player's are 0.02 of the height; two rows are 0.08.
+    expect(line.strip.x).toBeCloseTo(0.1);
+    expect(line.strip.w).toBeCloseTo(0.8);
+    expect(line.strip.y).toBeCloseTo(0.68);
+    expect(line.strip.h).toBeCloseTo(0.12);
     expect(line.name).toEqual({ x: 0.1, y: 0.62, w: 0.1, h: 0.06 });
   });
 
   it("the words, the name and the empty part of the box are three things", () => {
     expect(at(0.3, 0.72)).toEqual({ part: "words", ids: ["text", "box", "background"] });
     expect(at(0.15, 0.65)).toEqual({ part: "name", ids: ["text", "name", "box", "background"] });
-    // Right of a short row, under the last one: the box, then who stands behind.
-    expect(at(0.7, 0.72)).toEqual({ part: null, ids: ["box", "background"] });
+    // Right of a short row is the line too (#njcjg6pz).
+    expect(at(0.7, 0.72)).toEqual({ part: "words", ids: ["text", "box", "background"] });
+    // The margins and the room under the last row: the box, then who stands behind.
+    expect(at(0.07, 0.72)).toEqual({ part: null, ids: ["box", "background"] });
+    expect(at(0.93, 0.72)).toEqual({ part: null, ids: ["box", "background"] });
     expect(at(0.5, 0.86)).toEqual({ part: null, ids: ["box", "sprite.anna", "background"] });
   });
 
@@ -61,6 +63,24 @@ describe("where the line is in the dialogue box", () => {
     expect(at(0.7, 0.72, null)).toMatchObject({ part: "words" });
     // Measured for the line of another moment.
     expect(at(0.7, 0.72, drawnLine("s2", metrics(), frame))).toMatchObject({ part: "words" });
+  });
+
+  it("the frame of the line is where a click takes it", () => {
+    const line = drawnLine("s1", metrics(), frame)!;
+    const text = hits.find((item) => item.id === "game.dialogue.text")!;
+    const rect = lineFrame(text, line)!;
+    for (const [x, y] of [[rect.x + 0.001, rect.y + 0.001], [rect.x + rect.w - 0.001, rect.y + rect.h - 0.001]]) {
+      expect(at(x, y).ids[0]).toBe("text");
+    }
+    expect(at(rect.x - 0.001, 0.72).ids[0]).toBe("box");
+    expect(at(0.5, rect.y + rect.h + 0.001).ids[0]).toBe("box");
+    // Unknown, or measured for another moment's line: the whole text area.
+    expect(lineFrame(text, null)).toBeNull();
+    expect(lineFrame(text, drawnLine("s2", metrics(), frame))).toBeNull();
+    // The name is not under the frame.
+    const near = drawnLine("s1", metrics({ name_rect: { x: 0.1, y: 0.63, w: 0.1, h: 0.06 } }), frame)!;
+    expect(near.strip.y).toBeCloseTo(0.69);
+    expect(near.strip.y + near.strip.h).toBeCloseTo(0.8);
   });
 
   it("in the ADV look the name is the row above the words", () => {

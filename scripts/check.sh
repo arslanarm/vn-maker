@@ -32,6 +32,9 @@ node --test vn-player/web/vn_loader.test.mjs vn-player/web/vn_preview.test.mjs
 echo "==> cargo test (workspace)"
 cargo test --workspace
 
+echo "==> a click never overtakes the keys before it (a real WebKitGTK window)"
+VN_WINDOW_TESTS=1 xvfb-run -a cargo test -p vn-editor --test input_order_window
+
 echo "==> cargo test (player runtime layout/audio)"
 cargo test -p vn-player --features runtime
 

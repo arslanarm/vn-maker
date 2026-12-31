@@ -18,10 +18,13 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 image = { version = "0.24", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 
-# These come with tauri itself; used directly to hear of the page's process dying.
+# These come with tauri itself; used directly to hear of the page's process dying
+# and to keep clicks after the keys before them.
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
-webkit2gtk = "3"
+gtk = "0.19"
+javascriptcore-rs = "2.1"
+webkit2gtk = { version = "3", features = ["v2_40"] }
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
@@ -29,3 +32,8 @@ webview2-com = "0.39"
 [lib]
 name = "vn_editor_lib"
 path = "src/lib.rs"
+
+# GTK wants the main thread: a test with its own `main`.
+[[test]]
+name = "input_order_window"
+harness = false

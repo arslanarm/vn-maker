@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { flushSync } from "react-dom";
 import { t } from "../i18n";
 import { useEditor } from "../store";
-import { caretAt, compositionLines, offsetIn, rangeIn, type Box } from "./stageCaret";
+import { caretAt, compositionLines, letterAt, offsetIn, rangeIn, type Box } from "./stageCaret";
 import { STAGE_FALLBACK_FONT, type StageFonts } from "./stageFonts";
 import type { StageClient } from "./stageProtocol";
 import { parseLine, replaceText, retype, runsOf, splitLine, styleIn, toggleFlag, writeLine, type LetterStyle, type RichDoc } from "./stageRich";
@@ -27,6 +27,8 @@ export interface TextFieldApi {
   /** Where the caret is, in letters of the line: the panel keeps it when the
    * line moves there while it is being typed. */
   caret(): number;
+  /** Put the caret where a click at this point of the window means it. */
+  point(x: number, y: number): void;
 }
 
 export type TextFieldFallback = "font";
@@ -289,6 +291,9 @@ export function StageTextField({
     update();
   };
 
+  const pointed = (node: HTMLElement, x: number, y: number) =>
+    letterAt(Array.from({ length: doc.current.text.length + 1 }, (_, index) => caretAt(node, index)), x, y);
+
   /** The selection now, or the last one while focus is elsewhere (the panel). */
   const selected = (): [number, number] => {
     const node = field.current;
@@ -378,15 +383,7 @@ export function StageTextField({
     revealOnStage(node);
     let at = doc.current.text.length;
     if ("offset" in start) at = Math.min(start.offset, at);
-    else {
-      const document = node.ownerDocument as Document & {
-        caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
-      };
-      const position = document.caretPositionFromPoint?.(start.x, start.y);
-      const range = position ? null : document.caretRangeFromPoint?.(start.x, start.y);
-      const container = position?.offsetNode ?? range?.startContainer;
-      if (container && node.contains(container)) at = offsetIn(node, container, position?.offset ?? range!.startOffset);
-    }
+    else at = pointed(node, start.x, start.y);
     const selection = node.ownerDocument.getSelection();
     selection?.removeAllRanges();
     const from = "offset" in start && start.whole ? 0 : at;
@@ -455,6 +452,16 @@ export function StageTextField({
         });
       },
       caret: () => selected()[1],
+      point(x, y) {
+        const node = field.current;
+        if (!node) return;
+        const at = pointed(node, x, y);
+        node.focus({ preventScroll: true });
+        const selection = node.ownerDocument.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(rangeIn(node, at, at));
+        update();
+      },
     });
     return () => onApi?.(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps

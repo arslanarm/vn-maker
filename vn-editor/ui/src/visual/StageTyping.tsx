@@ -70,6 +70,7 @@ export function StageTyping({
   onClose,
   onFallback,
   onNext,
+  onMeasured,
 }: {
   sceneId: string;
   stepId: string;
@@ -82,6 +83,8 @@ export function StageTyping({
   onFallback: (reason: LineFallback, afterHeld: boolean) => void;
   /** Enter made the next line (at step `index`): type there. */
   onNext: (stepId: string, index: number) => void;
+  /** Where the player has the line's rows now: its frame follows the typing. */
+  onMeasured: (metrics: StageTextMetrics) => void;
 }) {
   // Typed in the panel instead: the keys held for this line go into it.
   const fallBack = (reason: LineFallback) => {
@@ -126,6 +129,7 @@ export function StageTyping({
         opened.current = true;
         openedWith.current = source;
         setMetrics(answer);
+        onMeasured(answer);
       }
     });
     return () => { cancelled = true; };
@@ -155,6 +159,7 @@ export function StageTyping({
           fallBack("pages");
           return;
         }
+        onMeasured(answer);
         const moved = (["x", "y", "w"] as const).some((key) => Math.abs(answer.rect[key] - metrics.rect[key]) > 1e-4) ||
           answer.font.baseline !== metrics.font.baseline ||
           JSON.stringify(answer.name_rect) !== JSON.stringify(metrics.name_rect);
