@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
   BaseEdge,
@@ -23,7 +23,8 @@ import {
 import "@xyflow/react/dist/style.css";
 import { keepMeasured } from "../graph/measured";
 import { buildGraph } from "../graph/model";
-import { arrangeNodes, isBackEdge, isUnplaced, layoutPositions } from "../graph/layout";
+import { arrangeNodes, isBackEdge, isUnplaced, layoutPositions, SCENE_NODE_SIZE } from "../graph/layout";
+import { placeLabels, type Point } from "../graph/labels";
 import { connectScenes, replacedTargetTitle, stepKindKey, updateScene } from "../scene/model";
 import { groupSceneMoments, momentThumbnail } from "../scene/moments";
 import { variableLabel } from "../variables/variables";
@@ -125,13 +126,21 @@ interface SceneEdgeData extends Record<string, unknown> {
   transitionTitle?: string;
   transitionOverride?: boolean;
   transitionSkippable?: boolean;
-  labelOffset?: number;
   sourceTitle?: string;
   targetTitle?: string;
   selected?: boolean;
 }
 
 type SceneEdge = Edge<SceneEdgeData, "scene">;
+
+interface Places {
+  at: Record<string, Point>;
+  /** Names that lie on a scene card: read there, but a press is the card's. */
+  over: Set<string>;
+  /** The arrow under the pointer, or the one whose name is. */
+  hovered: string | null;
+}
+const LabelPlaces = createContext<Places>({ at: {}, over: new Set(), hovered: null });
 
 function SceneEdgeView({
   id,
@@ -154,37 +163,25 @@ function SceneEdgeView({
     sourcePosition,
     targetPosition,
   });
-  const labelX = sourceX + 6;
-  const labelY = sourceY + (data?.labelOffset ?? 0);
-  // The label is read over a scene card that stands close, but a press there is
-  // for the card: a click on a label goes to the scene it leads to.
-  const labelRef = useRef<HTMLDivElement>(null);
-  const overCard = useStore((state: ReactFlowState) => {
-    const w = labelRef.current?.offsetWidth ?? 0;
-    const h = labelRef.current?.offsetHeight ?? 0;
-    for (const node of state.nodeLookup.values()) {
-      const { x, y } = node.internals.positionAbsolute;
-      const box = { w: node.measured.width ?? 0, h: node.measured.height ?? 0 };
-      if (labelX < x + box.w && labelX + w > x && labelY - h / 2 < y + box.h && labelY + h / 2 > y) return true;
-    }
-    return false;
-  });
+  const { at, over, hovered } = useContext(LabelPlaces);
+  const place = at[id];
+  const lit = hovered === id;
   // A plain way on has no name: no empty tag for it.
   if (!data?.full && !data?.transitionLabel) return <BaseEdge id={id} path={path} markerEnd={markerEnd} />;
   return (
     <>
-      <BaseEdge id={id} path={path} markerEnd={markerEnd} />
+      <BaseEdge id={id} path={path} markerEnd={markerEnd} className={lit ? "lit" : undefined} />
       <EdgeLabelRenderer>
         <div
-          ref={labelRef}
-          className={`graph-edge-label${overCard ? " over-card" : ""} nodrag nopan ${data?.kind ?? ""}${
+          data-edge-label={id}
+          className={`graph-edge-label${over.has(id) ? " over-card" : ""}${lit ? " lit" : ""} nodrag nopan ${data?.kind ?? ""}${
             data?.conditional ? " conditional" : ""
           }${data?.missing ? " missing" : ""}${data?.back ? " back" : ""}${
             data?.selected ? " selected" : ""
           }`}
           style={{
             position: "absolute",
-            transform: `translate(0, -50%) translate(${labelX}px, ${labelY}px)`,
+            transform: `translate(-50%, -50%) translate(${place?.x ?? (sourceX + targetX) / 2}px, ${place?.y ?? (sourceY + targetY) / 2}px)`,
           }}
           title={data?.full}
           aria-label={`${t("graph.edgeFrom", {
@@ -199,7 +196,7 @@ function SceneEdgeView({
             }
           }}
         >
-          <span className="graph-edge-text">{data?.full && data.full.length > 16 ? `${data.full.slice(0, 15)}…` : data?.full ?? ""}</span>
+          <span className="graph-edge-text">{data?.full ?? ""}</span>
           {data?.transitionLabel && (
             <span
               className={`graph-transition-badge${data.transitionOverride ? " override" : ""}${
@@ -625,14 +622,7 @@ function GraphCanvas({
   }, [model.nodes, model.missingTargets, layout, sceneId, snapshot.project]);
 
   const initialEdges: Edge[] = useMemo(() => {
-    const groups = new Map<string, string[]>();
-    for (const edge of model.edges) {
-      groups.set(edge.source, [...(groups.get(edge.source) ?? []), edge.id]);
-    }
     return model.edges.map((edge) => {
-      const group = groups.get(edge.source) ?? [edge.id];
-      const index = group.indexOf(edge.id);
-      const labelOffset = (index - (group.length - 1) / 2) * 26;
       const missing = model.missingTargets.includes(edge.target);
       const full = missing ? t("map.missingScene") : (edge.label ?? "");
       const className = `graph-edge ${edge.kind}${edge.conditional ? " conditional" : ""}${
@@ -649,7 +639,6 @@ function GraphCanvas({
           conditional: edge.conditional,
           missing,
           back: layout.back.has(edge.id),
-          labelOffset,
           sourceTitle: snapshot.project.scenes[edge.source]?.title ?? "",
           targetTitle: snapshot.project.scenes[edge.target]?.title ?? "",
           selected: edge.source === sceneId || edge.target === sceneId,
@@ -693,6 +682,51 @@ function GraphCanvas({
       current.map((node) => ({ ...node, selected: node.id === sceneId })),
     );
   }, [sceneId, setNodes]);
+
+  // The names' real sizes: they are placed clear of each other by them.
+  const [labelSizes, setLabelSizes] = useState<Record<string, { w: number; h: number }>>({});
+  const [hovered, setHovered] = useState<string | null>(null);
+  const measureLabels = useCallback(() => {
+    const next: Record<string, { w: number; h: number }> = {};
+    wrapperRef.current?.querySelectorAll<HTMLElement>("[data-edge-label]").forEach((label) => {
+      // Shown whole under the pointer, or hidden on a small map: as it was.
+      if (label.offsetWidth && !label.classList.contains("lit")) next[label.dataset.edgeLabel!] = { w: label.offsetWidth, h: label.offsetHeight };
+    });
+    setLabelSizes((current) =>
+      Object.entries(next).every(([id, size]) => current[id]?.w === size.w && current[id]?.h === size.h) ? current : { ...current, ...next });
+  }, []);
+  useLayoutEffect(measureLabels);
+  useEffect(() => {
+    void document.fonts?.ready.then(measureLabels);
+  }, [measureLabels]);
+  const places = useMemo(() => {
+    const cards = new Map(nodes.map((node) => [node.id, {
+      x: node.position.x, y: node.position.y,
+      w: node.measured?.width ?? SCENE_NODE_SIZE.width, h: node.measured?.height ?? SCENE_NODE_SIZE.height,
+    }]));
+    const arrows = edges.flatMap((edge) => {
+      const from = cards.get(edge.source);
+      const to = cards.get(edge.target);
+      const size = labelSizes[edge.id];
+      return from && to && size
+        ? [{ id: edge.id, size, from: { x: from.x + from.w, y: from.y + from.h / 2 }, to: { x: to.x, y: to.y + to.h / 2 } }]
+        : [];
+    });
+    const boxes = [...cards.values()];
+    const at = placeLabels(arrows, boxes);
+    const over = new Set(arrows.filter(({ id, size }) => boxes.some((card) =>
+      at[id].x - size.w / 2 < card.x + card.w && at[id].x + size.w / 2 > card.x &&
+      at[id].y - size.h / 2 < card.y + card.h && at[id].y + size.h / 2 > card.y)).map(({ id }) => id));
+    return { at, over };
+  }, [nodes, edges, labelSizes]);
+  const labelPlaces = useMemo(() => ({ ...places, hovered }), [places, hovered]);
+  /** A name on a card lets the pointer through: it is found by its place. */
+  const nameUnder = (event: React.MouseEvent) =>
+    [...(wrapperRef.current?.querySelectorAll<HTMLElement>("[data-edge-label]") ?? [])].find((label) => {
+      const box = label.getBoundingClientRect();
+      return event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+    })?.dataset.edgeLabel ?? null;
+  const arrowUnder = useRef<string | null>(null);
 
   useEffect(() => {
     if (!fitAll) return;
@@ -790,7 +824,10 @@ function GraphCanvas({
 
   return (
     <div className="graph-shell">
-      <div className={`graph-view${zoom < 0.65 ? " map-zoom-compact" : ""}`} ref={wrapperRef}>
+      <div className={`graph-view${zoom < 0.65 ? " map-zoom-compact" : ""}`} ref={wrapperRef}
+        onMouseMove={(event) => setHovered(event.buttons ? null : nameUnder(event) ?? arrowUnder.current)}
+        onMouseLeave={() => setHovered(null)}
+      >
         <div className="map-toolbar" data-testid="map-toolbar">
           <button
             type="button"
@@ -827,6 +864,7 @@ function GraphCanvas({
             {t("map.showAll")}
           </button>
         </div>
+        <LabelPlaces.Provider value={labelPlaces}>
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -849,6 +887,8 @@ function GraphCanvas({
             if (node.id.startsWith("missing:")) openMissing(node.id.slice("missing:".length));
             else useEditor.getState().openSceneInEditor(node.id);
           }}
+          onEdgeMouseEnter={(_event, edge) => { arrowUnder.current = edge.id; }}
+          onEdgeMouseLeave={() => { arrowUnder.current = null; }}
           onEdgeClick={(_event, edge) => {
             if (!edge.target.startsWith("missing:")) selectScene(edge.target);
           }}
@@ -916,6 +956,7 @@ function GraphCanvas({
           )}
           <MeasureCards />
         </ReactFlow>
+        </LabelPlaces.Provider>
         <div className="graph-controls" role="group" aria-label={t("graph.controls")}>
           <button
             type="button"

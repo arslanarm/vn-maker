@@ -1742,9 +1742,13 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .graph-node-placeholder-text { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .map-connect-chip { background: #2a2a2c; color: var(--v2-ink); border: 1px solid #77777d; box-shadow: 0 8px 24px #000a; }
 .react-flow__node.map-connect-target .graph-node { border-color: #c8c8ce; box-shadow: 0 0 0 3px #c8c8ce66; }
-.graph-edge-label { max-width: 140px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.graph-edge-label .graph-edge-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.graph-edge-label .graph-transition-badge { margin-left: 3px; }
+/* One line; the name of the change of scenes gives way first. */
+.graph-edge-label { display: flex; box-sizing: border-box; max-width: 190px; white-space: nowrap; }
+.graph-edge-label .graph-edge-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.graph-edge-label .graph-transition-badge { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-left: 3px; }
+/* Under the pointer: the whole name, and its arrow. */
+.graph-edge-label.lit { max-width: none; z-index: 2; background: #2b2b30; border-color: var(--v2-here) !important; }
+.graph-edge .react-flow__edge-path.lit { stroke: var(--v2-here); stroke-width: 2.5; }
 .map-zoom-compact .graph-edge-label:not(.selected) { display: none; }
 
 /* R9 round 3: neutral grey Library, one light Import button, compact emotions */
@@ -1820,19 +1824,16 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .map-scene-card-head strong { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-scene-card-head button { flex: none; }
 .v2-shell[data-tab="map"] > .error, .v2-shell[data-tab="map"] > .notice { top: 96px; }
-.v2-shell .graph-edge-label { max-width: 140px; }
 
 /* R9 round 3 map review fixes */
 .map-scene-card { z-index: 30; }
 .map-scene-card-head strong { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-scene-card-head button { flex: none; }
 .v2-shell[data-tab="map"] > .error, .v2-shell[data-tab="map"] > .notice { top: 96px; }
-.v2-shell .graph-edge-label { max-width: 140px; }
 .v2-shell[data-tab="map"] .v2-banners { top: 96px; }
 .map-scene-card { grid-template-columns: minmax(0, 1fr); }
 .map-scene-card > * { min-width: 0; max-width: 100%; }
 .map-scene-card-head { min-width: 0; width: 100%; overflow: hidden; }
-.v2-shell .graph-edge-label { max-width: 112px; }
 
 /* R9 round 3 Library review fixes */
 .library-layout button.library-import-button:not(.library-card):not(.asset-card-pick), .library-layout button.primary:not(.library-card):not(.asset-card-pick) { background: var(--v2-ink); color: #171717; border-color: var(--v2-ink); font-weight: 600; }
