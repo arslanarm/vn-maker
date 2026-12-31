@@ -96,7 +96,8 @@ export type FileDrag =
   | { type: "leave" };
 
 export interface AssetSource {
-  kind: "path" | "bytes";
+  /** `"asset"`: a file of the project itself (`fontAdd` only). */
+  kind: "path" | "bytes" | "asset";
   path?: string;
   name?: string;
   bytes?: number[];
@@ -311,6 +312,13 @@ export interface EditorApi {
    * the page. Positions are client pixels. Returns the unsubscribe function. */
   onFileDrag?(handler: (event: FileDrag) => void): () => void;
   assetsImport(req: { kind: string; sources: AssetSource[] }): Promise<ImportReport>;
+  /** The bytes of a font of the project (on desktop the page can fetch no asset). */
+  fontFile(asset: string): Promise<ArrayBuffer>;
+  /** Whether a picked file can be the game's font, and the licence next to it
+   * (a path on disk; null in a browser, which cannot look there). */
+  fontCheck(font: AssetSource): Promise<{ name: string; licence: string | null }>;
+  /** Copies a font and its licence into the project: both or neither. */
+  fontAdd(req: { font: AssetSource; licence: AssetSource }): Promise<{ font: string; licence: string }>;
   animationImport(req: AnimationImportRequest): Promise<AnimationImportResult>;
   animationInfo(asset: string): Promise<AnimationInfo>;
   animationFrame(asset: string, frame?: number | null): Promise<string | null>;

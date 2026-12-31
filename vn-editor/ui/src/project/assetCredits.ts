@@ -5,6 +5,7 @@ import type { AssetEntry, Theme } from "../api/types";
 import type { AssetCredit } from "../gen/AssetCredit";
 import type { Licence } from "../gen/Licence";
 import type { Project } from "../gen/Project";
+import { licenceBesideFont } from "./fontLicence";
 
 /** In the order the select and the generated credits file list them. */
 export const LICENCES: readonly Licence[] = ["cc0", "cc_by", "cc_by_sa", "ofl", "own", "other"];
@@ -100,10 +101,16 @@ export function themeFontLicenceField(theme: Theme | null | undefined, path: str
 }
 
 /** Library files that need a credit of their own: not licence texts, not
- * animation parts (they share the animation's), not fonts the theme credits. */
+ * animation parts (they share the animation's), not fonts the theme credits or
+ * whose licence was added with them. `assets` is the whole list. */
 export function creditableAssets(assets: readonly AssetEntry[], theme: Theme | null | undefined): AssetEntry[] {
+  const paths = assets.map((asset) => asset.path);
   return assets.filter(
-    (asset) => asset.kind !== "licence" && !asset.animation_source && !themeFontLicence(theme, asset.path),
+    (asset) =>
+      asset.kind !== "licence" &&
+      !asset.animation_source &&
+      !themeFontLicence(theme, asset.path) &&
+      !licenceBesideFont(asset.path, paths),
   );
 }
 
@@ -122,13 +129,15 @@ export function markOwnWork(project: Project, paths: readonly string[]): Project
   return next;
 }
 
-export type CreditBadge = { kind: "licence"; licence: Licence | "theme_ofl" } | { kind: "missing" };
+export type CreditBadge = { kind: "licence"; licence: Licence | "theme_ofl" | "file" } | { kind: "missing" };
 
 /** The card badge: the short licence label, "OFL" for a font the theme
- * credits, or the amber dot for no licence. Null for files that need none. */
-export function creditBadge(project: Project, asset: AssetEntry, theme: Theme | null | undefined): CreditBadge | null {
+ * credits, "Licence" for one whose licence file was added with it, or the amber
+ * dot for no licence. Null for files that need none. */
+export function creditBadge(project: Project, asset: AssetEntry, theme: Theme | null | undefined, assets: readonly AssetEntry[]): CreditBadge | null {
   if (asset.kind === "licence" || asset.animation_source) return null;
+  const picked = creditFor(project, asset.path).licence;
+  if (!picked && licenceBesideFont(asset.path, assets.map((item) => item.path))) return { kind: "licence", licence: "file" };
   if (themeFontLicence(theme, asset.path)) return { kind: "licence", licence: "theme_ofl" };
-  const licence = creditFor(project, asset.path).licence;
-  return licence ? { kind: "licence", licence } : { kind: "missing" };
+  return picked ? { kind: "licence", licence: picked } : { kind: "missing" };
 }

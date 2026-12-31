@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { saveAndWait } from "./preview";
 import { openAllSettingsFor, searchAllSettings, themeAt } from "./design";
@@ -86,7 +88,7 @@ test("font import merges multiple licence files", async ({ page }) => {
   await page.getByLabel("Files", { exact: true }).setInputFiles({
     name: "game.otf",
     mimeType: "font/otf",
-    buffer: Buffer.from([1, 2, 3]),
+    buffer: readFileSync(fileURLToPath(new URL("../../../examples/demo/assets/fonts/LiberationSerif-Regular.ttf", import.meta.url))),
   });
   await page.getByLabel("Licence files").setInputFiles([
     { name: "OFL.txt", mimeType: "text/plain", buffer: Buffer.from("ofl body") },

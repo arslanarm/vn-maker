@@ -658,6 +658,32 @@ pub fn assets_import(
     assets::import(&root, &kind, &sources).map_err(CommandError::from)
 }
 
+/// A font of the project for the font menu: its letters and its look. As raw
+/// bytes, not JSON; the page's security policy lets it read no asset address.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn font_file(state: State<'_, AppState>, asset: String) -> CommandResult<tauri::ipc::Response> {
+    let (root, _) = active_project(&state)?;
+    assets::project_font(&root, &asset)
+        .map(tauri::ipc::Response::new)
+        .map_err(CommandError::from)
+}
+
+/// Whether a picked file can be the game's font, and the licence next to it.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn font_check(font: AssetSource) -> CommandResult<assets::PickedFont> {
+    assets::check_picked_font(&font).map_err(CommandError::from)
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn font_add(
+    state: State<'_, AppState>,
+    font: AssetSource,
+    licence: AssetSource,
+) -> CommandResult<assets::AddedFont> {
+    let (root, _) = active_project(&state)?;
+    assets::add_font(&root, &font, &licence).map_err(CommandError::from)
+}
+
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn animation_import(
     state: State<'_, AppState>,
@@ -847,15 +873,24 @@ pub fn example_open(
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn dialog_pick_import_files(app: tauri::AppHandle, kind: String) -> Vec<String> {
     use tauri_plugin_dialog::DialogExt;
-    let mut dialog = app.dialog().file().set_title(format!("Import {kind}s"));
+    let mut dialog = app.dialog().file().set_title(match kind.as_str() {
+        "one_font" => "Font file".to_string(),
+        "one_licence" => "Licence".to_string(),
+        _ => format!("Import {kind}s"),
+    });
     dialog = match kind.as_str() {
         "image" => dialog.add_filter("Images", &["png", "jpg", "jpeg", "webp"]),
         "audio" => dialog.add_filter("Audio", &["ogg", "mp3", "wav"]),
-        "font" => dialog.add_filter("Fonts", &["ttf", "otf"]),
+        "font" | "one_font" => dialog.add_filter("Fonts", &["ttf", "otf"]),
+        "one_licence" => dialog.add_filter("Text", &["txt", "md"]),
         _ => dialog,
     };
-    dialog
-        .blocking_pick_files()
+    let picked = if kind.starts_with("one_") {
+        dialog.blocking_pick_file().map(|path| vec![path])
+    } else {
+        dialog.blocking_pick_files()
+    };
+    picked
         .unwrap_or_default()
         .into_iter()
         .filter_map(|path| path.into_path().ok())

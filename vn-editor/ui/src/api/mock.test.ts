@@ -19,6 +19,8 @@ import {
   seedMock,
 } from "./mock";
 
+const REAL_FONT = Array.from(fs.readFileSync(new URL("../../../../examples/demo/assets/fonts/LiberationSerif-Regular.ttf", import.meta.url)));
+
 const project: Project = {
   meta: {
     format_version: 2,
@@ -126,7 +128,7 @@ describe("mock assets", () => {
     const report = await mockApi.assetsImport({
       kind: "font",
       sources: [
-        { kind: "bytes", name: "game.otf", bytes: [1] },
+        { kind: "bytes", name: "game.otf", bytes: REAL_FONT },
         { kind: "bytes", name: "OFL.txt", bytes: Array.from(new TextEncoder().encode("ofl body")) },
         { kind: "bytes", name: "NOTICE.md", bytes: Array.from(new TextEncoder().encode("notice body")) },
       ],

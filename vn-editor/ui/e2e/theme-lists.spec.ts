@@ -222,8 +222,10 @@ for (const locale of ["en", "ru"] as const) {
     await expect(fontFile).toBeVisible();
     await fontFile.selectOption("assets/fonts/LiberationSerif-Regular.ttf");
     await expect.poll(() => themeAt(page, "fonts.player_choices")).toEqual([
-      { id: "choice_1", label: "Choice 1", roles: ["dialogue", "name"], path: "assets/fonts/LiberationSerif-Regular.ttf" },
+      { id: "choice_1", label: "Choice 1", roles: ["dialogue", "name"], path: "assets/fonts/LiberationSerif-Regular.ttf", license: "assets/fonts/LiberationSerif-LICENSE.txt" },
     ]);
+    // The font brought its known licence along; without one the choice has a problem.
+    await all.getByTestId("all-setting-fonts.player_choices[].license").locator("select").selectOption("");
     await expect(all.getByTestId("list-font-choices").locator(".theme-issue").filter({ hasText: text.licence })).toBeVisible();
 
     const list = all.getByTestId("list-font-choices");

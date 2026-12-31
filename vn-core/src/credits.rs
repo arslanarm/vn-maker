@@ -94,6 +94,34 @@ pub fn theme_credited_paths(theme: &Theme) -> Vec<String> {
     out
 }
 
+/// The licence file the editor put next to a font when it was added,
+/// `assets/fonts/<font name>_LICENSE.txt`. Editors before #7rpcdwri wrote the
+/// name in small ASCII letters (`My Font.ttf` → `my_font_LICENSE.txt`).
+/// The editor's `project/fontLicence.ts` follows the same rule.
+pub fn licence_beside_font<'a>(
+    font: &str,
+    paths: impl IntoIterator<Item = &'a str> + Clone,
+) -> Option<&'a str> {
+    let (folder, file) = font.rsplit_once('/')?;
+    let (stem, extension) = file.rsplit_once('.')?;
+    if !["ttf", "otf"].contains(&extension.to_ascii_lowercase().as_str()) {
+        return None;
+    }
+    let find = |name: &str| {
+        let wanted = format!("{folder}/{name}_LICENSE.txt");
+        paths.clone().into_iter().find(|path| **path == *wanted)
+    };
+    let old: String = stem
+        .chars()
+        .map(|letter| match letter {
+            _ if letter.is_ascii_alphanumeric() => letter.to_ascii_lowercase(),
+            _ => '_',
+        })
+        .collect();
+    let old = old.trim_matches('_');
+    find(stem).or_else(|| (!old.is_empty()).then(|| find(old)).flatten())
+}
+
 /// The files an animation sidecar (`.anim.json` text) is made of: its
 /// `source.path` or `source.frames`. Read loosely, like the editor's Library,
 /// so a broken sidecar simply owns nothing.
@@ -121,9 +149,18 @@ pub fn animation_parts(sidecar: &str) -> Vec<String> {
     out
 }
 
+fn fonts_with_licence(index: &crate::AssetIndex) -> Vec<String> {
+    let paths: Vec<&str> = index.creditable().collect();
+    paths
+        .into_iter()
+        .filter(|path| licence_beside_font(path, index.paths()).is_some())
+        .map(str::to_string)
+        .collect()
+}
+
 /// Tells `index` what is credited without an `assets` entry of its own: the
-/// theme's fonts with licence files, and the parts of each animation (they
-/// share the animation's entry). `animations` maps `.anim.json` paths to
+/// theme's fonts with licence files, fonts added together with their licence,
+/// and the parts of each animation (they share the animation's entry). `animations` maps `.anim.json` paths to
 /// their text.
 pub fn add_credit_context<'a>(
     index: &mut crate::AssetIndex,
@@ -134,6 +171,7 @@ pub fn add_credit_context<'a>(
         index.credit(theme_credited_paths(theme));
         index.mark_used(crate::theme::theme_asset_paths(theme));
     }
+    index.credit(fonts_with_licence(index));
     for (owner, text) in animations {
         for part in animation_parts(text) {
             index.set_owner(part, owner.clone());
@@ -522,5 +560,29 @@ mod tests {
         assert!(is_licence_text("assets/fonts/NOTICE.MD"));
         assert!(!is_licence_text("CREDITS.md"));
         assert!(!is_licence_text("assets/images/bg.png"));
+    }
+
+    #[test]
+    fn a_font_is_paired_with_the_licence_added_with_it() {
+        let paths = [
+            "assets/fonts/Мой шрифт.ttf",
+            "assets/fonts/Мой шрифт_LICENSE.txt",
+            "assets/fonts/Old-Font.otf",
+            "assets/fonts/old_font_LICENSE.txt",
+            "assets/fonts/alone.ttf",
+            "assets/fonts/OFL.txt",
+        ];
+        let find = |font| licence_beside_font(font, paths);
+        assert_eq!(find(paths[0]), Some(paths[1]));
+        assert_eq!(find(paths[2]), Some(paths[3]));
+        assert_eq!(find("assets/fonts/alone.ttf"), None);
+        assert_eq!(find("assets/images/old_font.png"), None);
+        // Not one of the game's fonts, so it is nobody's yet still credited.
+        let mut index = crate::AssetIndex::from_paths(paths);
+        add_credit_context(&mut index, None, []);
+        assert_eq!(
+            index.creditable().collect::<Vec<_>>(),
+            ["assets/fonts/alone.ttf"]
+        );
     }
 }

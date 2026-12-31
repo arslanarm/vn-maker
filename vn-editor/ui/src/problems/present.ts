@@ -354,6 +354,10 @@ addError("style.missing_asset", "This style uses an image or sound that isn’t 
 addError("style.cancelled", "Style import was cancelled.", "Импорт стиля отменён.");
 addError("asset.import.not_kind", "“{name}” isn’t {kind_text}. Choose another file.", "«{name}» не является {kind_text}. Выберите другой файл.");
 addError("asset.import.not_font_or_licence", "“{name}” isn’t a font or licence file. Choose a .ttf/.otf font or a .txt/.md licence.", "«{name}» не является файлом шрифта или лицензии. Выберите шрифт .ttf/.otf или лицензию .txt/.md.");
+addError("asset.import.not_font", "“{name}” isn’t a font. Choose a .ttf or .otf file.", "«{name}» — не шрифт. Выберите файл .ttf или .otf.");
+addError("asset.import.font_broken", "“{name}” can’t be read: the font is damaged. Download it again or choose another one.", "«{name}» не читается: шрифт повреждён. Скачайте его ещё раз или выберите другой.");
+addError("asset.import.font_too_big", "“{name}” is too big for the game: a font can be up to {size} MB. Choose another one.", "«{name}» слишком большой для игры: шрифт может быть не больше {size} МБ. Выберите другой.");
+addError("asset.import.licence_not_text", "“{name}” isn’t a licence text. Choose the .txt or .md file that came with the font.", "«{name}» — не текст лицензии. Выберите файл .txt или .md, который шёл вместе со шрифтом.");
 addError("asset.import.exists", "“{name}” already exists. Choose another name or delete the existing file first.", "«{name}» уже существует. Выберите другое имя или сначала удалите существующий файл.");
 addError("asset.import.unsafe_path", "That file name isn’t allowed. Choose a file with a simple name without folders.", "Такое имя файла недопустимо. Выберите файл с простым именем без папок.");
 addError("asset.import.empty", "Choose at least one file to import.", "Выберите хотя бы один файл для импорта.");
