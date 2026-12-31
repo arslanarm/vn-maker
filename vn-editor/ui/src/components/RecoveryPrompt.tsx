@@ -57,7 +57,7 @@ export function RecoveryPrompt() {
 
   if (!prompt) return null;
   const time = copyTime(prompt.savedAtMs, locale);
-  const aside = prompt.aside !== null;
+  const aside = prompt.aside != null;
 
   return (
     <div
@@ -70,7 +70,7 @@ export function RecoveryPrompt() {
       <div className="panel confirm-dialog recovery-panel" ref={panelRef}>
         <h3 id="recovery-title">{t(aside ? "recovery.aside.title" : "recovery.title")}</h3>
         <p>{aside ? t("recovery.aside.foundAt", { time }) : t("recovery.foundAt", { time, title: prompt.projectTitle })}</p>
-        {prompt.earlierMs !== null && (
+        {prompt.earlierMs != null && (
           <p data-testid="recovery-earlier">{t("recovery.earlier", { time: copyTime(prompt.earlierMs, locale) })}</p>
         )}
         {prompt.diskChanged && (
