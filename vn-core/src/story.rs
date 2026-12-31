@@ -939,6 +939,59 @@ impl<'a> Story<'a> {
         &self.state.backlog
     }
 
+    /// The line the pending choice answers, for `choices.keep_last_line`: the
+    /// last one read in the choice's scene, if only silent steps (pictures,
+    /// music, camera, variables) stand between the two. Found from the project
+    /// and the backlog, so a save made at a choice has it, however old.
+    pub fn question_line(&self) -> Option<BacklogLine> {
+        let pending = self.state.pending.as_ref()?;
+        self.question_line_at(&pending.scene, pending.step)
+    }
+
+    /// [`Story::question_line`] of the choice at `step` of `scene_id` (`None`:
+    /// the choice the scene ends with), for stills, which have no pending one.
+    pub fn question_line_at(&self, scene_id: &str, step: Option<usize>) -> Option<BacklogLine> {
+        let scene = self.project.scene(scene_id)?;
+        let before = scene.steps.get(..step.unwrap_or(scene.steps.len()))?;
+        for (index, step) in before.iter().enumerate().rev() {
+            match step {
+                Step::Line {
+                    id,
+                    speaker,
+                    text,
+                    presentation,
+                    caption_style,
+                } => {
+                    let key = LineKey::with_id(scene_id, id.clone(), index);
+                    // Not read when the story came into the scene past it.
+                    let read = self
+                        .state
+                        .backlog
+                        .last()
+                        .is_some_and(|line| line.key == key && !is_nested(&line.key));
+                    // A caption is no dialogue box: it stands where answers do.
+                    if !read || *presentation == LinePresentation::Caption {
+                        return None;
+                    }
+                    let (speaker_name, name_color) =
+                        resolve_speaker(self.project, speaker.as_deref());
+                    return Some(BacklogLine {
+                        speaker: speaker.clone(),
+                        speaker_name,
+                        name_color,
+                        text: text.clone(),
+                        key,
+                        presentation: *presentation,
+                        caption_style: caption_style.clone(),
+                    });
+                }
+                Step::Choice { .. } | Step::Hotspots { .. } => return None,
+                _ => {}
+            }
+        }
+        None
+    }
+
     pub fn is_finished(&self) -> bool {
         self.state.finished
     }
@@ -2337,6 +2390,12 @@ impl<'a> Story<'a> {
             self.state.backlog.drain(0..excess);
         }
     }
+}
+
+/// A line of a hotspot, not of the scene itself. Loading a save writes the path
+/// of either kind.
+fn is_nested(key: &LineKey) -> bool {
+    !matches!(key.path, None | Some(StepPath::Top { .. }))
 }
 
 fn hotspot_step_id(scene: &Scene, index: usize, step: &Step) -> String {
