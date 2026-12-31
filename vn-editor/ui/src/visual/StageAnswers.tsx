@@ -195,7 +195,7 @@ export function StageAnswers({
     }
     const current = store.snapshot?.project;
     if (!current) return;
-    const made = answerToNewScene(current, home, index, t("stage.newScene"));
+    const made = answerToNewScene(current, home, index);
     store.mutateProject(() => made.project);
     const name = made.project.scenes[made.sceneId]?.title ?? made.sceneId;
     useStage.setState({

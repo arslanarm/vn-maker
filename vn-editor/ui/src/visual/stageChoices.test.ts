@@ -133,11 +133,11 @@ describe("new scene from an answer", () => {
   });
 
   it("makes the scene beside this one and links the answer to it", () => {
-    const made = answerToNewScene(project, step, 0, "New scene");
+    const made = answerToNewScene(project, step, 0);
     expect(made.sceneId).toBe("scene_1");
     expect(made.project.scenes.scene_1).toMatchObject({ title: "Stay", graph_pos: { x: 380, y: 50 }, steps: [], exit: { type: "end" } });
     expect(answers(made.project, step)[0].to).toEqual({ scene: "scene_1" });
-    const fromExit = answerToNewScene(project, exit, 1, "New scene");
+    const fromExit = answerToNewScene(project, exit, 1);
     expect(fromExit.project.scenes[fromExit.sceneId].title).toBe("Right");
     expect(answers(fromExit.project, exit)[1].to).toEqual({ scene: fromExit.sceneId });
   });

@@ -569,10 +569,9 @@ test("R9 map: New scene fits above zoom controls, errors sit below the toolbar, 
   });
 
   // New scene is fully inside the map and clear of the bottom-left zoom controls.
-  const beforeNewScene = await mapTransform(page);
   await page.getByRole("button", { name: "Новая сцена", exact: true }).click();
   await expect(page.getByTestId("scene-node-scene_1")).toBeVisible();
-  await mapSettled(page, beforeNewScene);
+  await mapSettled(page);
   const nodeBox = await page.getByTestId("scene-node-scene_1").boundingBox();
   const mapBox = await page.locator(".graph-view").boundingBox();
   const controlsBox = await page.locator(".graph-controls").boundingBox();

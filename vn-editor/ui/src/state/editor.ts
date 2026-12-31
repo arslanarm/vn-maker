@@ -168,6 +168,9 @@ export interface EditorState {
   /// Incremented when the graph must centre the selected node (scene editor →
   /// "Show on map"); the view consumes it once.
   graphFocus: { sceneId: string; seq: number } | null;
+  /** The scene whose name field is to open: on its card on the Map, or the
+   * title field of the Scene screen. */
+  namingScene: string | null;
   requestedStep: { sceneId: string; step: number } | null;
   requestedField: string | null;
   /// Field path in screens.json requested by a Problems click (Content form).
@@ -311,10 +314,13 @@ export interface EditorState {
   renameAchievement(index: number, id: string): boolean;
   moveExtrasOrder(from: number, to: number): void;
   validateNow(): Promise<void>;
-  addScene(): string;
-  deleteScene(sceneId: string): void;
+  /** Makes a scene and asks for its name (`namingScene`). `place` is where the
+   * Map puts it; `keep` goes into the same edit, as in the two below. */
+  addScene(place?: { x: number; y: number }, keep?: (project: Project) => Project): string;
+  deleteScene(sceneId: string, keep?: (project: Project) => Project): void;
   renameScene(sceneId: string, title: string): void;
-  setStartScene(sceneId: string): void;
+  setStartScene(sceneId: string, keep?: (project: Project) => Project): void;
+  nameScene(sceneId: string | null): void;
   addStep(sceneId: string, type: StepType): void;
   insertStep(sceneId: string, index: number, type: StepType | "caption"): void;
   updateStep(sceneId: string, index: number, step: Step): void;
@@ -766,6 +772,7 @@ export function createEditorStore(api: EditorApi) {
         tab: "scenes",
         sceneView: "editor",
         graphFocus: null,
+        namingScene: null,
         runtimeIssues: [],
         preview: null,
         previewEnded: false,
@@ -836,6 +843,7 @@ export function createEditorStore(api: EditorApi) {
     sceneView: "editor",
     sceneId: null,
     graphFocus: null,
+    namingScene: null,
     requestedStep: null,
     requestedField: null,
     requestedScreensField: null,
@@ -1551,21 +1559,23 @@ export function createEditorStore(api: EditorApi) {
         set({ ...apiErrorFields(error), errorProblems: false, errorPreviewSource: null });
       }
     },
-    addScene() {
+    addScene(place, keep = (project) => project) {
       const snapshot = get().snapshot;
       if (!snapshot || isEditingBlocked()) return "";
       const scene = createScene(snapshot.project);
+      if (place) scene.graph_pos = place;
       const project = {
         ...snapshot.project,
         scenes: { ...snapshot.project.scenes, [scene.id]: scene },
       };
       commit(
-        { project, theme: snapshot.theme, screens: snapshot.screens },
+        { project: keep(project), theme: snapshot.theme, screens: snapshot.screens },
         { sceneId: scene.id },
       );
+      set({ namingScene: scene.id });
       return scene.id;
     },
-    deleteScene(sceneId) {
+    deleteScene(sceneId, keep = (project) => project) {
       const snapshot = get().snapshot;
       if (!snapshot || isEditingBlocked()) return;
       if (sceneId === snapshot.project.meta.start_scene) {
@@ -1579,7 +1589,7 @@ export function createEditorStore(api: EditorApi) {
       }
       const nextScene = Object.keys(project.scenes)[0] ?? null;
       commit(
-        { project, theme: snapshot.theme, screens: snapshot.screens },
+        { project: keep(project), theme: snapshot.theme, screens: snapshot.screens },
         { sceneId: get().sceneId === sceneId ? nextScene : get().sceneId },
       );
     },
@@ -1588,11 +1598,14 @@ export function createEditorStore(api: EditorApi) {
         updateScene(project, sceneId, (scene) => ({ ...scene, title })),
       );
     },
-    setStartScene(sceneId) {
-      get().mutateProject((project) => ({
+    setStartScene(sceneId, keep = (project) => project) {
+      get().mutateProject((project) => keep({
         ...project,
         meta: { ...project.meta, start_scene: sceneId },
       }));
+    },
+    nameScene(sceneId) {
+      set({ namingScene: sceneId });
     },
     addStep(sceneId, type) {
       const { snapshot } = get();
@@ -1860,7 +1873,7 @@ export function createEditorStore(api: EditorApi) {
       set({ sceneId: id });
     },
     openSceneInEditor(id) {
-      set({ tab: "scenes", sceneView: "editor", sceneId: id });
+      set({ tab: "scenes", sceneView: "editor", sceneId: id, namingScene: null });
     },
     showSceneOnGraph(id) {
       const seq = (get().graphFocus?.seq ?? 0) + 1;
@@ -1878,6 +1891,7 @@ export function createEditorStore(api: EditorApi) {
       // A caller that opens a given element sets it after this. Closing
       // Problems or Export goes back to what was selected before.
       const from = get().tab;
+      if (tab !== from) set({ namingScene: null });
       if (tab === "theme" && from !== "theme" && from !== "problems" && from !== "export") set({ tab, visualSelectedId: null, visualSelectedPlace: null });
       else set({ tab });
     },

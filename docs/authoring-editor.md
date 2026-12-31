@@ -640,9 +640,11 @@ select the scene the arrow leads to.
 | To do this | Do this |
 | --- | --- |
 | See what is in a scene | Click its card. A card opens on the right with the list of **Moments** (Моменты). |
-| Open a scene | Double-click it, or press **Open on the stage** (Открыть на сцене). |
+| Open a scene | Double-click its card, but not the name, or press **Open on the stage** (Открыть на сцене). |
+| Rename a scene | Double-click the name on the card, or select the card and press F2. Enter or a click elsewhere saves, Esc keeps the old name. |
+| Open, rename, delete a scene or start the story with it | Right-click the card, or press Shift+F10 on it: **Open** (Открыть), **Rename** (Переименовать), **Make it the start** (Сделать стартовой), **Delete** (Удалить). |
 | Start the game there | Press **Play** (Играть) on the opened card. |
-| Add a scene | **New scene** (Новая сцена). |
+| Add a scene | **New scene** (Новая сцена). It appears in a free place with its name ready to type; Esc leaves "New scene", "New scene 2" and so on. |
 | Tidy up | **Arrange** (Упорядочить) places all the cards again. |
 | Find a scene | Type in **Find a scene** (Найти сцену). Other scenes fade; Enter selects the first one found. |
 | See everything | **Show all** (Показать всё). **+** and **−** zoom in and out. |
@@ -662,6 +664,8 @@ next depends on how the first scene ends now:
   here instead…** (Перейти сюда вместо…) changes where the story goes, and **Let
   the player choose** (Дать игроку выбор) turns the ending into a choice between
   the two scenes.
+  Esc, a click elsewhere or moving the map closes the question and changes
+  nothing.
 
 Two connections are refused, and nothing in your story changes:
 

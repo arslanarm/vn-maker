@@ -1641,12 +1641,15 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .graph-node-picture { width: 100%; height: 112px; border-radius: 6px; overflow: hidden; background: #15171c; display: grid; place-items: center; color: var(--v2-mute); font-size: 22px; }
 .graph-node-picture img { width: 100%; height: 100%; object-fit: cover; }
 .graph-node-text { min-width: 0; display: grid; gap: 2px; }
+.graph-node-text { position: relative; }
+/* Lies over the title, and over the neighbours when a small map makes it wide. */
+.graph-node-name { justify-self: start; box-sizing: border-box; padding: 0 0.35em; border: 1px solid var(--v2-here); border-radius: 0.3em; background: #111113; color: var(--v2-ink); font-weight: 600; }
+.react-flow__node:has(.graph-node-name) { z-index: 1000 !important; }
+.graph-view:has(.graph-node-name) .graph-edge-label.over-card { visibility: hidden; }
 .graph-node-moments { color: var(--v2-mute); font-size: 10.5px; }
 .react-flow__node.map-connect-target .graph-node { border-color: #6f95dd; box-shadow: 0 0 0 3px #6f95dd88; }
 .map-connect-chip { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 12; background: #1f2a3d; color: #dce8ff; border: 1px solid #6f95dd; border-radius: 6px; padding: 5px 10px; font-size: 12px; pointer-events: none; box-shadow: 0 8px 24px #000a; }
 .map-connect-notice { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 12; display: flex; align-items: center; gap: 6px; background: var(--v2-chrome); color: var(--v2-ink); border: 1px solid var(--v2-line); border-radius: 6px; padding: 5px 8px; font-size: 12px; max-width: 560px; }
-.map-connect-menu { position: fixed; z-index: 40; display: grid; gap: 4px; padding: 6px; background: var(--v2-chrome); border: 1px solid var(--v2-line); border-radius: 8px; box-shadow: 0 18px 44px #000d; min-width: 220px; }
-.map-connect-menu button { text-align: left; padding: 5px 8px; font-size: 12px; }
 
 /* R9 toast banners do not push the layout down */
 .v2-shell { position: relative; }
@@ -2695,6 +2698,7 @@ select.unfilled { border-color: var(--v2-here) !important; box-shadow: 0 0 0 1px
 /* The step card menu: the same actions as the panel. */
 .v2-add-menu.v2-step-menu { display: grid; width: max-content; min-width: 180px; max-width: calc(100vw - 16px); padding: 4px; gap: 2px; }
 .v2-add-menu.v2-step-menu button { text-align: left; }
+.v2-add-menu.v2-step-menu hr { width: 100%; margin: 2px 0; border: 0; border-top: 1px solid #4a4a4f; }
 .v2-shell .v2-strip-card.dragging { cursor: grabbing; }
 /* "Then the story goes to" opens how the scene ends. */
 .v2-shell .v2-next .v2-next-ending { border-color: transparent; background: transparent; color: var(--v2-mute); font-weight: 500; padding: 0 4px; }
