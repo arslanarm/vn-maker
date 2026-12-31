@@ -717,6 +717,7 @@ async fn run_loaded(
             match crate::preview::still_input(ui.still_play, hotspots_active, ui.menu.is_some()) {
                 crate::preview::StillInput::Hotspots => still_play_intent(hotspots_ui::input(
                     &mut story,
+                    &fonts,
                     &theme,
                     &layout,
                     bundle,
@@ -753,7 +754,14 @@ async fn run_loaded(
                 hotspots_ui::reset_cursor();
                 drawer_result.intent
             } else {
-                hotspots_ui::input(&mut story, &theme, &layout, bundle, &mut ui.textures)
+                hotspots_ui::input(
+                    &mut story,
+                    &fonts,
+                    &theme,
+                    &layout,
+                    bundle,
+                    &mut ui.textures,
+                )
             }
         } else {
             let drawer_result = drawer_input(
@@ -974,7 +982,11 @@ async fn run_loaded(
         let capture_now = ui.capture_game_frame || aux_capture_ready;
         let toast_now = ui.toasts.current().map(|t| {
             (
-                (t.text.clone(), get_time() + ui.toasts.remaining(get_time())),
+                (
+                    t.text.clone(),
+                    get_time() + ui.toasts.remaining(get_time()),
+                    t.kind,
+                ),
                 t.icon.as_deref(),
             )
         });
@@ -1087,6 +1099,8 @@ async fn run_loaded(
             let measure_title_text = |kind: crate::visual_query::TitleText, text: &str| {
                 measure_title_text(kind, text, &fonts, &theme, &visual_layout)
             };
+            let measure_quick =
+                |word: &str, size: u16| quick_word_width(&fonts, &theme, word, size);
             let patched = !live_acks.is_empty();
             for (seq, started) in live_acks.drain(..) {
                 let ack = crate::stage::live_ack(
@@ -1189,6 +1203,7 @@ async fn run_loaded(
                     view: view.as_ref(),
                     measure_name: Some(&measure_name),
                     measure_title_text: Some(&measure_title_text),
+                    measure_quick: Some(&measure_quick),
                     asset_dims: Some(&asset_dims),
                     sprite_bounds: Some(&sprite_bounds),
                     insert_dims: Some(&insert_dims),
@@ -2280,7 +2295,7 @@ fn story_input(
     // absorbed so the story does not advance underneath them.
     if matches!(screen, StoryScreen::Line(_)) && theme.quick_bar.mode == QuickMode::Inline {
         let buttons = quick_buttons(theme);
-        let rects = quick_menu_rects(theme, layout);
+        let rects = quick_menu_rects(fonts, theme, layout);
         if let Some(index) = clicked_enabled_section(&rects, quick_enabled, BTN_MAIN) {
             if let Some(button) = buttons.get(index) {
                 return quick_action_intent(button.action);
@@ -6539,6 +6554,7 @@ fn render_still(
             textures,
             true,
             TOAST_SECONDS,
+            &[],
         );
     }
     flush();
@@ -7981,7 +7997,7 @@ fn draw_all(
     drawer: &DrawerState,
     quick_enabled: &[bool],
     hide_ui: ingame::HideUiVisibility,
-    toast: Option<&(String, f64)>,
+    toast: Option<&(String, f64, crate::toast::ToastKind)>,
     toast_icon: Option<&str>,
     fonts: &FontRoles,
     bundle: &Bundle,
@@ -8112,7 +8128,24 @@ fn draw_all(
     // Hide-UI (H) hides all in-game UI, including notifications; a screenshot
     // captured with H active has no toast either.
     if hide_ui.box_and_caption {
-        if let Some((message, until)) = toast {
+        if let Some((message, until, kind)) = toast {
+            // The word about the keys never lies on the answers it is about.
+            let answers: Vec<_> = match story_screen {
+                StoryScreen::Choice { options, .. } if *kind == crate::toast::ToastKind::Hint => {
+                    let scale = persistent.settings.text_scale as f64;
+                    choice_geometry(options, fonts, theme, layout, scale)
+                        .rects
+                        .iter()
+                        .map(|rect| crate::layout::Area {
+                            x: rect.x,
+                            y: rect.y,
+                            w: rect.w,
+                            h: rect.h,
+                        })
+                        .collect()
+                }
+                _ => Vec::new(),
+            };
             draw_toast(
                 message,
                 toast_icon,
@@ -8123,6 +8156,7 @@ fn draw_all(
                 textures,
                 persistent.settings.reduce_motion,
                 until - get_time(),
+                &answers,
             );
         }
     }
@@ -14907,17 +14941,29 @@ fn quick_tooltip_x(center_x: f32, text_width: f32, screen_width: f32) -> f32 {
         .max(8.0)
 }
 
-fn quick_menu_rects(theme: &Theme, layout: &UiLayout) -> Vec<Rect> {
-    let count = quick_buttons(theme).len();
-    crate::layout::quick_menu_rects(theme, layout, count)
+/// The words of the quick menu's buttons, in their order.
+pub(crate) fn quick_words(theme: &Theme) -> Vec<&str> {
+    quick_buttons(theme)
         .into_iter()
-        .map(|area| Rect {
-            x: area.x,
-            y: area.y,
-            w: area.w,
-            h: area.h,
-        })
+        .map(|button| quick_action_label(theme, button))
         .collect()
+}
+
+fn quick_row(fonts: &FontRoles, theme: &Theme, layout: &UiLayout) -> crate::layout::QuickRow {
+    let measure = |word: &str, size: u16| quick_word_width(fonts, theme, word, size);
+    crate::layout::quick_row(theme, layout, &quick_words(theme), &measure)
+}
+
+fn quick_word_width(fonts: &FontRoles, theme: &Theme, word: &str, size: u16) -> f32 {
+    let role = vn_core::theme::FontRole::Ui;
+    let font = style_font(fonts, theme.quick_bar.button.text.font, role);
+    measure_text(word, Some(font), size, 1.0).width
+}
+
+/// The buttons of the quick menu where [`draw_quick_menu`] draws them.
+fn quick_menu_rects(fonts: &FontRoles, theme: &Theme, layout: &UiLayout) -> Vec<Rect> {
+    let row = quick_row(fonts, theme, layout);
+    row.rects.into_iter().map(to_mq_rect).collect()
 }
 
 fn debug_screen_name(menu: Option<&Menu>, screen: &StoryScreen) -> &'static str {
@@ -15173,13 +15219,18 @@ fn draw_quick_menu(
     _sh: f32,
 ) {
     let buttons = quick_buttons(theme);
-    let rects = quick_menu_rects(theme, layout);
+    let row = quick_row(fonts, theme, layout);
+    let rects: Vec<Rect> = row.rects.iter().copied().map(to_mq_rect).collect();
+    let mut face = std::borrow::Cow::Borrowed(&theme.quick_bar.button);
+    if row.size != layout.font_size(face.text.size) {
+        face.to_mut().text.size = row.size as f64 / layout.font_scale as f64;
+    }
     for (index, button) in buttons.iter().enumerate() {
         let Some(rect) = rects.get(index).copied() else {
             break;
         };
         let is_enabled = enabled.get(index).copied().unwrap_or(true);
-        let label = quick_action_label(theme, button);
+        let label = row.words.get(index).map_or("", |word| word.as_str());
         let active = match button.action {
             QuickAction::Skip => skip_mode,
             QuickAction::Auto => settings.auto_advance,
@@ -15198,7 +15249,7 @@ fn draw_quick_menu(
         draw_button(
             rect,
             label,
-            &theme.quick_bar.button,
+            &face,
             state,
             is_enabled,
             fonts,
@@ -15769,7 +15820,7 @@ fn hover_target(
                 }
             }
             QuickMode::Inline if matches!(ui.story_screen, StoryScreen::Line(_)) => {
-                let rects = quick_menu_rects(theme, layout);
+                let rects = quick_menu_rects(fonts, theme, layout);
                 if let Some(index) = hovered_enabled(&rects, quick_enabled) {
                     return Some((SOUND_QUICK, index));
                 }
@@ -16049,6 +16100,7 @@ fn draw_toast(
     textures: &mut Textures,
     reduce_motion: bool,
     remaining: f64,
+    keep_clear: &[crate::layout::Area],
 ) {
     use macroquad::shapes::draw_circle;
     let toasts = &theme.toasts;
@@ -16057,7 +16109,7 @@ fn draw_toast(
     let probe_size = layout.font_size(toasts.size.max(1.0));
     let text_w = measure_text(&text, Some(font), probe_size, 1.0).width;
     let icon_tex = icon.and_then(|path| textures.get(bundle, path));
-    let geo = crate::layout::toast_layout(
+    let mut geo = crate::layout::toast_layout(
         theme,
         layout,
         text_w,
@@ -16065,6 +16117,9 @@ fn draw_toast(
         reduce_motion,
         remaining,
     );
+    let shift = crate::layout::shift_off(geo.rect, keep_clear, layout.area, layout.h(16.0));
+    geo.rect.y += shift;
+    geo.text_baseline += shift;
     let rect = geo.rect;
     let background = with_opacity(theme_color(&toasts.background), 235.0 / 255.0);
     let border = toasts.border_width.max(0.0) as f32;
@@ -18025,7 +18080,7 @@ mod tests {
     fn quick_menu_has_eight_non_overlapping_buttons_in_the_box() {
         let theme = Theme::default();
         let layout = UiLayout::new(&theme, 1280.0, 720.0);
-        let rects = quick_menu_rects(&theme, &layout);
+        let rects = crate::layout::quick_menu_rects(&theme, &layout, quick_buttons(&theme).len());
         assert_eq!(rects.len(), quick_buttons(&theme).len());
         let box_rect = DialogueGeometry::new(&theme, &layout, false).box_rect;
         for rect in &rects {
@@ -18057,16 +18112,15 @@ mod tests {
                 show: true,
             },
         ];
-        let layout = UiLayout::new(&theme, 1280.0, 720.0);
         let buttons = quick_buttons(&theme);
         assert_eq!(buttons.len(), 2);
         assert_eq!(buttons[0].action, QuickAction::Settings);
         assert_eq!(quick_action_label(&theme, buttons[0]), "Gear");
         assert_eq!(buttons[1].action, QuickAction::Backlog);
-        assert_eq!(quick_menu_rects(&theme, &layout).len(), 2);
+        assert_eq!(quick_words(&theme).len(), 2);
         theme.quick_bar.enabled = false;
         assert!(quick_buttons(&theme).is_empty());
-        assert!(quick_menu_rects(&theme, &layout).is_empty());
+        assert!(quick_words(&theme).is_empty());
     }
 
     #[test]

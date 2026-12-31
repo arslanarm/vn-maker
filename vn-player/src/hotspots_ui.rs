@@ -321,6 +321,7 @@ fn touch_recent() -> bool {
 /// here; activating a hotspot returns an Intent handled by the runtime pump.
 pub(super) fn input(
     story: &mut Story,
+    fonts: &FontRoles,
     theme: &Theme,
     layout: &UiLayout,
     bundle: &Bundle,
@@ -421,7 +422,7 @@ pub(super) fn input(
     // consumes input before hotspots_ui::input, so the bar is visible here.
     let hint_visible = hint_control_visible(story.hint_target().is_some());
     let buttons = quick_buttons(theme);
-    let rects = quick_menu_rects(theme, layout);
+    let rects = quick_menu_rects(fonts, theme, layout);
     if let Some(i) = clicked(&rects) {
         if let Some(b) = buttons.get(i) {
             match b.action {
@@ -452,7 +453,7 @@ pub(super) fn input(
         });
     if let Some((tx, ty)) = touch_pos {
         let on_ui = ui_control_accepts(hint_visible, clicked_hint_rect(theme, layout, tx, ty))
-            || quick_bar_hit(theme, layout, tx, ty)
+            || quick_bar_hit(fonts, theme, layout, tx, ty)
             || arrow_hit(story, theme, layout, tx, ty);
         if !on_ui {
             let mut combined = shapes(story, theme, layout, bundle, textures, &list);
@@ -758,8 +759,8 @@ fn clicked_hint_rect(theme: &Theme, layout: &UiLayout, x: f64, y: f64) -> bool {
     hint_button_rect(theme, layout).contains(x, y)
 }
 
-fn quick_bar_hit(theme: &Theme, layout: &UiLayout, x: f64, y: f64) -> bool {
-    quick_menu_rects(theme, layout).iter().any(|r| {
+fn quick_bar_hit(fonts: &FontRoles, theme: &Theme, layout: &UiLayout, x: f64, y: f64) -> bool {
+    quick_menu_rects(fonts, theme, layout).iter().any(|r| {
         r.x as f64 <= x && x <= (r.x + r.w) as f64 && r.y as f64 <= y && y <= (r.y + r.h) as f64
     })
 }

@@ -117,7 +117,10 @@ bottom gradient (`dialogue.adv.gradient`: `height`, `top_opacity`,
 
 `theme.quick_bar.mode` selects the in-game quick menu:
 
-- `inline` (default): the strip inside the dialogue box, unchanged.
+- `inline` (default): the strip inside the dialogue box. The buttons have one
+  width while every word fits. A longer word gets a wider button; when the row
+  is still too narrow, all the words get smaller alike (down to 12 px), and only
+  then the longest are cut with "…".
 - `drawer`: hides the inline strip, shows the vertical `MENU` handle
   (`quick_bar.drawer.handle`: width, height, offset_y, style, `label_key`), and
   slides in a side panel (`side`, `width`, `max_height`, `margin`, `frame`
