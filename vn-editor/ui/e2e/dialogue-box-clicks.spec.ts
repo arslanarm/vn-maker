@@ -165,8 +165,8 @@ for (const locale of ["en", "ru"] as const) {
     await page.getByRole("button", { name: locale === "ru" ? /обучение/i : /tutorial/i }).first().click();
     await page.getByTestId("tutorial-step-change_box_colour").getByRole("button").first().click();
     await expect(page.getByTestId("tutorial-step-change_box_colour")).toContainText(locale === "ru"
-      ? "Нажмите на пустое место окна диалога в превью (не на текст). Изменения применятся во всех сценах."
-      : "Click an empty part of the dialogue box in the preview (not the text). Changes apply to every scene.");
+      ? "Нажмите на окно диалога в превью — под текстом или у края. Изменения применятся во всех сценах."
+      : "Click the dialogue box in the preview, below the text or at its edge. Changes apply to every scene.");
   });
 }
 
