@@ -2191,6 +2191,7 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 /* ---- Editor v2 R5: the stage of a scene ------------------------------- */
 .stage-overlay { position: absolute; inset: 0; z-index: 8; overflow: hidden; cursor: default; touch-action: none; user-select: none; outline: none; }
 .stage-overlay:focus-visible { box-shadow: inset 0 0 0 2px var(--v2-here); }
+.stage-overlay.over-words { cursor: text; }
 .stage-overlay.dragging { cursor: grabbing; }
 .stage-item { position: absolute; padding: 0; border: 0; opacity: 0; pointer-events: none; overflow: hidden; }
 .stage-outline { position: absolute; box-sizing: border-box; pointer-events: none; border: 1.5px solid var(--reach); box-shadow: 0 0 0 1px #0008, inset 0 0 0 1px #0005; }

@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t, tp } from "../i18n";
 import type { Character } from "../gen/Character";
 import type { AssetEntry } from "../api/types";
 import { AssetPicker } from "../components/AssetPicker";
 import { AnimatedImage } from "../components/AnimatedImage";
 import { AnimationImportDialog } from "../components/AnimationImportDialog";
+import { useCommitOnSave } from "../commitOnSave";
 import { useEditor } from "../store";
 import { uniqueSlug } from "../project/slug";
 import { expressionReferences, formatExpressionReference } from "../project/references";
@@ -67,6 +68,17 @@ function ExpressionThumb({ path }: { path: string }) {
       {url ? <img src={url} alt="" /> : <span aria-hidden="true">▧</span>}
     </div>
   );
+}
+
+/** Written when the field is left, or by Ctrl+S. */
+function ExpressionName({ name, onRename }: { name: string; onRename: (next: string) => void }) {
+  const field = useRef<HTMLInputElement>(null);
+  const commit = () => {
+    const next = field.current?.value.trim();
+    if (next && next !== name) onRename(next);
+  };
+  useCommitOnSave(commit);
+  return <input ref={field} defaultValue={name} onBlur={commit} aria-label={t("characters.expressionName", { name })} />;
 }
 
 export function CharactersScreen({
@@ -348,17 +360,14 @@ export function CharactersScreen({
                     />
                     <label>
                       {t("characters.expressionPlaceholder")}
-                      <input
+                      <ExpressionName
                         key={openExpression}
-                        defaultValue={openExpression}
-                        onBlur={(event) => {
-                          const next = event.target.value.trim();
-                          if (!next || next === openExpression) return;
+                        name={openExpression}
+                        onRename={(next) => {
                           if (current.expressions[next] !== undefined) return;
                           renameExpression(current.id, openExpression, next);
                           setOpenExpression(next);
                         }}
-                        aria-label={t("characters.expressionName", { name: openExpression })}
                       />
                     </label>
                     <label title={t("characters.talkHint")}>

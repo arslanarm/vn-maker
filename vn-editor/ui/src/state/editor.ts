@@ -219,6 +219,16 @@ export interface EditorState {
   setVisualSelectedPlace(place: { fields: string[]; anchor: string } | null): void;
   beginHistoryGroup(): void;
   endHistoryGroup(): void;
+  /** A window whose choices are seen at once opens; see `History.beginTrial`. */
+  beginTrial(): void;
+  /** It closed: what was chosen stays. */
+  endTrial(): void;
+  /** It was cancelled: the project, Undo, Redo and the unsaved mark are as
+   * they were when it opened. It can go on until `endTrial`. */
+  cancelTrial(): void;
+  /** Grows with every such window opened and with every one cancelled. */
+  trials: number;
+  trialsCancelled: number;
   /** The next change of the same value joins the last Undo step. */
   joinNextEdit(): void;
   flushRecovery(): Promise<void>;
@@ -351,6 +361,7 @@ export function createEditorStore(api: EditorApi) {
   return create<EditorState>((set, get) => {
     const history = new History();
     let savedBaseline: SnapshotSlices | null = null;
+    let trialStart: SnapshotSlices | null = null;
     const sliceOf = (snapshot: ProjectSnapshot): SnapshotSlices => ({
       project: snapshot.project,
       theme: snapshot.theme,
@@ -751,6 +762,8 @@ export function createEditorStore(api: EditorApi) {
     canUndo: false,
     canRedo: false,
     historyRevision: 0,
+    trials: 0,
+    trialsCancelled: 0,
     visualEditMode: false,
     visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualOptionsTab: 0, visualSelectedPlace: null,
     windowRestarted: null,
@@ -1069,6 +1082,35 @@ export function createEditorStore(api: EditorApi) {
     },
     endHistoryGroup() {
       history.endGroup();
+    },
+    beginTrial() {
+      const start = currentSlices();
+      if (!start || isEditingBlocked()) return;
+      trialStart = start;
+      history.beginTrial();
+      set({ trials: get().trials + 1 });
+    },
+    endTrial() {
+      trialStart = null;
+      history.endTrial();
+    },
+    cancelTrial() {
+      const snapshot = get().snapshot;
+      const now = currentSlices();
+      if (!trialStart || !snapshot || !now || isEditingBlocked()) return;
+      const start = trialStart;
+      const changed = !slicesEqual(now, start);
+      history.cancelTrial();
+      history.beginTrial();
+      set({
+        snapshot: { ...snapshot, project: start.project, theme: start.theme, screens: start.screens, credits: start.credits ?? null },
+        screens: start.screens,
+        dirty: dirtyFor(start),
+        ...historyFlags(),
+        trialsCancelled: get().trialsCancelled + 1,
+      });
+      if (changed) scheduleValidation(get);
+      syncRecoveryAfterEdit();
     },
     joinNextEdit() {
       history.joinNext();

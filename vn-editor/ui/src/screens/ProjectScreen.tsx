@@ -23,6 +23,7 @@ import {
   isValidVariableId,
 } from "../variables/variables";
 import { coerceValue } from "../scene/model";
+import { useCommitOnSave } from "../commitOnSave";
 import { useEditor } from "../store";
 import { appendAssetCreditLines, creditAssetNames, creditsHaveText, unfilledCreditLines } from "../project/credits";
 
@@ -72,6 +73,8 @@ export function ProjectScreen() {
     setGameId(snapshot?.project.meta.game_id ?? "");
     setGameIdError(null);
   }, [snapshot?.project.meta.game_id, historyRevision]);
+
+  useCommitOnSave(() => { if (gameId.trim() !== (snapshot?.project.meta.game_id ?? "")) commitGameId(); });
 
   if (!snapshot) return null;
   const project = snapshot.project;
@@ -384,6 +387,15 @@ function SortableVariable({
   const [id, setId] = useState(variable.id);
   useEffect(() => setDisplayName(variable.name ?? ""), [variable.name, variable.id]);
   useEffect(() => setId(variable.id), [variable.id]);
+  const commitName = () => {
+    const trimmed = displayName.trim();
+    if (trimmed !== (variable.name ?? "")) onName(trimmed || null);
+  };
+  useCommitOnSave(() => {
+    commitName();
+    // A name that is taken stays as typed, with the message next to it.
+    if (id !== variable.id) onRename(id);
+  });
   const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
     id: variable.id,
   });
@@ -415,9 +427,8 @@ function SortableVariable({
           value={displayName}
           onChange={(event) => setDisplayName(event.target.value)}
           onBlur={() => {
-            const trimmed = displayName.trim();
-            setDisplayName(trimmed);
-            if (trimmed !== (variable.name ?? "")) onName(trimmed || null);
+            setDisplayName(displayName.trim());
+            commitName();
           }}
           onKeyDown={(event) => {
             if (event.key === "Enter") event.currentTarget.blur();

@@ -467,7 +467,7 @@ export function inspectorOwnerLabel(owner: string, ru: boolean): string {
   if (!owner) return ru ? "Экран" : "Screen";
   if (owner === "game.dialogue.box") return ru ? "Окно диалога" : "Dialogue box";
   if (owner === "game.dialogue.text") return ru ? "Текст диалога" : "Dialogue text";
-  if (owner === "game.dialogue.name") return ru ? "Имя говорящего" : "Name plate";
+  if (owner === "game.dialogue.name") return ru ? "Плашка имени" : "Name plate";
   if (owner.startsWith("game.caption.")) return ru ? "Субтитр" : "Caption";
   if (owner.startsWith("game.insert.")) return ru ? "Вставка" : "Insert";
   if (owner.startsWith("title.decoration.")) return ru ? "Декорация" : "Decoration";
