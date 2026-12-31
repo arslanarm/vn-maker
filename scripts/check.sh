@@ -88,7 +88,7 @@ PY
 
     echo "==> Playwright specs take \`test\` from e2e/test.ts"
     # Only that one fails a test when a part of the editor could not be shown.
-    if grep -n '@playwright/test' vn-editor/ui/e2e/*.spec.ts; then
+    if grep -nE "from ['\"]@playwright/test" vn-editor/ui/e2e/*.spec.ts; then
         echo 'import from "./test" instead of "@playwright/test"' >&2
         exit 1
     fi
