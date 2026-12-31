@@ -76,7 +76,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
   const edges: GraphEdge[] = [];
   for (const scene of scenes) {
     scene.steps.forEach((step, index) => {
-      if (step.type === "jump") {
+      if (step.type === "jump" && step.to) {
         const condition = formatCondition(step.when, project);
         edges.push({
           id: `${scene.id}:jump:${step.id || index}`,

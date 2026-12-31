@@ -98,6 +98,6 @@ test("Screens Design optional hotspot and ADV art settings appear on a clean the
   await page.getByRole("button", { name: "Screens", exact: true }).click();
   for (const path of ["hotspots.hint_button.image", "dialogue.adv.continue_indicator.image"]) {
     const all = await searchAllSettings(page, path);
-    await expect(all.getByTestId(`all-setting-${path}`), path).toContainText("theme_panel.png");
+    await expect(all.getByTestId(`all-setting-${path}`), path).toContainText("theme_panel");
   }
 });

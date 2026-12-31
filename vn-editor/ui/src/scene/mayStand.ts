@@ -51,7 +51,7 @@ function beats(scene: Scene): Beat[] {
     const beat = beatOf(step);
     if (beat) list.push(beat);
     // Nothing after a jump without a condition ever plays.
-    if (step.type === "jump" && !step.when) {
+    if (step.type === "jump" && !step.when && step.to) {
       ends = false;
       break;
     }

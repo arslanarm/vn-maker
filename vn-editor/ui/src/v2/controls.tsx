@@ -1,4 +1,4 @@
-import { useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { getLocale } from "../i18n";
 import { useCommitOnSave } from "../commitOnSave";
 import "./tokens.css";
@@ -66,10 +66,17 @@ export function ControlRow({ label, small, changed = false, scope, onReset, rese
   const text = v2Text();
   const hotScope = scope ?? "here";
   const notify = (h: Hint | null) => { if (onHint) onHint(h); };
+  // A row that goes away under the pointer or with the focus in it takes its
+  // hint along: the next panel is about something else.
+  const own = useRef<Hint | null>(null);
+  useEffect(() => () => {
+    clearFocusHint(id);
+    if (own.current && pointerHint === own.current) setPointerHint(null);
+  }, [id]);
   return (
     <div
       className={`v2-row${twoLine || small ? " v2-two" : ""}${active ? ` v2-hot v2-${hotScope}` : ""}${lit ? " v2-lit" : ""}`}
-      onPointerEnter={() => { setHover(true); if (hint) { setPointerHint(hint); notify(hint); } }}
+      onPointerEnter={() => { setHover(true); if (hint) { own.current = hint; setPointerHint(hint); notify(hint); } }}
       onPointerLeave={() => { setHover(false); setPointerHint(null); }}
       onFocusCapture={() => { setFocus(true); if (hint) { setFocusHint(id, hint); notify(hint); } }}
       onBlurCapture={(e) => { if (e.currentTarget.contains(e.relatedTarget as Node)) return; setFocus(false); clearFocusHint(id); }}
@@ -195,15 +202,60 @@ export function Stepper({ value, min, max, step = 1, onChange, label, unit }: {
   );
 }
 
-export function Swatch({ value, onChange, label, palette, disabled, hideValue = false }: { value: string; onChange: (v: string) => void; label: string; palette?: string[]; disabled?: boolean; hideValue?: boolean }) {
+/** A colour typed as a code: `#rrggbb`, `#rgb`, with or without "#"; null for
+ * anything else. */
+export function typedColour(raw: string): string | null {
+  const digits = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(raw.trim())?.[1]?.toLowerCase();
+  if (!digits) return null;
+  return `#${digits.length === 3 ? [...digits].map((digit) => digit + digit).join("") : digits}`;
+}
+
+/** The colour's code as text. It is written when the field is left (or saved);
+ * a code that is no colour is not, and the one before comes back. `usual`:
+ * what stands there while no colour of its own is set. */
+export function HexField({ value, usual, label, disabled, onChange }: { value: string; usual?: string; label: string; disabled?: boolean; onChange: (v: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const write = () => {
+    if (draft === null) return;
+    const colour = typedColour(draft);
+    setDraft(null);
+    if (colour && (usual !== undefined || colour !== value.toLowerCase())) onChange(colour);
+  };
+  const latest = useRef(write);
+  latest.current = write;
+  useCommitOnSave(write);
+  return (
+    <input
+      className="v2-hex"
+      type="text"
+      spellCheck={false}
+      autoComplete="off"
+      aria-label={`${label} ${v2Text().value}`}
+      disabled={disabled}
+      value={draft ?? usual ?? value.toUpperCase()}
+      onFocus={(event) => event.currentTarget.select()}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => latest.current()}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") { event.preventDefault(); write(); }
+        if (event.key === "Escape" && draft !== null) { event.preventDefault(); event.stopPropagation(); setDraft(null); }
+      }}
+    />
+  );
+}
+
+/** `usual`: no colour of its own is set; the word for that, beside `value`,
+ * the colour drawn meanwhile. */
+export function Swatch({ value, onChange, label, palette, disabled, hideValue = false, usual }: { value: string; onChange: (v: string) => void; label: string; palette?: string[]; disabled?: boolean; hideValue?: boolean; usual?: string }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <span className={hideValue ? "v2-swatch-control" : undefined}>
       <span className="v2-field-unit">
         <button type="button" className={hideValue ? "v2-swatch v2-swatch-compact" : "v2-swatch"} aria-label={label} disabled={disabled} onClick={() => input.current?.click()}>
-          <i style={{ background: value }} />{!hideValue && <span>{value.toUpperCase()}</span>}
+          <i style={{ background: value }} />
         </button>
-        <input ref={input} type="color" aria-hidden="true" tabIndex={-1} value={/^#[0-9a-f]{6}$/i.test(value) ? value : "#000000"} style={{ position: "absolute", opacity: 0, width: 0, height: 0 }} onChange={(e) => onChange(e.target.value)} />
+        {!hideValue && <HexField value={value} usual={usual} label={label} disabled={disabled} onChange={onChange} />}
+        <input ref={input} type="color" aria-hidden="true" tabIndex={-1} value={/^#[0-9a-f]{6}$/i.test(value) ? value : "#000000"} style={{ position: "absolute", opacity: 0, width: 0, height: 0, pointerEvents: "none" }} onChange={(e) => onChange(e.target.value)} />
       </span>
       {palette && <span className="v2-palette">{palette.map((c) => <button key={c} type="button" aria-label={`${label} ${c}`} style={{ background: c }} onClick={() => onChange(c)} />)}</span>}
     </span>

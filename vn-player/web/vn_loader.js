@@ -55,7 +55,7 @@
         return value.replace(".", ",") + " МБ";
       },
       loaded: function (amount) {
-        return "загружено " + amount;
+        return amount;
       },
     },
   };

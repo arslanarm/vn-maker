@@ -1,11 +1,11 @@
 import fs from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { hasMessageKey, setCurrentLocale } from "../i18n";
-import { initSync } from "../wasm/vn_core_wasm.js";
+import { initSync, starter_project } from "../wasm/vn_core_wasm.js";
 import type { StylePreset } from "../api/types";
-import { DEFAULT_THEME } from "../theme/defaults";
+import { DEFAULT_THEME, resetLook, setPath } from "../theme/defaults";
 import { newVersionQuestion, originLabel } from "./newVersion";
-import { BUNDLED_STYLE_IDS, STYLE_ELEMENTS, activeStylePreset, mergeStylePreset, styleOrigin } from "./style";
+import { BUNDLED_STYLE_IDS, STYLE_ELEMENTS, activeStylePreset, mergeStylePreset, styleOrigin, wearsDefaultLook } from "./style";
 
 initSync({ module: fs.readFileSync("src/wasm/vn_core_wasm_bg.wasm") });
 
@@ -80,5 +80,16 @@ describe("an earlier version of a built-in style (#82baaisc)", () => {
     const ids = [...table.matchAll(/\("[a-z_.]+", "([a-z_]+)"\)/g)].map((match) => match[1]);
     expect(ids).toEqual([...STYLE_ELEMENTS]);
     for (const id of ids) expect(hasMessageKey(`visual.styleElement.${id}`)).toBe(true);
+  });
+});
+
+describe("the look nobody changed (#8w93cge4)", () => {
+  it("a new project and a reset wear it, one edit or a style does not", async () => {
+    const starter = (JSON.parse(starter_project("ru", 1920, 1080)) as { theme: typeof DEFAULT_THEME }).theme;
+    expect(await wearsDefaultLook(null)).toBe(true);
+    expect(await wearsDefaultLook(starter)).toBe(true);
+    expect(await wearsDefaultLook(resetLook(starter))).toBe(true);
+    expect(await wearsDefaultLook(setPath(starter, "dialogue.text.color", "#112233"))).toBe(false);
+    expect(await wearsDefaultLook((await mergeStylePreset(present("classic_night"), starter, [])).theme)).toBe(false);
   });
 });

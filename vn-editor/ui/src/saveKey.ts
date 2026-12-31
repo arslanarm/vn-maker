@@ -31,6 +31,9 @@ export async function saveFromKeyboard(): Promise<void> {
   // Letters typed while the next line opens on the stage are not in the
   // project yet: they go in as soon as its field is there.
   while (typeAhead.holding) await nextFrame();
+  // Under an open question nothing is saved: nothing is written either.
+  const { recoveryPrompt, editingBlocked } = useEditor.getState();
+  if (recoveryPrompt !== null || editingBlocked) return;
   const restoreFocus = keepFocus();
   commitTyped();
   restoreFocus();

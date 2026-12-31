@@ -1,7 +1,8 @@
-import init, { current_theme_version, merge_style, style_origin, style_patch } from "../wasm/vn_core_wasm.js";
+import init, { current_theme_version, merge_style, starter_project, style_origin, style_patch } from "../wasm/vn_core_wasm.js";
 import type { StylePreset, Theme } from "../api/types";
 import type { Issue } from "../gen/Issue";
 import { styleMissingAssets } from "../api/style";
+import { DEFAULT_THEME } from "../theme/defaults";
 import { hasMessageKey, t } from "../i18n";
 import artistFiles from "./artist-files.json";
 import { issueText } from "../problems/translate";
@@ -128,6 +129,17 @@ export async function styleOrigin(theme: Theme): Promise<StyleOrigin | null> {
     else delete (origin.update.theme as Partial<Theme>).strings;
   }
   return origin;
+}
+
+/** Whether nothing of the look was changed: the one a new project starts with,
+ * or the one a reset gives. The game's words and its size are not its look
+ * (`style_patch` leaves them out). */
+export async function wearsDefaultLook(theme: Theme | null): Promise<boolean> {
+  if (!theme) return true;
+  await ensureStyleWasm();
+  const starter = (JSON.parse(starter_project("en", 1280, 720)) as { theme: Theme }).theme;
+  const look = JSON.stringify(parseWasmObject(style_patch(JSON.stringify(theme)), "style patch"));
+  return [DEFAULT_THEME, starter].some((plain) => look === JSON.stringify(parseWasmObject(style_patch(JSON.stringify(plain)), "style patch")));
 }
 
 /// Build a canonical-style preset from the current theme's non-default look

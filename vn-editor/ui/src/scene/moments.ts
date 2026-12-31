@@ -1,3 +1,4 @@
+import { expressionLabel } from "./expressionLabel";
 import { stepEffect, type EffectKind } from "../visual/effectTarget";
 import { assetDisplayName } from "../project/assetNames";
 import type { Step } from "../gen/Step";
@@ -177,7 +178,7 @@ export function momentChips(moment: Moment, steps: Step[], translate: (key: any,
       const before = shown.get(step.character);
       shown.set(step.character, step.expression);
       if (before === undefined) chips.push({ kind: "show", label: `+ ${name}` });
-      else if (before !== step.expression) chips.push({ kind: "face", label: `${name}, ${step.expression}` });
+      else if (before !== step.expression) chips.push({ kind: "face", label: `${name}, ${expressionLabel(step.expression)}` });
       else chips.push({ kind: "move", label: name });
     } else if (step.type === "hide") {
       shown.delete(step.character);

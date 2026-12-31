@@ -264,6 +264,29 @@
     }
   },
   {
+    "severity": "error",
+    "kind": "dead_end",
+    "reason": "unset_target",
+    "scene": "loop",
+    "step": 4,
+    "field": "to",
+    "message": "Scene \"Петля\" has a jump without a scene. Choose which scene it goes to.",
+    "params": {
+      "field": "to",
+      "reason": "unset_target",
+      "scene": "loop",
+      "scene_title": "Петля",
+      "step": "5"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "loop",
+      "stepId": "noscene",
+      "stepIndex": 4,
+      "field": "to"
+    }
+  },
+  {
     "severity": "warning",
     "kind": "cycle",
     "scene": "loop",

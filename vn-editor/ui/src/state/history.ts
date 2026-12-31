@@ -197,6 +197,10 @@ export class History {
     this.trial = { past: [...this.past], future: [...this.future], entry: null };
   }
 
+  get inTrial(): boolean {
+    return this.trial !== null;
+  }
+
   /** What was chosen stays, as a step of its own. */
   endTrial(): void {
     if (!this.trial) return;

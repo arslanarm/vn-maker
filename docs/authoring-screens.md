@@ -472,7 +472,7 @@ changes your story or the words on the screens. Open **Screens → Styles** (Э�
 → Стили).
 
 1. Each card shows the screen on your stage in that style. Click one: the stage
-   shows your game in it and says **Trying on style “…”** (Примеряем стиль “…”).
+   shows your game in it and says **Trying on style “…”** (Примерка стиля «…»).
    Nothing has changed yet.
 2. Press **Use this style** (Взять этот стиль), or **Cancel** (Отмена) to keep
    what you had. **Undo** returns the old look later, too.
@@ -514,7 +514,11 @@ window names what is kept. One **Undo** brings the old look back.
 
 There is no button when nothing would change: the look is the new version already,
 or you have changed something everywhere the versions differ. **Custom** (Свой)
-alone means that the look isn't close to any built-in style.
+alone means that the look isn't close to any built-in style. A look nobody has
+changed is called **Default look** (Обычный вид).
+
+If you keep the earlier version in **My styles** (Мои стили), Styles shows its name,
+and beside it that a new version is available, with the same button.
 
 ### Styles from older and newer versions
 

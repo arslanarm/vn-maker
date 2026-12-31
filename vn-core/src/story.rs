@@ -667,6 +667,11 @@ pub struct Story<'a> {
     /// Preview replays only: the jump at this step stops the replay when it
     /// leads back to its own scene, instead of running the scene in a circle.
     stops_at_own_jump: Option<usize>,
+    /// The step the story is at while it runs it (the scene's end: one past
+    /// the last step), and the one it last left a scene from. For the still's
+    /// notes only, never saved.
+    running_step: usize,
+    left_scene_at: Option<usize>,
     /// Editor stills only: the choice at this step of this scene offers every
     /// answer, whatever their conditions say (see [`editing_state_from`]).
     all_answers_at: Option<(String, usize)>,
@@ -715,6 +720,8 @@ impl<'a> Story<'a> {
             history_limit: DEFAULT_HISTORY_LIMIT,
             held_jumps: None,
             stops_at_own_jump: None,
+            running_step: 0,
+            left_scene_at: None,
             all_answers_at: None,
             state: StoryState {
                 scene: scene_id,
@@ -753,6 +760,8 @@ impl<'a> Story<'a> {
             history_limit: DEFAULT_HISTORY_LIMIT,
             held_jumps: None,
             stops_at_own_jump: None,
+            running_step: 0,
+            left_scene_at: None,
             all_answers_at: None,
         })
     }
@@ -774,6 +783,8 @@ impl<'a> Story<'a> {
             history_limit: self.history_limit,
             held_jumps: self.held_jumps.clone(),
             stops_at_own_jump: self.stops_at_own_jump,
+            running_step: self.running_step,
+            left_scene_at: self.left_scene_at,
             all_answers_at: self.all_answers_at.clone(),
         })
     }
@@ -1007,6 +1018,7 @@ impl<'a> Story<'a> {
                 }
             };
 
+            self.running_step = self.state.step;
             if let Some(step) = scene.steps.get(self.state.step) {
                 let index = self.state.step;
                 self.state.step += 1;
@@ -1212,6 +1224,10 @@ impl<'a> Story<'a> {
                         transition,
                         ..
                     } => {
+                        // The scene is not chosen yet: the editor's preview goes past it.
+                        if to.is_empty() {
+                            continue;
+                        }
                         let held = self.held_jumps.as_ref().is_some_and(|(scene, before)| {
                             *scene == self.state.scene && index < *before
                         });
@@ -2293,6 +2309,7 @@ impl<'a> Story<'a> {
             self.state.visual.current_line = None;
             return false;
         }
+        self.left_scene_at = Some(self.running_step);
         self.state.scene = target;
         self.state.step = 0;
         self.state.visual.enter_scene();
@@ -2444,7 +2461,7 @@ fn validate_scene_graph(project: &Project, start: &str) -> Result<(), StoryError
             .steps
             .iter()
             .flat_map(|step| match step {
-                Step::Jump { to, .. } => vec![to.as_str()],
+                Step::Jump { to, .. } if !to.is_empty() => vec![to.as_str()],
                 Step::Choice { options, .. } => options
                     .iter()
                     .filter_map(|option| match &option.then {
@@ -3331,8 +3348,11 @@ fn replay_to(
             _ => {}
         }
         if story.state.scene != scene_id {
+            // `event_step` counts in the scene the story is in now: name the
+            // step it left this scene from.
+            let left_at = story.left_scene_at.unwrap_or(event_step);
             assumed.push(format!(
-                "step {event_step} jumped to scene \"{}\"",
+                "step {left_at} jumped to scene \"{}\"",
                 story.state.scene
             ));
             break;

@@ -54,9 +54,10 @@ import { AddExpression, MorePictures, useOfferLife } from "./ExpressionTools";
 import { homeOnStage } from "./StageAnswers";
 import { choiceKey } from "./answerFit";
 import { addAnswer, answerCondition, answers, answerToNewScene, moveAnswer, removeAnswer, setAnswerCondition, setAnswerText, setDestination } from "./stageChoices";
+import { expressionLabel } from "../scene/expressionLabel";
 import { lineAt, removeStep } from "./stageLines";
 import { parseLine, retype, writeLine } from "./stageRich";
-import { sceneStoryOrder } from "../scene/storyOrder";
+import { sceneListOrder } from "../scene/sceneListOrder";
 import { sceneChangeLines } from "./sceneScrub";
 import type { Project } from "../gen/Project";
 import { inspectorOwnerLabel } from "../theme/inspector";
@@ -490,11 +491,11 @@ function CharacterPanel({ character, sceneId, stepIndex }: { character: string; 
             key={expression}
             type="button"
             aria-pressed={expression === current.expression}
-            title={expression}
+            title={expressionLabel(expression)}
             onClick={() => addFromShelf({ kind: "character", character, expression, asset }, placement)}
           >
             <AssetThumb asset={{ path: asset, kind: asset.endsWith(".anim.json") ? "animation" : "image", bytes: 0 }} lazy />
-            <span>{expression}</span>
+            <span>{expressionLabel(expression)}</span>
           </button>
         ))}
       </div>
@@ -606,6 +607,8 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
       if (id && useStage.getState().lineText === id) useStage.setState({ lineText: null });
     };
   }, [step?.id]);
+  // The keys are named only while words are being typed.
+  const typed = useStage((state) => state.textField !== null || (step !== null && state.lineText === step.id));
   if (!project || !step) return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
   const change = (next: Step) =>
     useEditor.getState().mutateProject((current) => {
@@ -656,7 +659,7 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
         </button>
       </div>
       <HintLine />
-      <p className="stage-format-hint">{t("stage.lineKeys")}</p>
+      {typed && <p className="stage-format-hint" data-testid="line-keys">{t("stage.lineKeys")}</p>}
     </section>
   );
 }
@@ -725,7 +728,7 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
   if (!project || !home) return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
   const list = answers(project, home);
   const change = (edit: (current: Project) => Project) => useEditor.getState().mutateProject(edit);
-  const order = sceneStoryOrder(project);
+  const order = sceneListOrder(project);
   const field = (index: number, name: string) => `options[${index}].${name}`;
   const setOpen = (index: number, open: boolean) =>
     setOpenConditions((current) => ({ ...current, [index]: open }));
@@ -966,7 +969,7 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
       const tiles = Object.values(project.characters).flatMap((character) =>
         Object.entries(character.expressions).map(([expression, asset]): Tile => ({
           item: { kind: "character", character: character.id, expression, asset },
-          name: `${character.display_name || character.id}, ${expression}`,
+          name: `${character.display_name || character.id}, ${expressionLabel(expression)}`,
           thumb: { path: asset, kind: asset.endsWith(".anim.json") ? "animation" : "image", bytes: 0 },
         })),
       );
@@ -1099,10 +1102,10 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
             </div>
           </div>
         ))}
-        {shown.every((group) => group.tiles.length === 0) && <p className="muted">{t("shelf.empty")}</p>}
+        {shown.every((group) => group.tiles.length === 0) && <p className="muted" data-testid="shelf-empty">{t(wanted || tab === "characters" ? "shelf.empty" : `shelf.empty.${tab}`)}</p>}
         {shelfError && <p className="error" role="alert">{shelfError}</p>}
       </div>
-      <p className="muted shelf-hint">{t("shelf.hint")}</p>
+      <p className="muted shelf-hint">{t(tab === "sound" ? "shelf.hint.sound" : "shelf.hint")}</p>
     </section>
   );
 }

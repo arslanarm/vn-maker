@@ -1186,6 +1186,45 @@ mod tests {
     }
 
     #[test]
+    fn preview_allows_a_jump_without_a_scene_but_not_to_a_deleted_one() {
+        let with_jump = |to: &str| {
+            BTreeMap::from([
+                (
+                    "project.json".to_string(),
+                    br#"{"format_version":10,"title":"T","start_scene":"s"}"#.to_vec(),
+                ),
+                (
+                    "scenes/s.json".to_string(),
+                    format!(
+                        r#"{{"id":"s","title":"S","graph_pos":{{"x":0.0,"y":0.0}},"steps":[
+                            {{"type":"jump","id":"j","to":"{to}"}},
+                            {{"type":"line","id":"l","text":"After"}}
+                        ],"exit":{{"type":"end"}}}}"#
+                    )
+                    .into_bytes(),
+                ),
+            ])
+        };
+        let issues = match pack(&with_jump("")).unwrap_err() {
+            BundleError::Invalid { issues } => issues,
+            other => panic!("expected validation error, got {other:?}"),
+        };
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].reason.as_deref(), Some("unset_target"));
+        assert!(pack_preview(&with_jump("gone")).is_err());
+        assert!(pack_preview(&with_jump("")).is_ok());
+
+        let project = crate::Project::from_files(
+            with_jump("")
+                .into_iter()
+                .map(|(path, bytes)| (path, String::from_utf8(bytes).unwrap())),
+        )
+        .unwrap();
+        let mut story = crate::Story::new(&project).unwrap();
+        assert!(matches!(story.advance(), crate::Event::Line { .. }));
+    }
+
+    #[test]
     fn preview_allows_a_set_step_without_a_variable_but_not_a_deleted_one() {
         let with_set = |variable: &str| {
             BTreeMap::from([

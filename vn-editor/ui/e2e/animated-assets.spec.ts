@@ -37,8 +37,8 @@ test("imports a PNG frame sequence, animates the thumbnail and sets talk", async
   await selectStepByText(page, "BACKGROUND");
   await panel(page).getByRole("button", { name: "Choose Background image" }).click();
   const picker = page.getByRole("dialog", { name: "Choose image" });
-  await expect(picker.getByRole("option", { name: /talk_seq\.anim\.json/ })).toBeVisible();
-  await expect(picker.getByRole("option", { name: /frame1\.png/ })).toHaveCount(0);
+  await expect(picker.getByRole("option", { name: /talk_seq/ })).toBeVisible();
+  await expect(picker.getByRole("option", { name: /frame1/ })).toHaveCount(0);
   await picker.getByLabel("Close").click();
 
   // Animated thumbnail cycles frames (not a single static image).

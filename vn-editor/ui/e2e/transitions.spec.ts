@@ -21,7 +21,7 @@ test("scene transition picker drives graph badge, lock and shared fields", async
   await expect(exit.getByLabel("Scale from", { exact: true })).toBeVisible();
   await kind.selectOption("slide");
   await exit.getByLabel("Direction", { exact: true }).selectOption("left");
-  await exit.getByLabel("Transition duration (ms)").fill("400");
+  await exit.getByLabel("How long it takes, ms").fill("400");
   await exit.getByLabel("Skippable (click skips)").uncheck();
 
   await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
@@ -52,7 +52,7 @@ test("insert transition inherits core theme resolve (show none -> none placehold
   await addStep(page, "insert_show");
   const editor = page.locator('[data-testid="stage-inspector"] .insert-transition').first();
   await editor.getByLabel("Transition kind").selectOption("fade");
-  await expect(editor.getByLabel("Transition duration (ms)")).toHaveAttribute("placeholder", "0");
+  await expect(editor.getByLabel("How long it takes, ms")).toHaveAttribute("placeholder", "0");
   await expect(editor.getByTestId("transition-inherited")).toContainText(/None/i);
 
   // Field-wise inheritance: explicit duration works without kind; resetting
@@ -66,13 +66,13 @@ test("insert transition inherits core theme resolve (show none -> none placehold
       return steps.find((step) => step.type === "insert_show")?.transition ?? null;
     });
   await editor.getByLabel("Transition kind").selectOption("");
-  await editor.getByLabel("Transition duration (ms)").fill("800");
+  await editor.getByLabel("How long it takes, ms").fill("800");
   await expect.poll(transitionOf).toEqual({ duration_ms: 800 });
   await editor.getByLabel("Transition kind").selectOption("fade");
   await expect.poll(transitionOf).toEqual({ kind: "fade", duration_ms: 800 });
   await editor.getByLabel("Transition kind").selectOption("");
   await expect.poll(transitionOf).toEqual({ duration_ms: 800 });
-  await editor.getByLabel("Transition duration (ms)").fill("");
+  await editor.getByLabel("How long it takes, ms").fill("");
   await expect.poll(transitionOf).toBeNull();
 });
 

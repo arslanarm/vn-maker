@@ -112,9 +112,9 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   all = await searchAllSettings(page, "quick_bar.mode");
   await expect(all.getByTestId("all-setting-quick_bar.mode").getByRole("radio", { name: "Side menu" })).toHaveAttribute("aria-checked", "true");
   all = await searchAllSettings(page, "extras.divider.image");
-  await expect(all.getByTestId("all-setting-extras.divider.image")).toContainText("theme_panel.png");
+  await expect(all.getByTestId("all-setting-extras.divider.image")).toContainText("theme_panel");
   all = await searchAllSettings(page, "quick_bar.drawer.frame.image");
-  await expect(all.getByTestId("all-setting-quick_bar.drawer.frame.image")).toContainText("theme_panel.png");
+  await expect(all.getByTestId("all-setting-quick_bar.drawer.frame.image")).toContainText("theme_panel");
   await page.getByTestId("strip-card-title").click();
   await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { setVisualSelectedId(id: string): void } } }).__VN_EDITOR_STORE__.getState().setVisualSelectedId("title.decoration.0"));
   await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "title.decoration.0");

@@ -7,7 +7,7 @@ const TEXT = {
   en: { open: "Open demo project", screens: "Screens", styles: "Styles", saveDialog: "Save my style…", kept: "is in My styles", newer: "newer",
     deleteQuestion: "Delete \"Night Shift\" from My styles?", trying: "Trying on style “Night Shift”" },
   ru: { open: "Открыть демо-проект", screens: "Экраны", styles: "Стили", saveDialog: "Сохранить мой стиль…", kept: "в «Моих стилях»", newer: "нов",
-    deleteQuestion: "Удалить «Night Shift» из «Моих стилей»?", trying: "Примеряем стиль «Night Shift»" },
+    deleteQuestion: "Удалить «Night Shift» из «Моих стилей»?", trying: "Примерка стиля «Night Shift»" },
 } as const;
 
 async function openGallery(page: Page, locale: "en" | "ru") {

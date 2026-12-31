@@ -1349,6 +1349,12 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
     ),
     IssueCodeSpec::reason(
         IssueKind::DeadEnd,
+        "dead_end.unset_target",
+        "unset_target",
+        FixTargetKind::StoryField,
+    ),
+    IssueCodeSpec::reason(
+        IssueKind::DeadEnd,
         "dead_end.steps_after_jump",
         "steps_after_jump",
         FixTargetKind::StoryScene,

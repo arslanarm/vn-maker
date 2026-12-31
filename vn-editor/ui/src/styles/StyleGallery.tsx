@@ -32,6 +32,7 @@ import {
   uniqueStylePresetId,
   styleMissingAssetsFromIssues,
   styleOrigin,
+  wearsDefaultLook,
   type StyleMetadata,
   type StyleOrigin,
 } from "./style";
@@ -213,20 +214,24 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
     [snapshotTheme, theme, allPresets],
   );
   /** The built-in style the look comes from, when it wears none as it is. */
-  const [found, setFound] = useState<{ theme: Theme | null; origin: StyleOrigin | null } | null>(null);
+  const [found, setFound] = useState<{ theme: Theme | null; origin: StyleOrigin | null; plain: boolean } | null>(null);
+  // A style of the artist's own can be an earlier version of a built-in one.
+  const wearsBuiltIn = appliedPreset !== null && bundled.some((item) => item.id === appliedPreset.id && item === appliedPreset);
   useEffect(() => {
-    if (appliedPreset || !snapshotTheme) return;
+    if (wearsBuiltIn) return;
     let cancelled = false;
-    void styleOrigin(snapshotTheme)
-      .catch(() => null)
-      .then((origin) => {
-        if (!cancelled) setFound({ theme: snapshotTheme, origin });
+    void Promise.all([
+      snapshotTheme ? styleOrigin(snapshotTheme).catch(() => null) : null,
+      wearsDefaultLook(snapshotTheme).catch(() => false),
+    ])
+      .then(([origin, plain]) => {
+        if (!cancelled) setFound({ theme: snapshotTheme, origin, plain });
       });
     return () => {
       cancelled = true;
     };
-  }, [appliedPreset, snapshotTheme]);
-  const origin = !appliedPreset && found?.theme === snapshotTheme ? (found?.origin ?? null) : null;
+  }, [wearsBuiltIn, snapshotTheme]);
+  const origin = !wearsBuiltIn && found?.theme === snapshotTheme ? (found?.origin ?? null) : null;
   const builtInName = (id: string) => {
     const preset = bundled.find((item) => item.id === id);
     return preset ? presetDisplayName(preset, true) : id;
@@ -235,7 +240,11 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
     ? t("visual.styleActive", { name: presetDisplayName(appliedPreset, bundled.some((item) => item.id === appliedPreset.id)) })
     : origin
       ? originLabel(origin, builtInName(origin.id))
-      : t("visual.styleCustom");
+      : found?.theme !== snapshotTheme
+        ? ""
+        : found.plain
+          ? t("visual.styleActive", { name: t("visual.styleDefault") })
+          : t("visual.styleCustom");
 
   const usedStyleIds = new Set<string>([
     ...BUNDLED_STYLE_IDS,
@@ -488,9 +497,12 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
             {appliedLabel}
           </span>
           {origin?.update && (
+            <span className="style-new-version-line">
+            <span className="muted" data-testid="style-new-version-out">{t("visual.styleNewVersionOut", { name: builtInName(origin.id) })}</span>
             <button type="button" className="small style-new-version" data-testid="style-new-version" onClick={() => void takeNewVersion()}>
               {t("visual.styleNewVersion")}
             </button>
+            </span>
           )}
         </div>
         <div className="row">

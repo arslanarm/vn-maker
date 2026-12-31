@@ -17,11 +17,11 @@ test("asset picker searches, previews and imports a background", async ({ page }
   await page.getByTestId("stage-inspector").getByRole("button", { name: "Choose Background image" }).click();
   const dialog = page.getByRole("dialog", { name: "Choose image" });
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel("Search assets").fill("bg_rooftop");
-  await expect(dialog.getByRole("option", { name: /bg_rooftop\.png/ })).toBeVisible();
-  await dialog.getByRole("option", { name: /bg_rooftop\.png/ }).dblclick();
+  await dialog.getByLabel("Search files").fill("bg_rooftop");
+  await expect(dialog.getByRole("option", { name: /bg_rooftop/ })).toBeVisible();
+  await dialog.getByRole("option", { name: /bg_rooftop/ }).dblclick();
   await expect(dialog).toBeHidden();
-  await expect(page.getByTestId("stage-inspector").locator('[data-issue-field="asset"]')).toContainText("bg_rooftop.png");
+  await expect(page.getByTestId("stage-inspector").locator('[data-issue-field="asset"]')).toContainText("bg_rooftop");
   await expect(page.getByTestId("stage-inspector").locator('[data-issue-field="asset"] img')).toBeVisible();
 
   await page.getByTestId("stage-inspector").getByRole("button", { name: "Choose Background image" }).click();
@@ -32,9 +32,9 @@ test("asset picker searches, previews and imports a background", async ({ page }
     mimeType: "image/png",
     buffer: PNG,
   });
-  await expect(dialog.getByRole("option", { name: "picked.png" })).toBeVisible();
+  await expect(dialog.getByRole("option", { name: "picked" })).toBeVisible();
   await dialog.locator(".asset-modal-preview").getByRole("button", { name: "Close" }).click();
-  await expect(page.getByTestId("stage-inspector").locator('[data-issue-field="asset"]')).toContainText("picked.png");
+  await expect(page.getByTestId("stage-inspector").locator('[data-issue-field="asset"]')).toContainText("picked");
 });
 
 test("show step expression picker shows and changes thumbnails", async ({ page }) => {
@@ -73,7 +73,7 @@ test("successive imports keep earlier mock thumbnails valid", async ({ page }) =
     const chooser = page.waitForEvent("filechooser");
     await dialog.getByRole("button", { name: "Import…" }).click();
     await (await chooser).setFiles({ name, mimeType: "image/png", buffer: PNG });
-    await expect(dialog.getByRole("option", { name })).toBeVisible();
+    await expect(dialog.getByRole("option", { name: name.replace(".png", "") })).toBeVisible();
     await dialog.locator(".asset-modal-preview").getByRole("button", { name: "Close" }).click();
   }
 
@@ -83,7 +83,7 @@ test("successive imports keep earlier mock thumbnails valid", async ({ page }) =
     await expect
       .poll(async () =>
         dialog
-          .getByRole("option", { name })
+          .getByRole("option", { name: name.replace(".png", "") })
           .locator("img")
           .evaluate((image: HTMLImageElement) => image.naturalWidth),
       )
