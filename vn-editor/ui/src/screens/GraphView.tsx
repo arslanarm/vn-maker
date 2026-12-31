@@ -686,14 +686,25 @@ function GraphCanvas({
   // The names' real sizes: they are placed clear of each other by them.
   const [labelSizes, setLabelSizes] = useState<Record<string, { w: number; h: number }>>({});
   const [hovered, setHovered] = useState<string | null>(null);
+  const knownSizes = useRef(labelSizes);
   const measureLabels = useCallback(() => {
-    const next: Record<string, { w: number; h: number }> = {};
+    const known = knownSizes.current;
+    const next = { ...known };
+    let changed = false;
     wrapperRef.current?.querySelectorAll<HTMLElement>("[data-edge-label]").forEach((label) => {
+      const id = label.dataset.edgeLabel!;
+      const [w, h] = [label.offsetWidth, label.offsetHeight];
       // Shown whole under the pointer, or hidden on a small map: as it was.
-      if (label.offsetWidth && !label.classList.contains("lit")) next[label.dataset.edgeLabel!] = { w: label.offsetWidth, h: label.offsetHeight };
+      if (!w || label.classList.contains("lit") || (known[id]?.w === w && known[id]?.h === h)) return;
+      next[id] = { w, h };
+      changed = true;
     });
-    setLabelSizes((current) =>
-      Object.entries(next).every(([id, size]) => current[id]?.w === size.w && current[id]?.h === size.h) ? current : { ...current, ...next });
+    // This runs after every redraw, so the state is set only for a new size. Setting it to what it
+    // was asks for one more redraw while a card's change is waiting, and that one for the next:
+    // React stops at fifty by taking the whole editor down (#3m3263gh).
+    if (!changed) return;
+    knownSizes.current = next;
+    setLabelSizes(next);
   }, []);
   useLayoutEffect(measureLabels);
   useEffect(() => {
