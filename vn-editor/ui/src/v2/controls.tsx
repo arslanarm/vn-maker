@@ -1,5 +1,6 @@
 import { useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { getLocale } from "../i18n";
+import { useCommitOnSave } from "../commitOnSave";
 import "./tokens.css";
 
 export type Hint = { title: string; text: string; range?: string };
@@ -107,6 +108,7 @@ export function NumberField({ value, min, max, step = 1, onChange, label, classN
   const [draft, setDraft] = useState<string | null>(null);
   const cancelled = useRef(false);
   const commit = (raw: string) => { onChange(clamp(parsed(raw, value), min, max)); setDraft(null); };
+  useCommitOnSave(() => { if (draft !== null) commit(draft); });
   return (
     <input
       className={className}
@@ -156,6 +158,7 @@ export function DraggableNumber({ value, min, max, step = 1, onChange, label, un
   const cancelled = useRef(false);
   const set = (n: number) => onChange(clamp(Math.round(n / step) * step, min, max));
   const commit = (raw: string) => { set(parsed(raw, value)); setDraft(null); };
+  useCommitOnSave(() => { if (draft !== null) commit(draft); });
   return (
     <span className="v2-field-unit">
       <input className="v2-field v2-number" type="number" aria-label={label} min={min} max={max} step={step} value={draft ?? String(value)}

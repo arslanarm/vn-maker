@@ -159,6 +159,7 @@ keep working.
 | **Esc** in the strip of moments | Lets go of the selected thing, as on the stage. |
 | **F6** / **Shift+F6** | Moves to the next or previous part of the window: the stage, the strip of moments, the panel and the top bar (in that order). |
 | **Page Up** / **Page Down** | The previous or the next moment. |
+| **Ctrl+S** (**Cmd+S** on a Mac) | Saves the project from anywhere, also while you type. What you have just typed is saved too, and the cursor stays where it was. |
 
 - A **blue** outline means the change belongs to this moment and lasts until
   something changes it again. Earlier moments keep their look.
