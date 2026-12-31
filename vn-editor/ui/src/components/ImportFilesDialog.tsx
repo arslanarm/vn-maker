@@ -183,8 +183,9 @@ export function ImportFilesDialog({ dropped, onImported, onClose }: {
               ) : (
                 <button type="button" onClick={() => void pick("licence")}>{t("assets.chooseFiles")}</button>
               )}
-              <span className="muted">
-                {given.length > 0 ? given.join(", ") : found.length > 0 ? `${found.join(", ")} (${t("addFont.found")})` : t("assets.noFilesChosen")}
+              {/* The browser's own field says itself that nothing is chosen. */}
+              <span className="v2-import-given">
+                {given.length > 0 ? given.join(", ") : found.length > 0 ? `${found.join(", ")} (${t("addFont.found")})` : browser ? "" : t("assets.noFilesChosen")}
               </span>
             </span>
             {licenceError && <small role="alert" className="error-text">{licenceError}</small>}
@@ -193,8 +194,11 @@ export function ImportFilesDialog({ dropped, onImported, onClose }: {
         <ErrorNotice error={error} />
         {report && (
           <div className="notice" role="status">
-            <span data-testid="import-summary">{tp("assets.addedFiles", report.imported.length)}</span>
-            {report.licences ? `; ${t("assets.licences", { count: report.licences })}` : ""}
+            <span>
+              {/* A licence the editor wrote beside its font is counted by itself. */}
+              <span data-testid="import-summary">{tp("assets.addedFiles", report.imported.filter((path) => fileKind({ name: path }) !== "licence").length)}</span>
+              {report.licences ? `; ${t("assets.licences", { count: report.licences })}` : ""}
+            </span>
             {report.errors.length > 0 && (
               <ul>
                 {report.errors.map((item, index) => {

@@ -464,8 +464,9 @@ fi
 # The asset authors page (`asset_credits_screen_version`): needed only when the
 # theme turns it on and some file has a credit it lists. A copy of the demo
 # with per-file credits: an older template refuses it in plain words, the
-# built one packs asset_credits.json; with only CC0 credits the older
-# template still exports and the bundle has no such file.
+# built one packs asset_credits.json, which also names the theme's own font by its
+# licence file (#9efjegsa); with only CC0 credits and no font of its own the
+# older template still exports and the bundle has no such file.
 if [ -n "$OLD_TARGET" ]; then
     echo "==> asset authors page with a $OLD_TARGET template from before asset_credits_screen_version"
     AC_DIR="$OUT/asset-credits"
@@ -511,15 +512,19 @@ assert has == want, f"asset_credits.json in game.vnb: {has}, expected {want}"
 if want:
     text = zipfile.ZipFile(io.BytesIO(bundle)).read("asset_credits.json").decode("utf-8")
     assert '"author": "Jane Doe"' in text and '"licence": "cc_by"' in text, text
+    assert "Red Hat" in text and '"licence": "ofl"' in text, text
     assert "assets/" not in text, "asset_credits.json must not carry paths"
 print(f"game.vnb asset_credits.json present={has}: ok")
 PYEOF
     }
     NEW_GAME=$(find "$AC_DIR/out-new" -maxdepth 1 \( -name "*-$OLD_TARGET.zip" -o -name "*-$OLD_TARGET.tar.gz" \) | head -n 1)
     check_asset_credits "$NEW_GAME" yes
-    "$PY" - "$AC_DIR/project/project.json" <<'PYEOF'
+    "$PY" - "$AC_DIR/project/project.json" "$AC_DIR/project/theme.json" <<'PYEOF'
 import json, sys
 path = sys.argv[1]
+theme = json.load(open(sys.argv[2], encoding="utf-8"))
+del theme["fonts"]
+json.dump(theme, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 data = json.load(open(path, encoding="utf-8"))
 data["assets"]["assets/images/bg_rooftop.png"]["licence"] = "cc0"
 json.dump(data, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
