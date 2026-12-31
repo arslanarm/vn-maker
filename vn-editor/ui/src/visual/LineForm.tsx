@@ -39,6 +39,11 @@ export function LineForm({
   const asTextState = useStage((state) => state.lineText === step.id);
   const reason = useStage((state) => state.lineTextReason);
   const caret = useStage((state) => state.lineTextCaret);
+  const speakerLit = useStage((state) => variant === "panel" && state.speakerOf === step.id);
+  const speakerField = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (speakerLit) speakerField.current?.scrollIntoView({ block: "nearest" });
+  }, [speakerLit]);
   const change = (next: LineStepData) => onChange(next as Step);
   const doc = parseLine(step.text);
   const write = (text: string) => change({ ...step, text });
@@ -58,8 +63,9 @@ export function LineForm({
   return (
     <div className="stage-line-form" style={{ display: "contents" }}>
       {presentation !== "caption" && (
-        <ControlRow label={t("stage.speaker")} scope="here">
+        <ControlRow label={t("stage.speaker")} scope="here" lit={speakerLit}>
           <select
+            ref={speakerField}
             className="v2-field"
             aria-label={t("stage.speaker")}
             value={step.speaker ?? ""}

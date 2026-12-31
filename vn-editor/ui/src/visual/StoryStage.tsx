@@ -34,7 +34,8 @@ import { keepHeld, StageTyping, type LineFallback } from "./StageTyping";
 import { typeAhead } from "./typeAhead";
 import { keepsTyping, STAGE_LEAVE_EVENT, startsElsewhere, waitPlace, type TypingAt } from "./stageLeave";
 import { askAction } from "./stageAsk";
-import { answerHits, answerId, cycleHit, hitsAt, outlineRect, reachOf, remapLineSelection, storyTarget, type Reach } from "./storyElements";
+import { drawnLine, stackAt, type DrawnLine } from "./drawnLine";
+import { answerHits, answerId, cycleHit, outlineRect, reachOf, remapLineSelection, storyTarget, type Reach } from "./storyElements";
 import { stageTab } from "./keyboardRegions";
 import { EverySceneNote, StageNote } from "./StageNote";
 import { planFileDrop, type DraggedFile } from "./fileDrop";
@@ -166,6 +167,10 @@ export function StoryStage({
   }, []);
   const [registry, setRegistry] = useState<VisualElementInfo[]>([]);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [overWords, setOverWords] = useState(false);
+  /** Where the words and the name are in the dialogue box; null: not known. */
+  const [line, setLine] = useState<DrawnLine | null>(null);
+  const speakerOf = useStage((state) => state.speakerOf);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [ghost, setGhost] = useState<string | null>(null);
   /** Files dragged over the stage from the computer, with Shift held or not. */
@@ -396,6 +401,30 @@ export function StoryStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typeAsk, hits, mode, sceneId, stepIndex, snapshot]);
 
+  // Where the player drew the words. Asked while nothing is typed: the answer
+  // to this also shows the player's own letters.
+  const wordsStep = hits.some((hit) => storyTarget(hit)?.kind === "text") ? shownLineStep() : null;
+  const isTyping = typing !== null;
+  useEffect(() => {
+    if (mode !== "live" || !wordsStep) {
+      setLine(null);
+      return;
+    }
+    if (isTyping) return;
+    let cancelled = false;
+    void useStage.getState().client?.text(false).then((metrics) => {
+      const box = overlay.current?.getBoundingClientRect();
+      if (!cancelled && box) setLine(drawnLine(wordsStep, metrics, stageFrame({ width: box.width, height: box.height }, useEditor.getState().snapshot?.theme)));
+    });
+    return () => { cancelled = true; };
+  }, [hits, wordsStep, mode, isTyping]);
+
+  // The highlighted speaker goes with its line, and once words are typed.
+  const lineSelected = selectedId !== null && storyTarget({ id: selectedId, source: "scene" })?.kind === "text";
+  useEffect(() => {
+    if (speakerOf !== null && (!lineSelected || isTyping || speakerOf !== wordsStep)) useStage.setState({ speakerOf: null });
+  }, [speakerOf, lineSelected, isTyping, wordsStep]);
+
   // Until the field is there, the artist may begin something else: then the
   // stage gives up and never takes the focus back (#9rn8byth).
   const waiting = typeNew !== null || typeAsk !== null || typing !== null || awaitingField;
@@ -534,10 +563,11 @@ export function StoryStage({
     const corner = (event.target as HTMLElement).dataset.corner as Corner | undefined;
     // A thing just let go lies where it was left, whatever its last frame says.
     const left = draftRef.current;
-    const stack = hitsAt(
+    const { stack: under } = stackAt(
       left ? selectable.map((hit) => (hit.id === left.id ? { ...hit, rect: draftBox(left), visible_rect: undefined } : hit)) : selectable,
-      point.x, point.y,
-    ).map((hit) => selectable.find((item) => item.id === hit.id) ?? hit);
+      line, point.x, point.y,
+    );
+    const stack = under.map((hit) => selectable.find((item) => item.id === hit.id) ?? hit);
     // What is selected moves even when something lies over it.
     const target = (corner || stack.some((hit) => hit.id === selectedId)) && selected ? selected : stack[0];
     const kind = target && storyTarget(target)?.kind;
@@ -564,7 +594,9 @@ export function StoryStage({
         return;
       }
       const point = paused ? null : pointOf(event);
-      setHoveredId(point ? hitsAt(selectable, point.x, point.y)[0]?.id ?? null : null);
+      const under = point ? stackAt(selectable, line, point.x, point.y) : null;
+      setHoveredId(under?.stack[0]?.id ?? null);
+      setOverWords(under?.part === "words");
       return;
     }
     const dx = event.clientX - current.clientX;
@@ -673,14 +705,19 @@ export function StoryStage({
     const last = lastClick.current;
     const same = last !== null && Math.hypot((point.x - last.x) * stage.w, (point.y - last.y) * stage.h) <= SAME_PLACE_PX;
     lastClick.current = point;
-    const stack = hitsAt(selectable, point.x, point.y);
+    const { stack, part } = stackAt(selectable, line, point.x, point.y);
     // While typing, the line's own clicks place the cursor (Esc first to reach
     // what lies under it).
-    if (typing && stack[0] && storyTarget(stack[0])?.kind === "text") return;
+    if (typing && part === "words") return;
     const next = cycleHit(stack, selectedId, same);
     select(next?.id ?? null);
     // A click on the words puts the cursor there; on an answer, types it.
     const kind = next && storyTarget(next);
+    // On the name: who says the line shows in the panel. No key goes there,
+    // or a stray letter would change the speaker.
+    const named = kind?.kind === "text" && part === "name" ? shownLineStep() : null;
+    useStage.setState({ speakerOf: named });
+    if (named) return;
     if (kind?.kind === "text" && !same) editLine({ x: event.clientX, y: event.clientY });
     else if (kind?.kind === "answer" && !same) typeAnswer(kind.index);
   }
@@ -791,6 +828,13 @@ export function StoryStage({
       return;
     }
     const kind = selected && storyTarget(selected);
+    // The name was clicked, or the thing is the same in every scene: keys
+    // pressed by habit change nothing and open nothing. Tab goes to the panel.
+    const quiet = selected && (reachOf(selected) === "all" || (kind?.kind === "text" && speakerOf !== null && speakerOf === shownLineStep()));
+    if (quiet && ["Enter", "Delete", "Backspace"].includes(event.key)) {
+      event.preventDefault();
+      return;
+    }
     if ((event.key === "Delete" || event.key === "Backspace") && kind && (kind.kind === "text" || kind.kind === "answer")) {
       event.preventDefault();
       removeSelected(kind);
@@ -802,7 +846,7 @@ export function StoryStage({
         editLine();
       } else if (kind?.kind === "answer") {
         typeAnswer(kind.index);
-      } else document.querySelector<HTMLElement>(":is([data-testid=stage-inspector], .stage-theme) :is(input, button:not([data-testid=stage-back]))")?.focus();
+      } else document.querySelector<HTMLElement>("[data-testid=stage-inspector] :is(input, button:not([data-testid=stage-back]))")?.focus();
       return;
     }
     const target = selected && storyTarget(selected);
@@ -1052,7 +1096,7 @@ export function StoryStage({
   return (
     <div
       ref={overlay}
-      className={`stage-overlay${draft ? " dragging" : ""}${paused ? " paused" : ""}`}
+      className={`stage-overlay${draft ? " dragging" : ""}${paused ? " paused" : ""}${overWords && hovered ? " over-words" : ""}`}
       role="group"
       tabIndex={0}
       aria-label={t("stage.label")}
@@ -1061,6 +1105,7 @@ export function StoryStage({
       data-stage-mode={mode}
       data-stage-frames={paused ? "waiting" : "ready"}
       data-stage-items={selectable.length}
+      data-line={line?.step}
       data-pictures={hits.some((hit) => storyTarget(hit)?.kind === "sprite" && !hit.visible_rect) ? "loading" : "ready"}
       onPointerDownCapture={() => { pressTaken.current = !paused; }}
       onPointerDown={onPointerDown}

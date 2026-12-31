@@ -53,20 +53,22 @@ export function ResetIcon() {
   return <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" style={{ width: 13, height: 13, display: "block", flex: "none" }}><path d="M3 8a5 5 0 1 0 1.7-3.8M3 2v3h3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
-export function ControlRow({ label, small, changed = false, scope, onReset, resetLabel, children, hint, onHint, twoLine }: {
+export function ControlRow({ label, small, changed = false, scope, onReset, resetLabel, children, hint, onHint, twoLine, lit = false }: {
   label: ReactNode; small?: ReactNode; changed?: boolean; scope?: Scope; onReset?: () => void; resetLabel?: string;
   children: ReactNode; hint?: Hint; onHint?: (hint: Hint | null) => void; twoLine?: boolean;
+  /** Pointed out from the stage, with no focus in it. */
+  lit?: boolean;
 }) {
   const id = useId();
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
-  const active = hover || focus;
+  const active = hover || focus || lit;
   const text = v2Text();
   const hotScope = scope ?? "here";
   const notify = (h: Hint | null) => { if (onHint) onHint(h); };
   return (
     <div
-      className={`v2-row${twoLine || small ? " v2-two" : ""}${active ? ` v2-hot v2-${hotScope}` : ""}`}
+      className={`v2-row${twoLine || small ? " v2-two" : ""}${active ? ` v2-hot v2-${hotScope}` : ""}${lit ? " v2-lit" : ""}`}
       onPointerEnter={() => { setHover(true); if (hint) { setPointerHint(hint); notify(hint); } }}
       onPointerLeave={() => { setHover(false); setPointerHint(null); }}
       onFocusCapture={() => { setFocus(true); if (hint) { setFocusHint(id, hint); notify(hint); } }}

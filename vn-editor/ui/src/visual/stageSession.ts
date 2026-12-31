@@ -92,6 +92,8 @@ interface StageSession {
   /** Where the panel's text box puts the cursor (in the source), when the line
    * moved there while it was being typed; null: at the start (QA C1). */
   lineTextCaret: number | null;
+  /** The line whose name was clicked: the panel highlights who says it. */
+  speakerOf: string | null;
   /** A line just added (step id): the stage selects it and starts typing
    * there once the player shows it (QA F11). */
   typeNew: string | null;
@@ -141,6 +143,7 @@ export const useStage = create<StageSession>(() => ({
   lineText: null,
   lineTextReason: null,
   lineTextCaret: null,
+  speakerOf: null,
   typeNew: null,
   typeAsk: null,
   effect: null,
