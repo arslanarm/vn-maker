@@ -476,7 +476,10 @@ mod tests {
         );
         assert_eq!(
             (&*en.hints.settings, &*ru.hints.settings),
-            ("Esc or right-click to go back", "Esc или правый клик — назад")
+            (
+                "Esc or right-click to go back",
+                "Esc или правый клик — назад"
+            )
         );
         assert_eq!(en.hints.choice, "↑ ↓ to pick an answer, Enter to confirm");
         assert_eq!(ru.hints.choice, "↑ ↓ — выбрать ответ, Enter — подтвердить");
