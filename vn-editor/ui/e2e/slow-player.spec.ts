@@ -306,8 +306,9 @@ test("a character is dragged and nudged from the moment another player takes the
   await expect(stage).toHaveAttribute("data-stage-mode", "live");
   const x = await placed();
   await expect.poll(async () => {
-    const sprite = (await page.frameLocator('[data-testid="preview-frame"]').locator('[data-sprite="anna"]').boundingBox())!;
+    const sprite = await page.frameLocator('[data-testid="preview-frame"]').locator('[data-sprite="anna"]').boundingBox();
     const area = (await stage.boundingBox())!;
-    return Math.abs(sprite.x + sprite.width / 2 - area.x - x * area.width);
+    // Not drawn yet: asked again.
+    return sprite ? Math.abs(sprite.x + sprite.width / 2 - area.x - x * area.width) : Number.NaN;
   }).toBeLessThan(1.5);
 });

@@ -1,10 +1,11 @@
 import { expect, test, type FrameLocator, type Page } from "@playwright/test";
+import { lastPlayerShown } from "./player-ready";
 import { addStep, panel } from "./v2";
 
 /** The player on the stage, once it has the last edit. Looked up anew each
  * time: an edit can bring a new page, which takes the place of the one before. */
 async function shownPlayer(page: Page): Promise<FrameLocator> {
-  await expect(page.getByTestId("preview-frame")).toHaveAttribute("data-still-settled", "1");
+  await lastPlayerShown(page);
   return page.frameLocator('iframe[data-testid="preview-frame"]');
 }
 
@@ -163,7 +164,7 @@ test("view nav arrow switches view, hint/show-all work, once hides, «Around Ann
   await page.getByTestId("hotspot-tool-player").click();
   // The player has the "Once" edit before the zone is clicked: a later still
   // would draw the zone again (#3wk99z9q).
-  await expect(page.getByTestId("preview-frame")).toHaveAttribute("data-still-settled", "1");
+  await lastPlayerShown(page);
   const layer = frame.locator("#still-hotspots");
   await frame.locator("body").dispatchEvent("keydown", { code: "Space", key: " " });
   await expect(layer).toHaveClass(/show-all/);
@@ -192,7 +193,7 @@ test("view nav arrow switches view, hint/show-all work, once hides, «Around Ann
   await view1.getByLabel("Navigation links Right").selectOption("view_2");
   await expect(panel(page).getByTestId("nav-preview-0")).toContainText("→ view_2");
   // A later still would draw the first view again, over the click.
-  await expect(page.getByTestId("preview-frame")).toHaveAttribute("data-still-settled", "1");
+  await lastPlayerShown(page);
   await expect(frame.locator('.still-nav-arrow[data-nav="right"]')).toBeVisible();
   await frame.locator('.still-nav-arrow[data-nav="right"]').click();
   await expect(frame.locator('.still-nav-arrow[data-nav="right"]')).toHaveCount(0);

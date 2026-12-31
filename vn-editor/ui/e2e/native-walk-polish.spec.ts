@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { lastPlayerShown } from "./player-ready";
 
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };
 const TEXT = {
@@ -239,6 +240,8 @@ for (const lang of ["en", "ru"] as const) {
     await expect.poll(async () => (await boxOf(background)).width / (await boxOf(stage(page))).width).toBeGreaterThan(1.9);
     await dropFiles(page, [{ name: "kai_wave.png", bytes: FIGURE }], 0.7);
     await expect.poll(async () => (await shows(page)).length).toBe(1);
+    // A new picture needs a new page: the stage names Kai once that has come.
+    await lastPlayerShown(page);
     const item = page.locator('[data-stage-item="game.sprite.kai_wave"]');
     await expect(item).toBeAttached();
     await expect.poll(async () => {
