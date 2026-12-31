@@ -18532,6 +18532,38 @@ mod tests {
     /// #chg7frkn: the editing frame lays out every answer with the game's own
     /// geometry; without the flag a still is what the player sees.
     #[test]
+    fn a_still_at_a_choice_knows_the_line_it_answers() {
+        let project: vn_core::Project = serde_json::from_value(serde_json::json!({
+            "meta": {"format_version": 8, "title": "P", "start_scene": "s"},
+            "characters": {},
+            "scenes": {"s": {"id": "s", "title": "S", "graph_pos": {"x": 0.0, "y": 0.0},
+                "steps": [
+                    {"type": "choice", "id": "first", "options": [{"label": "A", "then": "continue"}]},
+                    {"type": "line", "id": "q", "text": "Where to?"},
+                    {"type": "choice", "id": "second", "options": [{"label": "B", "then": "continue"}]},
+                    {"type": "line", "id": "end", "text": "And now?"}],
+                "exit": {"type": "choice", "options": [
+                    {"text": "Again", "target": "s"}, {"text": "Stop", "target": "s"}]}}}
+        }))
+        .unwrap();
+        let scene = project.scene("s").unwrap();
+        let asked = |index: usize| {
+            let transitions = vn_core::theme::Transitions::default();
+            let view = StillView::default();
+            let (story, _) = settled_story_at(&project, scene, index, view, &transitions).unwrap();
+            let shown = crate::stage::ShownChoice {
+                options: vec![0],
+                hidden: vec![],
+                exit: index >= scene.steps.len(),
+            };
+            asked_line(&story, &shown).map(|line| line.key.id)
+        };
+        assert_eq!(asked(0), None, "nothing is said before it");
+        assert_eq!(asked(2).as_deref(), Some("q"));
+        assert_eq!(asked(4).as_deref(), Some("end"), "the scene's own choice");
+    }
+
+    #[test]
     fn a_hidden_answer_keeps_its_place_only_on_the_editing_frame() {
         let choice = |id: &str| {
             serde_json::json!({"type": "choice", "id": id, "options": [

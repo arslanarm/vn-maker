@@ -945,11 +945,15 @@ impl<'a> Story<'a> {
     /// and the backlog, so a save made at a choice has it, however old.
     pub fn question_line(&self) -> Option<BacklogLine> {
         let pending = self.state.pending.as_ref()?;
-        self.question_line_at(&pending.scene, pending.step)
+        let line = self.question_line_at(&pending.scene, pending.step)?;
+        // Not read when the story came into the scene past it.
+        let last = self.state.backlog.last()?;
+        (last.key == line.key && !is_nested(&last.key)).then_some(line)
     }
 
     /// [`Story::question_line`] of the choice at `step` of `scene_id` (`None`:
-    /// the choice the scene ends with), for stills, which have no pending one.
+    /// the choice the scene ends with), for stills: they have no pending choice
+    /// and no lines read, so the line before the choice counts as read.
     pub fn question_line_at(&self, scene_id: &str, step: Option<usize>) -> Option<BacklogLine> {
         let scene = self.project.scene(scene_id)?;
         let before = scene.steps.get(..step.unwrap_or(scene.steps.len()))?;
@@ -963,14 +967,8 @@ impl<'a> Story<'a> {
                     caption_style,
                 } => {
                     let key = LineKey::with_id(scene_id, id.clone(), index);
-                    // Not read when the story came into the scene past it.
-                    let read = self
-                        .state
-                        .backlog
-                        .last()
-                        .is_some_and(|line| line.key == key && !is_nested(&line.key));
                     // A caption is no dialogue box: it stands where answers do.
-                    if !read || *presentation == LinePresentation::Caption {
+                    if *presentation == LinePresentation::Caption {
                         return None;
                     }
                     let (speaker_name, name_color) =
