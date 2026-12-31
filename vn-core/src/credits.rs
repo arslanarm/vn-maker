@@ -4,6 +4,9 @@
 //! I/O-free like the rest of the core: callers pass the project, the asset
 //! paths ([`crate::AssetIndex`]) and the hand-written credits text.
 
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::model::{AssetCredit, Licence, Project};
@@ -55,43 +58,169 @@ pub fn is_licence_text(path: &str) -> bool {
     path.starts_with("assets/") && (lower.ends_with(".txt") || lower.ends_with(".md"))
 }
 
-/// Files a theme's own font settings already credit: every custom font face
-/// that names its licence file, plus those licence files (`fonts.*.license`,
-/// `fonts.player_choices[].license`).
-pub fn theme_credited_paths(theme: &Theme) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut face = |path: &str, licence: &str| {
-        if !path.trim().is_empty() && !licence.trim().is_empty() {
-            out.push(path.to_string());
-            out.push(licence.to_string());
-        }
-    };
+/// Every custom font face of a theme that names its licence file, with that
+/// file (`fonts.*.license`, `fonts.player_choices[].license`).
+pub fn theme_font_licences(theme: &Theme) -> BTreeMap<&str, &str> {
+    let mut faces: Vec<(&str, &str)> = Vec::new();
     for spec in [&theme.fonts.dialogue, &theme.fonts.name, &theme.fonts.ui]
         .into_iter()
         .flatten()
     {
-        face(&spec.path, &spec.license);
+        faces.push((&spec.path, &spec.license));
         for extra in [&spec.bold, &spec.italic, &spec.bold_italic]
             .into_iter()
             .flatten()
         {
-            face(&extra.path, &extra.license);
+            faces.push((&extra.path, &extra.license));
         }
     }
     for choice in &theme.fonts.player_choices {
         if let (Some(path), Some(licence)) = (&choice.path, &choice.license) {
-            face(path, licence);
+            faces.push((path, licence));
         }
         for extra in [&choice.bold, &choice.italic, &choice.bold_italic]
             .into_iter()
             .flatten()
         {
-            face(&extra.path, &extra.license);
+            faces.push((&extra.path, &extra.license));
         }
     }
+    faces
+        .into_iter()
+        .filter(|(path, licence)| !path.trim().is_empty() && !licence.trim().is_empty())
+        .collect()
+}
+
+/// Files a theme's own font settings already credit: the fonts of
+/// [`theme_font_licences`] and their licence files.
+pub fn theme_credited_paths(theme: &Theme) -> Vec<String> {
+    let mut out: Vec<String> = theme_font_licences(theme)
+        .into_iter()
+        .flat_map(|(font, licence)| [font.to_string(), licence.to_string()])
+        .collect();
     out.sort();
     out.dedup();
     out
+}
+
+/// What the licence text of a font says about it: who holds the copyright and
+/// which licence it is. Only what is written there; nothing is guessed.
+///
+/// The author is the text's own "Copyright (c) 2012 …" lines; a template's
+/// line with no year is not one. A licence other than the OFL is told by the
+/// first line of the text.
+pub fn font_licence_credit(text: &str) -> AssetCredit {
+    if text.contains('\0') {
+        // Not a text: a font taken for a licence.
+        return AssetCredit::default();
+    }
+    let lines = || {
+        text.lines()
+            .map(|line| line.trim_matches(|ch: char| ch.is_whitespace() || ch == '\u{feff}'))
+            // The editor names each file it puts into one licence.
+            .filter(|line| !line.is_empty() && !line.starts_with("===="))
+    };
+    let mut holders: Vec<&str> = Vec::new();
+    for line in lines().filter(|line| is_copyright_line(line)) {
+        let holder = strip_reserved_name(line);
+        if !holders.contains(&holder) && holders.len() < 3 {
+            holders.push(holder);
+        }
+    }
+    let ofl = text
+        .to_ascii_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .contains("sil open font license");
+    AssetCredit {
+        licence: Some(if ofl { Licence::Ofl } else { Licence::Other }),
+        author: (!holders.is_empty()).then(|| holders.join("; ")),
+        source: None,
+        licence_text: lines()
+            .find(|line| !is_copyright_line(line))
+            .filter(|line| !ofl && line.chars().count() <= 80)
+            .map(str::to_string),
+    }
+}
+
+/// `Copyright (c) 2010 Someone`, also with a few words before it
+/// ("Digitized data copyright …"). A year has to be there: the licence's own
+/// sentences speak of a copyright too.
+fn is_copyright_line(line: &str) -> bool {
+    let lower = line.to_lowercase();
+    let near_start = lower
+        .find("copyright")
+        .is_some_and(|at| lower[..at].split_whitespace().count() <= 2);
+    let year = lower
+        .split(|ch: char| !ch.is_ascii_digit())
+        .any(|digits| digits.len() == 4 && (digits.starts_with("19") || digits.starts_with("20")));
+    near_start && year
+}
+
+/// The holder without the OFL's ", with Reserved Font Name …".
+fn strip_reserved_name(line: &str) -> &str {
+    // ASCII lowering keeps every byte in its place.
+    let end = line
+        .to_ascii_lowercase()
+        .find("with reserved font")
+        .unwrap_or(line.len());
+    let holder = line[..end].trim_end_matches([' ', ',', '.', '\t']);
+    // The full stop of "Inc." is part of the name.
+    let short = ["inc", "ltd", "co", "corp"].iter().any(|word| {
+        holder
+            .rsplit([' ', ','])
+            .next()
+            .is_some_and(|last| last.eq_ignore_ascii_case(word))
+    });
+    match line.get(holder.len()..holder.len() + 1) {
+        Some(".") if short => &line[..holder.len() + 1],
+        _ => holder,
+    }
+}
+
+/// `project` with an entry in `assets` for every font the theme uses, so that
+/// the credits file and the in-game page name it like any other file.
+/// `licences` tells what each licence file says ([`font_licence_credit`]).
+/// What the artist wrote about a font themselves stays; only gaps are filled.
+pub fn with_font_credits<'a>(
+    project: &'a Project,
+    theme: Option<&Theme>,
+    licences: &BTreeMap<String, AssetCredit>,
+) -> Cow<'a, Project> {
+    let fonts = theme.map(theme_font_licences).unwrap_or_default();
+    if fonts.is_empty() {
+        return Cow::Borrowed(project);
+    }
+    let mut project = project.clone();
+    for (font, licence_file) in fonts {
+        // The file can't be read as a licence (a font put in its place): the
+        // font is listed with no licence. The words only keep the entry from
+        // counting as empty; no list prints them.
+        let found = licences
+            .get(licence_file)
+            .filter(|found| found.licence.is_some())
+            .cloned()
+            .unwrap_or_else(|| AssetCredit {
+                licence_text: Some(format!("{licence_file} is not a licence text")),
+                ..AssetCredit::default()
+            });
+        let entry = project.meta.assets.entry(font.to_string()).or_default();
+        if entry.licence.is_some() && entry.licence != found.licence {
+            // Another licence than the file's: the author is the artist's to tell.
+            continue;
+        }
+        if entry.licence.is_none() {
+            entry.licence = found.licence;
+        }
+        if text(&entry.author).is_none() {
+            entry.author = found.author;
+        }
+        if text(&entry.licence_text).is_none() {
+            entry.licence_text = found.licence_text;
+        }
+    }
+    Cow::Owned(project)
 }
 
 /// The licence file the editor put next to a font when it was added,
@@ -305,7 +434,8 @@ pub fn asset_credit_groups(project: &Project) -> Vec<CreditGroup<'_>> {
 }
 
 /// The generated `licenses/CREDITS.md`, or `None` when no asset entry has any
-/// data (export then copies the hand-written file as before, byte for byte).
+/// data (export then copies the hand-written file as before, byte for byte),
+/// or when there is nothing to say: only the artist's own work and no notes.
 ///
 /// Assets are grouped by [`asset_credit_groups`]; the hand-written credits
 /// text follows verbatim as "Other notes".
@@ -313,8 +443,12 @@ pub fn credits_markdown(project: &Project, hand_written: Option<&str>) -> Option
     if project.meta.assets.values().all(AssetCredit::is_empty) {
         return None;
     }
-    let mut out = String::from("# Credits\n");
     let groups = asset_credit_groups(project);
+    let hand_written = hand_written.filter(|notes| !notes.trim().is_empty());
+    if groups.is_empty() && hand_written.is_none() {
+        return None;
+    }
+    let mut out = String::from("# Credits\n");
     if !groups.is_empty() {
         out.push_str("\n## Assets\n");
         for group in &groups {
@@ -325,7 +459,7 @@ pub fn credits_markdown(project: &Project, hand_written: Option<&str>) -> Option
             }
         }
     }
-    if let Some(notes) = hand_written.filter(|notes| !notes.trim().is_empty()) {
+    if let Some(notes) = hand_written {
         out.push_str("\n## Other notes\n\n");
         out.push_str(notes);
         if !notes.ends_with('\n') {
@@ -584,5 +718,117 @@ mod tests {
             index.creditable().collect::<Vec<_>>(),
             ["assets/fonts/alone.ttf"]
         );
+    }
+}
+
+#[cfg(test)]
+mod font_tests {
+    use super::*;
+
+    const OFL: &str = "Digitized data copyright (c) 2010 Google Corporation\n\twith Reserved Font Arimo.\nCopyright (c) 2012 Red Hat, Inc., with Reserved Font Name Liberation.\n\nThis Font Software is licensed under the SIL Open Font\nLicense, Version 1.1.\n\n\"Font Software\" refers to the set of files released by the Copyright\nHolder(s) under this license.\n";
+
+    fn theme(fonts: &str) -> Theme {
+        Theme::from_json(&format!(r#"{{"theme_version":4,"fonts":{fonts}}}"#)).unwrap()
+    }
+    fn project(assets: &str) -> Project {
+        let meta =
+            format!(r#"{{"format_version":10,"title":"T","start_scene":"s","assets":{assets}}}"#);
+        let scene =
+            r#"{"id":"s","title":"S","graph_pos":{"x":0,"y":0},"steps":[],"exit":{"type":"end"}}"#;
+        Project::from_files([("project.json", meta.as_str()), ("scenes/s.json", scene)]).unwrap()
+    }
+    fn says(text: &str) -> BTreeMap<String, AssetCredit> {
+        BTreeMap::from([(
+            "assets/fonts/Own_LICENSE.txt".into(),
+            font_licence_credit(text),
+        )])
+    }
+    const OWN: &str =
+        r#"{"dialogue":{"path":"assets/fonts/Own.ttf","license":"assets/fonts/Own_LICENSE.txt"}}"#;
+
+    #[test]
+    fn a_licence_text_tells_its_holders_and_the_licence() {
+        let credit = font_licence_credit(OFL);
+        assert_eq!(credit.licence, Some(Licence::Ofl));
+        assert_eq!(
+            credit.author.as_deref(),
+            Some("Digitized data copyright (c) 2010 Google Corporation; Copyright (c) 2012 Red Hat, Inc.")
+        );
+        // The heading the editor puts over each file of a merged licence, a BOM
+        // and a template with no year name nobody.
+        let bare = font_licence_credit(
+            "==== OFL.txt ====\n\u{feff}Copyright (c) <dates>, <Copyright Holder>\nSIL OPEN FONT LICENSE\n",
+        );
+        assert_eq!((bare.licence, bare.author), (Some(Licence::Ofl), None));
+        // Another licence is told by its first line, not by a guess.
+        let other = font_licence_credit("Apache License\nVersion 2.0\nCopyright 2011 Someone\n");
+        assert_eq!(other.licence, Some(Licence::Other));
+        assert_eq!(other.author.as_deref(), Some("Copyright 2011 Someone"));
+        assert_eq!(other.licence_text.as_deref(), Some("Apache License"));
+        // A font file in the place of the text says nothing.
+        assert!(font_licence_credit("\0\u{1}\0\0Copyright 2011 X").is_empty());
+    }
+
+    #[test]
+    fn the_credits_file_names_the_fonts_the_theme_uses() {
+        let theme = theme(OWN);
+        // Only the artist's own work besides: the file used to be a bare heading.
+        let own = project(r#"{"assets/images/a.png":{"licence":"own"}}"#);
+        assert_eq!(credits_markdown(&own, None), None);
+        let named = with_font_credits(&own, Some(&theme), &says(OFL));
+        assert_eq!(
+            credits_markdown(&named, None).unwrap(),
+            "# Credits\n\n## Assets\n\n### SIL OFL 1.1\n- assets/fonts/Own.ttf — Digitized data copyright (c) 2010 Google Corporation; Copyright (c) 2012 Red Hat, Inc.\n"
+        );
+        // Nobody known: the file and the licence, no invented author.
+        let unknown = with_font_credits(&own, Some(&theme), &says("SIL Open Font License"));
+        assert!(credits_markdown(&unknown, None)
+            .unwrap()
+            .ends_with("### SIL OFL 1.1\n- assets/fonts/Own.ttf\n"));
+        // The licence can't be read (a font taken for it): still named.
+        let unread = with_font_credits(&own, Some(&theme), &BTreeMap::new());
+        assert!(credits_markdown(&unread, None)
+            .unwrap()
+            .ends_with("### Licence not set\n- assets/fonts/Own.ttf\n"));
+        // No font of its own: the very same project.
+        assert!(matches!(
+            with_font_credits(&own, Some(&Theme::default()), &says(OFL)),
+            Cow::Borrowed(_)
+        ));
+    }
+
+    #[test]
+    fn what_the_artist_wrote_about_a_font_stays() {
+        let theme = theme(OWN);
+        let credit = |assets: &str| {
+            with_font_credits(&project(assets), Some(&theme), &says(OFL))
+                .meta
+                .assets["assets/fonts/Own.ttf"]
+                .clone()
+        };
+        let named = credit(r#"{"assets/fonts/Own.ttf":{"author":"Anna"}}"#);
+        assert_eq!(named.author.as_deref(), Some("Anna"));
+        assert_eq!(named.licence, Some(Licence::Ofl));
+        // Their own font under a licence of their choice gets no other author.
+        let own = credit(r#"{"assets/fonts/Own.ttf":{"licence":"own"}}"#);
+        assert_eq!((own.licence, own.author), (Some(Licence::Own), None));
+    }
+
+    #[test]
+    fn the_page_in_the_game_names_the_font_too() {
+        let mut theme = theme(OWN);
+        theme.extras.credits.asset_credits = true;
+        let project = project("{}");
+        assert_eq!(asset_credits_screen(&project, Some(&theme)), None);
+        let named = with_font_credits(&project, Some(&theme), &says(OFL));
+        let screen = asset_credits_screen_data(&named, Some(&theme)).unwrap();
+        assert_eq!(screen.groups.len(), 1);
+        assert_eq!(screen.groups[0].licence, Licence::Ofl);
+        assert_eq!(screen.groups[0].entries[0].name, "Own");
+        assert!(screen.groups[0].entries[0]
+            .author
+            .as_deref()
+            .unwrap()
+            .contains("Red Hat"));
     }
 }

@@ -3535,6 +3535,94 @@ fn asset_credits_generate_the_credits_file_and_old_projects_export_unchanged() {
     std::fs::remove_dir_all(dir).ok();
 }
 
+/// #9efjegsa: a font of the artist's own is named in `licenses/CREDITS.md`
+/// with its author and licence, in every kind of game; a project where a font
+/// lies in the place of the licence still opens and exports.
+#[test]
+fn the_credits_file_names_the_themes_font_on_every_platform() {
+    let dir = temp_dir("font-credits");
+    let project = dir.join("project");
+    minimal_project(
+        &project,
+        r#"{"type":"background","id":"b","asset":"assets/images/bg.png"}"#,
+    );
+    write(&project.join("assets/images/bg.png"), b"png");
+    let font = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../examples/demo/assets/fonts/LiberationSerif-Regular.ttf"),
+    )
+    .unwrap();
+    write(&project.join("assets/fonts/Own.ttf"), &font);
+    write(
+        &project.join("assets/fonts/Own_LICENSE.txt"),
+        b"==== OFL.txt ====\nCopyright (c) 2020 Anna Type, with Reserved Font Name Own\n\nThis Font Software is licensed under the SIL Open Font License, Version 1.1.\n",
+    );
+    // Everything else is the artist's own work: the file was a bare heading.
+    write(
+        &project.join("project.json"),
+        br#"{"format_version":10,"title":"Test Game","start_scene":"s","assets":{"assets/images/bg.png":{"licence":"own"}}}"#,
+    );
+    let theme = |licence: &str| {
+        format!(
+            r#"{{"theme_version":4,"fonts":{{"dialogue":{{"path":"assets/fonts/Own.ttf","license":"{licence}"}}}}}}"#
+        )
+    };
+    write(
+        &project.join("theme.json"),
+        theme("assets/fonts/Own_LICENSE.txt").as_bytes(),
+    );
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let credits = |target: ExportTarget, name: &str| {
+        let report = export(
+            &project,
+            target,
+            &templates,
+            dir.join(name),
+            ExportOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(report.credits.as_deref(), Some("CREDITS.md"));
+        let output = Path::new(&report.output);
+        if target == ExportTarget::Linux {
+            let entries = tar_entries(output);
+            let file = entries
+                .iter()
+                .find(|entry| entry.0.ends_with("licenses/CREDITS.md"));
+            return String::from_utf8(file.unwrap().2.clone()).unwrap();
+        }
+        let mut archive = zip_entries(output);
+        let name = archive
+            .file_names()
+            .find(|name| name.ends_with("licenses/CREDITS.md"))
+            .unwrap_or_else(|| panic!("{target:?}: no credits file"))
+            .to_string();
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut archive.by_name(&name).unwrap(), &mut text).unwrap();
+        text
+    };
+    for (target, name) in [
+        (ExportTarget::Linux, "linux"),
+        (ExportTarget::Windows, "windows"),
+        (ExportTarget::Web, "web"),
+    ] {
+        assert_eq!(
+            credits(target, name),
+            "# Credits\n\n## Assets\n\n### SIL OFL 1.1\n- assets/fonts/Own.ttf — Copyright (c) 2020 Anna Type\n",
+            "{target:?}"
+        );
+    }
+    write(
+        &project.join("theme.json"),
+        theme("assets/fonts/Own.ttf").as_bytes(),
+    );
+    assert_eq!(
+        credits(ExportTarget::Linux, "font-as-licence"),
+        "# Credits\n\n## Assets\n\n### Licence not set\n- assets/fonts/Own.ttf\n"
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
 /// A CC BY asset with no author is a warning in the export report, not a
 /// blocker.
 #[test]

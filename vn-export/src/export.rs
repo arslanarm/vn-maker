@@ -615,7 +615,8 @@ pub fn export(
         .filter(|issue| issue.severity == Severity::Warning)
         .collect();
     let letters = packed_letters(&files, theme.as_ref(), font, second_font);
-    let letters = check_letters(&project, theme.as_ref(), screens.as_ref(), &letters);
+    let credited = crate::credited_project(&project, theme.as_ref(), &files);
+    let letters = check_letters(&credited, theme.as_ref(), screens.as_ref(), &letters);
     // Without the full font the letters below may be missing only because of
     // that, and the artist can put the font back. Nothing missing: no warning.
     if !full_font && !letters.issues.is_empty() {
@@ -628,7 +629,7 @@ pub fn export(
         0
     };
     if let Some(theme) = &theme {
-        let text = subset_theme_fonts(&mut files, theme, &project, screens.as_ref())?;
+        let text = subset_theme_fonts(&mut files, theme, &credited, screens.as_ref())?;
         warnings.extend(text);
     }
 
@@ -705,7 +706,7 @@ pub fn export(
     // Only a page with lines needs the gate: with the option off, or nothing
     // to list, the bundle is the one an older exporter writes.
     let asset_credits_screen_version =
-        if vn_core::credits::asset_credits_screen_data(&project, theme.as_ref()).is_some() {
+        if vn_core::credits::asset_credits_screen_data(&credited, theme.as_ref()).is_some() {
             theme_gate("asset_credits_screen")
         } else {
             0
@@ -792,7 +793,7 @@ pub fn export(
         .and_then(|path| files.get(path))
         .map(|bytes| String::from_utf8_lossy(bytes).into_owned());
     let generated_credits: Option<Vec<u8>> =
-        vn_core::credits::credits_markdown(&project, hand_written.as_deref())
+        vn_core::credits::credits_markdown(&credited, hand_written.as_deref())
             .map(String::into_bytes);
     let credits = match (&generated_credits, credits) {
         (Some(_), None) => Some("CREDITS.md".to_string()),

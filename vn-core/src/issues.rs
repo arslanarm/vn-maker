@@ -1632,6 +1632,7 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
     IssueCodeSpec::app("asset.import.not_font", FixTargetKind::None),
     IssueCodeSpec::app("asset.import.font_broken", FixTargetKind::None),
     IssueCodeSpec::app("asset.import.font_too_big", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.licence_is_font", FixTargetKind::None),
     IssueCodeSpec::app("asset.import.licence_not_text", FixTargetKind::None),
     IssueCodeSpec::app("asset.import.exists", FixTargetKind::Asset),
     IssueCodeSpec::app("asset.import.unsafe_path", FixTargetKind::None),

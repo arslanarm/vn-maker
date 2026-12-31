@@ -185,8 +185,41 @@ pub fn default_font_letters(font: Option<&[u8]>) -> Option<LetterSet> {
     font_letters(font.unwrap_or(PLAYER_FONT))
 }
 
+/// The editor project as every credits list needs it: with the author and the
+/// licence of each font the theme uses, read from the licence files among
+/// `files` (`vn_core::credits::with_font_credits`).
+pub fn credited_project<'a>(
+    project: &'a Project,
+    theme: Option<&vn_core::theme::Theme>,
+    files: &BTreeMap<String, Vec<u8>>,
+) -> std::borrow::Cow<'a, Project> {
+    credited_project_with(project, theme, |path| files.get(path).cloned())
+}
+
+/// [`credited_project`] for a project whose files are read when needed.
+pub fn credited_project_with<'a>(
+    project: &'a Project,
+    theme: Option<&vn_core::theme::Theme>,
+    read: impl Fn(&str) -> Option<Vec<u8>>,
+) -> std::borrow::Cow<'a, Project> {
+    use vn_core::credits::{font_licence_credit, theme_font_licences, with_font_credits};
+    let licences = theme
+        .map(theme_font_licences)
+        .unwrap_or_default()
+        .into_values()
+        .filter_map(|path| {
+            let text = read(path)?;
+            Some((
+                path.to_string(),
+                font_licence_credit(&String::from_utf8_lossy(&text)),
+            ))
+        })
+        .collect();
+    with_font_credits(project, theme, &licences)
+}
+
 /// [`vn_core::letters::check`] for a game as the exporter packs it. `project`
-/// is the editor project, with its `assets` credits.
+/// is the editor project, with its `assets` credits ([`credited_project`]).
 pub fn check_letters(
     project: &Project,
     theme: Option<&vn_core::theme::Theme>,
@@ -275,7 +308,8 @@ pub fn pack_project_with(
     // so before `player_facing_project` strips them. Without a page the
     // theme loses the page's fields: the bundle stays as an older exporter
     // wrote it and older players open it.
-    let asset_credits = vn_core::credits::asset_credits_screen(&full_project, theme.as_ref());
+    let credited = credited_project(&full_project, theme.as_ref(), &files);
+    let asset_credits = vn_core::credits::asset_credits_screen(&credited, theme.as_ref());
     match &asset_credits {
         Some(text) => {
             files.insert(
@@ -326,8 +360,7 @@ pub fn pack_project_with(
     };
     if let Some(second) = options.second_font {
         let letters = packed_letters(&files, theme.as_ref(), options.font, Some(second));
-        let needed =
-            check_letters(&full_project, theme.as_ref(), screens.as_ref(), &letters).second;
+        let needed = check_letters(&credited, theme.as_ref(), screens.as_ref(), &letters).second;
         if !needed.is_empty() {
             let Some(license) = options.second_font_license else {
                 return Err(BundleError::Media {
@@ -352,7 +385,7 @@ pub fn pack_project_with(
                 message: "the OFL licence text is required when embedding the font".into(),
             });
         };
-        let mut text = collect_font_text_with_theme(&full_project, theme.as_ref());
+        let mut text = collect_font_text_with_theme(&credited, theme.as_ref());
         if let Some(screens) = &screens {
             text.push_str(&screens.collect_text());
         }
