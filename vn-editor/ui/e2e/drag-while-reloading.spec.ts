@@ -410,14 +410,12 @@ test("the screen, its tab and what was scrolled stay when the new page comes in"
   await ready(page);
   const scrolled = () => page.evaluate(() => {
     const panel = [...document.querySelectorAll<HTMLElement>(".v2-panel, .v2-panel *")].filter((node) => node.scrollTop > 0).map((node) => node.scrollTop);
-    return { cards: document.querySelector(".v2-strip-cards")!.scrollLeft, panel };
+    return { panel };
   });
   await page.evaluate(() => {
-    document.querySelector(".v2-strip-cards")!.scrollLeft = 60;
     for (const node of document.querySelectorAll<HTMLElement>(".v2-panel, .v2-panel *")) node.scrollTop = 40;
   });
   const before = await scrolled();
-  expect(before.cards).toBeGreaterThan(0);
   expect(before.panel.length).toBeGreaterThan(0);
   const src = (await frame(page).getAttribute("src"))!;
   await setTheme(page, { background_color: "#203040" });

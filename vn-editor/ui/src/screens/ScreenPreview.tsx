@@ -42,7 +42,7 @@ const swapMessage = ({ projectJson, themeJson, screensJson }: { projectJson: str
     project_json: projectJson,
     theme_json: theme,
     screens_json: screensJson,
-    asset_credits_json: assetCreditsJson(projectJson, theme),
+    asset_credits_json: assetCreditsJson(projectJson, theme, useEditor.getState().snapshot?.assets ?? []),
   };
 };
 

@@ -84,7 +84,6 @@ test("font import merges multiple licence files", async ({ page }) => {
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.getByRole("menuitem", { name: "Import files…", exact: true }).click();
   const modal = page.getByRole("dialog", { name: "Import files" });
-  await modal.getByRole("radio", { name: "Font" }).click();
   await page.getByLabel("Files", { exact: true }).setInputFiles({
     name: "game.otf",
     mimeType: "font/otf",
@@ -94,7 +93,7 @@ test("font import merges multiple licence files", async ({ page }) => {
     { name: "OFL.txt", mimeType: "text/plain", buffer: Buffer.from("ofl body") },
     { name: "NOTICE.md", mimeType: "text/markdown", buffer: Buffer.from("notice body") },
   ]);
-  await modal.getByRole("button", { name: "Import", exact: true }).click();
+  await modal.getByTestId("import-run").click();
   await expect(modal.getByText(/licences 2/)).toBeVisible();
   await expect(page.locator(".asset-card", { hasText: "game_LICENSE.txt" })).toHaveCount(0);
   const merged = await page.evaluate(() =>

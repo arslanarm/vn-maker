@@ -641,7 +641,7 @@ test("R9 library: empty search points to tabs with matches; Import menu closes o
     mimeType: "image/png",
     buffer: Buffer.from("89504e470d0a1a0a", "hex"),
   });
-  await dialog.getByRole("button", { name: "Import", exact: true }).click();
+  await dialog.getByTestId("import-run").click();
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("button", { name: "Pictures", exact: true })).toHaveAttribute("aria-pressed", "true");
   const activeCard = page.locator(".asset-card.active");

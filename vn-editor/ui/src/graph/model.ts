@@ -1,3 +1,4 @@
+import { problemTone, type ProblemTone } from "../problems/tone";
 import type { Issue } from "../gen/Issue";
 import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
@@ -10,7 +11,7 @@ import { caseLabel, choiceLabel, formatCondition } from "./condition";
 export interface GraphNode {
   id: string;
   position: { x: number; y: number };
-  data: { title: string; start: boolean; errors: number; warnings: number };
+  data: { title: string; start: boolean; problems: number; tone: ProblemTone | null };
 }
 
 export type GraphEdgeKind = "goto" | "choice" | "case" | "default" | "jump" | "hotspot";
@@ -67,8 +68,8 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
       data: {
         title: scene.title,
         start: scene.id === project.meta.start_scene,
-        errors: sceneIssues.filter((issue) => issue.severity === "error").length,
-        warnings: sceneIssues.filter((issue) => issue.severity === "warning").length,
+        problems: sceneIssues.length,
+        tone: problemTone(sceneIssues),
       },
     };
   });

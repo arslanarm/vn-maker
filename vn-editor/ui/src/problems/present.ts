@@ -359,6 +359,7 @@ addError("asset.import.not_font", "“{name}” isn’t a font. Choose a .ttf or
 addError("asset.import.font_broken", "“{name}” can’t be read: the font is damaged. Download it again or choose another one.", "«{name}» не читается: шрифт повреждён. Скачайте его ещё раз или выберите другой.");
 addError("asset.import.font_too_big", "“{name}” is too big for the game: a font can be up to {size} MB. Choose another one.", "«{name}» слишком большой для игры: шрифт может быть не больше {size} МБ. Выберите другой.");
 addError("asset.import.licence_not_text", "“{name}” isn’t a licence text. Choose the .txt or .md file that came with the font.", "«{name}» — не текст лицензии. Выберите файл .txt или .md, который шёл вместе со шрифтом.");
+addError("asset.import.licence_is_font", "This is a font file, not a licence. Choose the licence text, usually OFL.txt.", "Это файл шрифта, а не лицензия. Выберите текст лицензии, обычно OFL.txt.");
 addError("asset.import.exists", "“{name}” already exists. Choose another name or delete the existing file first.", "«{name}» уже существует. Выберите другое имя или сначала удалите существующий файл.");
 addError("asset.import.unsafe_path", "That file name isn’t allowed. Choose a file with a simple name without folders.", "Такое имя файла недопустимо. Выберите файл с простым именем без папок.");
 addError("asset.import.empty", "Choose at least one file to import.", "Выберите хотя бы один файл для импорта.");

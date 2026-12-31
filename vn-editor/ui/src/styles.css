@@ -821,7 +821,7 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-shell .v2-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .v2-shell .dirty { color: var(--v2-warn); }
 .v2-shell .badge { background: var(--v2-raise2); color: var(--v2-mute); border: 0; font-size: 10.5px; }
-/* The colours of the problem list: red with an error, amber with warnings only. */
+/* The colours of the problem list: see src/problems/tone.ts. */
 .v2-shell .badge.scene-problems.of-warning { background: var(--v2-warn-bg); color: var(--v2-warn); }
 .v2-shell .badge.scene-problems.of-error { background: var(--v2-bad-bg); color: var(--v2-bad); }
 .scene-problems { white-space: nowrap; }
@@ -1581,6 +1581,9 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 /* R4 round 3 */
 .v2-shell .v2-strip { overflow: hidden; }
 .v2-shell .v2-strip-cards { display: flex; gap: 8px; align-items: flex-start; flex: 1 1 100%; width: 100%; min-width: 0; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
+/* The screens stand in as many rows as they need: none hides past the edge
+   (#9efjegsa). Only a strip too low for its rows scrolls, up and down. */
+.v2-shell .v2-strip-cards.v2-screen-cards { flex-wrap: wrap; align-content: flex-start; gap: 6px 8px; overflow: hidden auto; scrollbar-gutter: stable; }
 .v2-shell .v2-next { width: max-content; align-self: flex-start; }
 @media (max-width: 1360px), (max-height: 780px) {
   .v2-shell .v2-moment-card, .v2-shell .v2-new-moment { height: 52px; }
@@ -2171,7 +2174,9 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-shell .v2-inspector .v2-row:has(.v2-segments) .v2-segment { flex: 1 1 auto; min-width: 42px; }
 /* R9-dependent R10 items */
 .v2-shell .rail button.v2-rail-problems { margin-top: auto; position: relative; }
-.v2-shell .rail .v2-rail-count { position: absolute; top: 2px; right: 2px; background: var(--v2-bad); color: #2a0a06; border-radius: 8px; min-width: 15px; height: 15px; line-height: 15px; padding: 0 3px; font: 700 9px/15px var(--v2-font); font-style: normal; text-align: center; }
+.v2-shell .rail .v2-rail-count { position: absolute; top: 2px; right: 2px; border-radius: 8px; min-width: 15px; height: 15px; line-height: 15px; padding: 0 3px; font: 700 9px/15px var(--v2-font); font-style: normal; text-align: center; }
+.v2-shell .rail .v2-rail-count.of-error { background: var(--v2-bad); color: #2a0a06; }
+.v2-shell .rail .v2-rail-count.of-warning { background: var(--v2-warn); color: #2b1f04; }
 .v2-shell .modal .panel, .modal .panel { background: var(--v2-chrome); border-color: var(--v2-line); color: var(--v2-ink); }
 .v2-shell .modal .panel h2, .v2-shell .modal .panel h3, .modal .panel h2, .modal .panel h3 { color: var(--v2-ink); }
 .v2-shell .modal input, .v2-shell .modal select, .v2-shell .modal textarea, .modal input, .modal select, .modal textarea { background: #151516; color: var(--v2-ink); border-color: var(--v2-line); }
@@ -2187,7 +2192,18 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-shell .v2-strip .v2-strip-with { flex: none; margin: 0; flex-wrap: wrap; gap: 5px; }
 .v2-shell .v2-strip .v2-strip-with .v2-strip-card { flex: none; min-height: 24px; height: 24px; padding: 0 7px; box-sizing: border-box; }
 .v2-shell .v2-strip .v2-strip-with .v2-strip-card b { display: block; white-space: nowrap; }
-/* The game window's size at the end of the cards: the cards scroll beside it. */
+/* On this tab the stage leaves room for two rows of cards and the states under
+   them, whether a screen has states or not: the stage never moves. */
+@media (min-width: 1001px) {
+  .v2-shell .v2-center:has(.v2-screen-cards) .v2-stage { max-width: calc((100vh - 252px) * 16 / 9); }
+}
+@media (min-width: 1361px) and (max-width: 1840px) and (min-height: 781px) {
+  .v2-shell .v2-center:has(.v2-screen-cards) .v2-stage { max-width: calc((100vh - 316px) * 16 / 9); }
+}
+@media (min-width: 1841px) and (min-height: 781px) {
+  .v2-shell .v2-center:has(.v2-screen-cards) .v2-stage { max-width: calc((100vh - 295px) * 16 / 9); }
+}
+/* The game window's size at the end of the cards: the cards wrap beside it. */
 .v2-shell .v2-strip:has(> .v2-game-window) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; column-gap: 12px; }
 .v2-shell .v2-strip:has(> .v2-game-window) > .v2-strip-with { grid-column: 1 / -1; }
 .v2-game-window { display: flex; align-items: center; gap: 7px; align-self: center; font-size: 11px; color: var(--v2-mute); white-space: nowrap; }
@@ -2644,12 +2660,16 @@ select.unfilled { border-color: var(--v2-here) !important; box-shadow: 0 0 0 1px
 .v2-shell .asset-modal-panel .asset-folder-menu button[aria-selected="true"] { background: var(--v2-raise2); }
 .v2-shell .v2-import-panel { width: min(520px, 100%); box-sizing: border-box; background: var(--v2-chrome); color: var(--v2-ink); border: 1px solid var(--v2-line); border-radius: 8px; padding: 10px; box-shadow: 0 20px 60px #000c; display: grid; gap: 8px; font-family: var(--v2-font); }
 .v2-shell .v2-import-panel h2 { margin: 0; color: var(--v2-ink); font-size: 14px; }
-.v2-shell .v2-import-panel label, .v2-shell .v2-import-kind > span { color: var(--v2-mute); font-size: 11px; }
+.v2-shell .v2-import-panel label { color: var(--v2-mute); font-size: 11px; }
 .v2-shell .v2-import-panel input[type="file"] { color: var(--v2-mute); font-size: 11px; }
-.v2-import-kind { display: grid; gap: 4px; }
-.v2-import-kinds { display: flex; gap: 4px; flex-wrap: wrap; }
-.v2-shell .v2-import-kinds button { height: 26px; padding: 0 10px; border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); border: 1px solid var(--v2-line); font: 500 11.5px var(--v2-font); cursor: pointer; }
-.v2-shell .v2-import-kinds button.active { background: var(--v2-raise2); box-shadow: inset 0 0 0 1px #8a8a90; }
+.v2-import-hint { margin: 0; font-size: 11.5px; }
+.v2-shell .v2-import-panel button { justify-self: start; }
+.v2-import-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 40vh; overflow: hidden auto; scrollbar-gutter: stable; }
+.v2-import-files li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; padding: 4px 8px; border-radius: 5px; background: var(--v2-raise); font-size: 12px; }
+.v2-import-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-import-files select { height: 24px; font-size: 11.5px; }
+.v2-import-files small { grid-column: 1 / -1; font-size: 11px; }
+.v2-import-files li.refused { background: none; border: 1px dashed var(--v2-line); color: var(--v2-mute); }
 .v2-shell .v2-import-panel > .row { justify-content: flex-end; gap: 6px; }
 /* Deletes (§3 p. 5: colour means reach or state, so not every × is red).
    1. Undoable deletes in panels (`danger`): neutral at rest, red text when pointed at or focused, no fill.

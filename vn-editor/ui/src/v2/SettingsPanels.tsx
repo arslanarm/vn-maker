@@ -88,7 +88,7 @@ import { AssetPicker } from "../components/AssetPicker";
 import { useEditor } from "../store";
 import { askForFont, type AddFontRequest } from "../addFont";
 import { assetDisplayName } from "../project/assetNames";
-import { isThemeFontRole, knownFontLicence, roleFontPath } from "../project/fontLicence";
+import { isThemeFontRole, knownFontLicence, roleFontPath, roleReach } from "../project/fontLicence";
 import { setRoleFont } from "./roleFont";
 import { effectiveAnchor, usualAnchorFor } from "../visual/geometry";
 import { editShift, isShiftPath, shownShift, wholePixels } from "../visual/wholePixels";
@@ -352,7 +352,7 @@ export function FontPicker({
             ))}
             {applied && (
               <>
-                <p className="v2-font-for" data-testid="font-menu-for">{t(`fontMenu.for.${applied}`)}</p>
+                <p className="v2-font-for" data-testid="font-menu-for">{t(`fontMenu.for.${roleReach(theme, applied)}`)}</p>
                 <FontChoice
                   option="built-in"
                   label={inherited ? t("fontMenu.asLines") : t("fontMenu.builtIn")}
@@ -1103,7 +1103,8 @@ function AssetCreditsEmptyNote({ theme, project, ru }: { theme: Theme; project: 
   const on = getValueAtPath(theme, ASSET_CREDITS_SWITCH) === true;
   const projectJson = useMemo(() => JSON.stringify(project ?? null), [project]);
   const themeJson = useMemo(() => JSON.stringify(theme), [theme]);
-  if (!project || !assetCreditsEmpty(projectJson, themeJson, on)) return null;
+  const assets = useEditor((state) => state.snapshot?.assets);
+  if (!project || !assetCreditsEmpty(projectJson, themeJson, on, assets ?? [])) return null;
   return (
     <p className="v2-setting-hint" data-testid="asset-credits-empty">
       {ru

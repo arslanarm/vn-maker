@@ -39,7 +39,8 @@ import { DIALOGUE_BOXES, drawnLine, lineFrame, stackAt, type DrawnLine, type Lin
 import { answerHits, answerId, cycleHit, outlineRect, reachOf, remapLineSelection, storyTarget, type Reach } from "./storyElements";
 import { stageTab } from "./keyboardRegions";
 import { EverySceneNote, StageNote } from "./StageNote";
-import { planFileDrop, type DraggedFile } from "./fileDrop";
+import type { DraggedFile } from "../assets/fileKind";
+import { planFileDrop } from "./fileDrop";
 import { chosenUse } from "./pictureUse";
 import { focusPanel } from "./regionFocus";
 import {

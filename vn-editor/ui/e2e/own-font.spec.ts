@@ -36,7 +36,7 @@ test("a font goes in with its licence, in one Undo step, and the next role is no
   await openDemo(page);
   const before = await fonts(page);
   const menu = await linesMenu(page);
-  await expect(menu.getByTestId("font-menu-for")).toHaveText("For all lines");
+  await expect(menu.getByTestId("font-menu-for")).toHaveText("For lines and text without a font of its own");
   await expect(menu.locator('[data-font-option="built-in"]')).toHaveAttribute("aria-pressed", "true");
   await menu.getByTestId("font-menu-add").click();
 
@@ -176,7 +176,7 @@ test("the window speaks Russian", async ({ page }) => {
   await openDemo(page);
   await page.getByTestId("language-switch").selectOption("ru");
   const menu = await linesMenu(page);
-  await expect(menu.getByTestId("font-menu-for")).toHaveText("Для всех реплик");
+  await expect(menu.getByTestId("font-menu-for")).toHaveText("Для реплик и текста без своего шрифта");
   await menu.getByRole("button", { name: "Добавить свой шрифт…" }).click();
   const window = page.getByRole("dialog", { name: "Добавить свой шрифт" });
   await page.getByTestId("add-font-input").setInputFiles(font());
@@ -204,4 +204,48 @@ test("closing the editor over the window asks about unsaved edits on top of it",
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("add-font")).toHaveCount(0);
   await expect(page.locator(".shell")).not.toHaveAttribute("inert", "");
+});
+
+test("the words say what the font changes, and change once names have their own (#9efjegsa)", async ({ page }) => {
+  await openDemo(page);
+  const REST = {
+    en: ["For lines and text without a font of its own", "The font for lines and all text without a font of its own."],
+    ru: ["Для реплик и текста без своего шрифта", "Шрифт для реплик и всего текста, у которого нет своего шрифта."],
+  };
+  const setFonts = (fonts: object) => page.evaluate((next) => { const editor = (window as any).__VN_EDITOR_STORE__.getState(); editor.updateTheme({ ...editor.snapshot.theme, fonts: next }); }, fonts);
+  const words = async (lang: string) => {
+    await page.getByTestId("language-switch").selectOption(lang);
+    const menu = await linesMenu(page);
+    const line = await menu.getByTestId("font-menu-for").textContent();
+    await menu.getByTestId("font-menu-add").click();
+    const text = await page.getByTestId("add-font-for").textContent();
+    await page.getByTestId("add-font-cancel").click();
+    return [line, text];
+  };
+  // The demo gives names and menus their own.
+  expect(await words("en")).toEqual(REST.en);
+  expect(await words("ru")).toEqual(REST.ru);
+  await setFonts({});
+  expect(await words("en")).toEqual(["For all text in the game", "The font for all text in the game: lines, title, menus and buttons."]);
+  expect(await words("ru")).toEqual(["Для всего текста игры", "Шрифт для всего текста игры: реплик, титула, меню и кнопок."]);
+  await setFonts({ ui: { path: "assets/fonts/LiberationSerif-Regular.ttf", license: "assets/fonts/LiberationSerif-LICENSE.txt" } });
+  expect(await words("ru")).toEqual(REST.ru);
+});
+
+test("a font file is not taken for the licence, by its name or by what is in it (#9efjegsa)", async ({ page }) => {
+  await openDemo(page);
+  await (await linesMenu(page)).getByTestId("font-menu-add").click();
+  const window = page.getByRole("dialog", { name: "Add your own font" });
+  const WORDS = "This is a font file, not a licence. Choose the licence text, usually OFL.txt.";
+  await page.getByTestId("add-font-input").setInputFiles(font());
+  await page.getByTestId("add-font-licence-input").setInputFiles(font("Bold.ttf"));
+  await expect(window).toContainText(WORDS);
+  await expect(window.getByTestId("add-font-accept")).toBeDisabled();
+  await page.getByTestId("add-font-licence-input").setInputFiles({ ...licence, buffer: FONT });
+  await window.getByTestId("add-font-accept").click();
+  await expect(window).toContainText(WORDS);
+  expect(await files(page)).not.toContain(MINE.path);
+  await page.getByTestId("add-font-licence-input").setInputFiles(licence);
+  await window.getByTestId("add-font-accept").click();
+  await expect.poll(() => files(page)).toContain(MINE.path);
 });

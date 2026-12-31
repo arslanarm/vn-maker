@@ -42,14 +42,15 @@ import {
   TRANSITION_KIND_LABEL_KEYS,
   type ResolvedTransition,
 } from "../scene/transitions";
+import type { ProblemTone } from "../problems/tone";
 import { useEditor } from "../store";
 
 interface SceneNodeData extends Record<string, unknown> {
   title: string;
   sceneId: string;
   start: boolean;
-  errors: number;
-  warnings: number;
+  problems: number;
+  tone: ProblemTone | null;
   missing?: boolean;
   picture?: string | null;
   moments?: number;
@@ -150,11 +151,7 @@ function SceneNodeView({ data, selected }: NodeProps<SceneNode>) {
   const naming = useEditor((state) => !data.missing && state.namingScene === data.sceneId);
   const severity = data.missing
     ? "missing"
-    : data.errors > 0
-      ? "error"
-      : data.warnings > 0
-        ? "warning"
-        : "";
+    : data.tone ?? "";
   return (
     <div
       className={`graph-node ${severity}${selected ? " selected" : ""}${data.dimmed ? " search-dim" : ""}`}
@@ -175,9 +172,9 @@ function SceneNodeView({ data, selected }: NodeProps<SceneNode>) {
       <div className="graph-node-badges">
         {data.start && <span className="badge">{t("shell.start")}</span>}
         {/* As in the list of scenes: a bare number read as the scene's own (#epdah6ze). */}
-        {data.errors + data.warnings > 0 && (
-          <span className={`badge scene-problems ${data.errors > 0 ? "of-error" : "of-warning"}`} title={tp("scene.problemCount", data.errors + data.warnings)}>
-            <span aria-hidden="true">⚠ </span>{data.errors + data.warnings}
+        {data.problems > 0 && (
+          <span className={`badge scene-problems of-${data.tone}`} title={tp("scene.problemCount", data.problems)}>
+            <span aria-hidden="true">⚠ </span>{data.problems}
           </span>
         )}
       </div>
@@ -693,8 +690,8 @@ function GraphCanvas({
           title: t("map.missingScene"),
           sceneId: target,
           start: false,
-          errors: 1,
-          warnings: 0,
+          problems: 1,
+          tone: "error",
           missing: true,
         },
       });

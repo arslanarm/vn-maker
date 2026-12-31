@@ -39,6 +39,7 @@ describe("LibraryScreen native import", () => {
       api: {
         pickImportFiles,
         assetsImport,
+        fontCheck: vi.fn(async () => ({ name: "Own", licence: "/tmp/qa/OFL.txt" })),
         assetsList: vi.fn(async () => []),
         assetPreview: vi.fn(async () => null),
       } as unknown as EditorApi,
@@ -69,38 +70,35 @@ describe("LibraryScreen native import", () => {
   }
 
   it("uses one native picker and imports the chosen files, with no browser file input", async () => {
-    pickImportFiles.mockResolvedValue(["/tmp/qa/a.png", "/tmp/qa/b.png"]);
+    pickImportFiles.mockResolvedValue(["/tmp/qa/a.png", "/tmp/qa/b.ogg"]);
     await render();
     const modal = await openImportModal();
     expect(container.querySelector('input[type="file"]')).toBeNull();
     await act(async () => button(modal, "Choose files…")!.click());
     expect(pickImportFiles).toHaveBeenCalledTimes(1);
-    expect(pickImportFiles).toHaveBeenCalledWith("image");
-    expect(modal.textContent).toContain("a.png, b.png");
+    expect(pickImportFiles).toHaveBeenCalledWith("files");
+    expect(Array.from(modal.querySelectorAll("li"), (item) => item.querySelector("span")!.textContent)).toEqual(["a.png", "b.ogg"]);
 
-    await act(async () => button(modal, "Import")!.click());
+    await act(async () => button(modal, "Import (2)")!.click());
     expect(pickImportFiles).toHaveBeenCalledTimes(1);
-    expect(assetsImport).toHaveBeenCalledWith({
-      kind: "image",
-      sources: [
-        { kind: "path", path: "/tmp/qa/a.png" },
-        { kind: "path", path: "/tmp/qa/b.png" },
-      ],
-    });
+    expect(assetsImport.mock.calls).toEqual([
+      [{ kind: "image", sources: [{ kind: "path", path: "/tmp/qa/a.png" }] }],
+      [{ kind: "audio", sources: [{ kind: "path", path: "/tmp/qa/b.ogg" }] }],
+    ]);
     expect(container.textContent).toContain("Added 2 files");
   });
 
-  it("opens exactly one picker when Import is clicked without choosing first, and imports that selection", async () => {
-    pickImportFiles.mockResolvedValue(["/tmp/qa/only.png"]);
+  it("takes the licence found next to a font, and shows which", async () => {
+    pickImportFiles.mockResolvedValue(["/tmp/qa/Own.ttf"]);
     await render();
     const modal = await openImportModal();
-    await act(async () => button(modal, "Import")!.click());
-    expect(pickImportFiles).toHaveBeenCalledTimes(1);
-    expect(pickImportFiles).toHaveBeenCalledWith("image");
-    expect(assetsImport).toHaveBeenCalledWith({
-      kind: "image",
-      sources: [{ kind: "path", path: "/tmp/qa/only.png" }],
-    });
+    expect(button(modal, "Import")!.disabled).toBe(true);
+    await act(async () => button(modal, "Choose files…")!.click());
+    expect(modal.querySelector('[data-testid="import-licence"]')!.textContent).toContain("OFL.txt (found next to the font)");
+    await act(async () => button(modal, "Import (1)")!.click());
+    expect(assetsImport.mock.calls).toEqual([
+      [{ kind: "font", sources: [{ kind: "path", path: "/tmp/qa/Own.ttf" }, { kind: "path", path: "/tmp/qa/OFL.txt" }] }],
+    ]);
   });
 });
 

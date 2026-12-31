@@ -44,6 +44,13 @@ export function roleFontPath(theme: Theme | null | undefined, role: string): str
   return typeof path === "string" && path ? path : null;
 }
 
+/** Which words tell what a role's font changes (`addFont.for.*`): the font of
+ * the lines is that of all text, but for names or menus with one of their own. */
+export function roleReach(theme: Theme | null | undefined, role: ThemeFontRole): ThemeFontRole | "dialogue.rest" {
+  const fonts = (theme as { fonts?: Record<string, any> } | null | undefined)?.fonts;
+  return role === "dialogue" && (fonts?.name || fonts?.ui) ? "dialogue.rest" : role;
+}
+
 /** `theme` with this font for the whole role, or with none of its own. The
  * bold and italic faces belonged to the font before, so they go with it. */
 export function withRoleFont(theme: Theme, role: ThemeFontRole, font: { path: string; license: string } | null): Theme {

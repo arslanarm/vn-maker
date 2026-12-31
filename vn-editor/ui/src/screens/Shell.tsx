@@ -25,6 +25,7 @@ import { GraphView } from "./GraphView";
 import { ProblemsPanel, issueKey, missingKind, isExitIssue } from "./ProblemsPanel";
 import { StepPreview } from "./StepPreview";
 import type { Issue } from "../gen/Issue";
+import { problemTone } from "../problems/tone";
 import { presentIssue, targetActionLabel } from "../problems/present";
 import { navigateToTarget, targetIsFixable } from "../state/navigate";
 import { ProjectScreen } from "./ProjectScreen";
@@ -644,7 +645,7 @@ export function Shell() {
             >
               <img src="/icons/v2/triangle-alert.svg" alt="" aria-hidden="true" />
               <span>{t("shell.tab.problems")}</span>
-              {problems > 0 && <i className="v2-rail-count" data-testid="rail-problems-count">{problems}</i>}
+              {problems > 0 && <i className={`v2-rail-count of-${problemTone(allIssues)}`} data-testid="rail-problems-count">{problems}</i>}
             </button>
           </nav>
 

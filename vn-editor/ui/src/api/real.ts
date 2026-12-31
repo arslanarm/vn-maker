@@ -26,6 +26,8 @@ const IMPORT_WORDS = {
   image: ["dialog.importImages", "dialog.images"],
   audio: ["dialog.importAudio", "dialog.audio"],
   font: ["dialog.importFonts", "dialog.fonts"],
+  files: ["assets.importTitle", "dialog.files"],
+  licence: ["addFont.licence", "dialog.texts"],
   one_font: ["addFont.font", "dialog.fonts"],
   one_licence: ["addFont.licence", "dialog.texts"],
 } as const;

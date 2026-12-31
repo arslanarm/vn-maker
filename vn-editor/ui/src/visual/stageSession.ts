@@ -34,7 +34,8 @@ import { boxAt, newCharacterBox, USUAL_PLACE, type Placement, type SpriteBox } f
 import { characterForPicture, chosenUse, guessPictureUse, pictureName, siblingPictures, type OfferedPicture, type PictureUse } from "./pictureUse";
 import { uniqueSlug } from "../project/slug";
 import { shapeOfPicture } from "./pictureShape";
-import { fileKind, planFileDrop } from "./fileDrop";
+import { fileKind } from "../assets/fileKind";
+import { planFileDrop } from "./fileDrop";
 
 export interface StageCharacter {
   box: SpriteBox;

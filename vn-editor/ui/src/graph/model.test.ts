@@ -38,7 +38,7 @@ describe("buildGraph", () => {
     expect(nodes.map((node) => node.id)).toEqual(["a", "b"]);
     expect(nodes[0]).toMatchObject({ id: "a", position: { x: 10, y: 20 } });
     expect(nodes[0].data.start).toBe(true);
-    expect(nodes[1].data).toMatchObject({ start: false, errors: 1, warnings: 1 });
+    expect(nodes[1].data).toMatchObject({ start: false, problems: 2, tone: "error" });
   });
 
   it("makes deterministic edges with choice labels", () => {

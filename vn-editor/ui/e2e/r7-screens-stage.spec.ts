@@ -589,7 +589,7 @@ const stateRowLayout = (page: Page) =>
       buttons: buttons.length,
       lines: new Set(buttons.map((rect) => Math.round(rect.top))).size,
       rowBottom: box(rowEl).bottom,
-      statusTop: box(document.querySelector(".statusbar, .status-bar, footer")!).top,
+      statusTop: box(document.querySelector("footer.status")!).top,
       cardsGap: box(rowEl).top - box(document.querySelector(".v2-strip-cards .v2-strip-card")!).bottom,
       header: box(document.querySelector(".v2-strip-cards .v2-strip-card")!).top - strip.top,
       outside: items.filter(({ rect }) => rect.left < strip.left || rect.right > strip.right || rect.top < strip.top || rect.bottom > strip.bottom).map(({ name }) => name),
@@ -619,7 +619,7 @@ async function clickEveryState(page: Page) {
 }
 
 test("Screens: every In-game state button is visible above the status bar and clickable at 1440 and 1280", async ({ page }) => {
-  const stageSize = { 1440: [1076, 605], 1280: [956, 538] } as const;
+  const stageSize = { 1440: [1038, 584], 1280: [832, 468] } as const;
   for (const [width, height] of [[1440, 900], [1280, 720]] as const) {
     for (const lang of ["en", "ru"] as const) {
       const at = `${width}x${height} ${lang}`;

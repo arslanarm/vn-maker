@@ -5,6 +5,7 @@ import init, {
   check_letters as wasmCheckLetters,
   audio_length_ms as wasmAudioLengthMs,
   credits_markdown as wasmCreditsMarkdown,
+  font_licence_credit as wasmFontLicenceCredit,
   validate_screens as wasmValidateScreens,
   validate_theme as wasmValidateTheme,
   canonical_screens as wasmCanonicalScreens,
@@ -16,7 +17,7 @@ import init, {
   theme_for_player as wasmThemeForPlayer,
 } from "../wasm/vn_core_wasm.js";
 import { issueBlocksPreview } from "../problems/preview";
-import { assetCreditsPage } from "../project/assetCreditsScreen";
+import { assetCreditsPage, licencesJson } from "../project/assetCreditsScreen";
 import { t } from "../i18n";
 import { fontCodepoints } from "../theme/fontCoverage";
 import { screensHaveContent } from "../project/screens";
@@ -451,6 +452,10 @@ async function loadSnapshotFrom(prefix: string): Promise<ProjectSnapshot> {
   const assets: AssetEntry[] = index.files
     .filter((path) => path.startsWith("assets/"))
     .map((path) => ({ path, kind: fileKind(path), bytes: 0 }));
+  await ensureWasm();
+  for (const asset of assets) {
+    if (asset.kind === "licence") Object.assign(asset, licenceSays(asset.path, Array.from(new TextEncoder().encode(await read(asset.path)))));
+  }
   creditsPaths = ["CREDITS.md", "ASSETS.md"].filter((path) => index.files.includes(path));
   const creditsFile = CREDITS_FILES.find((file) => creditsPaths.includes(file));
   const credits: CreditsText = creditsFile
@@ -1559,7 +1564,7 @@ export const mockApi: EditorApi = {
     // `licenses/CREDITS.md` as vn-export writes it: generated from the asset
     // credits (the credits file text as "Other notes"), else that file as is.
     const handWritten = snapshot.credits?.text ?? "";
-    const generated = wasmCreditsMarkdown(JSON.stringify(snapshot.project), handWritten.trim() ? handWritten : undefined);
+    const generated = wasmCreditsMarkdown(JSON.stringify(snapshot.project), JSON.stringify(snapshot.theme ?? null), licencesJson(snapshot.assets), handWritten.trim() ? handWritten : undefined);
     lastExportCredits = generated ?? (handWritten.trim() ? handWritten : null);
     onProgress?.("Writing the web build");
     onProgress?.("Export finished");
@@ -2029,6 +2034,10 @@ function checkMockFont(source: AssetSource): string {
 /** The host's `check_licence`. */
 function checkMockLicence(source: AssetSource) {
   const name = source.name ?? "";
+  const start = String.fromCharCode(...(source.bytes ?? []).slice(0, 4));
+  if (/\.(?:ttf|otf|ttc|woff2?)$/i.test(name) || ["\0\x01\0\0", "OTTO", "ttcf", "wOFF", "wOF2"].includes(start)) {
+    failApp("asset.import.licence_is_font", `\`${name}\` is a font file, not a licence`, { params: { name }, target: noneTarget() });
+  }
   try {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(source.bytes ?? []));
     if (/\.(?:txt|md)$/i.test(name) && text.trim() && !text.includes("\0")) return;
@@ -2066,6 +2075,12 @@ function soundLength(path: string, bytes: number[]): Pick<AssetEntry, "length_ms
   return length === undefined ? {} : { length_ms: Math.round(length) };
 }
 
+/** As the desktop host lists a licence file. */
+function licenceSays(path: string, bytes: number[]): Pick<AssetEntry, "says"> {
+  if (fileKind(path) !== "licence") return {};
+  return { says: JSON.parse(wasmFontLicenceCredit(new TextDecoder().decode(new Uint8Array(bytes)))) as AssetEntry["says"] };
+}
+
 function addMockAsset(
   folder: string,
   name: string,
@@ -2093,7 +2108,7 @@ function addMockAsset(
   // A new object: the store may hold this one, and must see the list change.
   const assets = [
     ...snapshot.assets,
-    { path, kind: fileKind(path), bytes: bytes.length, ...soundLength(path, bytes) },
+    { path, kind: fileKind(path), bytes: bytes.length, ...soundLength(path, bytes), ...licenceSays(path, bytes) },
   ].sort((a, b) => a.path.localeCompare(b.path));
   snapshot = { ...snapshot, assets };
   report.imported.push(path);

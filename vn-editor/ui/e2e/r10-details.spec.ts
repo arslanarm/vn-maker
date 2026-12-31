@@ -139,7 +139,7 @@ test("Welcome error renders the source error and re-renders on en↔ru", async (
   await expect(fold.getByTestId("details-text")).toContainText("code: io.open");
 });
 
-test("Library import of a wrong-type file: plain text without path, fold opens with code", async ({ page }) => {
+test("Library import the host refuses: plain text without path, fold opens with code", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Library", exact: true }).click();
@@ -147,19 +147,19 @@ test("Library import of a wrong-type file: plain text without path, fold opens w
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.getByRole("menuitem", { name: "Import files…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Import files" });
-  await dialog.getByLabel("Files").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
-  await dialog.getByRole("button", { name: "Import", exact: true }).click();
+  await dialog.getByLabel("Files").setInputFiles({ name: "a:b.png", mimeType: "image/png", buffer: Buffer.from("hello") });
+  await dialog.getByTestId("import-run").click();
   const report = dialog.locator(".notice[role=\"status\"]");
   const row = report.locator("li").first();
-  await expect(row).toContainText("“notes.txt” isn’t");
-  await expect(row).not.toContainText("is not a image file");
+  await expect(row).toBeVisible();
+  await expect(dialog.getByTestId("import-file")).toContainText("a:b.png");
   await expect(row).not.toContainText("asset.import");
   const fold = report.getByTestId("details-fold");
   await expect(fold).not.toHaveAttribute("open", "");
   await fold.locator("summary").click();
   await expect(fold.getByTestId("details-text")).toContainText("code: asset.import");
-  await expect(fold.getByTestId("details-text")).toContainText("asset.import.not_kind");
-  await expect(fold.getByTestId("details-text")).toContainText("notes.txt");
+  await expect(fold.getByTestId("details-text")).toContainText("asset.import.unsafe_path");
+  await expect(fold.getByTestId("details-text")).toContainText("a:b.png");
 });
 
 

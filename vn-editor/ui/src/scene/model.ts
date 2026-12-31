@@ -1,3 +1,4 @@
+import { problemTone, type ProblemTone } from "../problems/tone";
 import { expressionLabel } from "./expressionLabel";
 import type { BranchCase } from "../gen/BranchCase";
 import type { ChoiceOption } from "../gen/ChoiceOption";
@@ -679,8 +680,8 @@ export function sceneReferences(project: Project, sceneId: string): string[] {
 export function sceneIssues(
   issues: { scene?: string | null; severity: string }[],
   sceneId: string,
-): { count: number; severity: "error" | "warning" } | null {
+): { count: number; severity: ProblemTone } | null {
   const own = issues.filter((issue) => issue.scene === sceneId);
   if (own.length === 0) return null;
-  return { count: own.length, severity: own.some((issue) => issue.severity === "error") ? "error" : "warning" };
+  return { count: own.length, severity: problemTone(own)! };
 }

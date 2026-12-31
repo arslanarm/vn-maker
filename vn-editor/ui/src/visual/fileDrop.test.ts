@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { baseName, fileKind, planFileDrop } from "./fileDrop";
+import { fileKind } from "../assets/fileKind";
+import { baseName, planFileDrop } from "./fileDrop";
 
 describe("files dropped on the stage", () => {
   it("tells pictures and sounds by name, or by type while a browser drags them", () => {
     expect(fileKind({ name: "anna_neutral.PNG" })).toBe("image");
     expect(fileKind({ name: "door_close.ogg" })).toBe("audio");
-    expect(fileKind({ name: "notes.txt" })).toBe("other");
+    expect(fileKind({ name: "anna.gif" })).toBe("image");
+    expect(fileKind({ name: "notes.pdf" })).toBe("other");
     expect(fileKind({ type: "image/jpeg" })).toBe("image");
     expect(fileKind({ type: "audio/mpeg" })).toBe("audio");
     expect(fileKind({ type: "" })).toBe("other");
@@ -20,7 +22,8 @@ describe("files dropped on the stage", () => {
     expect(planFileDrop([{ name: "a.png" }, { name: "b.png" }, { name: "c.png" }])).toEqual({ kind: "import", count: 3, pictures: true });
   });
 
-  it("leaves out files a game can't use", () => {
+  it("leaves out files the stage can't use", () => {
+    expect(planFileDrop([{ name: "Own.ttf" }, { name: "OFL.txt" }])).toEqual({ kind: "none" });
     expect(planFileDrop([{ name: "notes.txt" }])).toEqual({ kind: "none" });
     expect(planFileDrop([{ name: "notes.txt" }, { name: "bg.png" }])).toEqual({ kind: "picture" });
     expect(planFileDrop([])).toEqual({ kind: "none" });

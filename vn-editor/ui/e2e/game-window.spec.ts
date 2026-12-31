@@ -78,32 +78,25 @@ for (const lang of ["en", "ru"] as const) {
   });
 }
 
-test("the cards scroll beside the switch, and only get wider without it", async ({ page }) => {
-  await openScreens(page);
-  await page.setViewportSize({ width: 1180, height: 760 });
-  const cards = page.locator(".v2-strip-cards");
-  const at = async () => (await cards.boundingBox())!;
-  for (const screen of ["title", "game"]) {
-    await page.getByTestId(`strip-card-${screen}`).click();
-    const group = await box(page, "game-window"), strip = await box(page, "v2-strip"), row = await at();
-    expect(group.x).toBeGreaterThanOrEqual(row.x + row.width);
-    expect(group.x + group.width).toBeLessThanOrEqual(strip.x + strip.width);
-    await cards.evaluate((node) => { node.scrollLeft = node.scrollWidth; });
-    expect(await box(page, "game-window")).toEqual(group);
-    // The last card can be seen whole.
-    const last = (await cards.getByRole("button").last().boundingBox())!;
-    expect(last.x + last.width).toBeLessThanOrEqual(row.x + row.width + 1);
-  }
-  const before = await at(), first = await box(page, "show-it-with");
-  for (const scaling of ["stretch", "fit"]) {
-    await setScaling(page, scaling);
-    await expect(page.getByTestId("game-window")).toHaveCount(0);
-    const after = await at();
-    expect([after.x, after.y, after.height]).toEqual([before.x, before.y, before.height]);
-    expect(after.width).toBeGreaterThan(before.width);
-    expect((await box(page, "show-it-with")).y).toBe(first.y);
-  }
-});
+for (const lang of ["en", "ru"] as const) {
+  test(`every card of the strip is in sight, in as many rows as it takes: ${lang} (#9efjegsa)`, async ({ page }) => {
+    await openScreens(page);
+    await page.getByTestId("language-switch").selectOption(lang);
+    for (const [width, height] of [[1000, 800], [1180, 760], [1280, 720], [1366, 768], [1440, 900], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
+      const seen = () => page.evaluate(() => {
+        const row = document.querySelector<HTMLElement>(".v2-strip-cards")!, strip = document.querySelector('[data-testid="v2-strip"]')!.getBoundingClientRect();
+        const cards = [...row.querySelectorAll("button")];
+        const cut = cards.filter((card) => { const at = card.getBoundingClientRect(); return at.left < strip.left || at.right > strip.right || at.top < strip.top || at.bottom > strip.bottom; });
+        // The switch stands beside the cards, and never on one of them.
+        const windows = document.querySelector('[data-testid="game-window"]')?.getBoundingClientRect();
+        const under = cards.filter((card) => { const at = card.getBoundingClientRect(); return windows && at.right > windows.left && at.left < windows.right && at.bottom > windows.top && at.top < windows.bottom; });
+        return { cards: cards.length > 5, cut: cut.length, under: under.length, wide: row.scrollWidth - row.clientWidth, tall: row.scrollHeight - row.clientHeight };
+      });
+      await expect.poll(seen, `${width}x${height}`).toEqual({ cards: true, cut: 0, under: 0, wide: 0, tall: 0 });
+    }
+  });
+}
 
 test("the cards are drawn again for the chosen window", async ({ page }) => {
   await openScreens(page);
@@ -160,34 +153,4 @@ test("clicks, frames and snapping fit both windows, and the same drag writes the
   }
   expect(places[1]).toBe(places[0]);
   expect(places[2]).toBe(places[0]);
-});
-
-test("the mouse wheel reaches the last card beside the switch, and back", async ({ page }) => {
-  await openScreens(page);
-  await expect(page.getByTestId("game-window")).toBeVisible();
-  const row = page.locator(".v2-strip-cards");
-  const last = row.locator("button").last();
-  await expect(last).not.toBeInViewport({ ratio: 0.99 });
-  const at = (await row.boundingBox())!;
-  await page.mouse.move(at.x + 150, at.y + 20);
-  await page.mouse.wheel(0, 1200);
-  await expect(last).toBeInViewport({ ratio: 0.99 });
-  await page.mouse.wheel(0, -1200);
-  await expect.poll(() => row.evaluate((element) => element.scrollLeft)).toBe(0);
-});
-
-test("a wheel that counts in lines or pages moves the cards as far as one in pixels (#vahqgpkx)", async ({ page }) => {
-  await page.setViewportSize({ width: 1000, height: 800 });
-  await openScreens(page);
-  const row = page.locator(".v2-strip-cards");
-  const moved = (deltaY: number, deltaMode: number) => row.evaluate((element, turn) => {
-    element.scrollLeft = 0;
-    element.dispatchEvent(new WheelEvent("wheel", { ...turn, bubbles: true, cancelable: true }));
-    return element.scrollLeft;
-  }, { deltaY, deltaMode });
-  const room = await row.evaluate((element) => ({ most: element.scrollWidth - element.clientWidth, page: element.clientWidth }));
-  expect(room.most).toBeGreaterThan(120);
-  expect(await moved(120, 0)).toBe(120);
-  expect(await moved(3, 1)).toBe(120);
-  expect(await moved(1, 2)).toBeCloseTo(Math.min(room.page, room.most), 0);
 });

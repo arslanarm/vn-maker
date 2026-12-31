@@ -4,10 +4,9 @@ import { t } from "../i18n";
 import { useEditor } from "../store";
 import { StillImage } from "../visual/StillImage";
 import { stills } from "../visual/stills";
-import { wheelPixels } from "../wheel";
 import { hoverPreviewDelay, hoverPreviewPlace, stillCard } from "../visual/stillRules";
 import { PREVIEW_SCREENS, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
-import { closeWhenPageMoves, pageScrolls } from "../visual/pageScroll";
+import { closeWhenPageMoves } from "../visual/pageScroll";
 
 /** Width of a large still. */
 const PREVIEW_WIDTH = 320;
@@ -83,24 +82,8 @@ export function ScreenCards({ selected, state, label, onSelect, testIds = false 
   };
   // Tab scrolls a card into view after focusing it: the picture moves along.
   const follow = () => setHover((now) => now && { ...now, at: now.element.getBoundingClientRect() });
-  // An ordinary mouse wheel only turns up and down; the cards lie in one row.
-  const row = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const element = row.current;
-    if (!element) return;
-    const onWheel = (event: WheelEvent) => {
-      // On a narrow window's page the wheel over the cards is the page's.
-      if (event.deltaX || event.shiftKey || event.ctrlKey || pageScrolls()) return;
-      const before = element.scrollLeft;
-      element.scrollLeft += wheelPixels(event.deltaY, event.deltaMode, element.clientWidth);
-      if (element.scrollLeft !== before) event.preventDefault();
-    };
-    // React's own wheel listener is passive and could not keep the page still.
-    element.addEventListener("wheel", onWheel, { passive: false });
-    return () => element.removeEventListener("wheel", onWheel);
-  }, []);
   return (
-    <div ref={row} className="v2-strip-cards" onScroll={follow}>
+    <div className="v2-strip-cards v2-screen-cards" onScroll={follow}>
       {PREVIEW_SCREENS.map((id) => {
         const name = t(("preview.screen." + id) as Parameters<typeof t>[0]);
         return (

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { closeAddFont, useAddFont, type AddFontRequest } from "../addFont";
 import type { AssetSource } from "../api/types";
+import { fileKind } from "../assets/fileKind";
+import { roleReach } from "../project/fontLicence";
 import { t } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { presentError, type AppError } from "../problems/present";
@@ -47,6 +49,7 @@ export function AddFontDialog() {
 
 function AddFontForm({ request, cancel }: { request: AddFontRequest; cancel: RefObject<HTMLButtonElement> }) {
   const { locale } = useI18n();
+  const theme = useEditor((state) => state.snapshot?.theme);
   const browser = useEditor((state) => state.infoMock);
   const [font, setFont] = useState<Picked | null>(
     request.font ? { name: fileName(request.font), source: { kind: "asset", path: request.font } } : null,
@@ -65,7 +68,7 @@ function AddFontForm({ request, cancel }: { request: AddFontRequest; cancel: Ref
       await work();
     } catch (error) {
       const known = error as Partial<AppError> | null;
-      const about = known?.code === "asset.import.licence_not_text" ? "licence" : field;
+      const about = known?.code?.startsWith("asset.import.licence_") ? "licence" : field;
       setFailure({ field: about, text: known?.code ? presentError(error as AppError, locale).message : String(error) });
     } finally {
       busy.current = false;
@@ -84,6 +87,10 @@ function AddFontForm({ request, cancel }: { request: AddFontRequest; cancel: Ref
   }
 
   function takeLicence(next: Picked) {
+    if (fileKind({ name: next.name }) === "font") {
+      setFailure({ field: "licence", text: t("assets.why.font_as_licence") });
+      return;
+    }
     setFailure((now) => (now?.field === "licence" ? null : now));
     setLicence({ ...next, found: false });
   }
@@ -124,7 +131,7 @@ function AddFontForm({ request, cancel }: { request: AddFontRequest; cancel: Ref
   return (
     <>
       <h3 id="add-font-title">{request.font ? t("addFont.licenceTitle") : t("addFont.title")}</h3>
-      <p>{t(`addFont.for.${request.role}`)}</p>
+      <p data-testid="add-font-for">{t(`addFont.for.${roleReach(theme, request.role)}`)}</p>
       <div className="add-font-field">
         <span>{t("addFont.font")}</span>
         <b data-testid="add-font-file">{font?.name ?? "—"}</b>

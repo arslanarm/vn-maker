@@ -22,6 +22,8 @@ export interface AssetEntry {
   animation_source?: boolean;
   /** How long a sound plays; missing when it can't be read. */
   length_ms?: number | null;
+  /** What a licence file says about its font: author and licence. */
+  says?: import("../gen/AssetCredit").AssetCredit | null;
 }
 
 export interface AnimationImportRequest {

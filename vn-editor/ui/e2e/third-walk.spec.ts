@@ -1,5 +1,5 @@
 /** What the third artist walk stumbled over (#8w93cge4, findings of #y8vzu4hb). */
-import { expect, test, type Page } from "./test";
+import { expect, test, type Locator, type Page } from "./test";
 
 type Lang = "en" | "ru";
 async function openDemo(page: Page, locale: Lang = "en") {
@@ -206,4 +206,33 @@ test("ru: where an answer leads is whole, in two rows if need be, and the digit 
   // One line high, as the "start" sign beside it.
   const height = async (sign: string) => (await page.locator(`.scene-list ${sign}`).first().boundingBox())!.height;
   expect(await height(".scene-problems.of-error")).toBeLessThanOrEqual((await height(".badge:not(.scene-problems)")) + 1);
+});
+
+test("the problems number is red with an error, amber without one, on the rail as on the Map and the strip (#9efjegsa)", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await expect(page.locator(".scene-list button.scene").first()).toBeVisible();
+  const rail = page.getByTestId("rail-problems-count");
+  const colour = (at: Locator, property: "color" | "backgroundColor") => at.evaluate((node, name) => {
+    const probe = document.querySelector(".v2-shell")!.appendChild(document.createElement("i"));
+    const token = (value: string) => { probe.style.color = `var(${value})`; return getComputedStyle(probe).color; };
+    const known: Record<string, string> = { [token("--v2-bad")]: "red", [token("--v2-warn")]: "amber" };
+    probe.remove();
+    return known[getComputedStyle(node)[name as "color"]] ?? getComputedStyle(node)[name as "color"];
+  }, property);
+  await expect(rail).toHaveCount(0);
+  // Nothing leads to a new scene: only worth a look. An unchosen scene is an error.
+  await act(page, `s.mutateProject((project) => ({ ...project, scenes: { ...project.scenes, lost: { ...Object.values(project.scenes)[0], id: "lost", title: "Lost", exit: { type: "end" }, steps: [{ type: "line", id: "l", text: "Hello" }] } } }))`);
+  const check = async (tone: string, scene: string) => {
+    await expect.poll(() => rail.count()).toBe(1);
+    await expect.poll(() => colour(rail, "backgroundColor")).toBe(tone);
+    await expect(rail).toHaveText(String(await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().snapshot.issues.length)));
+    await expect.poll(() => colour(page.locator(".scene-list button.scene", { hasText: scene }).locator(".scene-problems"), "color")).toBe(tone);
+    await page.getByRole("button", { name: "Map", exact: true }).click();
+    await expect.poll(() => colour(page.locator(".react-flow__node", { hasText: scene }).locator(".scene-problems"), "color")).toBe(tone);
+    await page.locator(".rail").getByRole("button", { name: "Scenes", exact: true }).click();
+  };
+  await check("amber", "Lost");
+  await act(page, `s.mutateProject((project) => ({ ...project, scenes: { ...project.scenes, lost: { ...project.scenes.lost, steps: [{ type: "jump", id: "j", to: "" }] } } }))`);
+  await check("red", "Lost");
 });

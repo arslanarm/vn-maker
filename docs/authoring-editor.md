@@ -10,7 +10,7 @@ time; it changes the editor only, never your story.
 | Part | What it is for |
 | --- | --- |
 | **Top bar** | The story's name with the project menu, the list of scenes (in the order they were made), **Help** (Справка), the language, **Undo** (Отменить), **Redo** (Повторить), **Save** (Сохранить), **Play from here** (Играть отсюда) and **Export** (Экспорт). |
-| **Rail** (left edge) | Six places: **Scenes** (Сцены), **Map** (Карта), **Screens** (Экраны), **Library** (Библиотека) and **Project** (Проект), and at the bottom **Problems** (Проблемы) with the number of problems next to it. |
+| **Rail** (left edge) | Six places: **Scenes** (Сцены), **Map** (Карта), **Screens** (Экраны), **Library** (Библиотека) and **Project** (Проект), and at the bottom **Problems** (Проблемы) with the number of problems next to it: red if there is an error, yellow if all of them are only worth a look. |
 | **Stage** (centre) | The picture of your game, drawn by the same player that runs the exported game. |
 | **Strip** (under the stage) | The moments of the scene in **Scenes**, or the list of game screens in **Screens**. |
 | **Panel** (right side) | The settings of whatever is selected. |
@@ -691,23 +691,31 @@ tab has a match, a button takes you to that tab.
 
 Press **Import** (Импорт) and choose:
 
-- **Import files…** (Импортировать файлы…) for pictures, sounds and fonts. A
-  font also needs its licence file.
+- **Import files…** (Импортировать файлы…) for pictures, sounds and fonts, all
+  together if you like. The window lists the files with the type of each:
+  **Image**, **Audio**, **Font** or **Licence** (Картинка, Звук, Шрифт,
+  Лицензия). The editor guesses it; change it in the list if it is wrong. A file
+  that can't go in is grey, says why and stays out. A font also needs its licence
+  file: one lying next to it is found by itself, or choose it below the list.
+  **Import (N)** (Импортировать (N)) says how many files will go in.
 - **New character** (Новый персонаж).
 - **Import animation…** (Импортировать анимацию…), see
   [animated images](authoring-animated-assets.md).
 
-You can also drop files anywhere in the window. Pictures can be PNG, JPEG or
-WebP; sounds OGG, MP3 or WAV; fonts TTF or OTF.
+You can also drop files anywhere in the window. Pictures can be PNG, JPEG,
+WebP or GIF; sounds OGG, MP3 or WAV; fonts TTF or OTF.
 
 ### A font of your own
 
 A font can be added right where you choose one. Click a text on **Screens**
 (Экраны) and open the **Font** (Шрифт) menu. The three choices on top say whose
 font this text takes: that of the lines, the names or the menus. Under them, the
-grey line says what the list below changes: **For all lines** (Для всех реплик),
-**For all names** (Для всех имён) or **For all menus** (Для всех меню). A font
-picked there goes to every such text of the game, not to this one alone.
+grey line says what the list below changes: **For all text in the game** (Для
+всего текста игры), **For all names** (Для всех имён) or **For all menus** (Для
+всех меню). The font of the lines is the font of everything: the title, menus and
+buttons take it too. Once names or menus have a font of their own, they keep it,
+and the line says **For lines and text without a font of its own** (Для реплик и
+текста без своего шрифта).
 
 **Add your own font…** (Добавить свой шрифт…) at the end of the list asks for two
 files:
@@ -716,7 +724,7 @@ files:
 - **Licence** (Лицензия): the `.txt` or `.md` file that came with the font. If it
   lies next to the font, the editor finds it itself and says so. The font goes
   into your game, so its licence has to go with it: without one **Add**
-  (Добавить) stays off.
+  (Добавить) stays off. A font file is not taken for a licence.
 
 The game shows the new font at once. **Undo** takes the font and its licence out
 of the look in one step; the files stay in the **Library**. The font is then in
@@ -783,9 +791,12 @@ from, **Source** (Откуда). For **Other**, describe the terms in **Licence 
   **Remove entry** (Убрать запись).
 
 When you export, the game gets `licenses/CREDITS.md` with every file grouped by
-licence. Your own work is not listed. The text from **Project → Credits and
-licences** (Авторы и лицензии) follows as "Other notes". A project with no
-licences filled in exports exactly as before.
+licence. Your own work is not listed. The fonts your game uses are listed too:
+if you filled in nothing for a font in the **Library**, its author and licence are
+taken from its licence file. If the file names no author, none is written. The text from
+**Project → Credits and licences** (Авторы и лицензии) follows as "Other notes".
+A project with no fonts of its own and no licences filled in exports exactly as
+before.
 
 To show the authors inside the game too, turn on **Show who made the files** in the
 Credits inspector: see [Asset authors page](authoring-screens.md#asset-authors-page).

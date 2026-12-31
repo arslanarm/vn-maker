@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { assetDisplayName } from "../project/assetNames";
-import type { AssetEntry, AssetSource, ImportReport } from "../api/types";
+import type { AssetEntry } from "../api/types";
 import type { Character } from "../gen/Character";
 import type { Project } from "../gen/Project";
+import { ImportFilesDialog } from "../components/ImportFilesDialog";
 import { AnimatedImage } from "../components/AnimatedImage";
 import { AnimationImportDialog } from "../components/AnimationImportDialog";
 import type { AnimationImportResult } from "../api/types";
@@ -32,13 +33,6 @@ const SECTIONS: { id: Section; labelKey: Parameters<typeof t>[0] }[] = [
   { id: "music", labelKey: "assets.tab.music" },
   { id: "fonts", labelKey: "assets.tab.fonts" },
 ];
-
-const KINDS = [
-  { id: "image", labelKey: "assets.kind.image" },
-  { id: "audio", labelKey: "assets.kind.audio" },
-  { id: "font", labelKey: "assets.kind.font" },
-] as const;
-type Kind = (typeof KINDS)[number]["id"];
 
 function assetSection(
   asset: AssetEntry,
@@ -326,13 +320,8 @@ export function LibraryScreen() {
   // selection frame together until the artist picks another card.
   const [shownAssets, setShownAssets] = useState<string[]>([]);
   const scrollTo = useRef<string | null>(null);
-  const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<Kind>("image");
-  const [files, setFiles] = useState<File[]>([]);
-  const [licences, setLicences] = useState<File[]>([]);
-  const [nativeFiles, setNativeFiles] = useState<string[]>([]);
-  const [nativeLicences, setNativeLicences] = useState<string[]>([]);
-  const [report, setReport] = useState<ImportReport | null>(null);
+  /** The import window is open, with these files dropped on it. */
+  const [importing, setImporting] = useState<File[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [audioError, setAudioError] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -432,14 +421,8 @@ export function LibraryScreen() {
       const dropped = (event as CustomEvent<File[]>).detail ?? [];
       if (dropped.length === 0) return;
       setSection("pictures");
-      setKind("image");
-      setFiles(dropped);
-      setLicences([]);
-      setNativeFiles([]);
-      setNativeLicences([]);
-      setReport(null);
       setError(null);
-      setOpen(true);
+      setImporting(dropped);
     };
     window.addEventListener("vn-assets-drop", receive);
     return () => window.removeEventListener("vn-assets-drop", receive);
@@ -576,85 +559,6 @@ export function LibraryScreen() {
     window.dispatchEvent(new Event("vn-assets-changed"));
     const current = useEditor.getState().snapshot;
     if (current) useEditor.setState({ snapshot: { ...current, assets } });
-  }
-
-  async function pickNativeFiles(nextKind: Kind | "licence") {
-    setError(null);
-    try {
-      const paths = await api.pickImportFiles(nextKind);
-      if (nextKind === "licence") setNativeLicences(paths);
-      else setNativeFiles(paths);
-    } catch (cause) {
-      setError(cause);
-    }
-  }
-
-  async function runImport() {
-    setError(null);
-    setReport(null);
-    try {
-      let sources: AssetSource[] = [];
-      if (infoMock) {
-        sources = await Promise.all(
-          files.map(async (file) => ({
-            kind: "bytes" as const,
-            name: file.name,
-            bytes: Array.from(new Uint8Array(await file.arrayBuffer())),
-          })),
-        );
-        if (kind === "font") {
-          for (const licence of licences) {
-            sources.push({
-              kind: "bytes",
-              name: licence.name,
-              bytes: Array.from(new Uint8Array(await licence.arrayBuffer())),
-            });
-          }
-        }
-      } else {
-        // Native: the modal's choose buttons store paths; Import without a
-        // prior choice opens one picker and imports exactly that selection.
-        let paths = nativeFiles;
-        if (paths.length === 0) {
-          paths = await api.pickImportFiles(kind);
-          if (paths.length > 0) setNativeFiles(paths);
-        }
-        sources = paths.map((path) => ({ kind: "path" as const, path }));
-        if (kind === "font") {
-          let licencePaths = nativeLicences;
-          if (licencePaths.length === 0) {
-            licencePaths = await api.pickImportFiles("licence");
-            if (licencePaths.length > 0) setNativeLicences(licencePaths);
-          }
-          sources.push(...licencePaths.map((path) => ({ kind: "path" as const, path })));
-        }
-      }
-      if (sources.length === 0) {
-        setError(t("assets.chooseFile"));
-        return;
-      }
-      if (kind === "font") {
-        const hasLicence = infoMock
-          ? licences.length > 0
-          : sources.some((source) => source.kind === "path" && /\.(txt|md)$/i.test(source.path ?? ""));
-        if (!hasLicence) {
-          setError(t("assets.fontLicence"));
-          return;
-        }
-      }
-      const result = await api.assetsImport({ kind, sources });
-      setReport(result);
-      await refresh();
-      if (result.imported.length > 0) selectAssetInSection(result.imported[0]);
-      if (result.errors.length === 0) {
-        setFiles([]);
-        setLicences([]);
-        setNativeFiles([]);
-        setNativeLicences([]);
-      }
-    } catch (cause) {
-      setError(cause);
-    }
   }
 
   async function remove(asset: AssetEntry, confirmed: boolean) {
@@ -812,10 +716,7 @@ export function LibraryScreen() {
                     role="menuitem"
                     onClick={() => {
                       setImportMenuOpen(false);
-                      setKind(section === "music" ? "audio" : section === "fonts" ? "font" : "image");
-                      setNativeFiles([]);
-                      setNativeLicences([]);
-                      setOpen(true);
+                      setImporting([]);
                     }}
                   >
                     {t("assets.importFiles")}
@@ -955,7 +856,7 @@ export function LibraryScreen() {
           </>
         )}
         <ErrorNotice error={error} />
-        {audioError && !open && <DetailsFold details={{ code: "audio.preview.unavailable", raw: t("audio.unavailable") }} />}
+        {audioError && !importing && <DetailsFold details={{ code: "audio.preview.unavailable", raw: t("audio.unavailable") }} />}
       </main>
 
       <aside className="library-detail-panel" data-testid="library-detail">
@@ -1007,102 +908,20 @@ export function LibraryScreen() {
           onClose={() => setAnimationOpen(false)}
           onImported={(result: AnimationImportResult) => {
             setAnimationOpen(false);
-            setReport({ imported: [result.asset], skipped: [], errors: [] });
             void refresh().then(() => selectAssetInSection(result.asset));
           }}
         />
       )}
 
-      {open && (
-        <div className="modal v2-import-modal" role="dialog" aria-label={t("assets.importTitle")}>
-          <div className="panel form v2-import-panel">
-            <h2>{t("assets.importTitle")}</h2>
-            <div className="v2-import-kind">
-              <span id="v2-import-kind-label">{t("assets.kind")}</span>
-              <div className="v2-import-kinds" role="radiogroup" aria-labelledby="v2-import-kind-label">
-                {KINDS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={kind === item.id}
-                    className={kind === item.id ? "active" : ""}
-                    onClick={() => {
-                      setKind(item.id);
-                      setNativeFiles([]);
-                      setNativeLicences([]);
-                    }}
-                  >
-                    {t(item.labelKey)}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <label>
-              {t("assets.files")}
-              {infoMock ? (
-                <input type="file" multiple onChange={(event) => setFiles(Array.from(event.target.files ?? []))} />
-              ) : (
-                <span className="row">
-                  <button type="button" onClick={() => void pickNativeFiles(kind)}>
-                    {t("assets.chooseFiles")}
-                  </button>
-                  <span className="muted">
-                    {nativeFiles.length > 0
-                      ? nativeFiles.map((path) => path.split(/[\\/]/).pop() ?? path).join(", ")
-                      : t("assets.noFilesChosen")}
-                  </span>
-                </span>
-              )}
-            </label>
-            {kind === "font" && (
-              <label>
-                {t("assets.licenceFiles")}
-                {infoMock ? (
-                  <input type="file" multiple accept=".txt,.md,text/plain,text/markdown" onChange={(event) => setLicences(Array.from(event.target.files ?? []))} />
-                ) : (
-                  <span className="row">
-                    <button type="button" onClick={() => void pickNativeFiles("licence")}>
-                      {t("assets.chooseFiles")}
-                    </button>
-                    <span className="muted">
-                      {nativeLicences.length > 0
-                        ? nativeLicences.map((path) => path.split(/[\\/]/).pop() ?? path).join(", ")
-                        : t("assets.noFilesChosen")}
-                    </span>
-                  </span>
-                )}
-              </label>
-            )}
-            <ErrorNotice error={error} />
-            {audioError && <DetailsFold details={{ code: "audio.preview.unavailable", raw: t("audio.unavailable") }} />}
-            {report && (
-              <div className="notice" role="status">
-                <span data-testid="import-summary">{tp("assets.addedFiles", report.imported.length)}</span>
-                {report.licences ? `; ${t("assets.licences", { count: report.licences })}` : ""}
-                {report.errors.length > 0 && (
-                  <ul>
-                    {report.errors.map((item, index) => {
-                      const presented = presentError(item, getLocale());
-                      return (
-                        <li key={`${item.code}-${index}`} title={presented.details.raw}>
-                          {presented.message}
-                          {presented.action ? ` — ${presented.action.label}` : ""}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-                {report.errors.length > 0 && <DetailsFold details={{ code: "asset.import", raw: report.errors.map((item) => { const p = presentError(item, getLocale()); return `${p.details.code}${p.details.path ? ` path: ${p.details.path}` : ""}${p.details.raw ? ` raw: ${p.details.raw}` : ""}`; }).join("\n") }} />}
-                {report.skipped.length > 0 && <ul>{report.skipped.map((item) => <li key={item}>{item.split("/").pop()}</li>)}</ul>}
-              </div>
-            )}
-            <div className="row">
-              <button type="button" className="primary" onClick={() => void runImport()}>{t("assets.importButton")}</button>
-              <button type="button" onClick={() => { setOpen(false); setError(null); setReport(null); setNativeFiles([]); setNativeLicences([]); }}>{t("common.close")}</button>
-            </div>
-          </div>
-        </div>
+      {importing && (
+        <ImportFilesDialog
+          dropped={importing}
+          onImported={async (paths) => {
+            await refresh();
+            if (paths.length > 0) selectAssetInSection(paths[0]);
+          }}
+          onClose={() => setImporting(null)}
+        />
       )}
     </div>
   );

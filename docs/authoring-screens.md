@@ -248,7 +248,8 @@ Open **Screens** (Экраны) on the left. For the rest of the window, see
 
 - The **strip** lists the game's screens: Title, Settings, Save, Load, Extras,
   Help, Splash, In-game, Pause menu and Backlog (Титул, Настройки, Сохранение,
-  Загрузка, Дополнительно, Помощь, Заставка, В игре, Меню паузы, Журнал). Each
+  Загрузка, Дополнительно, Помощь, Заставка, В игре, Меню паузы, Журнал). In a
+  narrow window the cards stand in two rows or more. Each
   card has a small picture of the screen, drawn by the game itself. Rest the
   pointer on a card for a larger picture; click it to put the screen on the stage.
   The stage shows it as in the game's own window when the game opens (1280×720),
@@ -465,8 +466,9 @@ who made the pictures, sounds and fonts. It lists the files you marked in the
 licence. Each line is the author, the file's name as the Library shows it, and
 the source (for **Other**, the licence terms), for example
 "Jane Doe — bg roof — example.org/roof". Empty parts are left out. **CC0**, your
-own work and files without a licence are not listed, nor are theme fonts whose
-licence is set in the theme.
+own work and files without a licence are not listed. A font the game uses is
+listed by itself: its author and licence come from its licence file, unless you
+filled them in in the **Library**.
 
 The page uses the credits look: its title looks like your page titles, the
 licence names like headings and the lines like names. It scrolls with the rest,

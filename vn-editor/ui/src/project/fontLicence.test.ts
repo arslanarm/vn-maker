@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AssetEntry, Theme } from "../api/types";
-import { knownFontLicence, licenceBesideFont, roleFontPath, withRoleFont } from "./fontLicence";
+import { knownFontLicence, licenceBesideFont, roleFontPath, roleReach, withRoleFont } from "./fontLicence";
 
 const PATHS = [
   "assets/fonts/Мой шрифт.ttf",
@@ -19,6 +19,15 @@ describe("the licence of a font (#7rpcdwri)", () => {
     expect(licenceBesideFont(PATHS[2], PATHS)).toBe(PATHS[3]);
     expect(licenceBesideFont("assets/fonts/alone.ttf", PATHS)).toBeNull();
     expect(licenceBesideFont("assets/images/old_font.png", PATHS)).toBeNull();
+  });
+
+  it("a font for the lines is for all text, until names or menus have their own", () => {
+    const own = { path: PATHS[0], license: PATHS[1] };
+    expect(roleReach(null, "dialogue")).toBe("dialogue");
+    expect(roleReach(theme({ dialogue: own, name: null, ui: null }), "dialogue")).toBe("dialogue");
+    expect(roleReach(theme({ name: own }), "dialogue")).toBe("dialogue.rest");
+    expect(roleReach(theme({ ui: own }), "dialogue")).toBe("dialogue.rest");
+    expect(roleReach(theme({ ui: own }), "ui")).toBe("ui");
   });
 
   it("is the one the theme already gives the font, while that file is there", () => {

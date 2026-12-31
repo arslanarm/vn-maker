@@ -15,7 +15,7 @@ test("assets: import, use in a character, and refuse deleting a referenced file"
     mimeType: "image/png",
     buffer: Buffer.from("89504e470d0a1a0a", "hex"),
   });
-  await dialog.getByRole("button", { name: "Import", exact: true }).click();
+  await dialog.getByTestId("import-run").click();
   await expect(page.locator(".asset-card", { hasText: "e2e" })).toBeVisible();
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
 

@@ -276,7 +276,7 @@ export function StepPreview({
         project_json: projectJson,
         theme_json: theme,
         screens_json: screensJson,
-        asset_credits_json: assetCreditsJson(projectJson, theme),
+        asset_credits_json: assetCreditsJson(projectJson, theme, snapshot?.assets ?? []),
       },
       "*",
     );

@@ -78,10 +78,22 @@ for (const lang of ["en", "ru"] as const) {
     const frame = page.frameLocator('iframe[title="player-preview"]');
 
     // On with nothing credited yet: the hint says so, the preview has no page.
+    const setFonts = (fonts: object) => page.evaluate((next) => {
+      const editor = (window as any).__VN_EDITOR_STORE__.getState();
+      const own = editor.snapshot.theme.fonts;
+      editor.updateTheme({ ...editor.snapshot.theme, fonts: next });
+      return own;
+    }, fonts);
+    const fonts = await setFonts({});
     await toggle.getByRole("switch").click();
     await expect.poll(async () => (await store(page)).on).toBe(true);
     await expect(inspector.getByTestId("asset-credits-empty")).toHaveText(l.empty);
     await expect(frame.getByTestId("mock-asset-credits")).toHaveCount(0);
+
+    // The theme's own font is named by what its licence says (#9efjegsa).
+    await setFonts(fonts);
+    await expect(inspector.getByTestId("asset-credits-empty")).toHaveCount(0);
+    await expect(frame.locator(".mock-asset-credit-line")).toHaveText([/Red Hat.*LiberationSerif/]);
 
     // CC BY with an author, an "Other" licence with its terms, a CC0 file.
     await page.getByRole("button", { name: l.library, exact: true }).click();
@@ -116,6 +128,7 @@ for (const lang of ["en", "ru"] as const) {
     await expect(shown).toContainText(l.other);
     await expect(shown.locator(".mock-asset-credit-line")).toHaveText([
       "Jane Doe — bg rooftop — https://example.org/rooftop",
+      /Red Hat, Inc\. — LiberationSerif/,
       "Kim — bg hallway — Free for this game",
     ]);
 

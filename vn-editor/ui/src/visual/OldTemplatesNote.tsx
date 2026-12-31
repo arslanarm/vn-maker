@@ -1,10 +1,14 @@
 import { useContext, useMemo } from "react";
 import { createPortal } from "react-dom";
+import { useEditor } from "../store";
+import type { AssetEntry } from "../api/types";
 import { StageNoteSlotContext } from "../components/BannerSlot";
 import { t, tp, type MessageKey } from "../i18n";
 import { assetCreditsEmpty } from "../project/assetCreditsScreen";
 import { themeForPlayer } from "./olderPlayer";
 import { useStage } from "./stageSession";
+
+const NO_ASSETS: AssetEntry[] = [];
 
 /** Setting groups named before «and N more». */
 const NAMED = 3;
@@ -29,10 +33,11 @@ export function OldTemplatesNote({ layers, projectJson, themeJson }: {
 }) {
   const slot = useContext(StageNoteSlotContext);
   const behind = useStage((state) => state.themeGatesBehind);
+  const assets = useEditor((state) => state.snapshot?.assets ?? NO_ASSETS);
   const leftOut = useMemo(
     // An asset authors page with nothing on it is in no game.
-    () => themeForPlayer(themeJson, behind).left_out.filter((gate) => gate !== "asset_credits_screen" || !assetCreditsEmpty(projectJson, themeJson, true)),
-    [themeJson, behind, projectJson],
+    () => themeForPlayer(themeJson, behind).left_out.filter((gate) => gate !== "asset_credits_screen" || !assetCreditsEmpty(projectJson, themeJson, true, assets)),
+    [themeJson, behind, projectJson, assets],
   );
   if (!layers && leftOut.length === 0) return null;
   const why = leftOut.length === 0

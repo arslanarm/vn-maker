@@ -367,7 +367,7 @@ test("non-undoable actions (tabs, selection, Save, asset import/delete, export t
     "base64",
   );
   await page.getByRole("dialog").locator('input[type="file"]').first().setInputFiles({ name: "qa.png", mimeType: "image/png", buffer: png });
-  await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("dialog").getByTestId("import-run").click();
   await expect(page.getByRole("dialog").locator(".notice")).toContainText("Added 1 file");
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await expect.poll(async () => (await state(page)).snapshot.assets.some((a) => a.path.endsWith("qa.png"))).toBe(true);
