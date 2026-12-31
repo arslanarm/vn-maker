@@ -219,6 +219,10 @@ shows a plain error message and a Reload button; a damaged/unsupported bundle
 (or another player error before the first frame) is shown in the same overlay
 with Reload; `prefers-reduced-motion` disables the indeterminate animation.
 
+Its words are Russian for a story written in Russian and English for any other.
+There is nothing to set: the export looks at the text of the story, and at the
+menu words only while the story has no text yet.
+
 The look comes from the project, filled in at export: the title from
 `project.json`; the background from `theme.title.background_color`; text from
 `theme.menus.heading.color`; the progress bar from

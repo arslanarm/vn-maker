@@ -6,6 +6,8 @@
 //   - demo: the normal theme;
 //   - demo-adv: theme-adv.json copied over theme.json (ADV + drawer).
 //   - demo-font: the demo's theme with the lines in its second font.
+//   - story-ru, story-en: the tutorial, for the words of the loading screen
+//     (VN_SMOKE_LOADING_SHOTS=<folder> keeps pictures of it).
 // Unpacks them to dist/smoke-web/ and serves them on 127.0.0.1 at SWARM_PORT_BASE
 // (or an OS-assigned free port when unset). The script drives the real wasm player
 // and waits on the
@@ -84,6 +86,7 @@ function prepare() {
     });
   };
   exportWeb(path.join(ROOT, "examples", "demo"), path.join(WORK, "demo"));
+  for (const lang of ["ru", "en"]) exportWeb(path.join(ROOT, "examples", "tutorial", lang), path.join(WORK, `story-${lang}`));
 
   for (const [name, theme] of [["demo-adv", advTheme()], ["demo-font", fontTheme()]]) {
     const styled = path.join(WORK, `${name}-project`);
@@ -1302,6 +1305,97 @@ async function runSavePicturesSmoke(browser, consoleErrors, scale) {
   }
 }
 
+/** The loading screen of a game as its player sees it: every phase and both
+ * kinds of failure, in the language of the story (#ypncgdhg). `shots`: a folder
+ * for pictures of each. */
+const LOADING = {
+  ru: {
+    before: "Загрузка…",
+    bundle: /^Загрузка игры · (загружено \d+,\d МБ|\d+% · \d+,\d МБ \/ \d+,\d МБ)$/,
+    wasm: /^Подготовка игры · (загружено \d+,\d МБ|\d+% · \d+,\d МБ \/ \d+,\d МБ)$/,
+    missing: "Не удалось загрузить игру. Проверьте интернет и нажмите «Обновить страницу». (HTTP 404)",
+    offline: "Не удалось загрузить игру. Проверьте интернет и нажмите «Обновить страницу».",
+    damaged: "Игра не запускается: её файлы повреждены или скачались не полностью. Автору: экспортируйте игру из VN-Maker ещё раз.",
+    reload: "Обновить страницу",
+  },
+  en: {
+    before: "Loading…",
+    bundle: /^Downloading the game · (\d+\.\d MB loaded|\d+% · \d+\.\d MB \/ \d+\.\d MB)$/,
+    wasm: /^Preparing the game · (\d+\.\d MB loaded|\d+% · \d+\.\d MB \/ \d+\.\d MB)$/,
+    missing: "Couldn't load the game. Check your connection and press Reload. (HTTP 404)",
+    offline: "Couldn't load the game. Check your connection and press Reload.",
+    damaged: "This game can’t start because its files are damaged or incomplete. Export it again from VN-Maker.",
+    reload: "Reload",
+  },
+};
+
+async function runLoadingScreenSmoke(browser, shots = process.env.VN_SMOKE_LOADING_SHOTS) {
+  const check = (ok, what) => {
+    if (!ok) throw new Error(`loading screen: ${what}`);
+  };
+  for (const [lang, words] of Object.entries(LOADING)) {
+    const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+    const url = `http://127.0.0.1:${PORT}/story-${lang}/index.html`;
+    const status = page.locator("#vn-loading-status");
+    const failed = page.locator("#vn-loading-error");
+    const shot = async (name) => {
+      if (shots) await page.screenshot({ path: path.join(shots, `loading-${name}-${lang}.png`) });
+    };
+    /** Opens the game with one file answered by `answer`, held until released. */
+    const open = async (file, answer) => {
+      let release;
+      const held = new Promise((resolve) => (release = resolve));
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.route(`**/story-${lang}/${file}`, async (route) => {
+        await held;
+        await answer(route).catch(() => {});
+      });
+      await page.goto(url, { waitUntil: "commit" });
+      return release;
+    };
+    const go = (route) => route.continue();
+
+    // Before the bigger scripts have arrived there is no English either.
+    let release = await open("mq_js_bundle.js", go);
+    await status.filter({ hasText: words.before }).waitFor();
+    check((await page.locator("html").getAttribute("lang")) === lang, `${lang}: lang of the page`);
+    await shot("0-before");
+    release();
+    for (const [file, phase] of [["game.vnb", "bundle"], ["vn-player.wasm", "wasm"]]) {
+      release = await open(file, go);
+      await status.filter({ hasText: words[phase] }).waitFor();
+      await shot(phase === "bundle" ? "1-bundle" : "2-wasm");
+      release();
+    }
+    await page.locator("#vn-loading").waitFor({ state: "hidden" });
+
+    const missing = (route) => route.fulfill({ status: 404, body: "" });
+    const damaged = (route) => route.fulfill({ status: 200, body: "not a game" });
+    for (const [file, answer, kind] of [
+      ["game.vnb", missing, "missing"],
+      ["vn-player.wasm", missing, "missing"],
+      ["vn-player.wasm", (route) => route.abort(), "offline"],
+      ["game.vnb", (route) => route.abort(), "offline"],
+      ["game.vnb", damaged, "damaged"],
+    ]) {
+      (await open(file, answer))();
+      await failed.filter({ hasText: /\S/ }).waitFor();
+      const said = await failed.textContent();
+      check(said === words[kind], `${lang} ${file} ${kind}: ${said}`);
+      const reload = page.locator("#vn-loading-reload");
+      check((await reload.isVisible()) && (await reload.textContent()) === words.reload, `${lang}: the button`);
+      await shot(`3-${kind}`);
+      if (kind === "offline") check(!(await status.isVisible()), `${lang}: progress is still there`);
+    }
+    // The editor's previews name their own language.
+    release = await open("game.vnb", go);
+    await page.goto(`${url}?lang=${lang === "ru" ? "en" : "ru"}`, { waitUntil: "commit" });
+    await status.filter({ hasText: LOADING[lang === "ru" ? "en" : "ru"].bundle }).waitFor();
+    release();
+    await page.close();
+  }
+}
+
 async function main() {
   prepare();
   const server = await serve(WORK);
@@ -1318,6 +1412,8 @@ async function main() {
   });
   const consoleErrors = [];
   try {
+    await runLoadingScreenSmoke(browser);
+    console.log("ok: the loading screen and its errors speak the language of the story (ru, en)");
     await runNormal(browser, consoleErrors);
     console.log("ok: normal demo path (splash/title/story/choices/end, pause, settings, extras jukebox, help, F5/F9, H, Alt+Enter)");
     await runSavePicturesSmoke(browser, consoleErrors, 1);
