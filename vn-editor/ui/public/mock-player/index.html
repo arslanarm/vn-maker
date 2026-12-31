@@ -59,10 +59,11 @@
       <p>Scene: <code id="scene"></code></p>
       <p id="start-stage" data-testid="mock-start-stage" hidden>Starts on: background <code id="start-bg" data-testid="mock-start-bg"></code>, sprites <code id="start-sprites" data-testid="mock-start-sprites"></code>, music <code id="start-music" data-testid="mock-start-music"></code></p>
       <p class="row">
-        <button id="end" type="button">Play to end</button>
-        <button id="stuck" type="button">Force stuck</button>
-        <button id="audio" type="button">No audio</button>
-        <button id="error" type="button">Unknown scene</button>
+        <!-- Off until the script below has given them something to do. -->
+        <button id="end" type="button" disabled>Play to end</button>
+        <button id="stuck" type="button" disabled>Force stuck</button>
+        <button id="audio" type="button" disabled>No audio</button>
+        <button id="error" type="button" disabled>Unknown scene</button>
       </p>
       <p id="status">Waiting for the story.</p>
     </main>
@@ -145,6 +146,7 @@
           code: "preview.start",
           target: { kind: "project_field", field: "start_scene" },
         });
+      for (const button of document.querySelectorAll("#controls button")) button.disabled = false;
 
       const sceneLayer = document.getElementById("still-scene") || document.querySelector(".still-scene");
       const bg = document.getElementById("still-bg");
@@ -2320,7 +2322,23 @@
             spans: [],
           };
         }
-        window.addEventListener("message", function (event) {
+        // The player has its pictures and fonts in the bundle, so what it says
+        // of places and sizes is final. Here they may still be on their way: a
+        // picture has no width or height until then, and words are as wide as
+        // in another font. The editor is answered once they have come (or failed).
+        const comingPictures = () =>
+          Array.from(document.querySelectorAll("#still-stage img")).filter((img) => !img.complete && !img.naturalWidth);
+        const drawnWhole = () => !comingPictures().length && document.fonts.status === "loaded";
+        async function wholeDrawing() {
+          while (!drawnWhole()) {
+            await document.fonts.ready;
+            await Promise.all(comingPictures().map((img) => new Promise((resolve) => {
+              img.addEventListener("load", resolve, { once: true });
+              img.addEventListener("error", resolve, { once: true });
+            })));
+          }
+        }
+        window.addEventListener("message", async function (event) {
           if (event.source !== window.parent) return;
           const data = event.data || {};
           if (data.type === "vn-preview-visual" && window.__mockSwaps) {
@@ -2328,6 +2346,7 @@
             return;
           }
           if (data.type !== "vn-preview-visual" || typeof data.seq !== "number") return;
+          if (!drawnWhole()) await wholeDrawing();
           // Tests: a player from before `choice_text` does not answer it.
           if (data.op === "choice_text") {
             if (localStorage.getItem("vn-mock-old-choices") === "1") return;

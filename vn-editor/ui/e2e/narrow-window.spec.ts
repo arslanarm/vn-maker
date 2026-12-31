@@ -287,12 +287,6 @@ for (const locale of LOCALES) {
       await openDemo(page, locale, size);
       await sceneToEdit(page);
       const item = page.locator('[data-stage-item*="insert"]').first();
-      // The mock measures an insert as it first draws it, maybe before its
-      // picture has come; back on the moment it has the height.
-      await page.getByTestId("moment-1").click();
-      await expect(page.getByTestId("stage-destination-0")).toBeVisible({ timeout: 15_000 });
-      await page.getByTestId("moment-0").click();
-      await expect(page.getByTestId("stage-destination-0")).toHaveCount(0);
       await expect.poll(async () => (await item.boundingBox())!.height).toBeGreaterThan(50);
       const stage = (await page.getByTestId("story-stage").boundingBox())!;
       const start = (await item.boundingBox())!;

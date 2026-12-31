@@ -112,6 +112,7 @@ export function StoryStage({
   stepIndex,
   stateAt,
   choiceShown,
+  ending,
   iframeRef,
   frameUrl,
   drawnTheme,
@@ -122,6 +123,8 @@ export function StoryStage({
   stateAt: VisualStateAt | null;
   /** The moment ends with answers: a choice step or the scene's end choice. */
   choiceShown: boolean;
+  /** Those answers are the scene's ending. */
+  ending: boolean;
   iframeRef: RefObject<HTMLIFrameElement>;
   frameUrl: string;
   /** The theme the player was last given, as JSON. */
@@ -187,11 +190,12 @@ export function StoryStage({
   /** Counts changes made in every scene; 0: no note. */
   const [note, setNote] = useState(0);
   const [leaving, setLeaving] = useState(false);
-  const [typing, setTyping] = useState<{ stepId: string; start: { x: number; y: number } | { offset: number }; serial: number; at: TypingAt } | null>(null);
+  /** `waits`: begun before the player that takes the stage has said what it can. */
+  const [typing, setTyping] = useState<{ stepId: string; start: { x: number; y: number } | { offset: number }; serial: number; at: TypingAt; waits?: boolean } | null>(null);
   /** `fresh`: a new choice's answer, its default word selected (QA P2-8). */
   const [answerTyping, setAnswerTypingNow] = useState<{ index: number; at: TypingAt; fresh?: boolean } | null>(null);
   const sessionNote = useStage((state) => state.note);
-  const typingAt = (answer: number | null): TypingAt => ({ scene: sceneId, moment: stepIndex, answer });
+  const typingAt = (answer: number | null): TypingAt => ({ scene: sceneId, moment: stepIndex, ending, answer });
   const setAnswerTyping = (index: number | null, fresh = false) => {
     const before = answerTypingRef.current;
     setAnswerTypingNow(index === null ? null : { index, at: typingAt(index), fresh });
@@ -349,17 +353,38 @@ export function StoryStage({
     if (next !== selectedId) select(next);
   }, [hits, selectedId, select]);
 
+  // A click counts as the second one at a place only on the same moment: the
+  // first click on another moment takes what is on top there (#2fyyf28c).
+  useEffect(() => {
+    lastClick.current = null;
+  }, [sceneId, stepIndex, ending]);
+
   // Typing belongs to its line (or answer) on its moment: leaving either
   // closes the field, the bar and its "More" (QA F1).
   const live = mode !== "still";
   useEffect(() => {
-    const now = { scene: sceneId, moment: stepIndex, selectedId, live };
+    const now = { scene: sceneId, moment: stepIndex, ending, selectedId, live };
     if (typing && !keepsTyping(typing.at, now)) {
       setTyping(null);
       useStage.setState({ textField: null });
     }
     if (answerTyping && !keepsTyping(answerTyping.at, now)) setAnswerTypingNow(null);
-  }, [sceneId, stepIndex, selectedId, live, typing, answerTyping]);
+  }, [sceneId, stepIndex, ending, selectedId, live, typing, answerTyping]);
+
+  // Typing begun between two players: it opens on the stage once the new one can
+  // show it, and in the panel only when that is an old template (#2fyyf28c).
+  useEffect(() => {
+    if (!typing?.waits || mode === "pending") return;
+    if (mode === "live") {
+      setTyping({ ...typing, waits: false });
+      return;
+    }
+    const held = keepHeld(sceneId, typing.stepId);
+    setTyping(null);
+    const current = useEditor.getState().snapshot?.project;
+    const words = (current && lineStep(current, sceneId, typing.stepId)?.text) || "";
+    useStage.setState({ lineText: typing.stepId, lineTextReason: null, lineTextCaret: held ? words.length : null });
+  }, [typing, mode, sceneId]);
 
   // Typing stopped (Escape, another moment, Play): keys held for a next line
   // have no line to go to; the keyboard is the page's again.
@@ -406,11 +431,12 @@ export function StoryStage({
   const wordsStep = hits.some((hit) => storyTarget(hit)?.kind === "text") ? shownLineStep() : null;
   const isTyping = typing !== null;
   useEffect(() => {
-    if (mode !== "live" || !wordsStep) {
+    if (mode === "still" || !wordsStep) {
       setLine(null);
       return;
     }
-    if (isTyping) return;
+    // Between two players the words are still where the last one drew them.
+    if (isTyping || mode === "pending") return;
     let cancelled = false;
     void useStage.getState().client?.text(false).then((metrics) => {
       const box = overlay.current?.getBoundingClientRect();
@@ -474,7 +500,9 @@ export function StoryStage({
       };
     }
     useStage.setState({ characters });
-  }, [hits, stateAt]);
+    // `frameUrl`: a player going away takes the places with it, and they are
+    // still true while the next one has not reported its own.
+  }, [hits, stateAt, frameUrl]);
 
   // A change of the whole game made from a scene always says so.
   const lastTheme = useRef({ theme: snapshot?.theme, revision: historyRevision, cancelled: trialsCancelled });
@@ -559,7 +587,9 @@ export function StoryStage({
     event.preventDefault();
     overlay.current?.focus({ preventScroll: true });
     const point = pointOf(event);
-    if (!point || mode !== "live" || paused) return;
+    // Between two players a drag may begin too: the one that comes is told where
+    // the thing is, as in the middle of a drag (#2fyyf28c).
+    if (!point || mode === "still" || paused) return;
     const corner = (event.target as HTMLElement).dataset.corner as Corner | undefined;
     // A thing just let go lies where it was left, whatever its last frame says.
     const left = draftRef.current;
@@ -772,8 +802,12 @@ export function StoryStage({
       document.querySelector<HTMLTextAreaElement>("[data-testid=stage-line-text]")?.focus();
       return;
     }
-    if (mode === "live" && stepId) setTyping({ stepId, start, serial: Date.now(), at: typingAt(null) });
-    else if (stepId) useStage.setState({ lineText: stepId, lineTextReason: null, lineTextCaret: null });
+    if (mode !== "still" && stepId) {
+      const waits = mode === "pending";
+      setTyping({ stepId, start, serial: Date.now(), at: typingAt(null), waits });
+      // Letters typed meanwhile are kept for the field.
+      if (waits) typeAhead.start([], t("stage.typeLine"));
+    } else if (stepId) useStage.setState({ lineText: stepId, lineTextReason: null, lineTextCaret: null });
   }
 
   function lineFallback(reason: LineFallback, afterHeld = false) {
@@ -859,7 +893,7 @@ export function StoryStage({
       return;
     }
     const target = selected && storyTarget(selected);
-    if (!event.key.startsWith("Arrow") || !target || !layout || mode !== "live") return;
+    if (!event.key.startsWith("Arrow") || !target || !layout || mode === "still") return;
     if (target.kind !== "sprite" && target.kind !== "insert") return;
     event.preventDefault();
     event.stopPropagation();
@@ -1073,7 +1107,7 @@ export function StoryStage({
   // never comes, the answer goes on in the panel. Typed letters are never lost.
   const answerMissing = answerIndex !== null && !answerButtons.some((button) => button.index === answerIndex);
   answerOnStageRef.current = answerIndex !== null && !answerMissing;
-  const holding = awaitingField && answerIndex !== null && answerHome !== null && mode === "live";
+  const holding = awaitingField && answerIndex !== null && answerHome !== null && mode !== "still";
   useEffect(() => {
     if (!holding || !answerMissing || answerIndex === null) return;
     const timer = window.setTimeout(() => answerToPanel(answerIndex), ANSWER_WAIT_MS);
@@ -1115,7 +1149,7 @@ export function StoryStage({
       data-stage-frames={paused ? "waiting" : "ready"}
       data-stage-items={selectable.length}
       data-line={line?.step}
-      data-pictures={hits.some((hit) => storyTarget(hit)?.kind === "sprite" && !hit.visible_rect) ? "loading" : "ready"}
+      data-pictures={(mode === "live" && hits.length === 0) || hits.some((hit) => storyTarget(hit)?.kind === "sprite" && !hit.visible_rect) ? "loading" : "ready"}
       onPointerDownCapture={() => { pressTaken.current = !paused; }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -1230,7 +1264,7 @@ export function StoryStage({
       )}
       {mode === "still" && <p className="stage-old" data-testid="stage-old-template">{t("stage.oldTemplate")}</p>}
       {importError && <p className="stage-old stage-old-bad" role="alert" data-testid="stage-import-error">{importError}</p>}
-      {typing && (
+      {typing && !typing.waits && (
         <StageTyping
           key={`${typing.stepId}-${typing.serial}`}
           sceneId={sceneId}
@@ -1240,7 +1274,7 @@ export function StoryStage({
           box={hits.find((hit) => hit.id === "game.dialogue.box" || hit.id === "game.dialogue.adv.gradient")?.rect ?? null}
           onClose={stopTyping}
           onFallback={lineFallback}
-          onNext={(stepId, index) => setTyping({ stepId, start: { offset: 0 }, serial: Date.now(), at: { scene: sceneId, moment: index, answer: null } })}
+          onNext={(stepId, index) => setTyping({ stepId, start: { offset: 0 }, serial: Date.now(), at: { scene: sceneId, moment: index, ending, answer: null } })}
         />
       )}
       {holding && answerHome && answerIndex !== null && (
@@ -1271,7 +1305,9 @@ export function StoryStage({
           }}
         />
       )}
-      {answerHome && answerButtons.length > 0 && mode === "live" && !scrubbingChip && (
+      {/* Stays between two players: an answer being typed keeps its field and
+          the focus, or the letters typed meanwhile would be lost (#2fyyf28c). */}
+      {answerHome && answerButtons.length > 0 && mode !== "still" && !scrubbingChip && (
         <StageAnswers
           sceneId={sceneId}
           home={answerHome}

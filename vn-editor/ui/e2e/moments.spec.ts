@@ -99,6 +99,8 @@ test("many moments stay in one scrollable row, Page Down scrolls the active card
   await openDemo(page);
   // R8: the chips sit over the card as their own buttons, in the card's column.
   await expect(page.locator(".v2-moment-col").last()).toContainText("2 ways");
+  const cards = page.locator(".v2-moment-card");
+  const before = await cards.count();
   await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
     store.mutateProject((project: any) => {
@@ -108,37 +110,37 @@ test("many moments stay in one scrollable row, Page Down scrolls the active card
     });
   });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.waitForTimeout(300);
+  await expect(cards).toHaveCount(before + 10);
   for (let i = 0; i < 14; i += 1) await page.keyboard.press("PageDown");
-  const nextVisible = await page.evaluate(() => {
+  await expect(cards.last()).toHaveClass(/active/);
+  const nextVisible = () => page.evaluate(() => {
     const strip = document.querySelector(".v2-strip")!.getBoundingClientRect();
     const next = document.querySelector('[data-testid^="moment-next-"]');
     if (!next) return true;
     const r = next.getBoundingClientRect();
     return r.left >= strip.left - 1 && r.right <= strip.right + 1 && r.top >= strip.top && r.bottom <= strip.bottom;
   });
-  expect(nextVisible).toBe(true);
-  const musicVisible = await page.evaluate(() => {
+  await expect.poll(nextVisible).toBe(true);
+  const musicVisible = () => page.evaluate(() => {
     const strip = document.querySelector(".v2-strip")!.getBoundingClientRect();
     const label = document.querySelector(".v2-music-label");
     if (!label) return false;
     const r = label.getBoundingClientRect();
     return r.left >= strip.left - 1 && r.right <= strip.right + 1 && r.width > 20;
   });
-  expect(musicVisible).toBe(true);
+  await expect.poll(musicVisible).toBe(true);
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.waitForTimeout(300);
   await page.keyboard.press("PageUp");
   await page.keyboard.press("PageDown");
   const scroller = page.getByTestId("strip-moments");
   const active = page.locator(".v2-moment-card.active");
   await expect(active).toBeVisible();
-  const fits = await page.evaluate(() => {
+  const fits = () => page.evaluate(() => {
     const c = document.querySelector('[data-testid="strip-moments"]')!.getBoundingClientRect();
     const a = document.querySelector(".v2-moment-card.active")!.getBoundingClientRect();
     return a.left >= c.left - 1 && a.right <= c.right + 1;
   });
-  expect(fits).toBe(true);
+  await expect.poll(fits).toBe(true);
   const rows = await page.evaluate(() => {
     const cards = [...document.querySelectorAll(".v2-moment-card")].map((el) => Math.round(el.getBoundingClientRect().top));
     return new Set(cards).size;
@@ -185,7 +187,6 @@ test("exit choice after a line is its own card; Page Down reaches it and adding 
     });
   });
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.waitForTimeout(300);
   const cards = page.locator(".v2-moment-card");
   await expect(cards).toHaveCount(3);
   await expect(cards.nth(2)).toContainText("Choice");
@@ -196,7 +197,7 @@ test("exit choice after a line is its own card; Page Down reaches it and adding 
   await page.keyboard.press("PageUp");
   await expect(page.getByTestId("moment-1")).toHaveClass(/active/);
 
-  const fit = await page.evaluate(() => {
+  const fit = () => page.evaluate(() => {
     const strip = document.querySelector(".v2-strip")!.getBoundingClientRect();
     const cards = [...document.querySelectorAll(".v2-moment-card, .v2-new-moment")].map((e) => e.getBoundingClientRect());
     const toggle = document.querySelector('[data-testid="strip-mode-toggle"]')!.getBoundingClientRect();
@@ -207,7 +208,7 @@ test("exit choice after a line is its own card; Page Down reaches it and adding 
       toggleClear: toggle.left >= aspects.right - 1,
     };
   });
-  expect(fit).toEqual({ cardsInside: true, toggleAtRight: true, toggleClear: true });
+  await expect.poll(fit).toEqual({ cardsInside: true, toggleAtRight: true, toggleClear: true });
 
   await page.locator(".v2-new-moment").click();
   await page.getByTestId("moment-add-type-line").click();

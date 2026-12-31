@@ -855,6 +855,7 @@ export function StepPreview({
                 stepIndex={stepIndex}
                 stateAt={stateAt}
                 choiceShown={exit || step?.type === "choice"}
+                ending={exit}
                 iframeRef={visibleSlot === "a" ? frameA : frameB}
                 frameUrl={slotUrls[visibleSlot] ? `${visibleSlot}:${slotUrls[visibleSlot]}` : ""}
                 drawnTheme={slotThemes[visibleSlot]}

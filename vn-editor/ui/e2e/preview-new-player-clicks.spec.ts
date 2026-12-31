@@ -263,13 +263,17 @@ test("a new player without the visual query is not asked again after it says so"
 
   // The overlay asks what the player can do every 250 ms, and for the frames
   // every 1.6 s: over sixteen turns of 250 ms, counted in the page, neither is asked.
+  // A page that has only now loaded whole (its pictures too) is a new player and
+  // is asked once more, so the count starts a turn after that.
   const [before, after] = await frame(page).evaluate((element: HTMLIFrameElement) => {
     const asked = () => (element.contentWindow as any).__asked ?? 0;
     return new Promise<[number, number]>((resolve) => {
-      const start = asked();
-      let turns = 0;
+      let start = 0;
+      let turns = -1;
       const timer = window.setInterval(() => {
+        if (turns < 0 && element.contentDocument?.readyState !== "complete") return;
         turns += 1;
+        if (turns === 0) start = asked();
         if (turns < 16) return;
         window.clearInterval(timer);
         resolve([start, asked()]);

@@ -373,7 +373,9 @@ type AnswerProps = {
 function AnswerOnButton({ place, frame, others, ...props }: AnswerProps & { place: number; frame: StageFrame; others: VisualRect[] }) {
   // A player that can't measure answers (an old template) says so up front:
   // straight to the editor's own box, no wait for a reply that never comes.
-  const measures = useStage((state) => state.choiceText);
+  // One that has just come has not said yet: the field stays as it is till then.
+  const unknown = useStage((state) => state.mode === "pending");
+  const measures = useStage((state) => state.choiceText || state.mode === "pending");
   const client = useStage((state) => (measures ? state.client : null));
   const [metrics, setMetrics] = useState<StageTextMetrics | "own" | null>(null);
   const [closing, setClosing] = useState(false);
@@ -383,6 +385,7 @@ function AnswerOnButton({ place, frame, others, ...props }: AnswerProps & { plac
   latest.current = props;
 
   useEffect(() => {
+    if (unknown) return;
     let cancelled = false;
     if (!client || parseLine(props.text) === null) {
       setMetrics("own");
@@ -394,7 +397,7 @@ function AnswerOnButton({ place, frame, others, ...props }: AnswerProps & { plac
     return () => { cancelled = true; };
     // Measured once per answer; later edits are the field's own.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, place]);
+  }, [client, place, unknown]);
 
   // A new preview of the edit draws the button again: keep its words hidden.
   useEffect(() => {

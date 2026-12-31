@@ -292,9 +292,7 @@ test("Caption outline color and thickness both create a full outline from null (
 
   // Resetting the outline removes it and clears the changed dot.
   await expect(outlineRow).toHaveClass(/changed/);
-  // Hover the row first so its hover styling settles before clicking Reset.
   await outlineRow.hover();
-  await page.waitForTimeout(100);
   await outlineRow.getByRole("button", { name: "Сбросить" }).click();
   await expect.poll(outline).toBeNull();
   await expect(outlineRow).not.toHaveClass(/changed/);
@@ -326,7 +324,6 @@ test("Caption outline color and thickness both create a full outline from null (
   const shadowRow = inspector.locator(".v2-setting-row").filter({ hasText: "Цвет тени" }).first();
   await expect(shadowRow).toHaveClass(/changed/);
   await shadowRow.hover();
-  await page.waitForTimeout(100);
   await shadowRow.getByRole("button", { name: "Сбросить" }).click();
   await expect.poll(shadow).toBeNull();
 
