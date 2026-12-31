@@ -203,4 +203,7 @@ test("ru: where an answer leads is whole, in two rows if need be, and the digit 
   });
   await expect.poll(colours).toContain("error:true");
   expect((await colours()).filter((row) => row.endsWith("false"))).toEqual([]);
+  // One line high, as the "start" sign beside it.
+  const height = async (sign: string) => (await page.locator(`.scene-list ${sign}`).first().boundingBox())!.height;
+  expect(await height(".scene-problems.of-error")).toBeLessThanOrEqual((await height(".badge:not(.scene-problems)")) + 1);
 });

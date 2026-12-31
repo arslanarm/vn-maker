@@ -220,7 +220,7 @@ export function SceneEditor() {
                       <span className="badge">{t("shell.start")}</span>
                     )}
                     {problems && (
-                      <span className={`badge scene-problems ${problems.severity === "error" ? "error" : "warn"}`} title={tp("scene.problemCount", problems.count)}>
+                      <span className={`badge scene-problems ${problems.severity === "error" ? "of-error" : "of-warning"}`} title={tp("scene.problemCount", problems.count)}>
                         <span aria-hidden="true">⚠ </span>{problems.count}
                       </span>
                     )}
