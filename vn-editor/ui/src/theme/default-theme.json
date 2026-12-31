@@ -291,7 +291,6 @@
   },
   "menus": {
     "background_color": "#04060c",
-    "line_color": "#3c5a96",
     "background_opacity": 0.78,
     "background_images": {
       "pause": null,
@@ -306,6 +305,7 @@
       "size": 34.0,
       "line_spacing": 0.0
     },
+    "line_color": "#3c5a96",
     "hint": {
       "font": "ui",
       "color": "#96aad2",
