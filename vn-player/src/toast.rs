@@ -8,7 +8,12 @@ use std::collections::VecDeque;
 pub enum ToastKind {
     Achievement,
     Normal,
+    /// A word about the keys: shorter on the screen, otherwise a normal one.
+    Hint,
 }
+
+/// How long a [`ToastKind::Hint`] stays.
+pub const HINT_SECONDS: f64 = 2.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToastItem {
@@ -23,6 +28,14 @@ pub struct ToastQueue {
     pending_normal: Option<ToastItem>,
     current: Option<ToastItem>,
     deadline: f64,
+}
+
+fn on_screen(item: &ToastItem, seconds: f64) -> f64 {
+    match item.kind {
+        ToastKind::Hint => seconds.min(HINT_SECONDS),
+        _ => seconds,
+    }
+    .max(0.0)
 }
 
 impl ToastQueue {
@@ -48,6 +61,22 @@ impl ToastQueue {
         });
     }
 
+    /// Tell the player about a key. Asked again, it stays as long again.
+    pub fn push_hint(&mut self, text: String) {
+        self.pending_normal = Some(ToastItem {
+            text,
+            icon: None,
+            kind: ToastKind::Hint,
+        });
+    }
+
+    /// The hint has done its work: it goes at once.
+    pub fn end_hint(&mut self) {
+        let is_hint = |item: &ToastItem| item.kind == ToastKind::Hint;
+        self.pending_normal.take_if(|item| is_hint(item));
+        self.current.take_if(|item| is_hint(item));
+    }
+
     pub fn current(&self) -> Option<&ToastItem> {
         self.current.as_ref()
     }
@@ -70,20 +99,20 @@ impl ToastQueue {
         if self
             .current
             .as_ref()
-            .is_some_and(|t| t.kind == ToastKind::Normal)
+            .is_some_and(|t| t.kind != ToastKind::Achievement)
         {
             if let Some(next) = self.pending_normal.take() {
+                self.deadline = now + on_screen(&next, seconds);
                 self.current = Some(next);
-                self.deadline = now + seconds.max(0.0);
             }
         }
         if self.current.is_none() {
             if let Some(next) = self.achievements.pop_front() {
+                self.deadline = now + on_screen(&next, seconds);
                 self.current = Some(next);
-                self.deadline = now + seconds.max(0.0);
             } else if let Some(next) = self.pending_normal.take() {
+                self.deadline = now + on_screen(&next, seconds);
                 self.current = Some(next);
-                self.deadline = now + seconds.max(0.0);
             }
         }
         if shorten
@@ -213,5 +242,31 @@ mod tests {
         assert_eq!(q.current().map(|t| t.text.as_str()), Some("Quick saved"));
         q.tick(6.0, 3.0, 1.0, false);
         assert!(q.current().is_none());
+    }
+
+    #[test]
+    fn a_hint_is_short_comes_back_and_goes_when_it_did_its_work() {
+        let mut queue = ToastQueue::new();
+        queue.push_hint("keys".into());
+        queue.tick(0.0, 3.0, 1.0, false);
+        assert_eq!(queue.current().unwrap().text, "keys");
+        // Pressed again: as long again, and still one.
+        queue.push_hint("keys".into());
+        queue.tick(1.5, 3.0, 1.0, false);
+        assert_eq!(queue.remaining(1.5), HINT_SECONDS);
+        queue.tick(3.4, 3.0, 1.0, false);
+        assert!(queue.is_active());
+        queue.tick(3.5, 3.0, 1.0, false);
+        assert!(!queue.is_active());
+
+        queue.push_hint("keys".into());
+        queue.tick(4.0, 3.0, 1.0, false);
+        queue.end_hint();
+        assert!(!queue.is_active());
+        // Only the hint: a message stays.
+        queue.push_normal("saved".into(), None);
+        queue.tick(5.0, 3.0, 1.0, false);
+        queue.end_hint();
+        assert_eq!(queue.remaining(5.0), 3.0);
     }
 }

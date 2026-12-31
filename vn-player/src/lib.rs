@@ -53,13 +53,11 @@ pub mod italic;
 pub mod player_transitions;
 pub mod rich_layout;
 pub mod screenshot;
-#[cfg(feature = "runtime")]
 pub mod slot_list;
 #[cfg(feature = "runtime")]
 pub mod talk;
 #[cfg(feature = "runtime")]
 pub mod thumbnail;
-#[cfg(feature = "runtime")]
 pub mod title_stack;
 #[cfg(feature = "runtime")]
 pub mod ui_blocks;

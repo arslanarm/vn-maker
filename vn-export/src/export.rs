@@ -101,6 +101,14 @@ pub struct TemplateMeta {
     /// Absent in templates from before the button text and value colours.
     #[serde(default)]
     pub text_colors_version: u32,
+    #[serde(default)]
+    pub save_back_button_version: u32,
+    #[serde(default)]
+    pub menu_line_color_version: u32,
+    #[serde(default)]
+    pub choice_hint_version: u32,
+    #[serde(default)]
+    pub quick_word_margin_version: u32,
     /// Narrow gate for letters drawn from another font than the text's own.
     #[serde(default)]
     pub letter_fallback_version: u32,
@@ -155,6 +163,10 @@ impl TemplateMeta {
             quick_tooltip_strings_version: SUPPORTED_QUICK_TOOLTIP_STRINGS_VERSION,
             empty_slot_align_version: SUPPORTED_EMPTY_SLOT_ALIGN_VERSION,
             text_colors_version: SUPPORTED_TEXT_COLORS_VERSION,
+            save_back_button_version: SUPPORTED_SAVE_BACK_BUTTON_VERSION,
+            menu_line_color_version: SUPPORTED_MENU_LINE_COLOR_VERSION,
+            choice_hint_version: SUPPORTED_CHOICE_HINT_VERSION,
+            quick_word_margin_version: SUPPORTED_QUICK_WORD_MARGIN_VERSION,
             letter_fallback_version: SUPPORTED_LETTER_FALLBACK_VERSION,
             effect_scrub_version: SUPPORTED_EFFECT_SCRUB_VERSION,
             scene_transition_scrub_version: SUPPORTED_SCENE_TRANSITION_SCRUB_VERSION,
@@ -700,6 +712,10 @@ pub fn export(
     let quick_tooltip_strings_version = theme_gate("quick_tooltip_strings");
     let empty_slot_align_version = theme_gate("empty_slot_align");
     let text_colors_version = theme_gate("text_colors");
+    let save_back_button_version = theme_gate("save_back_button");
+    let menu_line_color_version = theme_gate("menu_line_color");
+    let choice_hint_version = theme_gate("choice_hint");
+    let quick_word_margin_version = theme_gate("quick_word_margin");
     let character_placement_version = if project.scenes.values().any(|scene| {
         scene.steps.iter().any(|step| match step {
             vn_core::Step::Show {
@@ -751,6 +767,10 @@ pub fn export(
         quick_tooltip_strings_version,
         empty_slot_align_version,
         text_colors_version,
+        save_back_button_version,
+        menu_line_color_version,
+        choice_hint_version,
+        quick_word_margin_version,
         letter_fallback_version,
     )?;
 
@@ -1344,6 +1364,10 @@ pub fn check_template(
     project_quick_tooltip_strings: u32,
     project_empty_slot_align: u32,
     project_text_colors: u32,
+    project_save_back_button: u32,
+    project_menu_line_color: u32,
+    project_choice_hint: u32,
+    project_quick_word_margin: u32,
     project_letter_fallback: u32,
 ) -> Result<(), ExportError> {
     let template_dir = templates_dir.join(target.as_str());
@@ -1451,6 +1475,30 @@ pub fn check_template(
             Ok(meta) if meta.text_colors_version < project_text_colors => {
                 Some(format!(
                     "it cannot give the words of a pressed or unavailable button, or the values in Settings, a colour of their own (the project's look sets one); player {}",
+                    meta.player_version
+                ))
+            }
+            Ok(meta) if meta.save_back_button_version < project_save_back_button => {
+                Some(format!(
+                    "it has no Back button on the Save and Load screens (the project turns on \"Back button\"); player {}",
+                    meta.player_version
+                ))
+            }
+            Ok(meta) if meta.menu_line_color_version < project_menu_line_color => {
+                Some(format!(
+                    "it draws the line under the menus' headings only in blue (the project's look sets another colour); player {}",
+                    meta.player_version
+                ))
+            }
+            Ok(meta) if meta.choice_hint_version < project_choice_hint => {
+                Some(format!(
+                    "it shows no hint about the keys of a choice (the project words one); player {}",
+                    meta.player_version
+                ))
+            }
+            Ok(meta) if meta.quick_word_margin_version < project_quick_word_margin => {
+                Some(format!(
+                    "it keeps no space beside the words of the quick menu (the project's look asks for it); player {}",
                     meta.player_version
                 ))
             }

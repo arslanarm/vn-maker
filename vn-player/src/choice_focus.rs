@@ -64,6 +64,12 @@ impl ChoiceFocus {
         }
         self.selected.filter(|_| keys.confirm)
     }
+
+    /// After `step`: Space or Enter was pressed with no answer highlighted. It
+    /// takes nothing, so the game says which keys choose.
+    pub fn asks_for_hint(&self, count: usize, keys: ChoiceKeys) -> bool {
+        count > 0 && keys.confirm && self.selected.is_none()
+    }
 }
 
 #[cfg(test)]
@@ -90,6 +96,20 @@ mod tests {
         assert_eq!(focus.selected(), None);
         focus.step(3, DOWN, None, None);
         assert_eq!(focus.step(3, SPACE, None, None), Some(0));
+    }
+
+    #[test]
+    fn only_a_confirm_that_takes_nothing_asks_for_the_hint() {
+        let mut focus = ChoiceFocus::default();
+        for keys in [NONE, UP, DOWN, SPACE] {
+            let mut focus = ChoiceFocus::default();
+            focus.step(2, keys, None, None);
+            assert_eq!(focus.asks_for_hint(2, keys), keys == SPACE);
+        }
+        focus.step(2, DOWN, None, None);
+        assert_eq!(focus.step(2, SPACE, None, None), Some(0));
+        assert!(!focus.asks_for_hint(2, SPACE));
+        assert!(!ChoiceFocus::default().asks_for_hint(0, SPACE));
     }
 
     #[test]

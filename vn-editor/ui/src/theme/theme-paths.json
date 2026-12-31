@@ -333,6 +333,7 @@
     "menus.chrome.side_tab.style.underline.color",
     "menus.heading.color",
     "menus.hint.color",
+    "menus.line_color",
     "menus.slider.fill_color",
     "menus.slider.knob_color",
     "menus.slider.track_color",

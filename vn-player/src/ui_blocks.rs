@@ -701,11 +701,13 @@ pub fn save_pages_geometry(
         page_count,
         slots_on_page,
         None,
+        None,
     )
 }
 
 /// Paged save/load geometry with optional v3 anchored grid placement. The grid
-/// block moves with `grid_positioning`; page arrows/tabs stay anchored.
+/// block moves with `grid_positioning`; page arrows/tabs stay anchored, or end
+/// at `above` when something stands under them.
 #[allow(clippy::too_many_arguments)]
 pub fn save_pages_geometry_with_positioning(
     area: Area,
@@ -716,10 +718,12 @@ pub fn save_pages_geometry_with_positioning(
     page_count: usize,
     slots_on_page: usize,
     positioning: Option<&vn_core::theme::Positioning>,
+    above: Option<f32>,
 ) -> SavePagesGeometry {
     let grid_top = area.y + area.h * 0.16;
     let arrow_h = layout.h(40.0);
     let tabs_y = area.y + area.h - layout.h(96.0);
+    let tabs_y = above.map_or(tabs_y, |above| tabs_y.min(above - arrow_h));
     let grid_bottom = (tabs_y - layout.h(12.0)).max(grid_top + 1.0);
     let grid_w = (area.w * 0.78).min(layout.w(920.0)).max(1.0);
     let grid_x = area.x + (area.w - grid_w) * 0.5;

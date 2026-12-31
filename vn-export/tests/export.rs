@@ -50,7 +50,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"text_colors_version":1,"letter_fallback_version":1,"player_version":"test"}"#,
+            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"text_colors_version":1,"save_back_button_version":1,"menu_line_color_version":1,"choice_hint_version":1,"quick_word_margin_version":1,"letter_fallback_version":1,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -2891,7 +2891,7 @@ fn caption_styling_and_drawn_details_gates_are_narrow() {
     let out = dir.join("out");
     let meta = |caption: u32, drawn: u32| {
         format!(
-            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"text_colors_version":1,"letter_fallback_version":1,"player_version":"test"}}"#
+            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"text_colors_version":1,"save_back_button_version":1,"menu_line_color_version":1,"choice_hint_version":1,"quick_word_margin_version":1,"letter_fallback_version":1,"player_version":"test"}}"#
         )
     };
     // A plain v4 theme needs neither narrow gate.
@@ -3290,6 +3290,75 @@ fn text_colors_gate_applies_only_when_a_colour_is_set() {
         let mut new = old.clone();
         new["text_colors_version"] = serde_json::json!(1);
         std::fs::write(&template, new.to_string()).unwrap();
+        run().unwrap();
+    }
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// Settings from #mnxgnegh: each has a gate of its own, asked only when the
+/// theme uses the setting.
+#[test]
+fn screen_words_gates_apply_only_when_a_setting_is_used() {
+    let dir = temp_dir("screen-words-gates");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    minimal_project(&project, "");
+    fake_templates(&templates);
+    let out = dir.join("out");
+    let template = templates.join("linux/template.json");
+    let run = || {
+        export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            &out,
+            ExportOptions::default(),
+        )
+    };
+    let full: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&template).unwrap()).unwrap();
+    let cases = [
+        (
+            "save_back_button_version",
+            r#"{"theme_version":4,"save_slots":{"back_button":true}}"#,
+            r#"{"theme_version":4,"save_slots":{"back_button":false}}"#,
+            "no Back button on the Save and Load screens",
+        ),
+        (
+            "menu_line_color_version",
+            r##"{"theme_version":4,"menus":{"line_color":"#b9a98a"}}"##,
+            r##"{"theme_version":4,"menus":{"line_color":"#3c5a96"}}"##,
+            "only in blue",
+        ),
+        (
+            "choice_hint_version",
+            r#"{"theme_version":4,"strings":{"hints":{"choice":"Pick one"}}}"#,
+            r#"{"theme_version":4,"strings":{"hints":{"choice":"↑ ↓ · Enter"}}}"#,
+            "no hint about the keys of a choice",
+        ),
+        (
+            "quick_word_margin_version",
+            r#"{"theme_version":4,"quick_bar":{"word_margin":7}}"#,
+            r#"{"theme_version":4,"quick_bar":{"word_margin":0}}"#,
+            "no space beside the words of the quick menu",
+        ),
+    ];
+    for (key, used, usual, words) in cases {
+        let mut old = full.clone();
+        assert!(old.as_object_mut().unwrap().remove(key).is_some());
+        std::fs::write(&template, old.to_string()).unwrap();
+        for theme in [r#"{"theme_version":4}"#, usual] {
+            write(&project.join("theme.json"), theme.as_bytes());
+            run().unwrap();
+        }
+        write(&project.join("theme.json"), used.as_bytes());
+        let err = run().unwrap_err();
+        assert!(
+            matches!(err, ExportError::OutdatedTemplate { .. }),
+            "{err:?}"
+        );
+        assert!(err.to_string().contains(words), "{err}");
+        std::fs::write(&template, full.to_string()).unwrap();
         run().unwrap();
     }
     std::fs::remove_dir_all(dir).ok();
@@ -4016,7 +4085,7 @@ fn every_template_gate_is_in_the_theme_table_or_not_about_the_theme() {
     )
     .unwrap();
     let behind = old.theme_gates_behind();
-    assert_eq!(behind.len(), 12);
+    assert_eq!(behind.len(), 16);
     assert!(!behind.contains_key("title_divider"));
     assert_eq!(behind["empty_slot_align"], 0);
 }

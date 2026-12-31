@@ -9,7 +9,10 @@ type Json = Record<string, any>;
 type Store = { getState: () => { dirty: boolean; canUndo: boolean; snapshot: { theme: Json }; updateTheme: (theme: Json) => void; endHistoryGroup: () => void } };
 
 const IDS = ["classic_night", "paper", "high_contrast", "warm_ink", "mono", "arcade_blue"];
-const earlier = (id: string) => (JSON.parse(readFileSync(fileURLToPath(new URL(`../../../presets/previous/${id}.vnstyle.json`, import.meta.url)), "utf8")) as { theme: Json }).theme;
+/** The shipped versions before the present one: `""` the first, `".2"` the second. */
+const VERSIONS = ["", ".2"];
+const preset = (id: string, version = "") => readFileSync(fileURLToPath(new URL(`../../../presets/previous/${id}${version}.vnstyle.json`, import.meta.url)), "utf8");
+const earlier = (id: string) => (JSON.parse(preset(id)) as { theme: Json }).theme;
 
 const TEXT = {
   en: {
@@ -21,7 +24,7 @@ const TEXT = {
     edited: "Custom, based on “Paper”, with your changes",
     button: "Use the new version of the style",
     title: "Use the new version of “Paper”?",
-    message: "Only the style's colours, borders and transparency change. Your own look changes and the game's texts stay. Undo brings the old look back.",
+    message: "Only colours, borders, see-through and the quick menu's word margins will change. Your own look changes and the game's texts stay. Undo brings the old look back.",
     kept: "Your changes are kept: speaker name.",
     action: "Use the new version",
   },
@@ -34,7 +37,7 @@ const TEXT = {
     edited: "Свой, на основе «Бумага», с вашими правками",
     button: "Взять новую версию стиля",
     title: "Взять новую версию стиля «Бумага»?",
-    message: "Изменятся только цвета, рамки и прозрачность стиля. Ваши правки вида и тексты игры останутся. Кнопка «Отменить» вернёт прежний вид.",
+    message: "Изменятся только цвета, рамки, прозрачность и поля у слов в быстром меню. Ваши правки вида и тексты игры останутся. Кнопка «Отменить» вернёт прежний вид.",
     kept: "Ваши правки не тронуты: имя говорящего.",
     action: "Взять новую версию",
   },
@@ -59,6 +62,31 @@ const wear = (page: Page, patch: Json) =>
     store.endHistoryGroup();
   }, patch);
 
+/** The demo's music buttons have a border of their own for "not available". No
+ * earlier version set one, so the new version leaves it: this game goes without. */
+const withoutOwnBorder = (page: Page) =>
+  page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState();
+    const theme = structuredClone(store.snapshot.theme);
+    delete theme.extras.jukebox.transport_style.disabled.border;
+    store.updateTheme(theme);
+    store.endHistoryGroup();
+  });
+
+/** Puts an earlier version on the way the editor's Apply does (vn-core). */
+async function apply(page: Page, id: string, version: string) {
+  const core = await import("../src/wasm/vn_core_wasm.js");
+  core.initSync({ module: readFileSync(fileURLToPath(new URL("../src/wasm/vn_core_wasm_bg.wasm", import.meta.url))) });
+  const { theme } = await state(page);
+  const merged = JSON.parse(core.merge_style(preset(id, version), JSON.stringify(theme), [], null)) as { theme: Json };
+  await page.evaluate((next) => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState();
+    store.endHistoryGroup();
+    store.updateTheme(next);
+    store.endHistoryGroup();
+  }, merged.theme);
+}
+
 async function openStyles(page: Page, lang: "en" | "ru") {
   await page.addInitScript((value) => localStorage.setItem("vn-editor-locale", value), lang);
   await page.goto("/");
@@ -81,6 +109,7 @@ for (const lang of ["en", "ru"] as const) {
     await expect(label).toHaveText(text.custom);
     await expect(button).toHaveCount(0);
 
+    await withoutOwnBorder(page);
     await wear(page, earlier("paper"));
     await expect(label).toHaveText(text.based);
     await expect(button).toHaveText(text.button);
@@ -131,24 +160,41 @@ for (const lang of ["en", "ru"] as const) {
   });
 }
 
-test("every built-in style: the earlier version becomes the new one, and back", async ({ page }) => {
+for (const version of VERSIONS) {
+  test(`every built-in style: the ${version ? "second" : "first"} version becomes the new one, and back`, async ({ page }) => {
+    await openStyles(page, "en");
+    await withoutOwnBorder(page);
+    const label = page.getByTestId("style-active");
+    for (const id of IDS) {
+      await apply(page, id, version);
+      await expect(label).toHaveAttribute("data-style-origin", id);
+      const before = await state(page);
+      await page.getByTestId("style-new-version").click();
+      await page.getByTestId("confirm-accept").click();
+      // The demo's music player has boxed buttons, which the first High Contrast
+      // isn't drawn for: they keep the earlier colours, the rest is new.
+      if (id === "high_contrast" && !version) await expect(label).toHaveText("Custom, based on “High Contrast”");
+      else await expect(label).toHaveAttribute("data-style-id", id);
+      await expect(page.getByTestId("style-new-version")).toHaveCount(0);
+      await page.getByTestId("history-undo").click();
+      await expect(label).toHaveAttribute("data-style-origin", id);
+      expect((await state(page)).theme).toEqual(before.theme);
+    }
+  });
+}
+
+test("a border the game had before the style set one stays the game's", async ({ page }) => {
   await openStyles(page, "en");
-  const label = page.getByTestId("style-active");
-  for (const id of IDS) {
-    await wear(page, earlier(id));
-    await expect(label).toHaveAttribute("data-style-origin", id);
-    const before = await state(page);
-    await page.getByTestId("style-new-version").click();
-    await page.getByTestId("confirm-accept").click();
-    // The demo's music player has boxed buttons, which High Contrast isn't drawn
-    // for: they keep the earlier colours, the rest is new.
-    if (id === "high_contrast") await expect(label).toHaveText("Custom, based on “High Contrast”");
-    else await expect(label).toHaveAttribute("data-style-id", id);
-    await expect(page.getByTestId("style-new-version")).toHaveCount(0);
-    await page.getByTestId("history-undo").click();
-    await expect(label).toHaveAttribute("data-style-origin", id);
-    expect((await state(page)).theme).toEqual(before.theme);
-  }
+  const border = async () => (await state(page)).theme.extras.jukebox.transport_style.disabled.border;
+  const own = await border();
+  expect(own.color).toBe("#5a3a44");
+  await apply(page, "paper", ".2");
+  await page.getByTestId("style-new-version").click();
+  await page.getByTestId("confirm-accept").click();
+  await expect(page.getByTestId("style-new-version")).toHaveCount(0);
+  await expect(page.getByTestId("style-active")).toHaveText(TEXT.en.based);
+  expect(await border()).toEqual(own);
+  expect((await state(page)).theme.menus.line_color).toBe("#c8b89a");
 });
 
 test("saving and opening leave the earlier look as it is", async ({ page }) => {

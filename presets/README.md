@@ -17,3 +17,9 @@ editor catalogue; the files keep canonical English `name`/`description`.
 | `warm_ink.vnstyle.json` | `warm_ink` | Warm Ink |
 | `mono.vnstyle.json` | `mono` | Mono |
 | `arcade_blue.vnstyle.json` | `arcade_blue` | Arcade Blue |
+
+`previous/` keeps every version that was shipped earlier, so the editor knows a
+game that wears one and offers the new look: `<id>.vnstyle.json` is the first
+version, `<id>.2.vnstyle.json` the second. When a preset changes, copy the
+shipped file there under the next number and add it to `PREVIOUS` in
+`vn-core/src/style_versions.rs`.

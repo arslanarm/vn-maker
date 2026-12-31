@@ -717,6 +717,7 @@ async fn run_loaded(
             match crate::preview::still_input(ui.still_play, hotspots_active, ui.menu.is_some()) {
                 crate::preview::StillInput::Hotspots => still_play_intent(hotspots_ui::input(
                     &mut story,
+                    &fonts,
                     &theme,
                     &layout,
                     bundle,
@@ -753,7 +754,14 @@ async fn run_loaded(
                 hotspots_ui::reset_cursor();
                 drawer_result.intent
             } else {
-                hotspots_ui::input(&mut story, &theme, &layout, bundle, &mut ui.textures)
+                hotspots_ui::input(
+                    &mut story,
+                    &fonts,
+                    &theme,
+                    &layout,
+                    bundle,
+                    &mut ui.textures,
+                )
             }
         } else {
             let drawer_result = drawer_input(
@@ -974,7 +982,11 @@ async fn run_loaded(
         let capture_now = ui.capture_game_frame || aux_capture_ready;
         let toast_now = ui.toasts.current().map(|t| {
             (
-                (t.text.clone(), get_time() + ui.toasts.remaining(get_time())),
+                (
+                    t.text.clone(),
+                    get_time() + ui.toasts.remaining(get_time()),
+                    t.kind,
+                ),
                 t.icon.as_deref(),
             )
         });
@@ -1087,6 +1099,8 @@ async fn run_loaded(
             let measure_title_text = |kind: crate::visual_query::TitleText, text: &str| {
                 measure_title_text(kind, text, &fonts, &theme, &visual_layout)
             };
+            let measure_quick =
+                |word: &str, size: u16| quick_word_width(&fonts, &theme, word, size);
             let patched = !live_acks.is_empty();
             for (seq, started) in live_acks.drain(..) {
                 let ack = crate::stage::live_ack(
@@ -1189,6 +1203,7 @@ async fn run_loaded(
                     view: view.as_ref(),
                     measure_name: Some(&measure_name),
                     measure_title_text: Some(&measure_title_text),
+                    measure_quick: Some(&measure_quick),
                     asset_dims: Some(&asset_dims),
                     sprite_bounds: Some(&sprite_bounds),
                     insert_dims: Some(&insert_dims),
@@ -1931,6 +1946,8 @@ enum Intent {
     GoTitle,
     Quit,
     PickSlot(usize),
+    /// Say which keys choose an answer.
+    HintChoice,
     PickPageSlot(SavePage, usize),
     AdjustSetting(usize, i32),
     SetSetting(usize, f32),
@@ -2278,7 +2295,7 @@ fn story_input(
     // absorbed so the story does not advance underneath them.
     if matches!(screen, StoryScreen::Line(_)) && theme.quick_bar.mode == QuickMode::Inline {
         let buttons = quick_buttons(theme);
-        let rects = quick_menu_rects(theme, layout);
+        let rects = quick_menu_rects(fonts, theme, layout);
         if let Some(index) = clicked_enabled_section(&rects, quick_enabled, BTN_MAIN) {
             if let Some(button) = buttons.get(index) {
                 return quick_action_intent(button.action);
@@ -2355,6 +2372,7 @@ fn story_input(
                     *skip_mode = skip_after_choice(*skip_mode, settings.skip_after_choices);
                     Intent::Choose(index)
                 }
+                None if focus.asks_for_hint(options.len(), keys) => Intent::HintChoice,
                 None => Intent::None,
             }
         }
@@ -2541,6 +2559,7 @@ fn menu_input(
             }
             match slot_menu_input(selected, scroll, slots, false, theme, layout, room) {
                 Intent::Choose(i) => Intent::PickSlot(i + 1),
+                Intent::CloseMenu => Intent::CloseMenu,
                 _ => Intent::None,
             }
         }
@@ -2575,6 +2594,7 @@ fn menu_input(
                 Intent::Choose(i) if slots.get(i).is_some_and(Option::is_some) => {
                     Intent::PickSlot(i + 1)
                 }
+                Intent::CloseMenu => Intent::CloseMenu,
                 _ => Intent::None,
             }
         }
@@ -3426,7 +3446,18 @@ fn slot_menu_input(
     let columns = if grid { slot_grid_columns(theme) } else { 1 };
     let rects = slot_rects(theme, layout, count, room);
 
-    let focus = slot_key_focus(*selected, &enabled, grid.then_some(columns));
+    let back = slots_back_rect(theme, layout);
+    let step_keys = grid.then_some(columns);
+    let past_edge = back.and_then(|_| slot_back_step(*selected, &enabled, step_keys));
+    if let Some(to) = past_edge {
+        *selected = to;
+    }
+    let focus = match past_edge {
+        Some(crate::slot_list::BACK) => None,
+        Some(slot) => Some(slot),
+        None if *selected == crate::slot_list::BACK => None,
+        None => slot_key_focus(*selected, &enabled, step_keys),
+    };
     // A click means the slot that is seen: no scrolling under a held button.
     let held = is_mouse_button_down(MouseButton::Left)
         || is_mouse_button_released(MouseButton::Left)
@@ -3437,21 +3468,38 @@ fn slot_menu_input(
     } else {
         -(wheel.signum() as i32) * columns as i32
     };
-    let keys_lead = menu_keys_lead(focus.is_some(), wheel != 0);
+    let keys_lead = menu_keys_lead(focus.is_some() || past_edge.is_some(), wheel != 0);
+    let over_back = back.is_some_and(|back| hovered(&[back]).is_some());
+    let over_slot = hovered(&rects).filter(|_| !over_back);
+    if over_back && !keys_lead {
+        *selected = crate::slot_list::BACK;
+    }
+    let on_back = *selected == crate::slot_list::BACK;
     let at = crate::slot_list::Position {
-        selected: *selected,
+        selected: if on_back { *scroll } else { *selected },
         scroll: *scroll,
     };
     let input = SlotInput {
         focus,
         wheel,
-        hovered: hovered(&rects).filter(|_| !keys_lead),
+        hovered: over_slot.filter(|_| !keys_lead),
     };
     let now = crate::slot_list::step(at, input, rects.len(), &enabled);
-    *selected = now.selected;
+    if !on_back || input.hovered.is_some() {
+        *selected = now.selected;
+    }
     *scroll = now.scroll;
 
-    if let Some(local) = clicked(&rects) {
+    // The button comes after the places of the slots.
+    let target = if over_back {
+        Some(rects.len())
+    } else {
+        over_slot
+    };
+    if let Some(local) = clicked_target(BTN_MAIN, target) {
+        if local == rects.len() {
+            return Intent::CloseMenu;
+        }
         let index = *scroll + local;
         if enabled.get(index).copied().unwrap_or(false) {
             return Intent::Choose(index);
@@ -3460,6 +3508,9 @@ fn slot_menu_input(
     let confirm = is_key_pressed(KeyCode::Space)
         || is_key_pressed(KeyCode::Enter)
         || is_key_pressed(KeyCode::KpEnter);
+    if confirm && *selected == crate::slot_list::BACK {
+        return Intent::CloseMenu;
+    }
     if confirm && enabled.get(*selected).copied().unwrap_or(false) {
         if !crate::slot_list::in_view(*selected, *scroll, rects.len()) {
             // Never a slot the player can't see: show it first.
@@ -3469,6 +3520,54 @@ fn slot_menu_input(
         return Intent::Choose(*selected);
     }
     Intent::None
+}
+
+fn over_slots_back(theme: &Theme, layout: &UiLayout) -> bool {
+    slots_back_rect(theme, layout).is_some_and(|back| hovered(&[back]).is_some())
+}
+
+/// The Back button of the save and load screens, when the theme has one.
+fn slots_back_rect(theme: &Theme, layout: &UiLayout) -> Option<Rect> {
+    crate::visual_query::slots_back_area(theme, layout).map(to_mq_rect)
+}
+
+/// `slot_list::back_step` with the keys pressed now.
+fn slot_back_step(selected: usize, enabled: &[bool], columns: Option<usize>) -> Option<usize> {
+    let (down, up) = (is_key_pressed(KeyCode::Down), is_key_pressed(KeyCode::Up));
+    crate::slot_list::back_step(selected, enabled, columns, down, up)
+}
+
+fn draw_slots_back(
+    selected: usize,
+    pressed: bool,
+    theme: &Theme,
+    fonts: &FontRoles,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) {
+    let Some(back) = slots_back_rect(theme, layout) else {
+        return;
+    };
+    let state = if pressed {
+        ButtonState::Pressed
+    } else if selected == crate::slot_list::BACK {
+        ButtonState::Hover
+    } else {
+        ButtonState::Normal
+    };
+    draw_button(
+        back,
+        &theme.strings.menu.back,
+        &theme.menus.button,
+        state,
+        true,
+        fonts,
+        vn_core::theme::FontRole::Ui,
+        layout,
+        bundle,
+        textures,
+    );
 }
 
 /// Where the arrow keys pressed now move the selection. `columns` in a grid.
@@ -3525,16 +3624,7 @@ fn slot_pages_input(
     *page = (*page).min(pages.len() - 1);
     let page_kind = pages[*page];
     let slot_count = page_slot_count(theme, page_kind);
-    let geom = crate::ui_blocks::save_pages_geometry_with_positioning(
-        layout.area,
-        layout,
-        theme.save_slots.columns,
-        theme.save_slots.rows,
-        &theme.save_slots.grid,
-        pages.len(),
-        slot_count,
-        theme.save_slots.grid_positioning.as_ref(),
-    );
+    let geom = crate::visual_query::slot_pages(theme, layout, pages.len(), slot_count);
 
     let mut target_page = *page as isize;
     if is_key_pressed(KeyCode::PageUp) {
@@ -3559,8 +3649,13 @@ fn slot_pages_input(
     }
 
     let (mx, my) = mouse_position();
-    let hit = crate::ui_blocks::save_pages_hit(&geom, mx, my);
-    if let Some(crate::ui_blocks::SavePageHit::Card(local)) = hit {
+    let over_back = slots_back_rect(theme, layout).is_some_and(|back| point_in_rect(mx, my, back));
+    let hit = crate::ui_blocks::save_pages_hit(&geom, mx, my).filter(|_| !over_back);
+    // With a Back button the keys may leave the card the mouse rests on.
+    let arrows = arrow_pressed() || is_key_pressed(KeyCode::Left) || is_key_pressed(KeyCode::Right);
+    let keys_lead = theme.save_slots.back_button && menu_keys_lead(arrows, false);
+    let hit_leads = hit.filter(|_| !keys_lead);
+    if let Some(crate::ui_blocks::SavePageHit::Card(local)) = hit_leads {
         if local < slot_count {
             *selected = local;
         }
@@ -3576,10 +3671,12 @@ fn slot_pages_input(
         Some(crate::ui_blocks::SavePageHit::Card(local)) if local < slot_count => {
             Some(PAGE_HIT_CARD_BASE + local)
         }
+        _ if over_back => Some(PAGE_HIT_BACK),
         _ => None,
     };
     if let Some(encoded) = clicked_target(BTN_PAGES, target) {
         match encoded {
+            PAGE_HIT_BACK => return Intent::CloseMenu,
             PAGE_HIT_PREV => {
                 crate::control_sounds::note_click(crate::control_sounds::Control::PageArrow);
                 *page = (*page + pages.len() - 1) % pages.len();
@@ -3618,6 +3715,25 @@ fn slot_pages_input(
 
     let columns = theme.save_slots.columns.clamp(1, 3) as usize;
     let count = geom.cards.len();
+    let to_back = slots_back_rect(theme, layout)
+        .and_then(|_| slot_back_step(*selected, &vec![true; count], Some(columns)));
+    if let Some(to) = to_back {
+        *selected = to;
+        return Intent::None;
+    }
+    if over_back && !keys_lead {
+        *selected = crate::slot_list::BACK;
+    }
+    if *selected == crate::slot_list::BACK {
+        let confirm = is_key_pressed(KeyCode::Space)
+            || is_key_pressed(KeyCode::Enter)
+            || is_key_pressed(KeyCode::KpEnter);
+        return if confirm {
+            Intent::CloseMenu
+        } else {
+            Intent::None
+        };
+    }
     if count > 0 {
         let current = (*selected).min(count - 1);
         let mut next = current;
@@ -3664,17 +3780,11 @@ fn page_hover_target(
     }
     let page_kind = pages[page.min(pages.len() - 1)];
     let slot_count = page_slot_count(theme, page_kind);
-    let geom = crate::ui_blocks::save_pages_geometry_with_positioning(
-        layout.area,
-        layout,
-        theme.save_slots.columns,
-        theme.save_slots.rows,
-        &theme.save_slots.grid,
-        pages.len(),
-        slot_count,
-        theme.save_slots.grid_positioning.as_ref(),
-    );
+    let geom = crate::visual_query::slot_pages(theme, layout, pages.len(), slot_count);
     let (mx, my) = mouse_position();
+    if over_slots_back(theme, layout) {
+        return Some(HOVER_BACK);
+    }
     match crate::ui_blocks::save_pages_hit(&geom, mx, my)? {
         crate::ui_blocks::SavePageHit::Card(local) => {
             let present =
@@ -3788,11 +3898,16 @@ pub(crate) fn slot_grid_area(theme: &Theme, layout: &UiLayout, visible: usize) -
     if let Some(positioning) = &theme.save_slots.grid_positioning {
         return crate::layout::placed_rect(layout, positioning, grid_w, grid_h);
     }
+    let y = area.y + area.h * 0.16;
+    // Lower cards where the Back button is in the way.
+    let room = crate::visual_query::slots_back_area(theme, layout).map_or(grid_h, |back| {
+        back.y - layout.h(crate::visual_query::SLOTS_BACK_GAP) - y
+    });
     Area {
         x: area.x + (area.w - grid_w) * 0.5,
-        y: area.y + area.h * 0.16,
+        y,
         w: grid_w,
-        h: grid_h,
+        h: grid_h.min(room.max(1.0)),
     }
 }
 
@@ -3972,7 +4087,11 @@ fn apply<'a>(
                 );
             }
         }
+        Intent::HintChoice => {
+            ui.toasts.push_hint(theme.strings.hints.choice.clone());
+        }
         Intent::Choose(index) => {
+            ui.toasts.end_hint();
             if let StoryScreen::Choice { options, .. } = &ui.story_screen {
                 if index < options.len() {
                     if let Err(error) = story.choose(index) {
@@ -5170,7 +5289,7 @@ fn player_font_changed(last: &mut Option<String>, settings: &Settings) -> bool {
 fn cycle_player_font(settings: &mut Settings, theme: &Theme) {
     let mut ids: Vec<Option<String>> = vec![None];
     for choice in &theme.fonts.player_choices {
-        if choice.path.is_some() && choice.id != "default" {
+        if crate::options::is_other_font(choice) {
             ids.push(Some(choice.id.clone()));
         }
     }
@@ -6436,6 +6555,7 @@ fn render_still(
             textures,
             true,
             TOAST_SECONDS,
+            &[],
         );
     }
     flush();
@@ -7878,7 +7998,7 @@ fn draw_all(
     drawer: &DrawerState,
     quick_enabled: &[bool],
     hide_ui: ingame::HideUiVisibility,
-    toast: Option<&(String, f64)>,
+    toast: Option<&(String, f64, crate::toast::ToastKind)>,
     toast_icon: Option<&str>,
     fonts: &FontRoles,
     bundle: &Bundle,
@@ -8009,7 +8129,24 @@ fn draw_all(
     // Hide-UI (H) hides all in-game UI, including notifications; a screenshot
     // captured with H active has no toast either.
     if hide_ui.box_and_caption {
-        if let Some((message, until)) = toast {
+        if let Some((message, until, kind)) = toast {
+            // The word about the keys never lies on the answers it is about.
+            let answers: Vec<_> = match story_screen {
+                StoryScreen::Choice { options, .. } if *kind == crate::toast::ToastKind::Hint => {
+                    let scale = persistent.settings.text_scale as f64;
+                    choice_geometry(options, fonts, theme, layout, scale)
+                        .rects
+                        .iter()
+                        .map(|rect| crate::layout::Area {
+                            x: rect.x,
+                            y: rect.y,
+                            w: rect.w,
+                            h: rect.h,
+                        })
+                        .collect()
+                }
+                _ => Vec::new(),
+            };
             draw_toast(
                 message,
                 toast_icon,
@@ -8020,6 +8157,7 @@ fn draw_all(
                 textures,
                 persistent.settings.reduce_motion,
                 until - get_time(),
+                &answers,
             );
         }
     }
@@ -13566,7 +13704,7 @@ fn draw_menu_overlay(
         layout.area.y + layout.area.h * 0.12,
         layout.area.w,
         1.0,
-        Color::from_rgba(60, 90, 150, 255),
+        theme_color(&theme.menus.line_color),
     );
     draw_menu_text(
         heading,
@@ -13833,16 +13971,7 @@ fn draw_save_pages_body(
     let page_index = page.min(pages.len() - 1);
     let page_kind = pages[page_index];
     let slot_count = page_slot_count(theme, page_kind);
-    let geom = crate::ui_blocks::save_pages_geometry_with_positioning(
-        layout.area,
-        layout,
-        theme.save_slots.columns,
-        theme.save_slots.rows,
-        &theme.save_slots.grid,
-        pages.len(),
-        slot_count,
-        theme.save_slots.grid_positioning.as_ref(),
-    );
+    let geom = crate::visual_query::slot_pages(theme, layout, pages.len(), slot_count);
     let arrow_style = &theme.save_slots.pages.page_arrows;
     let (mx, my) = mouse_position();
     let hover = crate::ui_blocks::save_pages_hit(&geom, mx, my);
@@ -13918,7 +14047,9 @@ fn draw_save_pages_body(
         };
         let present = slot.is_some();
         let enabled = page_slot_enabled(load, page_kind, present, theme, local);
-        let active = local == selected.min(geom.cards.len().saturating_sub(1)) && enabled;
+        let on_back = selected == crate::slot_list::BACK;
+        let active =
+            !on_back && local == selected.min(geom.cards.len().saturating_sub(1)) && enabled;
         let title = slot
             .map(|slot| slot.scene_title.clone())
             .unwrap_or_else(|| theme.strings.menu.empty_slot.clone());
@@ -13978,7 +14109,7 @@ fn draw_slots_overlay(
         line.y,
         line.w,
         line.h,
-        Color::from_rgba(60, 90, 150, 255),
+        theme_color(&theme.menus.line_color),
     );
     draw_menu_text(
         heading,
@@ -14005,6 +14136,8 @@ fn draw_slots_overlay(
             bundle,
             textures,
         );
+        let pressed = pressed_in(BTN_PAGES, PAGE_HIT_BACK);
+        draw_slots_back(selected, pressed, theme, fonts, layout, bundle, textures);
         if let Some(hint) = hint {
             draw_menu_text(
                 hint,
@@ -14021,6 +14154,9 @@ fn draw_slots_overlay(
         draw_slot_grid_cards(
             selected, scroll, slots, thumbs, load, theme, fonts, layout, bundle, textures,
         );
+        let places = slot_rects(theme, layout, slots.len(), &MenuRoom::default()).len();
+        let pressed = button_is_pressed(places);
+        draw_slots_back(selected, pressed, theme, fonts, layout, bundle, textures);
         if let Some(hint) = hint {
             draw_menu_text(
                 hint,
@@ -14036,6 +14172,8 @@ fn draw_slots_overlay(
     let items = slot_items(slots, load, theme);
     let room = drawn_slots_room(load, fonts, theme, layout);
     let rects = slot_rects(theme, layout, items.len(), &room);
+    let pressed = button_is_pressed(rects.len());
+    draw_slots_back(selected, pressed, theme, fonts, layout, bundle, textures);
     let scroll = scroll.min(items.len().saturating_sub(rects.len()));
     let (header_role, preview_role) = slot_row_roles(theme);
     let ui_font = fonts.for_role(header_role);
@@ -14804,17 +14942,29 @@ fn quick_tooltip_x(center_x: f32, text_width: f32, screen_width: f32) -> f32 {
         .max(8.0)
 }
 
-fn quick_menu_rects(theme: &Theme, layout: &UiLayout) -> Vec<Rect> {
-    let count = quick_buttons(theme).len();
-    crate::layout::quick_menu_rects(theme, layout, count)
+/// The words of the quick menu's buttons, in their order.
+pub(crate) fn quick_words(theme: &Theme) -> Vec<&str> {
+    quick_buttons(theme)
         .into_iter()
-        .map(|area| Rect {
-            x: area.x,
-            y: area.y,
-            w: area.w,
-            h: area.h,
-        })
+        .map(|button| quick_action_label(theme, button))
         .collect()
+}
+
+fn quick_row(fonts: &FontRoles, theme: &Theme, layout: &UiLayout) -> crate::layout::QuickRow {
+    let measure = |word: &str, size: u16| quick_word_width(fonts, theme, word, size);
+    crate::layout::quick_row(theme, layout, &quick_words(theme), &measure)
+}
+
+fn quick_word_width(fonts: &FontRoles, theme: &Theme, word: &str, size: u16) -> f32 {
+    let role = vn_core::theme::FontRole::Ui;
+    let font = style_font(fonts, theme.quick_bar.button.text.font, role);
+    measure_text(word, Some(font), size, 1.0).width
+}
+
+/// The buttons of the quick menu where [`draw_quick_menu`] draws them.
+fn quick_menu_rects(fonts: &FontRoles, theme: &Theme, layout: &UiLayout) -> Vec<Rect> {
+    let row = quick_row(fonts, theme, layout);
+    row.rects.into_iter().map(to_mq_rect).collect()
 }
 
 fn debug_screen_name(menu: Option<&Menu>, screen: &StoryScreen) -> &'static str {
@@ -14858,6 +15008,11 @@ fn debug_selected_label(
         (Some(Menu::Pause { selected }), _) => pause_actions(theme, screens)
             .get(*selected)
             .map(|(_, label)| label.clone()),
+        (Some(Menu::Save { selected, .. } | Menu::Load { selected, .. }), _)
+            if *selected == crate::slot_list::BACK =>
+        {
+            Some(theme.strings.menu.back.clone())
+        }
         (Some(Menu::Settings { selected, .. }), _) => {
             Some(if *selected == crate::options::BACK_INDEX {
                 theme.strings.menu.back.clone()
@@ -15065,13 +15220,18 @@ fn draw_quick_menu(
     _sh: f32,
 ) {
     let buttons = quick_buttons(theme);
-    let rects = quick_menu_rects(theme, layout);
+    let row = quick_row(fonts, theme, layout);
+    let rects: Vec<Rect> = row.rects.iter().copied().map(to_mq_rect).collect();
+    let mut face = std::borrow::Cow::Borrowed(&theme.quick_bar.button);
+    if row.size != layout.font_size(face.text.size) {
+        face.to_mut().text.size = row.size as f64 / layout.font_scale as f64;
+    }
     for (index, button) in buttons.iter().enumerate() {
         let Some(rect) = rects.get(index).copied() else {
             break;
         };
         let is_enabled = enabled.get(index).copied().unwrap_or(true);
-        let label = quick_action_label(theme, button);
+        let label = row.words.get(index).map_or("", |word| word.as_str());
         let active = match button.action {
             QuickAction::Skip => skip_mode,
             QuickAction::Auto => settings.auto_advance,
@@ -15090,7 +15250,7 @@ fn draw_quick_menu(
         draw_button(
             rect,
             label,
-            &theme.quick_bar.button,
+            &face,
             state,
             is_enabled,
             fonts,
@@ -15376,6 +15536,8 @@ fn draw_ingame_quick_bar(
 
 const SOUND_TITLE: u8 = 1;
 const SOUND_MENUS: u8 = 2;
+/// Hover target of the Back button under the slots.
+const HOVER_BACK: usize = 3000;
 const SOUND_QUICK: u8 = 3;
 const SOUND_CHOICES: u8 = 4;
 const SOUND_DRAWER_HANDLE: u8 = 5;
@@ -15573,6 +15735,9 @@ fn hover_target(
                     )
                     .map(|index| (SOUND_MENUS, index));
                 }
+                if over_slots_back(theme, layout) {
+                    return Some((SOUND_MENUS, HOVER_BACK));
+                }
                 let items = slot_items(slots, false, theme);
                 let rects = slot_rects(theme, layout, items.len(), room);
                 hovered(&rects)
@@ -15602,6 +15767,9 @@ fn hover_target(
                         layout,
                     )
                     .map(|index| (SOUND_MENUS, index));
+                }
+                if over_slots_back(theme, layout) {
+                    return Some((SOUND_MENUS, HOVER_BACK));
                 }
                 let items = slot_items(slots, true, theme);
                 let rects = slot_rects(theme, layout, items.len(), room);
@@ -15653,7 +15821,7 @@ fn hover_target(
                 }
             }
             QuickMode::Inline if matches!(ui.story_screen, StoryScreen::Line(_)) => {
-                let rects = quick_menu_rects(theme, layout);
+                let rects = quick_menu_rects(fonts, theme, layout);
                 if let Some(index) = hovered_enabled(&rects, quick_enabled) {
                     return Some((SOUND_QUICK, index));
                 }
@@ -15933,6 +16101,7 @@ fn draw_toast(
     textures: &mut Textures,
     reduce_motion: bool,
     remaining: f64,
+    keep_clear: &[crate::layout::Area],
 ) {
     use macroquad::shapes::draw_circle;
     let toasts = &theme.toasts;
@@ -15941,7 +16110,7 @@ fn draw_toast(
     let probe_size = layout.font_size(toasts.size.max(1.0));
     let text_w = measure_text(&text, Some(font), probe_size, 1.0).width;
     let icon_tex = icon.and_then(|path| textures.get(bundle, path));
-    let geo = crate::layout::toast_layout(
+    let mut geo = crate::layout::toast_layout(
         theme,
         layout,
         text_w,
@@ -15949,6 +16118,9 @@ fn draw_toast(
         reduce_motion,
         remaining,
     );
+    let shift = crate::layout::shift_off(geo.rect, keep_clear, layout.area, layout.h(16.0));
+    geo.rect.y += shift;
+    geo.text_baseline += shift;
     let rect = geo.rect;
     let background = with_opacity(theme_color(&toasts.background), 235.0 / 255.0);
     let border = toasts.border_width.max(0.0) as f32;
@@ -16037,6 +16209,7 @@ const PAGE_HIT_PREV: usize = 0;
 const PAGE_HIT_NEXT: usize = 1;
 const PAGE_HIT_TAB_BASE: usize = 2;
 const PAGE_HIT_CARD_BASE: usize = 100;
+const PAGE_HIT_BACK: usize = usize::MAX;
 
 thread_local! {
     static PRESSED_BUTTON: std::cell::Cell<Option<(u8, usize)>> = const { std::cell::Cell::new(None) };
@@ -17908,7 +18081,7 @@ mod tests {
     fn quick_menu_has_eight_non_overlapping_buttons_in_the_box() {
         let theme = Theme::default();
         let layout = UiLayout::new(&theme, 1280.0, 720.0);
-        let rects = quick_menu_rects(&theme, &layout);
+        let rects = crate::layout::quick_menu_rects(&theme, &layout, quick_buttons(&theme).len());
         assert_eq!(rects.len(), quick_buttons(&theme).len());
         let box_rect = DialogueGeometry::new(&theme, &layout, false).box_rect;
         for rect in &rects {
@@ -17940,16 +18113,15 @@ mod tests {
                 show: true,
             },
         ];
-        let layout = UiLayout::new(&theme, 1280.0, 720.0);
         let buttons = quick_buttons(&theme);
         assert_eq!(buttons.len(), 2);
         assert_eq!(buttons[0].action, QuickAction::Settings);
         assert_eq!(quick_action_label(&theme, buttons[0]), "Gear");
         assert_eq!(buttons[1].action, QuickAction::Backlog);
-        assert_eq!(quick_menu_rects(&theme, &layout).len(), 2);
+        assert_eq!(quick_words(&theme).len(), 2);
         theme.quick_bar.enabled = false;
         assert!(quick_buttons(&theme).is_empty());
-        assert!(quick_menu_rects(&theme, &layout).is_empty());
+        assert!(quick_words(&theme).is_empty());
     }
 
     #[test]
@@ -18255,6 +18427,99 @@ mod tests {
             // A low window that already showed fewer.
             let (rects, _) = save_places(&theme, 1280.0, 600.0, false);
             assert_eq!((rects.len(), rects[0].y), (7, 82.0));
+        }
+    }
+
+    /// The Back button of new projects: whole, above the hint and clear of the
+    /// slots in every arrangement (#mnxgnegh).
+    #[test]
+    fn the_back_button_stands_clear_under_the_slots() {
+        let apart = |a: &Rect, b: &Rect| a.y + a.h <= b.y + 0.01 || b.y + b.h <= a.y + 0.01;
+        for lang in ["en", "ru"] {
+            for (w, h) in [
+                (1280.0, 720.0),
+                (1920.0, 1080.0),
+                (1024.0, 768.0),
+                (1280.0, 600.0),
+            ] {
+                for load in [false, true] {
+                    let mut theme = vn_core::starter::starter_theme(lang, 1280, 720);
+                    let layout = UiLayout::new(&theme, w, h);
+                    let back = slots_back_rect(&theme, &layout).unwrap();
+                    let hint = layout.area.y + layout.area.h
+                        - layout.h(24.0)
+                        - layout.font_size(theme.menus.hint.size) as f32;
+                    assert!(back.y + back.h < hint);
+                    let (rects, room) = save_places(&theme, w, h, load);
+                    assert!(rects.len() >= 6, "{w}x{h}: {}", rects.len());
+                    assert!(rects.iter().all(|rect| rect.h == layout.h(52.0)));
+                    assert!(rects.last().unwrap().y + layout.h(52.0) <= room.bottom + 0.01);
+                    assert!(rects.iter().all(|rect| apart(rect, &back)), "{w}x{h}");
+                    // Not one more slot of the list.
+                    let last = rects.last().unwrap();
+                    let between = rects[1].y - rects[0].y - rects[0].h;
+                    let space = back.y - last.y - last.h;
+                    assert!(space >= 1.5 * between.max(layout.h(12.0)) - 0.01, "{w}x{h}");
+                    if (w, h) == (1280.0, 720.0) {
+                        assert_eq!(rects.len(), 9);
+                    }
+                    assert_eq!((back.x, back.w), (rects[0].x, rects[0].w));
+
+                    for rows in [2, 3, 5] {
+                        theme.save_slots.layout = SaveLayout::Grid;
+                        theme.save_slots.grid.rows = rows;
+                        let (cards, _) = save_places(&theme, w, h, load);
+                        assert!(cards.iter().all(|card| card.h > 20.0 && apart(card, &back)));
+                    }
+                    theme.save_slots.pages.enabled = true;
+                    let pages = crate::visual_query::slot_pages(&theme, &layout, 12, 3);
+                    let mut parts = pages.cards.clone();
+                    parts.extend(
+                        pages
+                            .tabs
+                            .iter()
+                            .chain([&pages.prev_arrow, &pages.next_arrow]),
+                    );
+                    assert!(parts.iter().all(|part| apart(&to_mq_rect(*part), &back)));
+                }
+            }
+        }
+    }
+
+    /// Without the button nothing on these screens moves.
+    #[test]
+    fn a_theme_without_the_back_button_has_the_old_places() {
+        let theme = Theme::default();
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        assert!(slots_back_rect(&theme, &layout).is_none());
+        let (rects, room) = save_places(&theme, 1280.0, 720.0, false);
+        assert_eq!(rects.len(), 9);
+        assert!(!room.closed);
+        let pages = crate::visual_query::slot_pages(&theme, &layout, 12, 3);
+        assert_eq!(pages.prev_arrow.y, 624.0);
+    }
+
+    /// The default colour is the one that was written in the code.
+    #[test]
+    fn the_menu_line_is_the_old_blue_until_a_theme_changes_it() {
+        let line = theme_color(&Theme::default().menus.line_color);
+        assert_eq!(line, Color::from_rgba(60, 90, 150, 255));
+    }
+
+    #[test]
+    fn a_new_projects_five_title_buttons_stay_off_the_line() {
+        for (w, h) in [(1280, 720), (1920, 1080), (1024, 768)] {
+            let theme = vn_core::starter::starter_theme("ru", 1280, 720);
+            let layout = UiLayout::new(&theme, w as f32, h as f32);
+            let line = crate::visual_query::title_divider_area(&theme, &layout).unwrap();
+            let measured = crate::visual_query::title_heading(&theme, "Игра", &layout, None, None);
+            for count in 1..=5 {
+                let rects = title_rects(&theme, &layout, count, &measured);
+                let gap = rects[0].y - line.y - line.h;
+                assert!(gap >= layout.h(24.0), "{count} at {w}x{h}: {gap}");
+                let last = rects.last().unwrap();
+                assert!(last.y + last.h <= layout.area.y + layout.area.h - layout.h(12.0));
+            }
         }
     }
 
