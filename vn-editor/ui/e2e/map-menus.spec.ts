@@ -231,6 +231,9 @@ test("the card's menu works from the keyboard and does what the Scene screen doe
   await expect(item("Open")).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(item("Delete")).toBeFocused();
+  // Red as every delete that Undo takes back: when it is pointed at or focused.
+  const colour = (name: string) => item(name).evaluate((button) => getComputedStyle(button).color);
+  expect(await colour("Delete")).not.toBe(await colour("Open"));
   await page.keyboard.press("Escape");
   await expect(cardMenu(page)).toHaveCount(0);
   await expect(node(page, "talk")).toBeFocused();
@@ -249,6 +252,7 @@ test("the card's menu works from the keyboard and does what the Scene screen doe
   await expect.poll(async () => (await state(page)).start).toBe("talk");
   await card(page, "talk").click({ button: "right" });
   await expect(item("Make it the start")).toBeDisabled();
+  await expect(item("Make it the start")).toHaveAttribute("title", "This is already the start scene.");
   await expect(item("Delete")).toBeDisabled();
   await expect(item("Delete")).toHaveAttribute("title", "Make another scene the start scene first.");
   await item("Rename").click();

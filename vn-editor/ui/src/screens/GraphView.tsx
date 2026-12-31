@@ -1248,7 +1248,7 @@ function GraphCanvas({
             <PopMenu at={at} testId="map-card-menu" label={t("map.cardMenu", { scene: snapshot.project.scenes[id].title || id })} onClose={closeMenu}>
               {item(t("map.menuOpen"), "map-card-open", () => useEditor.getState().openSceneInEditor(id))}
               {item(t("map.menuRename"), "map-card-rename", () => useEditor.getState().nameScene(id))}
-              {item(t("map.menuStart"), "map-card-start", () => { useEditor.getState().setStartScene(id, keepPlaces); back(); }, { disabled: start })}
+              {item(t("map.menuStart"), "map-card-start", () => { useEditor.getState().setStartScene(id, keepPlaces); back(); }, { disabled: start, title: start ? t("map.alreadyStart") : undefined })}
               <hr />
               {item(t("map.menuDelete"), "map-card-delete", () => { back(); void askDeleteScene(id, keepPlaces); }, {
                 disabled: start, title: deleteSceneRefusal(snapshot.project, id) ?? undefined, className: "danger",
