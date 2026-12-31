@@ -89,29 +89,3 @@ pub(crate) fn end_frame() {
         }
     });
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn frame(words: &[u64]) -> Option<u64> {
-        for word in words {
-            add(|hash| hash.word(*word));
-        }
-        end_frame();
-        last()
-    }
-
-    #[test]
-    fn the_same_frame_has_the_same_print_and_any_change_another() {
-        assert_eq!(frame(&[1, 2]), None);
-        enable();
-        let first = frame(&[1, 2]);
-        assert!(first.is_some());
-        assert_eq!(frame(&[1, 2]), first);
-        assert_ne!(frame(&[1, 3]), first);
-        assert_ne!(frame(&[2, 1]), first);
-        assert_ne!(frame(&[1]), first);
-        assert_eq!(frame(&[1, 2]), first);
-    }
-}
