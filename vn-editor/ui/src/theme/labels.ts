@@ -10,7 +10,7 @@ const enWords: Record<string, string> = {
   button_layout: "Button layout", button_position: "Button position", button_width: "Button width",
   buttons: "Buttons", checkbox: "Checkbox", choices: "Choices", click: "Click", color: "Colour",
   columns: "Columns", continue: "Continue", continue_indicator: "Continue indicator",
-  decimal_separator: "Decimal separator", dialogue: "Dialogue", empty_slot: "Empty slot", empty_align: "Empty slot label", back_button: "Back button", line_color: "Line colour", word_margin: "Space beside words", choice: "Choice",
+  decimal_separator: "Decimal separator", dialogue: "Dialogue", empty_slot: "Empty slot", empty_align: "Empty slot label", back_button: "Back button", line_color: "Line colour", word_margin: "Word margins", choice: "Choice",
   enabled: "Enabled", end: "End", fill_color: "Fill colour", font: "Font", fonts: "Fonts",
   gap: "Gap", heading: "Heading", headings: "Headings", height: "Height", hint: "Hint",
   hints: "Hints", show_hotspots: "Show hotspots", hover: "Hover", icon: "Icon", image: "Image", knob_color: "Knob colour",

@@ -767,7 +767,7 @@ quick("position", tx("Stands at", "Где стоит"), tx("Inside the dialogue 
 quick("align", tx("Side", "Сторона"), tx("Where the row of buttons stands", "С какой стороны стоит ряд кнопок"), pick(ALIGN, W.align));
 quick("margin", tx("Space to the edge", "Отступ от края"), tx("Gap between the buttons and the edge they stand at", "Расстояние от кнопок до края, у которого они стоят"), px(0, 100, W.space));
 quick("gap", tx("Space between buttons", "Между кнопками"), tx("Gap between neighbouring buttons", "Расстояние между соседними кнопками"), px(0, 40, W.space));
-quick("word_margin", tx("Space beside words", "Поля у слов"), tx("Closer to the edge than this, a long word gets a wider button. At 0, only a word that doesn't fit does", "Если слово ближе к краю кнопки, она станет шире. При 0 — только если слово не помещается"), px(0, 40, W.space));
+quick("word_margin", tx("Word margins", "Поля у слов"), tx("Closer to the edge than this, a long word gets a wider button. At 0, only a word that doesn't fit does", "Если слово ближе к краю кнопки, она станет шире. При 0 — только если слово не помещается"), px(0, 40, W.space));
 sticks(scope("quick_bar", QUICK, tx("Free place", "Своё место")), "positioning", tx("the quick bar", "быстрая панель"));
 button("quick_bar.button", QUICK, tx("the quick buttons", "кнопок быстрой панели"), { sounds: "both" });
 const oneQuick = scope("quick_bar.buttons[]", QUICK, tx("One button", "Одна кнопка"));
