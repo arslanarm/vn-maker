@@ -51,6 +51,7 @@ import { screensIssuesForField } from "../problems/fieldIssues";
 import { getLocale } from "../i18n";
 import { DetailsFold } from "../components/DetailsFold";
 import { t, tp } from "../i18n";
+import { useCommitOnSave } from "../commitOnSave";
 import { useEditor } from "../store";
 import { useFocusPathSender } from "../visual/focus-path";
 
@@ -196,6 +197,7 @@ function AchievementIdField({
     if (draft === value || error) return;
     contentActionsNow(useEditor.getState(), screen, storedScreens).renameAchievement(index, draft);
   };
+  useCommitOnSave(commit);
   return (
     <div className="field">
       <label>

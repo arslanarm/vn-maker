@@ -25,6 +25,7 @@
 .v2-row-label small { font-size: var(--v2-hint-size); color: var(--v2-mute); line-height: 1.3; font-weight: 400; }
 .v2-row.v2-hot { background: var(--v2-all-bg); margin-left: -6px; margin-right: -6px; padding: 1px 6px; border-radius: 4px; }
 .v2-row.v2-hot.v2-here { background: var(--v2-here-bg); }
+.v2-row.v2-lit > .v2-field { outline: 2px solid var(--v2-here); outline-offset: 1px; }
 .v2-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--v2-all); margin-right: 5px; vertical-align: 1px; }
 .v2-dot.v2-here { background: var(--v2-here); }
 .v2-reset { width: 24px; height: 24px; display: inline-grid; place-items: center; border: 0; border-radius: 5px; background: none; color: var(--v2-mute); cursor: pointer; }

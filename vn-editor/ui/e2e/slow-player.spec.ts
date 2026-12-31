@@ -221,9 +221,12 @@ test("a line opened while another player takes the stage is typed on the stage",
   const stage = page.getByTestId("story-stage");
   const line = page.locator('[data-stage-item="game.dialogue.text"]');
   await expect(line).toBeAttached();
+  await expect(stage).toHaveAttribute("data-line", "one");
   await page.evaluate(() => { (window as any).__deaf = true; });
   arrive();
   await expect(stage).toHaveAttribute("data-stage-mode", "pending");
+  // Where the words are is still known: a click beside them is the box's.
+  await expect(stage).toHaveAttribute("data-line", "one");
   await line.focus();
   await page.keyboard.press("Enter");
   await page.keyboard.type(" two");

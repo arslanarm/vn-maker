@@ -11,6 +11,8 @@ import { HelpMenu, TutorialPanel } from "../components/TutorialUI";
 import { isTutorialProjectPath } from "../tutorial/types";
 import type { Tab } from "../state/editor";
 import { isSaveShortcut, saveDisabled } from "../save";
+import { watchColourWindows } from "../colourWindow";
+import { saveFromKeyboard } from "../saveKey";
 import { historyTargetOf, runHistoryKey, watchFieldTyping } from "../fieldTyping";
 import { historyShortcutAction, isEditableTarget, selectsWholeEditor } from "../historyShortcuts";
 import { useEditor } from "../store";
@@ -126,11 +128,11 @@ export function Shell() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isSaveShortcut(event)) return;
       event.preventDefault();
-      const state = useEditor.getState();
-      if (!saveDisabled(state.saving, state.dirty)) void state.save();
+      if (!event.repeat) void saveFromKeyboard();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    // Capture phase, as for Undo below: fields keep their keys to themselves.
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, []);
 
   useEffect(() => {
@@ -142,6 +144,7 @@ export function Shell() {
   }, []);
 
   useEffect(watchFieldTyping, []);
+  useEffect(watchColourWindows, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -160,17 +163,25 @@ export function Shell() {
   }, []);
 
   useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "F6" || event.defaultPrevented) return;
+      // A window over the editor keeps the focus inside.
+      if (event.target instanceof Element && event.target.closest('[aria-modal="true"]')) return;
+      const to = nextRegion(regionOf(document.activeElement), presentRegions(), event.shiftKey);
+      if (to && focusRegion(to, useEditor.getState().visualSelectedId)) event.preventDefault();
+    };
+    // Capture phase: F6 leaves a field that is typed in, too.
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, []);
+
+  useEffect(() => {
     // Keyboard paths between the stage, the strip, the panel and the top bar.
     // Bubble phase: menus, drags and typing take their keys first.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       const state = useEditor.getState();
       const selected = state.visualSelectedId;
-      if (event.key === "F6") {
-        const to = nextRegion(regionOf(document.activeElement), presentRegions(), event.shiftKey);
-        if (to && focusRegion(to, selected)) event.preventDefault();
-        return;
-      }
       if (state.tab !== "scenes") return;
       const region = regionOf(event.target);
       if (event.key === "Escape") {

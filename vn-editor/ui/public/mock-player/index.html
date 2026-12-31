@@ -2090,7 +2090,8 @@
               ? (captionDrawn ? [el("game.dialogue.caption", screenRect(drawn))] : [])
               : !lineDrawn ? [] : [
                   el("game.dialogue.box", box),
-                  el("game.dialogue.name", shift(0.07, 0.66, 0.25, 0.09)),
+                  // On its plate; a line nobody says has none.
+                  ...Array.from(drawn.querySelectorAll(".still-speaker"), (plate) => el("game.dialogue.name", screenRect(plate))),
                   el("game.dialogue.text", shift(0.08, 0.75, 0.84, 0.12)),
                 ]),
           ];
@@ -2229,6 +2230,15 @@
           const plain = quoted ? node.textContent.slice(1, -1) : node.textContent;
           const faces = { regular: FONT_FILE, bold: null, italic: null, bold_italic: null };
           const lead = /^[ \n]*/.exec(plain)[0].length;
+          // As wide as the letters of each row, not as the text area.
+          const letters = document.createRange();
+          letters.selectNodeContents(node);
+          const rows = [];
+          for (const part of letters.getClientRects()) {
+            const row = Math.max(0, Math.round((part.top - box.top) / 22));
+            rows[row] = Math.max(rows[row] || 0, part.right - box.left);
+          }
+          if (rows.length === 0) rows.push(0);
           return {
             rect: screenRect(node),
             name_rect: nameNode ? screenRect(nameNode) : null,
@@ -2241,7 +2251,7 @@
             font_file: FONT_FILE,
             font_faces: { dialogue: faces, name: faces, ui: faces },
             // The player lays out no spaces or line breaks at the ends of a line.
-            lines: [{ start: lead, end: Math.max(lead, plain.length - /[ \n]*$/.exec(plain)[0].length), width: box.width }],
+            lines: Array.from(rows, (width) => ({ start: lead, end: Math.max(lead, plain.length - /[ \n]*$/.exec(plain)[0].length), width: width || 0 })),
             spans: [],
             _stage: { w: stage.width, h: stage.height },
           };
