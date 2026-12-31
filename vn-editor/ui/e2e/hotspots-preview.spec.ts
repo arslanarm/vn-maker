@@ -1,19 +1,14 @@
-import { expect, test, type Frame } from "@playwright/test";
+import { expect, test, type FrameLocator, type Page } from "@playwright/test";
 import { addStep, panel } from "./v2";
 
-function mockFrame(page: import("@playwright/test").Page): Frame {
-  const frame = page.frames().find((item) => item.url().includes("mock-player"));
-  if (!frame) throw new Error("mock preview frame not found");
-  return frame;
+/** The player on the stage, once it has the last edit. Looked up anew each
+ * time: an edit can bring a new page, which takes the place of the one before. */
+async function shownPlayer(page: Page): Promise<FrameLocator> {
+  await expect(page.getByTestId("preview-frame")).toHaveAttribute("data-still-settled", "1");
+  return page.frameLocator('iframe[data-testid="preview-frame"]');
 }
 
-async function waitMockFrame(page: import("@playwright/test").Page): Promise<Frame> {
-  await expect(page.frameLocator('iframe[data-testid="preview-frame"]').locator("#still-scene")).toBeVisible({ timeout: 8000 });
-  await page.waitForTimeout(250);
-  return mockFrame(page);
-}
-
-async function addHotspotsStep(page: import("@playwright/test").Page, withZone = true) {
+async function addHotspotsStep(page: Page, withZone = true) {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
@@ -57,7 +52,6 @@ test("draw rect on preview, aspect switch keeps normalized coords, numeric field
   await expect(panel(page).locator('[data-issue-field$=".area.x"] input')).toHaveValue(String(Math.round(area.x * 1000) / 10));
   // Switch aspect: the same normalized rect is still shown at same % coordinates.
   await page.locator('[data-aspect="21:9"]').click();
-  await page.waitForTimeout(350);
   await expect(page.locator('[data-aspect="21:9"]')).toHaveClass(/active/);
   const shape = overlay.locator("rect.hotspot-shape").first();
   expect(Number(await shape.getAttribute("x"))).toBeCloseTo(area.x, 2);
@@ -163,7 +157,7 @@ test("view nav arrow switches view, hint/show-all work, once hides, «Around Ann
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
     return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].once;
   })).toBe(true);
-  const frame = await waitMockFrame(page);
+  const frame = await shownPlayer(page);
   await expect(frame.locator('[data-hotspot="hotspot_1"]')).toBeVisible();
   // R8: zones on the stage cover the picture until "Show as player sees".
   await page.getByTestId("hotspot-tool-player").click();
@@ -194,10 +188,11 @@ test("view nav arrow switches view, hint/show-all work, once hides, «Around Ann
   // Views: two views, right nav link on view 1 switches preview away from view 1.
   await panel(page).locator(".hotspots-form").getByRole("button", { name: "Multiple views…" }).click();
   await panel(page).getByTestId("add-hotspot-view").click();
-  await page.waitForTimeout(300);
   const view1 = panel(page).getByTestId("hotspot-view-0");
   await view1.getByLabel("Navigation links Right").selectOption("view_2");
   await expect(panel(page).getByTestId("nav-preview-0")).toContainText("→ view_2");
+  // A later still would draw the first view again, over the click.
+  await expect(page.getByTestId("preview-frame")).toHaveAttribute("data-still-settled", "1");
   await expect(frame.locator('.still-nav-arrow[data-nav="right"]')).toBeVisible();
   await frame.locator('.still-nav-arrow[data-nav="right"]').click();
   await expect(frame.locator('.still-nav-arrow[data-nav="right"]')).toHaveCount(0);

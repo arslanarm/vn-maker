@@ -75,9 +75,9 @@ test("a burst of edits asks for each card once on a slow machine too", async ({ 
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
   for (let i = 0; i < 8; i += 1) await setTitleColour(page, `#10203${i}`);
   // Every card ends with a new picture, and each was drawn once, with the last edit.
-  await expect
-    .poll(() => page.locator(".v2-screen-thumb img").evaluateAll((images, old) => images.filter((image) => !old.includes(image.getAttribute("src"))).length, cards))
-    .toBe(10);
+  // They are drawn one after another, so each is waited for by itself.
+  const pictures = page.locator(".v2-screen-thumb img");
+  for (let i = 0; i < cards.length; i += 1) await expect(pictures.nth(i)).not.toHaveAttribute("src", cards[i]!);
   const asked = (await log(page)).slice(before).filter((entry) => !entry.unchanged);
   expect(asked.map((entry) => entry.title)).toEqual(Array(10).fill("#102037"));
   expect(new Set(asked.map((entry) => entry.screen)).size).toBe(10);

@@ -78,6 +78,51 @@ for (const [name, first, second] of [
   expect(drawn).toEqual([second ?? first]);
 });
 
+// A page is brought in once it has drawn the look of now, maybe before its last
+// picture has come. Its own `load` after that is not another page: what the
+// cards have asked it is still answered, and nothing is drawn twice (#2fyyf28c).
+test("a screen's card is drawn once when the new page is brought in before it has loaded whole", async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await expect(page.locator('.v2-screen-thumb[data-still="1"]')).toHaveCount(10);
+
+  let finish = () => {};
+  const rest = new Promise<void>((resolve) => { finish = resolve; });
+  await page.route("**/mock-player/late.png", async (route) => {
+    await rest;
+    await route.abort().catch(() => undefined);
+  });
+  await page.route(PAGE, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace("</body>", '<img src="late.png" alt="" hidden></body>') });
+  });
+  // From here on the log says when the cards ask the new page.
+  await page.evaluate(() => {
+    const top = window as any;
+    const log: unknown[] = top.__vnStillLog;
+    top.__drawn = log.length;
+    const push = log.push.bind(log);
+    log.push = (...entries) => { top.__asked = true; return push(...entries); };
+    const store = top.__VN_EDITOR_STORE__.getState();
+    const theme = structuredClone(store.snapshot.theme ?? {});
+    theme.title = { ...theme.title, background_color: "#123456" };
+    store.updateTheme(theme);
+  });
+  const player = page.locator('iframe[title="player-preview"]');
+  await expect.poll(() => page.evaluate(() => (window as any).__asked === true)).toBe(true);
+  expect(await player.evaluate((frame: HTMLIFrameElement) => frame.contentDocument!.readyState)).toBe("interactive");
+  finish();
+  await expect.poll(() => player.evaluate((frame: HTMLIFrameElement) => frame.contentDocument!.readyState)).toBe("complete");
+
+  const drawn = () => page.evaluate(() => (window as any).__vnStillLog.slice((window as any).__drawn).filter((entry: any) => entry.screen).map((entry: any) => entry.screen) as string[]);
+  await expect.poll(async () => new Set(await drawn()).size).toBe(10);
+  // Asked again, they would be after the cards' wait.
+  await page.evaluate((ms) => new Promise<void>((resolve) => { window.setTimeout(resolve, ms); }), STILL_REFRESH_MS);
+  await expect.poll(async () => (await drawn()).length).toBe(10);
+});
+
 /** The demo's scene cut down to Anna and one line. */
 const annaOnly = (page: Page) =>
   page.evaluate(() => {

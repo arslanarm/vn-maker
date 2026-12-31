@@ -234,6 +234,9 @@ for (const lang of ["en", "ru"] as const) {
 
   test(`${lang}: under a close camera the dropped picture still stands under the pointer`, async ({ page }) => {
     await open(page, lang, [{ type: "camera", id: "cam", zoom: 2, x: 0.5, y: 0.5, duration_ms: 0 }]);
+    // The stage counts the place by the camera the player has reported.
+    const background = page.locator('[data-stage-item="game.background"]');
+    await expect.poll(async () => (await boxOf(background)).width / (await boxOf(stage(page))).width).toBeGreaterThan(1.9);
     await dropFiles(page, [{ name: "kai_wave.png", bytes: FIGURE }], 0.7);
     await expect.poll(async () => (await shows(page)).length).toBe(1);
     const item = page.locator('[data-stage-item="game.sprite.kai_wave"]');
