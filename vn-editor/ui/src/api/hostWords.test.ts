@@ -13,13 +13,15 @@ beforeEach(() => { calls.length = 0; setCurrentLocale("ru"); });
 afterEach(() => setCurrentLocale("en"));
 
 it("the system's file windows are named in the editor's language", async () => {
-  for (const kind of ["image", "audio", "font"]) await tauriApi.pickImportFiles(kind);
+  for (const kind of ["image", "audio", "font", "one_font", "one_licence"]) await tauriApi.pickImportFiles(kind);
   await tauriApi.styleSave("{}");
   await tauriApi.styleImport();
   expect(calls.map(([, { title, filter }]) => [title, filter])).toEqual([
     ["Выберите картинки", "Картинки"],
     ["Выберите звуки", "Звуки"],
     ["Выберите шрифты", "Шрифты"],
+    ["Файл шрифта", "Шрифты"],
+    ["Лицензия", "Текстовые файлы"],
     ["Сохранить стиль", "Стиль VN-Maker"],
     ["Выберите файл стиля", "Стиль VN-Maker"],
   ]);

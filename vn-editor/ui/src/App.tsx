@@ -4,6 +4,7 @@ import { Shell } from "./screens/Shell";
 import { invalidateAllPreviews } from "./assets/preview";
 import { MockPreview } from "./screens/MockPreview";
 import { Welcome } from "./screens/Welcome";
+import { AddFontDialog } from "./components/AddFontDialog";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { RecoveryPrompt } from "./components/RecoveryPrompt";
 import { TutorialController } from "./components/TutorialUI";
@@ -133,6 +134,7 @@ function AppInner() {
   return (
     <>
       <ConfirmDialog />
+      <AddFontDialog />
       <TutorialController />
       {/* Another project gets a new shell: open panels, searches and scroll places go. */}
       {snapshot ? <Shell key={openings} /> : <Welcome key={openings} />}

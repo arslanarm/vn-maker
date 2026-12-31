@@ -344,32 +344,90 @@ fn write_one(
     Ok(relative)
 }
 
-fn safe_stem(name: &str) -> String {
-    let stem = Path::new(name)
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or("font");
-    let value: String = stem
-        .chars()
-        .map(|character| {
-            if character.is_ascii_alphanumeric() {
-                character.to_ascii_lowercase()
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let value = value.trim_matches('_');
-    if value.is_empty() {
-        "font".to_string()
-    } else {
-        value.to_string()
+/// Bigger than any real font: the full Chinese, Japanese and Korean ones are
+/// about 20 MB.
+const MAX_FONT_BYTES: usize = 64 * 1024 * 1024;
+const MAX_LICENCE_BYTES: usize = 1024 * 1024;
+
+fn font_error(code: &str, raw: String, name: &str) -> AppError {
+    app_error(code, raw, FixTarget::none("global")).with_param("name", name)
+}
+
+/// Says why a file can't be the game's font, before anything is written.
+fn check_font(name: &str, bytes: &[u8]) -> Result<(), AppError> {
+    if !kind_accepts("font", name) {
+        return Err(font_error(
+            "asset.import.not_font",
+            format!("`{name}` is not a .ttf or .otf file"),
+            name,
+        ));
+    }
+    if bytes.len() > MAX_FONT_BYTES {
+        return Err(font_too_big(name));
+    }
+    if vn_export::font_letters(bytes).is_none_or(|letters| letters.is_empty()) {
+        return Err(font_error(
+            "asset.import.font_broken",
+            format!("`{name}` has no letters a font reader understands"),
+            name,
+        ));
+    }
+    Ok(())
+}
+
+fn font_too_big(name: &str) -> AppError {
+    font_error(
+        "asset.import.font_too_big",
+        format!("`{name}` is bigger than {MAX_FONT_BYTES} bytes"),
+        name,
+    )
+    .with_param("size", (MAX_FONT_BYTES / 1024 / 1024).to_string())
+}
+
+fn check_licence(name: &str, bytes: &[u8]) -> Result<(), AppError> {
+    let text = bytes.len() <= MAX_LICENCE_BYTES
+        && !bytes.contains(&0)
+        && bytes.iter().any(|byte| !byte.is_ascii_whitespace());
+    if text {
+        return Ok(());
+    }
+    Err(font_error(
+        "asset.import.licence_not_text",
+        format!("`{name}` is not a text file"),
+        name,
+    ))
+}
+
+/// A font in the project and the licence that belongs to it.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AddedFont {
+    pub font: String,
+    pub licence: String,
+}
+
+/// Both files or neither. The licence is named after the font as it was
+/// written, so that `vn_core::credits::licence_beside_font` finds it again.
+fn write_font(
+    root: &Path,
+    name: &str,
+    bytes: &[u8],
+    licences: &[(String, Vec<u8>)],
+) -> Result<AddedFont, AppError> {
+    let mut report = ImportReport::default();
+    let font =
+        write_one(root, "assets/fonts", name, bytes, &mut report).map_err(classify_import_error)?;
+    match write_licence(root, &font, licences) {
+        Ok(licence) => Ok(AddedFont { font, licence }),
+        Err(error) => {
+            let _ = std::fs::remove_file(root.join(&font));
+            Err(classify_import_error(error))
+        }
     }
 }
 
-fn write_licences(
+fn write_licence(
     root: &Path,
-    stem: &str,
+    font: &str,
     licences: &[(String, Vec<u8>)],
 ) -> Result<String, String> {
     let dir = safe_dir(root, "assets/fonts")?;
@@ -381,8 +439,164 @@ fn write_licences(
             merged.push(b'\n');
         }
     }
+    let stem = Path::new(font)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("font");
     let name = write_new(&dir, &format!("{stem}_LICENSE.txt"), &merged)?;
     Ok(format!("assets/fonts/{name}"))
+}
+
+/// The licence among the files of the font's folder: named after the font,
+/// then the usual names, then the only one that sounds like a licence.
+fn licence_among<'a>(font: &str, names: &'a [String]) -> Option<&'a str> {
+    let stem_of = |name: &str| {
+        let name = name.to_lowercase();
+        let (stem, extension) = name.rsplit_once('.').unwrap_or((&name, "txt"));
+        ["txt", "md"]
+            .contains(&extension)
+            .then(|| stem.replace(['-', ' '], "_"))
+    };
+    let texts: Vec<(&'a str, String)> = names
+        .iter()
+        .filter_map(|name| Some((name.as_str(), stem_of(name)?)))
+        .collect();
+    let font = Path::new(font).file_stem()?.to_str()?.to_lowercase();
+    let font = font.replace(['-', ' '], "_");
+    let named = ["license", "licence", "ofl"].map(|word| format!("{font}_{word}"));
+    let usual = ["ofl", "license", "licence", "copying"].map(str::to_string);
+    for wanted in named.iter().chain(&usual) {
+        if let Some((name, _)) = texts.iter().find(|(_, stem)| stem == wanted) {
+            return Some(name);
+        }
+    }
+    let mut like = texts.iter().filter(|(_, stem)| {
+        ["license", "licence", "ofl"]
+            .iter()
+            .any(|word| stem.contains(word))
+    });
+    match (like.next(), like.next()) {
+        (Some((name, _)), None) => Some(name),
+        _ => None,
+    }
+}
+
+fn licence_near(font: &Path) -> Option<std::path::PathBuf> {
+    let folder = font.parent()?;
+    let look = |folder: &Path| {
+        let mut names: Vec<String> = std::fs::read_dir(folder)
+            .ok()?
+            .flatten()
+            .filter(|entry| entry.path().is_file())
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .collect();
+        names.sort();
+        let name = licence_among(font.file_name()?.to_str()?, &names)?;
+        let path = folder.join(name);
+        let bytes = read_up_to(&path, MAX_LICENCE_BYTES).ok()??;
+        check_licence(name, &bytes).is_ok().then_some(path)
+    };
+    // Font archives keep the plain files in `static/`, the licence above it.
+    look(folder).or_else(|| {
+        folder
+            .file_name()
+            .is_some_and(|name| name.eq_ignore_ascii_case("static"))
+            .then(|| look(folder.parent()?))
+            .flatten()
+    })
+}
+
+/// `None` when the file is bigger than `most`.
+fn read_up_to(path: &Path, most: usize) -> std::io::Result<Option<Vec<u8>>> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(most as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    Ok((bytes.len() <= most).then_some(bytes))
+}
+
+/// The bytes of a font file of the project, and of nothing else.
+pub fn project_font(root: &Path, asset: &str) -> Result<Vec<u8>, AppError> {
+    let shown = asset.rsplit('/').next().unwrap_or(asset);
+    let lower = asset.to_ascii_lowercase();
+    if vn_core::bundle::validate_entry_path(asset).is_err()
+        || !asset.starts_with("assets/")
+        || !(lower.ends_with(".ttf") || lower.ends_with(".otf"))
+    {
+        return Err(classify_import_error(format!(
+            "`{asset}` is not a font of the project"
+        )));
+    }
+    let root =
+        canonical_root(root).map_err(|raw| app_error("io.open", raw, FixTarget::ProjectFolder))?;
+    let path = safe_existing_file(&root, asset).map_err(classify_import_error)?;
+    read_up_to(&path, MAX_FONT_BYTES)
+        .map_err(|error| classify_import_error(format!("cannot read `{asset}`: {error}")))?
+        .ok_or_else(|| font_too_big(shown))
+}
+
+/// The font's bytes, checked.
+fn font_bytes(source: &AssetSource) -> Result<(String, Vec<u8>), AppError> {
+    let (name, bytes) = match (&*source.kind, &source.path) {
+        ("path", Some(path)) => {
+            let shown = Path::new(path)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or(path)
+                .to_string();
+            let bytes = read_up_to(Path::new(path), MAX_FONT_BYTES)
+                .map_err(|error| classify_import_error(format!("cannot read `{path}`: {error}")))?
+                .ok_or_else(|| font_too_big(&shown))?;
+            (shown, bytes)
+        }
+        _ => source_bytes(source).map_err(classify_import_error)?,
+    };
+    check_font(&name, &bytes)?;
+    Ok((name, bytes))
+}
+
+/// A font the artist has picked but not added yet.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PickedFont {
+    pub name: String,
+    /// The path of the licence found next to it.
+    pub licence: Option<String>,
+}
+
+pub fn check_picked_font(source: &AssetSource) -> Result<PickedFont, AppError> {
+    let (name, _) = font_bytes(source)?;
+    let licence = source
+        .path
+        .as_deref()
+        .and_then(|path| licence_near(Path::new(path)))
+        .map(|path| path.to_string_lossy().to_string());
+    Ok(PickedFont { name, licence })
+}
+
+/// Copies a font and its licence into the project. A `font` of the kind
+/// `"asset"` is in the project already and only gets the licence.
+pub fn add_font(
+    root: &Path,
+    font: &AssetSource,
+    licence: &AssetSource,
+) -> Result<AddedFont, AppError> {
+    let root =
+        canonical_root(root).map_err(|raw| app_error("io.open", raw, FixTarget::ProjectFolder))?;
+    let (licence_name, licence_bytes) = source_bytes(licence).map_err(classify_import_error)?;
+    check_licence(&licence_name, &licence_bytes)?;
+    let licences = [(licence_name, licence_bytes)];
+    if font.kind == "asset" {
+        let asset = font.path.clone().unwrap_or_default();
+        safe_existing_file(&root, &asset).map_err(classify_import_error)?;
+        let licence = write_licence(&root, &asset, &licences).map_err(classify_import_error)?;
+        return Ok(AddedFont {
+            font: asset,
+            licence,
+        });
+    }
+    let (name, bytes) = font_bytes(font)?;
+    write_font(&root, &name, &bytes, &licences)
 }
 
 fn source_bytes(source: &AssetSource) -> Result<(String, Vec<u8>), String> {
@@ -493,13 +707,11 @@ pub fn import(root: &Path, kind: &str, sources: &[AssetSource]) -> Result<Import
         }
         report.licences = licences.len();
         for (name, bytes) in fonts {
-            let stem = safe_stem(&name);
-            if let Err(error) = write_licences(root, &stem, &licences) {
-                report.errors.push(classify_import_error(error));
-                continue;
-            }
-            if let Err(error) = write_one(root, folder, &name, &bytes, &mut report) {
-                report.errors.push(classify_import_error(error));
+            let added =
+                check_font(&name, &bytes).and_then(|()| write_font(root, &name, &bytes, &licences));
+            match added {
+                Ok(added) => report.imported.push(added.font),
+                Err(error) => report.errors.push(error),
             }
         }
     }
@@ -1230,6 +1442,148 @@ mod tests {
         std::fs::remove_dir_all(root).ok();
     }
 
+    fn real_font() -> Vec<u8> {
+        std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/demo/assets/fonts/LiberationSerif-Regular.ttf"
+        ))
+        .unwrap()
+    }
+
+    fn path_source(path: &Path) -> AssetSource {
+        AssetSource {
+            kind: "path".into(),
+            path: Some(path.to_string_lossy().to_string()),
+            name: None,
+            bytes: None,
+        }
+    }
+
+    #[test]
+    fn a_licence_is_found_next_to_its_font() {
+        let find = |font: &str, names: &[&str]| {
+            let names: Vec<String> = names.iter().map(|name| name.to_string()).collect();
+            licence_among(font, &names).map(str::to_string)
+        };
+        let some = |name: &str| Some(name.to_string());
+        assert_eq!(
+            find("My Font.ttf", &["LICENSE.txt", "My-Font-License.txt"]),
+            some("My-Font-License.txt")
+        );
+        assert_eq!(
+            find("a.ttf", &["LICENSE", "OFL.txt", "readme.txt"]),
+            some("OFL.txt")
+        );
+        assert_eq!(find("a.ttf", &["LICENSE"]), some("LICENSE"));
+        assert_eq!(
+            find("a.ttf", &["Font licence.md", "a.ttf"]),
+            some("Font licence.md")
+        );
+        // Two that could be it, or none: the artist chooses.
+        assert_eq!(find("a.ttf", &["b_LICENSE.txt", "c_LICENSE.txt"]), None);
+        assert_eq!(find("a.ttf", &["readme.txt", "OFL.pdf"]), None);
+    }
+
+    #[test]
+    fn a_font_and_its_licence_are_added_together() {
+        let root = root();
+        let shop = root.join("downloads/static");
+        std::fs::create_dir_all(&shop).unwrap();
+        let file = shop.join("Мой шрифт.ttf");
+        std::fs::write(&file, real_font()).unwrap();
+        let picked = check_picked_font(&path_source(&file)).unwrap();
+        assert_eq!(
+            (picked.name.as_str(), &picked.licence),
+            ("Мой шрифт.ttf", &None)
+        );
+        // In the folder above `static/`, as font archives have it.
+        let licence = root.join("downloads/OFL.txt");
+        std::fs::write(&licence, "SIL OFL 1.1").unwrap();
+        let picked = check_picked_font(&path_source(&file)).unwrap();
+        assert_eq!(picked.licence.as_deref(), licence.to_str());
+
+        let first = add_font(&root, &path_source(&file), &path_source(&licence)).unwrap();
+        assert_eq!(first.font, "assets/fonts/Мой шрифт.ttf");
+        assert_eq!(first.licence, "assets/fonts/Мой шрифт_LICENSE.txt");
+        let second = add_font(&root, &path_source(&file), &path_source(&licence)).unwrap();
+        assert_eq!(second.font, "assets/fonts/Мой шрифт_2.ttf");
+        assert_eq!(second.licence, "assets/fonts/Мой шрифт_2_LICENSE.txt");
+        for added in [&first, &second] {
+            let paths = [added.font.as_str(), added.licence.as_str()];
+            assert_eq!(
+                vn_core::credits::licence_beside_font(&added.font, paths),
+                Some(added.licence.as_str())
+            );
+        }
+
+        // A font that is in the project gets the licence only.
+        std::fs::remove_file(root.join(&first.licence)).unwrap();
+        let there = AssetSource {
+            kind: "asset".into(),
+            ..path_source(Path::new(&first.font))
+        };
+        assert_eq!(
+            add_font(&root, &there, &path_source(&licence)).unwrap(),
+            first
+        );
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn only_the_projects_own_fonts_are_read_for_the_menu() {
+        let root = root();
+        let licence = byte_source("OFL.txt", b"licence");
+        let added = add_font(&root, &byte_source("a.ttf", &real_font()), &licence).unwrap();
+        assert_eq!(project_font(&root, &added.font).unwrap(), real_font());
+        std::fs::write(root.join("outside.ttf"), b"font").unwrap();
+        for path in [
+            added.licence.as_str(),
+            "project.json",
+            "outside.ttf",
+            "assets/../outside.ttf",
+            "assets/fonts/missing.ttf",
+        ] {
+            assert!(project_font(&root, path).is_err(), "{path}");
+        }
+    }
+
+    #[test]
+    fn a_font_that_cannot_be_used_is_refused_and_nothing_is_written() {
+        let root = root();
+        let licence = byte_source("OFL.txt", b"licence");
+        let mut cut = real_font();
+        cut.truncate(300);
+        for (font, code) in [
+            (byte_source("notes.txt", b"hello"), "asset.import.not_font"),
+            (byte_source("a.ttf", b"hello"), "asset.import.font_broken"),
+            (byte_source("a.ttf", &cut), "asset.import.font_broken"),
+            (byte_source("a.ttf", b""), "asset.import.font_broken"),
+        ] {
+            let error = add_font(&root, &font, &licence).unwrap_err();
+            assert_eq!(error.code, code);
+            assert_eq!(error.params.get("name"), font.name.as_ref());
+            assert_eq!(check_picked_font(&font).unwrap_err().code, code);
+        }
+        let big = root.join("big.ttf");
+        let file = std::fs::File::create(&big).unwrap();
+        file.set_len(MAX_FONT_BYTES as u64 + 1).unwrap();
+        let error = add_font(&root, &path_source(&big), &licence).unwrap_err();
+        assert_eq!(error.code, "asset.import.font_too_big");
+        assert_eq!(error.params["size"], "64");
+        let font = byte_source("a.ttf", &real_font());
+        for bad in [&b"  \n"[..], b"%PDF\0"] {
+            let error = add_font(&root, &font, &byte_source("OFL.txt", bad)).unwrap_err();
+            assert_eq!(error.code, "asset.import.licence_not_text");
+        }
+        let written = || std::fs::read_dir(root.join("assets/fonts")).map_or(0, |dir| dir.count());
+        assert_eq!(written(), 0);
+        // The Library's import says the same.
+        let report = import(&root, "font", &[byte_source("a.ttf", b"hello"), licence]).unwrap();
+        assert_eq!(report.errors[0].code, "asset.import.font_broken");
+        assert_eq!((report.imported.len(), written()), (0, 0));
+        std::fs::remove_dir_all(root).ok();
+    }
+
     #[test]
     fn font_import_requires_a_licence() {
         let root = root();
@@ -1239,7 +1593,7 @@ mod tests {
             &root,
             "font",
             &[
-                byte_source("game.otf", b"font"),
+                byte_source("game.otf", &real_font()),
                 byte_source("OFL.txt", b"licence"),
                 byte_source("FONT-NOTICE.md", b"more"),
             ],
@@ -1338,7 +1692,7 @@ mod tests {
             &root,
             "font",
             &[
-                byte_source("game.otf", b"font-bytes"),
+                byte_source("game.otf", &real_font()),
                 byte_source("OFL.txt", b"licence-one"),
                 byte_source("NOTICE.md", b"licence-two"),
             ],

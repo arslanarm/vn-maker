@@ -97,6 +97,7 @@ test("Screens Design: player font choices show validation issues and cap at 3", 
   // A custom font file without a licence is reported by the validator.
   await all.getByTestId("list-font-choices").getByRole("button", { name: "Choice 1", exact: true }).click();
   await all.getByTestId("all-setting-fonts.player_choices[].path").locator("select").selectOption({ index: 1 });
+  await all.getByTestId("all-setting-fonts.player_choices[].license").locator("select").selectOption("");
   await expect(all.getByTestId("list-font-choices").locator(".theme-issue", { hasText: "missing its licence file" })).toBeVisible();
   await all.getByTestId("list-font-choices-reset").click();
   await expect(all.getByTestId("list-font-choices").locator("[data-list-row]")).toHaveCount(0);

@@ -99,7 +99,7 @@ test("theme tab edits font faces and insert styles", async ({ page }) => {
   await box.getByTestId("list-font-choices-add").click();
   await all.getByTestId("all-setting-fonts.player_choices[].path").locator("select").selectOption("assets/fonts/LiberationSerif-Regular.ttf");
   await expect.poll(() => themeAt(page, "fonts.player_choices")).toEqual([
-    { id: "choice_1", label: "Choice 1", roles: ["dialogue", "name"], path: "assets/fonts/LiberationSerif-Regular.ttf" },
+    { id: "choice_1", label: "Choice 1", roles: ["dialogue", "name"], path: "assets/fonts/LiberationSerif-Regular.ttf", license: "assets/fonts/LiberationSerif-LICENSE.txt" },
   ]);
   await expect(all.getByTestId("all-setting-fonts.player_choices[].italic.path")).toBeVisible();
 

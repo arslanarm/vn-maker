@@ -639,6 +639,31 @@ Press **Import** (Импорт) and choose:
 You can also drop files anywhere in the window. Pictures can be PNG, JPEG or
 WebP; sounds OGG, MP3 or WAV; fonts TTF or OTF.
 
+### A font of your own
+
+A font can be added right where you choose one. Click a text on **Screens**
+(Экраны) and open the **Font** (Шрифт) menu. The three choices on top say whose
+font this text takes: that of the lines, the names or the menus. Under them, the
+grey line says what the list below changes: **For all lines** (Для всех реплик),
+**For all names** (Для всех имён) or **For all menus** (Для всех меню). A font
+picked there goes to every such text of the game, not to this one alone.
+
+**Add your own font…** (Добавить свой шрифт…) at the end of the list asks for two
+files:
+
+- **Font file** (Файл шрифта): `.ttf` or `.otf`, up to 64 MB;
+- **Licence** (Лицензия): the `.txt` or `.md` file that came with the font. If it
+  lies next to the font, the editor finds it itself and says so. The font goes
+  into your game, so its licence has to go with it: without one **Add**
+  (Добавить) stays off.
+
+The game shows the new font at once. **Undo** takes the font and its licence out
+of the look in one step; the files stay in the **Library**. The font is then in
+the menu for lines, names and menus, and its licence is not asked again.
+**Same as lines** (Как у реплик) or **Built-in font** (Встроенный шрифт) goes
+back. Letters the font lacks are listed under its sample, see
+[Letters a font lacks](authoring-text-and-effects.md#letters-a-font-lacks).
+
 ### A character
 
 Click a character to change the **Display name** (Отображаемое имя), the **Name
@@ -688,6 +713,8 @@ from, **Source** (Откуда). For **Other**, describe the terms in **Licence 
   file, gets no such warning.
 - A **CC BY** or **CC BY-SA** file needs an author. Without one it shows up in
   **Problems**, and the jump puts you in the **Author** field.
+- A font shows **Licence** (Есть лицензия) when its licence file was added with
+  it; there is nothing to fill in.
 - A font whose licence file is set in the theme already shows **OFL**. Change it
   with **Open in theme** (Открыть в теме).
 - Renaming a file keeps its licence. Deleting it removes the licence too;

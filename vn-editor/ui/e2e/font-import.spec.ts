@@ -1,4 +1,8 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
+
+const FONT = readFileSync(fileURLToPath(new URL("../../../examples/demo/assets/fonts/LiberationSerif-Regular.ttf", import.meta.url)));
 
 test("font import requires a licence and writes a <stem>_LICENSE.txt sidecar", async ({
   page,
@@ -15,7 +19,7 @@ test("font import requires a licence and writes a <stem>_LICENSE.txt sidecar", a
   await modal.getByRole("radio", { name: "Font" }).click();
   await page
     .getByLabel("Files", { exact: true })
-    .setInputFiles({ name: "qa_font.otf", mimeType: "font/otf", buffer: Buffer.from([0, 1, 0, 0]) });
+    .setInputFiles({ name: "qa_font.otf", mimeType: "font/otf", buffer: FONT });
   await modal.getByRole("button", { name: "Import", exact: true }).click();
   await expect(modal.getByRole("alert")).toHaveText(/needs its licence file/);
 

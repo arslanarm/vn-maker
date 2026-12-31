@@ -26,6 +26,8 @@ const IMPORT_WORDS = {
   image: ["dialog.importImages", "dialog.images"],
   audio: ["dialog.importAudio", "dialog.audio"],
   font: ["dialog.importFonts", "dialog.fonts"],
+  one_font: ["addFont.font", "dialog.fonts"],
+  one_licence: ["addFont.licence", "dialog.texts"],
 } as const;
 
 let assetGeneration = 1;
@@ -114,6 +116,13 @@ export const tauriApi: EditorApi = {
   },
   async assetsImport(req) {
     const result = await invoke<ImportReport>("assets_import", args(req));
+    bumpAssets();
+    return result;
+  },
+  fontFile: (asset) => invoke<ArrayBuffer>("font_file", { asset }),
+  fontCheck: (font) => invoke("font_check", { font }),
+  async fontAdd(req) {
+    const result = await invoke<{ font: string; licence: string }>("font_add", args(req));
     bumpAssets();
     return result;
   },

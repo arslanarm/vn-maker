@@ -14,10 +14,12 @@ import {
   themeFontLicenceField,
   trimAssetCredit,
 } from "../project/assetCredits";
+import { licenceBesideFont } from "../project/fontLicence";
 import { navigateToTarget } from "../state/navigate";
 import { useEditor } from "../store";
 
 const NO_ISSUES: Issue[] = [];
+const NO_ASSETS: AssetEntry[] = [];
 
 type TextField = "author" | "source" | "licence_text";
 
@@ -30,6 +32,7 @@ export function AssetCreditBlock({ asset, focusIssue }: { asset: AssetEntry; foc
   const project = useEditor((state) => state.snapshot?.project ?? null);
   const theme = useEditor((state) => state.snapshot?.theme ?? null);
   const issues = useEditor((state) => state.snapshot?.issues ?? NO_ISSUES);
+  const assets = useEditor((state) => state.snapshot?.assets ?? NO_ASSETS);
   const block = useRef<HTMLDivElement | null>(null);
   const locale = getLocale();
   const fieldIssue = (field: TextField) =>
@@ -62,6 +65,15 @@ export function AssetCreditBlock({ asset, focusIssue }: { asset: AssetEntry; foc
   }
   const credit = creditFor(project, asset.path);
   const licence = credit.licence ?? null;
+  const added = licence ? null : licenceBesideFont(asset.path, assets.map((item) => item.path));
+  if (added) {
+    return (
+      <div className="library-credit" data-testid="asset-credit" ref={block}>
+        <strong>{t("credits.block")}</strong>
+        <p className="muted" data-testid="asset-credit-file">{t("credits.fontFile", { file: added.split("/").pop() ?? added })}</p>
+      </div>
+    );
+  }
   const shown = creditFields(licence);
   const text = (field: TextField, label: string, issue: Issue | null, max: number, area = false) => {
     const props = {

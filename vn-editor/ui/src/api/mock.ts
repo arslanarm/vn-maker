@@ -18,6 +18,7 @@ import init, {
 import { issueBlocksPreview } from "../problems/preview";
 import { assetCreditsPage } from "../project/assetCreditsScreen";
 import { t } from "../i18n";
+import { fontCodepoints } from "../theme/fontCoverage";
 import { screensHaveContent } from "../project/screens";
 import { creditsHaveText } from "../project/credits";
 import type { Issue } from "../gen/Issue";
@@ -985,7 +986,14 @@ export const mockApi: EditorApi = {
       }
       report.licences = licences.length;
       const merged = mergeLicences(licences);
+      for (const licence of licences) checkMockLicence(licence);
       for (const font of fonts) {
+        try {
+          checkMockFont(font);
+        } catch (error) {
+          report.errors.push(error as AppError);
+          continue;
+        }
         const path = addMockAsset(folder, font.name!, font.bytes!, report);
         if (path) {
           const stem = path.split("/").pop()!.replace(/\.[^.]+$/, "");
@@ -994,6 +1002,28 @@ export const mockApi: EditorApi = {
       }
     }
     return report;
+  },
+  async fontFile(asset: string) {
+    const added = contents.get(asset);
+    if (added) return new Uint8Array(added).buffer;
+    const response = await fetch(`/mock-demo/${asset}`);
+    if (!response.ok) throw new Error(`no font ${asset}`);
+    return response.arrayBuffer();
+  },
+  async fontCheck(font: AssetSource) {
+    return { name: checkMockFont(font), licence: null };
+  },
+  async fontAdd(req: { font: AssetSource; licence: AssetSource }) {
+    if (!snapshot) failApp("project.open_first", "Open or create a project first.", { target: noneTarget() });
+    checkMockLicence(req.licence);
+    const report: ImportReport = { imported: [], skipped: [], errors: [] };
+    const inProject = req.font.kind === "asset";
+    if (!inProject) checkMockFont(req.font);
+    const font = inProject ? req.font.path! : addMockAsset("assets/fonts", req.font.name!, req.font.bytes!, report);
+    if (!font) throw report.errors[0];
+    const stem = font.split("/").pop()!.replace(/\.[^.]+$/, "");
+    const licence = addMockAsset("assets/fonts", `${stem}_LICENSE.txt`, mergeLicences([req.licence]), report)!;
+    return { font, licence };
   },
   async animationImport(req: AnimationImportRequest) {
     if (!snapshot) failApp("project.open_first", "Open or create a project first.", { target: noneTarget() });
@@ -1932,6 +1962,34 @@ export function mockLastStyleDownload(): { file_name: string; text: string } | n
 export function mockAssetText(path: string): string | null {
   const bytes = contents.get(path);
   return bytes ? new TextDecoder().decode(new Uint8Array(bytes)) : null;
+}
+
+/** The host's `check_font`: throws the reason, or returns the file's name. */
+function checkMockFont(source: AssetSource): string {
+  const name = source.name ?? "";
+  const bytes = new Uint8Array(source.bytes ?? []);
+  const fail = (code: string) => failApp(code, `\`${name}\` can't be the game's font`, { params: { name }, target: noneTarget() });
+  if (!/\.(?:ttf|otf)$/i.test(name)) fail("asset.import.not_font");
+  let letters = 0;
+  try {
+    letters = fontCodepoints(bytes.buffer).size;
+  } catch {
+    // A damaged table points outside the file.
+  }
+  if (letters === 0) fail("asset.import.font_broken");
+  return name;
+}
+
+/** The host's `check_licence`. */
+function checkMockLicence(source: AssetSource) {
+  const name = source.name ?? "";
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(source.bytes ?? []));
+    if (/\.(?:txt|md)$/i.test(name) && text.trim() && !text.includes("\0")) return;
+  } catch {
+    // Not text.
+  }
+  failApp("asset.import.licence_not_text", `\`${name}\` is not a licence text`, { params: { name }, target: noneTarget() });
 }
 
 function mergeLicences(licences: AssetSource[]): number[] {
