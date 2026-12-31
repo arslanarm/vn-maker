@@ -457,8 +457,8 @@ seconds and go on. They stay still for players who turn on **Reduce motion**.
 
 #### Asset authors page
 
-Turn on **Show who made the pictures and sounds** (Показывать, кто сделал
-картинки и звуки) under **File authors** (Авторы файлов) in the Credits
+Turn on **Show who made the files** (Показывать, кто сделал
+файлы) under **File authors** (Авторы файлов) in the Credits
 inspector. A page follows your own credits pages:
 who made the pictures, sounds and fonts. It lists the files you marked in the
 **Library** as **CC BY**, **CC BY-SA**, **OFL** (fonts) or **Other**, grouped by
