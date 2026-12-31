@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { App } from "./App";
 import { I18nProvider } from "./I18nProvider";
 import "./styles.css";
+import "./notABrowser.js";
 import { initInputModality } from "./inputModality";
 import { BreakHere } from "./broken/breakHere";
 import { BrokenBoundary, CloseWarning, QuestionBoundary } from "./broken/Broken";
