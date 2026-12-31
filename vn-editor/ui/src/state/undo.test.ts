@@ -644,6 +644,35 @@ describe("saved baseline, dirty and lifecycle", () => {
     expect(store.getState().canUndo).toBe(false);
   });
 
+  it("a colour window closed by Undo has nothing to take back", async () => {
+    const store = await open(api());
+    const first = sliceJson(store);
+    store.getState().renameScene("start", "Before the window");
+    store.getState().beginTrial();
+    store.getState().updateTheme(structuredClone(DEFAULT_THEME));
+    store.getState().undo();
+    store.getState().undo();
+    expect(sliceJson(store)).toBe(first);
+    store.getState().cancelTrial();
+    // Not the snapshot of the moment the window opened.
+    expect(sliceJson(store)).toBe(first);
+    expect(store.getState().snapshot!.project.scenes.start.title).toBe("Start");
+    expect(store.getState().canRedo).toBe(true);
+    expect(store.getState().trialsCancelled).toBe(0);
+  });
+
+  it("a colour window closed by a renamed file does not bring the old name back", async () => {
+    const store = await open(api());
+    store.getState().beginTrial();
+    store.getState().updateTheme(structuredClone(DEFAULT_THEME));
+    await store.getState().applyAssetRename("assets/images/anna.png", "assets/images/anna-new.png");
+    const renamed = sliceJson(store);
+    expect(renamed).toContain("anna-new.png");
+    store.getState().cancelTrial();
+    expect(sliceJson(store)).toBe(renamed);
+    expect(store.getState().snapshot!.theme).not.toBeNull();
+  });
+
   it("keeps previous snapshot slices unchanged (immutability)", async () => {
     const screens: Screens = {
       screens_version: 1,

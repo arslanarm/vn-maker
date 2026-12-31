@@ -32,4 +32,20 @@ describe("the list of scenes keeps its order", () => {
     const after = project([{ ...scene("start", "a"), title: "New" }, scene("a")]);
     expect(keepSceneOrder(before, after)).toBe(after);
   });
+  it("a damaged order never breaks the list, and is not written back", () => {
+    const plain = project([scene("start", "b"), scene("a"), scene("b")]);
+    const damaged = (scene_order: unknown) => ({ ...plain, meta: { ...plain.meta, ui: { scene_order } } }) as unknown as Project;
+    const story = ["start", "b", "a"];
+    for (const value of [null, 7, "a", {}, { 0: "a" }, [], [7, null, ["a"]], ["gone"], ["toString", "constructor", "__proto__"]]) {
+      expect(sceneListOrder(damaged(value)), JSON.stringify(value)).toEqual(story);
+    }
+    const mixed = damaged(["toString", "a", "gone", "a", 7, "start"]);
+    expect(sceneListOrder(mixed)).toEqual(["a", "start", "b"]);
+    const after = keepSceneOrder(mixed, { ...mixed, scenes: { ...mixed.scenes, new: scene("new", "toString") as never, about: scene("about") as never } });
+    expect(after.meta.ui?.scene_order).toEqual(["a", "start", "b", "new", "about"]);
+    expect(sceneListOrder(after)).toEqual(["a", "start", "b", "new", "about"]);
+  });
+  it("a way out to a scene that is only an object's own word is no scene", () => {
+    expect(sceneListOrder(project([scene("start", "toString"), scene("a")]))).toEqual(["start", "a"]);
+  });
 });

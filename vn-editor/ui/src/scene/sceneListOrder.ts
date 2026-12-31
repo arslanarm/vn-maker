@@ -7,10 +7,12 @@ import { sceneStoryOrder } from "./storyOrder";
 
 const KEY = "scene_order";
 type Scenes = Pick<Project, "meta" | "scenes">;
+/** Not `in`: "toString" is in every object, and the hint may hold anything. */
+const has = (project: Scenes, id: string) => Object.prototype.hasOwnProperty.call(project.scenes, id);
 
 function kept(project: Scenes): string[] | null {
   const order = project.meta.ui?.[KEY];
-  return Array.isArray(order) ? [...new Set(order.filter((id): id is string => typeof id === "string" && id in project.scenes))] : null;
+  return Array.isArray(order) ? [...new Set(order.filter((id): id is string => typeof id === "string" && has(project, id)))] : null;
 }
 
 export function sceneListOrder(project: Scenes): string[] {
@@ -25,7 +27,7 @@ export function sceneListOrder(project: Scenes): string[] {
 export function keepSceneOrder<P extends Scenes>(before: Scenes, after: P): P {
   if (before.scenes === after.scenes && before.meta === after.meta) return after;
   const old = sceneListOrder(before);
-  const order = [...old.filter((id) => id in after.scenes), ...Object.keys(after.scenes).filter((id) => !old.includes(id))];
+  const order = [...old.filter((id) => has(after, id)), ...Object.keys(after.scenes).filter((id) => !old.includes(id))];
   const now = sceneListOrder(after);
   if (order.every((id, at) => now[at] === id)) return after;
   return { ...after, meta: { ...after.meta, ui: { ...after.meta.ui, [KEY]: order } } };
