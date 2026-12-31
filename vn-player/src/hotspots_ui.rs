@@ -646,6 +646,15 @@ fn step_view_transition(story: &Story) -> Option<vn_core::model::Transition> {
     }
 }
 
+/// A hint is on show, or the next one waits for its time.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub fn hint_timed() -> bool {
+    STATE.with(|cell| {
+        let st = cell.borrow();
+        st.hint.active() || st.hint.cooling_down()
+    })
+}
+
 fn switch_view(story: &mut Story, theme: &Theme, view: &str) {
     let step_tr = step_view_transition(story);
     let theme_tr: vn_core::model::Transition = serde_json::from_value(

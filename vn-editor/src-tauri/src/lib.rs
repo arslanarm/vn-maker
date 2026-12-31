@@ -7,6 +7,7 @@ pub mod audio_probe;
 pub mod commands;
 pub mod export;
 pub mod fonts;
+pub mod game_window;
 pub mod input_order;
 pub mod page_crash;
 pub mod preview;
@@ -129,7 +130,10 @@ pub fn run() {
         .manage(AppState::default())
         .manage(page_crash::PageCrash::default())
         .manage(window_close::WindowClose::default())
-        .on_window_event(window_close::on_window_event)
+        .on_window_event(|window, event| {
+            window_close::on_window_event(window, event);
+            game_window::on_window_event(window, event);
+        })
         .invoke_handler(tauri::generate_handler![
             commands::editor_info,
             commands::audio_preview_support,

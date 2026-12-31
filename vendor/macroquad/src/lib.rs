@@ -61,6 +61,7 @@ pub mod text;
 pub mod texture;
 pub mod time;
 pub mod ui;
+pub mod frame_print;
 pub mod window;
 
 pub mod experimental;
@@ -418,6 +419,7 @@ impl Context {
         self.ui_context.draw(get_quad_context(), &mut self.gl);
         let screen_mat = self.pixel_perfect_projection_matrix();
         self.gl.draw(get_quad_context(), screen_mat);
+        frame_print::end_frame();
 
         get_quad_context().commit_frame();
 
