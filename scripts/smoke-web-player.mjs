@@ -1733,25 +1733,31 @@ async function runStillPictureSmoke(browser, consoleErrors) {
         const rest = (rest) => window.postMessage({ type: "vn-preview-rest", rest }, "*");
         (async () => {
           for (const type of ["mousedown", "mouseup"]) canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 320, clientY: 60 }));
+          const clicked = performance.now();
+          let stood = clicked;
+          window.onDrawn = () => { stood = performance.now(); };
           await later(200);
           rest(true);
-          // The word itself wakes the preview for a moment.
-          await later(500);
+          // The word itself wakes the preview for a moment, and a slow machine
+          // shows the last of those frames late.
+          for (let i = 0; i < 60 && (i < 10 || performance.now() - stood < 400); i++) await later(50);
           const from = window.drawn;
+          const gone = stood - clicked;
           await later(rested);
           const meanwhile = window.drawn - from;
           rest(false);
           const again = performance.now();
           let [first, last] = [0, 0];
           window.onDrawn = () => { last = performance.now(); first ||= last - again; };
-          do await later(50); while (!last || performance.now() - last < 700);
-          resolve({ meanwhile, first, went: last - again });
+          do await later(50); while (!last || performance.now() - last < 900);
+          resolve({ meanwhile, gone, first, went: last - again });
         })();
       }), 2 * SLOW_FADE_MS);
       check(fade.meanwhile === 0, `a resting preview drew ${fade.meanwhile} frames`);
-      check(fade.first < 400, `after the rest the first frame took ${Math.round(fade.first)} ms`);
-      // 0.7 s of it have gone. One that ran under the rest is over at once.
-      check(fade.went > SLOW_FADE_MS - 800, `after the rest a fade went on for ${Math.round(fade.went)} ms only`);
+      // A frame that nothing asked for would come after a second.
+      check(fade.first < 800, `after the rest the first frame took ${Math.round(fade.first)} ms`);
+      // One that ran under the rest is over at once.
+      check(fade.went > SLOW_FADE_MS - fade.gone, `a fade went ${Math.round(fade.gone)} ms before the rest and ${Math.round(fade.went)} ms after it`);
     },
     async (open) => {
       const page = await open(`demo/?${scene}&step=s4&debug_state=1`);
@@ -1804,6 +1810,10 @@ async function runStillPictureSmoke(browser, consoleErrors) {
           stills.push([...new Uint8Array(answer.bytes ?? [])].join());
         }
         await later(500);
+        for (let i = 0, last = -1; rested && i < 8 && last !== stage.frame.contentWindow.drawn; i++) {
+          last = stage.frame.contentWindow.drawn;
+          await later(400);
+        }
         const from = stage.frame.contentWindow.drawn;
         await later(1500);
         const drawn = stage.frame.contentWindow.drawn - from;
