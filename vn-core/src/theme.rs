@@ -250,6 +250,12 @@ impl Theme {
         self.strings.hints.choice != HintStrings::default().choice
     }
 
+    /// True when the quick menu keeps space beside its words and needs the
+    /// `quick_word_margin_version` template gate.
+    pub fn has_quick_word_margin(&self) -> bool {
+        self.quick_bar.word_margin != QuickBar::default().word_margin
+    }
+
     /// True when a button has words of another colour in one of its states, or
     /// the settings' values have a colour of their own, and the theme needs the
     /// `text_colors_version` template gate.
@@ -2081,6 +2087,9 @@ pub struct QuickBar {
     pub align: Align,
     pub margin: f64,
     pub gap: f64,
+    /// Least space between a word and the edge of its button in the row, before
+    /// long words get wider buttons. 0: only when a word doesn't fit at all.
+    pub word_margin: f64,
     pub button: ButtonStyle,
     pub buttons: Vec<QuickButton>,
     pub mode: QuickMode,
@@ -2107,6 +2116,7 @@ impl Default for QuickBar {
             align: Align::Center,
             margin: 8.0,
             gap: 6.0,
+            word_margin: 0.0,
             button: quick_button(),
             buttons: actions
                 .into_iter()
@@ -4607,6 +4617,7 @@ impl<'a> Validator<'a> {
         self.positioning("quick_bar.positioning", quick.positioning.as_ref());
         self.number("quick_bar.margin", quick.margin, 0.0, 100.0);
         self.number("quick_bar.gap", quick.gap, 0.0, 40.0);
+        self.number("quick_bar.word_margin", quick.word_margin, 0.0, 40.0);
         self.button("quick_bar.button", &quick.button);
         self.actions(
             "quick_bar.buttons",

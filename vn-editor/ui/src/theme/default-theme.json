@@ -430,6 +430,7 @@
     "align": "center",
     "margin": 8.0,
     "gap": 6.0,
+    "word_margin": 0.0,
     "button": {
       "normal": {
         "color": "#182032",

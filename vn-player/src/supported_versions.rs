@@ -89,6 +89,11 @@ pub const SUPPORTED_MENU_LINE_COLOR_VERSION: u32 = 1;
 #[allow(dead_code)]
 pub const SUPPORTED_CHOICE_HINT_VERSION: u32 = 1;
 
+/// Narrow gate for the space beside the words of the quick menu
+/// (`quick_bar.word_margin`).
+#[allow(dead_code)]
+pub const SUPPORTED_QUICK_WORD_MARGIN_VERSION: u32 = 1;
+
 /// Narrow gate for the words of a button in another colour in one of its states
 /// (`text_colors`) and for the colour of the settings' values
 /// (`menus.slider.value_color`).

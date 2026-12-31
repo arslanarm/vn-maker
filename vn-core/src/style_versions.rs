@@ -29,7 +29,8 @@ const PREVIOUS: [[&str; 6]; 2] = [
         include_str!("../../presets/previous/mono.vnstyle.json"),
         include_str!("../../presets/previous/arcade_blue.vnstyle.json"),
     ],
-    // Before #mnxgnegh: borders of unavailable buttons and the lines.
+    // Before #mnxgnegh: borders of unavailable buttons, the lines and the
+    // space beside the quick menu's words.
     [
         include_str!("../../presets/previous/classic_night.2.vnstyle.json"),
         include_str!("../../presets/previous/paper.2.vnstyle.json"),
@@ -413,6 +414,7 @@ fn make_groups() -> Vec<Vec<String>> {
     );
     add(&["title.divider.color"], &TITLE);
     add(&["menus.line_color"], &MENU);
+    add(&["quick_bar.word_margin"], &DIALOGUE_BOX);
     all
 }
 

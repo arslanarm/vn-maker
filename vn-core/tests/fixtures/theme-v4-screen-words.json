@@ -3,6 +3,9 @@
   "menus": {
     "line_color": "#c8b89a"
   },
+  "quick_bar": {
+    "word_margin": 7.0
+  },
   "save_slots": {
     "back_button": true
   },

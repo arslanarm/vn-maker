@@ -3900,8 +3900,9 @@ pub(crate) fn slot_grid_area(theme: &Theme, layout: &UiLayout, visible: usize) -
     }
     let y = area.y + area.h * 0.16;
     // Lower cards where the Back button is in the way.
-    let room = crate::visual_query::slots_back_area(theme, layout)
-        .map_or(grid_h, |back| back.y - layout.h(MENU_GAP as f64) - y);
+    let room = crate::visual_query::slots_back_area(theme, layout).map_or(grid_h, |back| {
+        back.y - layout.h(crate::visual_query::SLOTS_BACK_GAP) - y
+    });
     Area {
         x: area.x + (area.w - grid_w) * 0.5,
         y,
@@ -18454,6 +18455,14 @@ mod tests {
                     assert!(rects.iter().all(|rect| rect.h == layout.h(52.0)));
                     assert!(rects.last().unwrap().y + layout.h(52.0) <= room.bottom + 0.01);
                     assert!(rects.iter().all(|rect| apart(rect, &back)), "{w}x{h}");
+                    // Not one more slot of the list.
+                    let last = rects.last().unwrap();
+                    let between = rects[1].y - rects[0].y - rects[0].h;
+                    let space = back.y - last.y - last.h;
+                    assert!(space >= 1.5 * between.max(layout.h(12.0)) - 0.01, "{w}x{h}");
+                    if (w, h) == (1280.0, 720.0) {
+                        assert_eq!(rects.len(), 9);
+                    }
                     assert_eq!((back.x, back.w), (rects[0].x, rects[0].w));
 
                     for rows in [2, 3, 5] {

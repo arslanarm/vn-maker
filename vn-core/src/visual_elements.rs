@@ -342,6 +342,7 @@ pub fn base_elements() -> Vec<VisualElement> {
             "quick_bar.align",
             "quick_bar.margin",
             "quick_bar.gap",
+            "quick_bar.word_margin",
             "quick_bar.mode",
             "quick_bar.button",
             "quick_bar.buttons",

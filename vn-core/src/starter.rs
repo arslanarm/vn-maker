@@ -61,6 +61,7 @@ pub fn starter_theme(lang: &str, base_width: u32, base_height: u32) -> Theme {
     // New projects have a Back button under the saves. In old themes it would
     // take the room of a slot.
     theme.save_slots.back_button = true;
+    theme.quick_bar.word_margin = 7.0;
     // New projects start the title buttons a little lower, so that five of them
     // stay off the line above. Old themes keep the middle.
     theme.title.button_position.y = 0.55;
@@ -440,6 +441,7 @@ mod tests {
             );
             assert_eq!(styled.theme.choices.height, 66.0, "{}", preset.name);
             assert!(styled.theme.save_slots.back_button, "{}", preset.name);
+            assert_eq!(styled.theme.quick_bar.word_margin, 7.0, "{}", preset.name);
             assert_eq!(
                 styled.theme.title.button_position.y, 0.55,
                 "{}",
@@ -493,13 +495,21 @@ mod tests {
         for lang in ["en", "ru"] {
             let theme = starter_theme(lang, 1280, 720);
             assert!(theme.save_slots.back_button, "{lang}");
+            assert_eq!(theme.quick_bar.word_margin, 7.0, "{lang}");
             assert_eq!(theme.title.button_position.y, 0.55, "{lang}");
         }
         let old = Theme::from_json(r##"{"theme_version":4,"save_slots":{"rows":4}}"##).unwrap();
         assert!(!old.save_slots.back_button);
+        assert_eq!(old.quick_bar.word_margin, 0.0);
         assert_eq!(old.title.button_position.y, 0.5);
         let text = old.to_json().unwrap();
-        for field in ["back_button", "line_color", "\"choice\"", "button_position"] {
+        for field in [
+            "back_button",
+            "line_color",
+            "\"choice\"",
+            "button_position",
+            "word_margin",
+        ] {
             assert!(!text.contains(field), "{field}: {text}");
         }
     }

@@ -118,7 +118,10 @@ bottom gradient (`dialogue.adv.gradient`: `height`, `top_opacity`,
 `theme.quick_bar.mode` selects the in-game quick menu:
 
 - `inline` (default): the strip inside the dialogue box. The buttons have one
-  width while every word fits. A longer word gets a wider button; when the row
+  width while every word fits. A longer word gets a wider button. **Space beside
+  words** (Поля у слов, `quick_bar.word_margin`) says how close to the edge a word
+  may come before that: 7 in a new project, 0 in an older one, where only a word
+  that doesn't fit changes the row. When the row
   is still too narrow, all the words get smaller alike (down to 12 px), and only
   then the longest are cut with "…".
 - `drawer`: hides the inline strip, shows the vertical `MENU` handle
@@ -506,7 +509,8 @@ says so: **Custom, based on “Paper”** (Свой, на основе «Бум�
 something in that look, it adds **with your changes** (с вашими правками).
 
 Press **Use the new version of the style** (Взять новую версию стиля) to get the
-new colours, borders and transparency. Everything you changed yourself stays, and
+new colours, borders, transparency and space beside the words of the quick bar.
+Everything you changed yourself stays, and
 so do the words, pictures, music and screen size of your story. A text and what
 lies under it change together: if you gave the dialogue box a colour of your own,
 the speaker's name in it keeps its old colour too, so that it stays readable. The

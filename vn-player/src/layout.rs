@@ -467,7 +467,8 @@ pub fn quick_menu_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<A
         .collect()
 }
 
-/// Space between a quick-menu word and the edge of its button (theme units).
+/// Least space between a word and the edge of its button in a row that had to
+/// change (theme units).
 const QUICK_WORD_PAD: f64 = 7.0;
 /// The words of the quick menu are not made smaller than this (window pixels).
 const QUICK_WORD_MIN: u16 = 12;
@@ -481,7 +482,9 @@ pub struct QuickRow {
     pub size: u16,
 }
 
-/// Buttons of one width while every word fits its own. Otherwise a long word
+/// Buttons of one width while every word fits its own with
+/// `quick_bar.word_margin` to spare (0 in older themes: a row whose words fit is
+/// left as the artist saw it). Otherwise a long word
 /// gets a wider button and the short ones share the rest; when the row is still
 /// too narrow all the words get smaller alike, and at the smallest size the
 /// longest are cut with "…". `width` measures a word at a letter size.
@@ -500,15 +503,19 @@ pub fn quick_row(
     let Some(first) = row.rects.first().copied() else {
         return row;
     };
-    let pad = layout.w(QUICK_WORD_PAD) * 2.0;
+    let asked = theme.quick_bar.word_margin;
+    if words
+        .iter()
+        .all(|word| width(word, full) + layout.w(asked) * 2.0 <= first.w)
+    {
+        return row;
+    }
+    let pad = layout.w(asked.max(QUICK_WORD_PAD)) * 2.0;
     let gap = layout.w(theme.quick_bar.gap);
     let room = first.w * words.len() as f32;
     let needs = |size: u16| -> Vec<f32> { words.iter().map(|w| width(w, size) + pad).collect() };
     let fits = |needs: &[f32]| needs.iter().sum::<f32>() <= room;
     let mut need = needs(full);
-    if need.iter().all(|need| *need <= first.w) {
-        return row;
-    }
     let least = QUICK_WORD_MIN.min(full);
     if !fits(&need) {
         // Letters grow about evenly, so start near the answer.
@@ -2144,6 +2151,39 @@ mod theme_layout_tests {
         assert!(quick_row(&theme, &layout, &[], &word_width)
             .rects
             .is_empty());
+    }
+
+    /// An older theme's row moves only when a word doesn't fit; a new project
+    /// also keeps the words 7 off the edges (@lead).
+    #[test]
+    fn a_word_close_to_the_edge_moves_the_row_only_in_a_new_theme() {
+        let (old, mut new) = (Theme::default(), Theme::default());
+        new.quick_bar.word_margin = 7.0;
+        for (w, h) in [(1280.0, 720.0), (800.0, 450.0), (1920.0, 1080.0)] {
+            let layout = UiLayout::new(&old, w, h);
+            let equal = quick_menu_rects(&old, &layout, 8);
+            let words = ["a", "b", "c", "d", "e", "long", "f", "g"];
+            let row = |theme: &Theme, left: f32| {
+                let width = |word: &str, size: u16| {
+                    let whole = if word == "long" {
+                        equal[0].w - layout.w(left as f64)
+                    } else {
+                        layout.w(40.0)
+                    };
+                    whole * size as f32 / layout.font_size(16.0) as f32
+                };
+                quick_row(theme, &layout, &words, &width)
+            };
+            // In all, on both sides of the word.
+            for left in [0.0, 1.0, 3.0, 6.0, 12.0, 13.9] {
+                assert_eq!(row(&old, left).rects, equal, "{w}: {left}");
+                let moved = row(&new, left);
+                assert!(moved.rects[5].w > equal[5].w, "{w}: {left}");
+                assert_eq!(moved.size, layout.font_size(16.0));
+            }
+            assert_eq!(row(&new, 14.1).rects, equal);
+            assert!(row(&old, -1.0).rects[5].w > equal[5].w);
+        }
     }
 
     #[test]

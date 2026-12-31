@@ -204,6 +204,7 @@
       "line_color": "#707070"
     },
     "quick_bar": {
+      "word_margin": 7.0,
       "button": {
         "normal": {
           "color": "#1c1c1c",

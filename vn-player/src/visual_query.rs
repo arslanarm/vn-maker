@@ -412,18 +412,20 @@ pub fn slots_room(
     }
 }
 
-/// Space between the slots and the Back button, as between two slots.
-const SLOTS_BACK_GAP: f64 = 12.0;
+/// Space between the slots and the Back button: one and a half of the usual one
+/// between two slots, so that it doesn't look like one more slot. All nine slots
+/// of a new project still fit above it.
+pub(crate) const SLOTS_BACK_GAP: f64 = 18.0;
 
 /// The Back button of the save and load screens (`save_slots.back_button`):
-/// above the hint, as wide as the list and as high as the one in Settings.
+/// above the hint and as wide as the list.
 /// Drawing, hit-test, focus and the editor's frames use it.
 pub fn slots_back_area(theme: &Theme, layout: &UiLayout) -> Option<Area> {
     if !theme.save_slots.back_button {
         return None;
     }
     let area = layout.area;
-    let h = layout.h(44.0);
+    let h = layout.h(40.0);
     let w = (area.w * 0.7).min(layout.w(820.0));
     let hint = layout.font_size(theme.menus.hint.size) as f32;
     let hint_top = area.y + area.h - layout.h(24.0) - hint;
