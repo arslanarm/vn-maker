@@ -1037,7 +1037,7 @@ export function StoryStage({
   // never comes, the answer goes on in the panel. Typed letters are never lost.
   const answerMissing = answerIndex !== null && !answerButtons.some((button) => button.index === answerIndex);
   answerOnStageRef.current = answerIndex !== null && !answerMissing;
-  const holding = awaitingField && answerIndex !== null && answerHome !== null && mode === "live";
+  const holding = awaitingField && answerIndex !== null && answerHome !== null && mode !== "still";
   useEffect(() => {
     if (!holding || !answerMissing || answerIndex === null) return;
     const timer = window.setTimeout(() => answerToPanel(answerIndex), ANSWER_WAIT_MS);
@@ -1234,7 +1234,9 @@ export function StoryStage({
           }}
         />
       )}
-      {answerHome && answerButtons.length > 0 && mode === "live" && !scrubbingChip && (
+      {/* Stays between two players: an answer being typed keeps its field and
+          the focus, or the letters typed meanwhile would be lost (#2fyyf28c). */}
+      {answerHome && answerButtons.length > 0 && mode !== "still" && !scrubbingChip && (
         <StageAnswers
           sceneId={sceneId}
           home={answerHome}

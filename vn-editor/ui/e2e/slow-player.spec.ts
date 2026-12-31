@@ -140,23 +140,23 @@ const annaOnly = (page: Page) =>
 
 /** A project edited before the first player is ready is loaded into a second
  * one. The first is on the stage; the second comes with the returned call. */
-async function secondPlayerHeld(page: Page) {
+async function secondPlayerHeld(page: Page, edit = annaOnly) {
   let pages = 0;
   let arrive = () => {};
   const held = new Promise<void>((resolve) => { arrive = resolve; });
   let edited = () => {};
-  const edit = new Promise<void>((resolve) => { edited = resolve; });
+  const asked = new Promise<void>((resolve) => { edited = resolve; });
   await page.route(PAGE, async (route) => {
     pages += 1;
     const first = pages === 1;
     // The first player comes once the second one is asked for.
-    if (!first) { edited(); await held; } else await edit;
+    if (!first) { edited(); await held; } else await asked;
     await route.continue();
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await expect.poll(() => pages).toBe(1);
-  await annaOnly(page);
+  await edit(page);
   await page.getByTestId("moment-0").click();
   await expect.poll(() => pages).toBe(2);
   await expect(page.getByTestId("story-stage")).toHaveAttribute("data-stage-mode", "live", { timeout: 30_000 });
@@ -201,9 +201,8 @@ test("a character being dragged stays under the pointer when another player take
   await expect.poll(async () => Math.abs(middle(await sprite.boundingBox()) - (x - 97))).toBeLessThan(1.5);
 });
 
-// Between two players the stage does not know yet what the new one can do. A line
-// opened then is typed on the stage once it does, not as text in the panel.
-test("a line opened while another player takes the stage is typed on the stage", async ({ page }) => {
+/** While `__deaf` is set, the player on show has not said yet what it can do. */
+async function makeDeafOnCall(page: Page) {
   await page.addInitScript(() => {
     if (window !== window.top) return;
     window.addEventListener("message", (event) => {
@@ -212,6 +211,12 @@ test("a line opened while another player takes the stage is typed on the stage",
       if ((window as any).__deaf && event.source === shown && event.data?.type === "vn-preview-capabilities") event.stopImmediatePropagation();
     }, true);
   });
+}
+
+// Between two players the stage does not know yet what the new one can do. A line
+// opened then is typed on the stage once it does, not as text in the panel.
+test("a line opened while another player takes the stage is typed on the stage", async ({ page }) => {
+  await makeDeafOnCall(page);
   const arrive = await secondPlayerHeld(page);
   const stage = page.getByTestId("story-stage");
   const line = page.locator('[data-stage-item="game.dialogue.text"]');
@@ -228,4 +233,41 @@ test("a line opened while another player takes the stage is typed on the stage",
   await expect(page.locator(".stage-text-field")).toHaveText("One two");
   await expect(page.locator(".stage-text-field")).toBeFocused();
   await expect(page.getByTestId("stage-line-text")).toHaveCount(0);
+});
+
+// An answer being typed keeps its field when another player takes the stage:
+// no letter goes missing in between.
+test("an answer goes on being typed while another player takes the stage", async ({ page }) => {
+  await makeDeafOnCall(page);
+  const arrive = await secondPlayerHeld(page, (target) => target.evaluate(() => {
+    const { sceneId, mutateProject } = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
+    mutateProject((project: any) => {
+      const scene = project.scenes[sceneId];
+      const steps = [
+        ...scene.steps.filter((step: any) => step.type === "background").slice(0, 1),
+        { type: "choice", id: "ask", options: [{ label: "Stay", then: "continue" }, { label: "Go", then: "continue" }] },
+        { type: "line", id: "after", text: "After." },
+      ];
+      return { ...project, scenes: { ...project.scenes, [sceneId]: { ...scene, steps } } };
+    });
+  }));
+  const stage = page.getByTestId("story-stage");
+  await page.locator('[data-stage-item="game.choice.0"]').focus();
+  await page.keyboard.press("Enter");
+  const field = page.getByTestId("stage-answer-text").locator(".stage-text-field");
+  await expect(field).toBeFocused();
+  await expect(page.getByTestId("stage-answer-holding")).toHaveCount(0);
+  await page.evaluate(() => { (window as any).__deaf = true; });
+  arrive();
+  await expect(stage).toHaveAttribute("data-stage-mode", "pending");
+  await page.keyboard.type(" here");
+  await page.evaluate(() => { (window as any).__deaf = false; });
+  await expect(stage).toHaveAttribute("data-stage-mode", "live");
+  await page.keyboard.type("!");
+  await expect(field).toHaveText("Stay here!");
+  await expect(field).toBeFocused();
+  await expect.poll(() => page.evaluate(() => {
+    const state = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
+    return state.snapshot.project.scenes[state.sceneId].steps.find((step: any) => step.id === "ask").options[0].label;
+  })).toBe("Stay here!");
 });
