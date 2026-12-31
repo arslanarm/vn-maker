@@ -2457,7 +2457,7 @@ fn story_input(
     {
         let buttons = quick_buttons(theme);
         let rects = quick_menu_rects(fonts, theme, layout);
-        if let Some(index) = clicked_enabled_section(&rects, quick_enabled, BTN_MAIN) {
+        if let Some(index) = clicked_enabled_section(&rects, quick_enabled, BTN_QUICK) {
             if let Some(button) = buttons.get(index) {
                 return quick_action_intent(button.action);
             }
@@ -15539,7 +15539,7 @@ fn draw_quick_menu(
         let hovered_now = mouse_position_opt()
             .map(|(x, y)| point_in_rect(x, y, rect))
             .unwrap_or(false);
-        let state = if is_enabled && (button_is_pressed(index) || active) {
+        let state = if is_enabled && (pressed_in(BTN_QUICK, index) || active) {
             ButtonState::Pressed
         } else if is_enabled && hovered_now {
             ButtonState::Hover
@@ -16517,6 +16517,8 @@ const BTN_PAGES: u8 = 3;
 const BTN_DRAWER_HANDLE: u8 = 4;
 const BTN_DRAWER_ITEMS: u8 = 5;
 const BTN_SIDE_TAB: u8 = 6;
+/// The quick menu's row: not `BTN_MAIN`, the answers of a choice beside it are.
+const BTN_QUICK: u8 = 7;
 const PAGE_HIT_PREV: usize = 0;
 const PAGE_HIT_NEXT: usize = 1;
 const PAGE_HIT_TAB_BASE: usize = 2;
