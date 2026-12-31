@@ -31,6 +31,23 @@ pub struct AssetEntry {
     /// other files and for a sound whose length can't be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub length_ms: Option<u64>,
+    /// What a licence file says about its font: author and licence. The
+    /// preview of the credits page needs it, as export does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub says: Option<vn_core::model::AssetCredit>,
+}
+
+/// The start of a licence file: the author and the licence stand there.
+fn licence_says(path: &Path) -> Option<vn_core::model::AssetCredit> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(1024 * 1024)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let says = vn_core::credits::font_licence_credit(&String::from_utf8_lossy(&bytes));
+    (!says.is_empty()).then_some(says)
 }
 
 /// The length of a sound, read once for each version of the file: the list is
@@ -324,6 +341,7 @@ fn collect_assets(root: &Path, dir: &Path, out: &mut Vec<AssetEntry>) -> Result<
                 length_ms: (kind == "audio")
                     .then(|| sound_length(&path, bytes, modified_ms))
                     .flatten(),
+                says: (kind == "licence").then(|| licence_says(&path)).flatten(),
                 kind: kind.to_string(),
                 path: relative,
                 bytes,
@@ -405,7 +423,12 @@ pub fn validate_project_with_credits(
         .map(|screens| vn_core::screens::validate(screens, project, &assets))
         .unwrap_or_default();
     let letters = crate::fonts::game_letters(root, theme.as_ref());
-    issues.extend(vn_export::check_letters(project, theme.as_ref(), screens, &letters).issues);
+    // The authors page names the fonts too: its letters count as well.
+    let credited = vn_export::credited_project_with(project, theme.as_ref(), |path| {
+        let file = crate::assets::safe_existing_file(&root.canonicalize().ok()?, path).ok()?;
+        std::fs::read(file).ok()
+    });
+    issues.extend(vn_export::check_letters(&credited, theme.as_ref(), screens, &letters).issues);
     Ok(ValidationReport {
         issues,
         theme_issues,

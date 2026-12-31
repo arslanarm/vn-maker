@@ -384,7 +384,21 @@ fn font_too_big(name: &str) -> AppError {
     .with_param("size", (MAX_FONT_BYTES / 1024 / 1024).to_string())
 }
 
+/// A font by its name or, when it was renamed, by its first bytes.
+fn is_font_file(name: &str, bytes: &[u8]) -> bool {
+    const STARTS: [&[u8]; 6] = [b"\0\x01\0\0", b"OTTO", b"true", b"ttcf", b"wOFF", b"wOF2"];
+    ["ttf", "otf", "ttc", "woff", "woff2"].contains(&extension(name).as_str())
+        || (bytes.contains(&0) && STARTS.iter().any(|start| bytes.starts_with(start)))
+}
+
 fn check_licence(name: &str, bytes: &[u8]) -> Result<(), AppError> {
+    if is_font_file(name, bytes) {
+        return Err(font_error(
+            "asset.import.licence_is_font",
+            format!("`{name}` is a font file, not a licence"),
+            name,
+        ));
+    }
     let text = bytes.len() <= MAX_LICENCE_BYTES
         && !bytes.contains(&0)
         && bytes.iter().any(|byte| !byte.is_ascii_whitespace());
@@ -704,6 +718,9 @@ pub fn import(root: &Path, kind: &str, sources: &[AssetSource]) -> Result<Import
                 FixTarget::none("global"),
             )
             .with_param("name", name));
+        }
+        for (name, bytes) in &licences {
+            check_licence(name, bytes)?;
         }
         report.licences = licences.len();
         for (name, bytes) in fonts {
@@ -1575,6 +1592,15 @@ mod tests {
             let error = add_font(&root, &font, &byte_source("OFL.txt", bad)).unwrap_err();
             assert_eq!(error.code, "asset.import.licence_not_text");
         }
+        // A font in the place of the licence, also a renamed one (#9efjegsa).
+        for name in ["OFL.ttf", "OFL.txt"] {
+            let taken = byte_source(name, &real_font());
+            let error = add_font(&root, &font, &taken).unwrap_err();
+            assert_eq!(error.code, "asset.import.licence_is_font", "{name}");
+        }
+        let renamed = byte_source("OFL.txt", &real_font());
+        let error = import(&root, "font", &[font.clone(), renamed]).unwrap_err();
+        assert_eq!(error.code, "asset.import.licence_is_font");
         let written = || std::fs::read_dir(root.join("assets/fonts")).map_or(0, |dir| dir.count());
         assert_eq!(written(), 0);
         // The Library's import says the same.

@@ -902,7 +902,13 @@ pub fn dialog_pick_import_files(
         "image" => dialog.add_filter(filter, &["png", "jpg", "jpeg", "webp"]),
         "audio" => dialog.add_filter(filter, &["ogg", "mp3", "wav"]),
         "font" | "one_font" => dialog.add_filter(filter, &["ttf", "otf"]),
-        "one_licence" => dialog.add_filter(filter, &["txt", "md"]),
+        "files" => dialog.add_filter(
+            filter,
+            &[
+                "png", "jpg", "jpeg", "webp", "gif", "ogg", "mp3", "wav", "ttf", "otf", "txt", "md",
+            ],
+        ),
+        "licence" | "one_licence" => dialog.add_filter(filter, &["txt", "md"]),
         _ => dialog,
     };
     let picked = if kind.starts_with("one_") {
