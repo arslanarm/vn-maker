@@ -137,7 +137,11 @@ export function newMomentPlacement(
   const mine = momentForStep(after, index);
   const next = after[mine + 1];
   if (next?.exitOnly && next.exitChoice) return { index, beforeChoice: moments.length };
-  return mine > 0 ? { index, after: mine } : { index };
+  // The number is the badge of the card it was asked for on, also when the new
+  // step joins that card (the scene's last steps wait for nothing).
+  const cards = moments.length - (moments[moments.length - 1]?.exitOnly ? 1 : 0);
+  const chosen = Math.min(slot, cards);
+  return chosen > 0 ? { index, after: chosen } : { index };
 }
 
 /** `step` / `effect`: the chip opens that step's effect on the stage (frame 08). */

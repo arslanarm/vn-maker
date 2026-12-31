@@ -55,6 +55,22 @@ describe("the formatting bar's place", () => {
     expect(narrow.top).toBe(0.2 * 560 + 6);
   });
 
+  it("covers no other answer of the choice", () => {
+    const answer = (top: number) => ({ left: 200, top, width: 600, height: 50 });
+    const list = [answer(100), answer(160), answer(220)];
+    const place = (index: number) => barPlace({
+      stage, bar, x: 0.5, top: list[index].top / 560, bottom: (list[index].top + 50) / 560,
+      others: list.filter((_, at) => at !== index),
+    }).top;
+    expect(place(0)).toBeCloseTo(100 - 6 - 32);
+    // Between two answers there is no room: over the first one.
+    expect(place(1)).toBeCloseTo(100 - 6 - 32);
+    expect(place(2)).toBeCloseTo(220 + 50 + 6);
+    // Answers from edge to edge: the place it always had.
+    const full = [0, 100, 200, 300, 400, 500].map((top) => ({ left: 0, top, width: 1000, height: 90 }));
+    expect(barPlace({ stage, bar, x: 0.5, top: 200 / 560, bottom: 290 / 560, others: full.filter((_, at) => at !== 2) }).top).toBeCloseTo(200 - 6 - 32);
+  });
+
   it("goes under the box when there is no room above", () => {
     const spot = barPlace({ stage, bar, x: 0.5, top: 0.03, bottom: 0.3 });
     expect(spot).toEqual({ left: 350, top: 0.3 * 560 + 6, below: true });

@@ -12,7 +12,7 @@ import { isTutorialProjectPath } from "../tutorial/types";
 import type { Tab } from "../state/editor";
 import { isSaveShortcut, saveDisabled } from "../save";
 import { historyTargetOf, runHistoryKey, watchFieldTyping } from "../fieldTyping";
-import { historyShortcutAction, isEditableTarget } from "../historyShortcuts";
+import { historyShortcutAction, isEditableTarget, selectsWholeEditor } from "../historyShortcuts";
 import { useEditor } from "../store";
 import { LibraryScreen } from "./LibraryScreen";
 import { ExportScreen } from "./ExportScreen";
@@ -131,6 +131,14 @@ export function Shell() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (selectsWholeEditor(event)) event.preventDefault();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, []);
 
   useEffect(watchFieldTyping, []);

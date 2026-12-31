@@ -188,6 +188,11 @@ describe("new moment placement (F12)", () => {
   it("puts a new moment after the chosen card, or before a closing choice", () => {
     const end = { type: "end" as const };
     expect(newMomentPlacement([bg("a"), line("b"), line("c")], end, 2)).toEqual({ index: 3, after: 2 });
+    // The fifth card has no words yet: a new moment still stands after card 5.
+    const five = [line("a"), line("b"), line("c"), line("d"), bg("e")];
+    expect(newMomentPlacement(five, end, 5)).toEqual({ index: 5, after: 5 });
+    expect(newMomentPlacement(five, end, 0)).toEqual({ index: 0 });
+    expect(newMomentPlacement([], end, 1)).toEqual({ index: 0 });
     // The number is the badge the artist sees on the closing choice's card now.
     const closing = newMomentPlacement([line("a")], choice2, 2);
     expect(closing).toEqual({ index: 1, beforeChoice: 2 });

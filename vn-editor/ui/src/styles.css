@@ -336,6 +336,12 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .asset-audio-list li > button:first-child { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .asset-modal-preview { border-left: 1px solid #2a354b; padding-left: 1rem; display: grid; gap: 0.5rem; align-content: start; }
 .asset-preview-image { max-width: 100%; max-height: 220px; object-fit: contain; background: #0b101a; border: 1px solid #2a354b; border-radius: 8px; }
+/* The buttons under the picture stay where they are while it, its size and its
+   name come in (#qf5f34m2). */
+.asset-modal-picture { height: 222px; display: flex; align-items: flex-start; }
+.asset-modal-picture .asset-preview-image { box-sizing: border-box; }
+.asset-modal-name { display: flex; white-space: pre; margin: 0; }
+.asset-modal-name span { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) { .asset-modal-body { grid-template-columns: 1fr; } .asset-modal-preview { border-left: 0; padding-left: 0; } }
 .sortable-option { position: relative; }
 .sortable-option.drop-target::before {
@@ -1573,6 +1579,8 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 @media (max-width: 1360px), (max-height: 780px) {
   .v2-shell .v2-moment-card, .v2-shell .v2-new-moment { height: 52px; }
   .v2-shell .v2-next { width: auto; align-self: center; }
+  /* Room for the scrollbar under the ways out (#qf5f34m2). */
+  .v2-shell .v2-moments-scroll { padding-bottom: 12px; }
 }
 
 /* A strip with the room shows whole 16:9 frames. Its height is what the stage
@@ -1590,6 +1598,11 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
     .v2-shell .v2-moment-pic { height: 65px; box-sizing: border-box; }
     .v2-shell .v2-moment-plus { top: 47px; }
   }
+  /* The ways out stand under the part that scrolls, so its scrollbar never
+     lies over them (#qf5f34m2). One row, whatever the names. */
+  .v2-shell .v2-next, .v2-shell .v2-next .v2-next-earlier { flex-wrap: nowrap; }
+  .v2-shell .v2-next { position: absolute; left: 8px; bottom: 2px; max-width: calc(100% - 16px); }
+  .v2-shell .v2-next > *, .v2-shell .v2-next .v2-next-earlier > * { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 /* R9 library detail: stack the character editor inside the 260/284 px panel */
@@ -2679,7 +2692,7 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
    stay put, so a scrollbar never lies over the collapse button. */
 .v2-shell .v2-panel .tutorial-panel { display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
 .v2-shell .v2-panel .tutorial-panel > .tutorial-head, .v2-shell .v2-panel .tutorial-panel > .tutorial-reset, .v2-shell .v2-panel .tutorial-panel > .tutorial-updated { flex: none; }
-.v2-shell .v2-panel .tutorial-panel > .tutorial-steps { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.v2-shell .v2-panel .tutorial-panel > .tutorial-steps { flex: 1 1 auto; min-height: 0; overflow: auto; padding-right: 12px; }
 .v2-shell .v2-panel .tutorial-panel > .tutorial-reset { align-self: flex-start; }
 
 /* #29ztwput: holds the typing of a new answer until its button is on the stage. */

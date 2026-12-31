@@ -3,7 +3,7 @@ import { setCurrentLocale } from "../i18n";
 import type { Project } from "../gen/Project";
 import type { Theme } from "../api/types";
 import type { Screens } from "../gen/Screens";
-import { assetDeleteStep, assetReferences, expressionReferences, formatAssetReference, formatExpressionReference, momentNumber, placeLabel, stepKindName } from "./references";
+import { assetDeleteStep, assetReferences, expressionReferences, formatAssetReference, formatExpressionReference, momentNumber, placeLabel, sceneOptionLabel, stepKindName } from "./references";
 
 const project = {
   meta: { format_version: 7, title: "Test", game_id: "test", start_scene: "rooftop", variables: [] },
@@ -227,5 +227,10 @@ describe("assetDeleteStep (C2: decided on the live store)", () => {
 
   it("leaves the decision to the host when no project is open", () => {
     expect(assetDeleteStep(null, "assets/images/bg_rooftop.png", false)).toEqual({ kind: "delete", force: true });
+  });
+
+  it("names a scene by its title, with the id only for scenes of one title", () => {
+    const scenes = [{ id: "start", title: "Start" }, { id: "scene_1", title: "Roof" }, { id: "scene_2", title: "Roof " }, { id: "scene_3", title: " " }];
+    expect(scenes.map((scene) => sceneOptionLabel(scene, scenes))).toEqual(["Start", "Roof (scene_1)", "Roof (scene_2)", "scene_3"]);
   });
 });

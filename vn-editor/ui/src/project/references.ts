@@ -304,6 +304,15 @@ function lowerFirst(text: string): string {
   return text ? text.charAt(0).toLowerCase() + text.slice(1) : text;
 }
 
+/** A scene in a list: its title. The technical id is said only where the title
+ * is not enough to tell it from the others. */
+export function sceneOptionLabel(scene: { id: string; title: string }, scenes: { id: string; title: string }[]): string {
+  const title = scene.title.trim();
+  if (!title) return scene.id;
+  const same = scenes.some((other) => other.id !== scene.id && other.title.trim() === title);
+  return same ? `${title} (${scene.id})` : title;
+}
+
 /** A place in the story named the way the strip does, the same in the
  * Library's "Used:" and in Problems: «Rooftop › момент 3: фон». `what` is
  * left out when only the moment is known. */
