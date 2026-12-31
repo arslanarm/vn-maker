@@ -61,6 +61,7 @@
       })
       .catch(function (cause) {
         error = cause && cause.message ? cause.message : String(cause);
+        if (cause && typeof cause === "object") cause.vnDownload = true;
         throw cause;
       });
   }

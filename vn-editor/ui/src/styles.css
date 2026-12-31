@@ -2671,8 +2671,10 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 
 /* #z28cc3hj: the selected step's own panel, with a 34 px title like the other panels (§13.5). */
 .stage-step-panel { padding-top: 0; }
-.stage-step-panel > .stage-panel-head { box-sizing: border-box; height: 34px; }
-.stage-step-panel > .stage-panel-head h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A long title goes on to a second line; the button stays at the top right. */
+.stage-step-panel > .stage-panel-head { box-sizing: border-box; min-height: 34px; padding: 4px 0; align-items: flex-start; }
+.v2-shell .v2-panel .content .stage-step-panel > .stage-panel-head h2 { min-width: 0; padding: 4px 0; line-height: 18px; overflow-wrap: break-word; }
+.stage-step-panel > .stage-panel-head button { flex: none; }
 .stage-step-panel .stage-step-form { min-width: 0; }
 .stage-step-panel .stage-step-form .form { display: grid; gap: 6px; }
 .stage-step-panel .stage-step-form :is(input, select, textarea) { max-width: 100%; box-sizing: border-box; }

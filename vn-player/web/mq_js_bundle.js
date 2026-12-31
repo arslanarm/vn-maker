@@ -11,7 +11,8 @@
 // 4. Web loader progress: `load(url, options)` accepts optional
 //    `onProgress(loaded, total)` and `onError(error)` callbacks; with
 //    onProgress the wasm is fetched with a stream reader, compiled and
-//    instantiated from the bytes (instead of compileStreaming). Plain
+//    instantiated from the bytes (instead of compileStreaming), and an error
+//    of the download itself is marked `vnDownload`. Plain
 //    `load("vn-player.wasm")` keeps the upstream path.
 // 3. macroquad_audio: a failed `decodeAudioData` (e.g. WebKitGTK without the
 //    GStreamer OGG decoder) counts as "loaded" so quad-snd's load wait cannot
@@ -87,6 +88,7 @@
       }
       return pump();
     })
+    .catch(function (error) { error.vnDownload = true; throw error; })
     .then(function (buffer) {
       return WebAssembly.compile(buffer).then(function (module) {
         add_missing_functions_stabs(module);

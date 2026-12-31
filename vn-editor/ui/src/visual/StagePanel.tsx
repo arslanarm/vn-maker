@@ -154,7 +154,7 @@ function EffectSettings({ sceneId, chip, stepId }: { sceneId: string; chip: Effe
     <section className="stage-panel stage-effect" data-testid="stage-inspector" data-effect={chip}>
       <div className="stage-panel-head reach-here">
         <h2>{t(`effect.chip.${chip}` as MessageKey)}</h2>
-        <button type="button" className="small" onClick={() => openEffect(null)} data-testid="stage-back">{t("stage.back")}</button>
+        <BackButton onClick={() => openEffect(null)} />
       </div>
       <EffectPanel chip={chip} patch={patch} theme={theme} onChange={write} onUseForEvery={useEvery}
         note={note?.for === key ? { kind: note.kind, onUndo: () => { useEditor.getState().undo(); setNote(null); } } : null} />
@@ -257,7 +257,7 @@ function CameraSettings({ sceneId, stepId, stepIndex }: { sceneId: string; stepI
     <section className="stage-panel stage-camera" data-testid="stage-inspector" data-effect="camera">
       <div className="stage-panel-head reach-here">
         <h2>{t("effect.chip.camera")}</h2>
-        <button type="button" className="small" onClick={() => openEffect(null)} data-testid="stage-back">{t("stage.back")}</button>
+        <BackButton onClick={() => openEffect(null)} />
       </div>
       <ScopeNote scope="here">{t("camera.scope")}</ScopeNote>
       <PlayerWillSee sceneId={sceneId} momentStepId={cameraMomentStep(scene, index)} />
@@ -414,12 +414,17 @@ function EverySceneSettings({ owner }: { owner: string }) {
   );
 }
 
+/** Short in the panel's narrow head; the hint says it in full. */
+function BackButton({ onClick }: { onClick: () => void }) {
+  return <button type="button" className="small" title={t("stage.backHint")} onClick={onClick} data-testid="stage-back">{t("stage.back")}</button>;
+}
+
 function Head({ title, reach = "here" }: { title: string; reach?: "here" | "all" }) {
   const select = useEditor((state) => state.setVisualSelectedId);
   return (
     <div className={`stage-panel-head reach-${reach}`}>
       <h2>{title}</h2>
-      <button type="button" className="small" onClick={() => { select(null); setScenePanel(null); }} data-testid="stage-back">{t("stage.back")}</button>
+      <BackButton onClick={() => { select(null); setScenePanel(null); }} />
     </div>
   );
 }

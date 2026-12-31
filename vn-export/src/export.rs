@@ -835,6 +835,7 @@ pub fn export(
     let loader = WebLoaderConfig {
         theme: loader_theme,
         image_data_url: loader_image,
+        language: crate::language::game_language(&project, &theme),
     };
 
     let game_name = safe_file_name(&project.meta.title);
@@ -1553,6 +1554,8 @@ pub struct WebLoaderTheme {
 pub struct WebLoaderConfig {
     pub theme: WebLoaderTheme,
     pub image_data_url: Option<String>,
+    /// The page's `lang`; the loading screen speaks it.
+    pub language: crate::language::GameLanguage,
 }
 
 impl Default for WebLoaderTheme {
@@ -1638,6 +1641,11 @@ fn web_loader_image_data_url(path: &str, bytes: &[u8]) -> Option<String> {
     Some(format!("data:{mime};base64,{}", base64_encode(bytes)))
 }
 
+/// The `lang` of the page. A page without one (a hand-made template) is left.
+fn set_html_lang(html: &str, lang: &str) -> String {
+    html.replacen("<html lang=\"en\">", &format!("<html lang=\"{lang}\">"), 1)
+}
+
 fn set_loader_title(html: &str, title: &str) -> String {
     let marker = "id=\"vn-loading-title\"";
     let Some(id_pos) = html.find(marker) else {
@@ -1719,6 +1727,7 @@ pub fn configure_web_html(
     let mut html = set_html_title(html, title);
     if let Some(loader) = loader {
         html = set_loader_title(&html, title);
+        html = set_html_lang(&html, loader.language.code());
         let style = web_loader_style(loader);
         if let Some(head_end) = html.find("</head>") {
             let mut out = String::with_capacity(html.len() + style.len());
@@ -1988,6 +1997,7 @@ mod tests {
                 accent: "#ff00ff".into(),
             },
             image_data_url: Some("data:image/png;base64,AAAA".into()),
+            ..WebLoaderConfig::default()
         };
         let title = "<script>alert(\"x\")</script> & 'quoted'";
         let out = configure_web_html(html, title, None, Some(&loader));
@@ -2006,6 +2016,23 @@ mod tests {
             out.contains("--vn-loader-image:url(\"data:image/png;base64,AAAA\")"),
             "{out}"
         );
+    }
+
+    #[test]
+    fn the_page_says_the_language_of_the_game() {
+        use crate::language::GameLanguage;
+        let html = include_str!("../../vn-player/web/index.html");
+        let page = |language| {
+            let loader = WebLoaderConfig {
+                language,
+                ..WebLoaderConfig::default()
+            };
+            configure_web_html(html, "Игра", None, Some(&loader))
+        };
+        assert!(page(GameLanguage::Russian).contains("<html lang=\"ru\">"));
+        assert!(page(GameLanguage::English).contains("<html lang=\"en\">"));
+        // Nothing to set in a page of another kind: it is exported as it is.
+        assert_eq!(set_html_lang("<html><body>", "ru"), "<html><body>");
     }
 
     #[test]
