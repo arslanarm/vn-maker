@@ -22,7 +22,9 @@ function hotspotTargets(hotspots: Hotspot[], out: string[]) {
 }
 
 export function stepTargets(step: Step, out: string[] = []): string[] {
-  if (step.type === "jump") out.push(step.to);
+  if (step.type === "jump") {
+    if (step.to) out.push(step.to);
+  }
   else if (step.type === "choice") {
     for (const option of step.options) {
       if (typeof option.then === "object" && option.then !== null && "goto" in option.then) out.push(option.then.goto);

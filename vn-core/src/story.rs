@@ -1212,6 +1212,10 @@ impl<'a> Story<'a> {
                         transition,
                         ..
                     } => {
+                        // The scene is not chosen yet: the editor's preview goes past it.
+                        if to.is_empty() {
+                            continue;
+                        }
                         let held = self.held_jumps.as_ref().is_some_and(|(scene, before)| {
                             *scene == self.state.scene && index < *before
                         });
@@ -2444,7 +2448,7 @@ fn validate_scene_graph(project: &Project, start: &str) -> Result<(), StoryError
             .steps
             .iter()
             .flat_map(|step| match step {
-                Step::Jump { to, .. } => vec![to.as_str()],
+                Step::Jump { to, .. } if !to.is_empty() => vec![to.as_str()],
                 Step::Choice { options, .. } => options
                     .iter()
                     .filter_map(|option| match &option.then {

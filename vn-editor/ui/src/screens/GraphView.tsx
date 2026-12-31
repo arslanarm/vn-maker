@@ -284,7 +284,7 @@ function momentText(
     return tp("scene.optionCount", choice.options.length);
   }
   const jump = steps.find((step) => step.type === "jump");
-  if (jump && jump.type === "jump") return project.scenes[jump.to]?.title ?? t("map.missingScene");
+  if (jump && jump.type === "jump") return project.scenes[jump.to]?.title ?? t(jump.to ? "map.missingScene" : "scene.pickScene");
   const wait = steps.find((step) => step.type === "hotspots");
   if (wait) return t("step.hotspots");
   return t(stepKindKey(steps[0]?.type ?? "line"));

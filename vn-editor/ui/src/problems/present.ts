@@ -77,6 +77,7 @@ addFamily("dead_end", "This path ends without an ending. Add a jump, choice or e
   ["no_options", "A choice has no answers. Add at least one answer.", "У выбора нет ответов. Добавьте хотя бы один ответ."],
   ["only_conditional", "Only conditional answers are available, so the story may stop. Add an answer without a condition as a fallback.", "Есть только условные ответы, поэтому история может остановиться. Добавьте ответ без условия как запасной."],
   ["missing_target", "A jump points to missing scene “{target}”. Choose an existing scene.", "Переход указывает на несуществующую сцену «{target}». Выберите существующую сцену."],
+  ["unset_target", "Choose which scene this goes to.", "Выберите, в какую сцену ведёт переход."],
   ["steps_after_jump", "Steps after an unconditional jump never run. Remove them or make the jump conditional.", "Шаги после безусловного перехода никогда не выполняются. Удалите их или сделайте переход условным."],
 ]);
 addFamily("cycle", "This path loops forever without dialogue or a choice. Add a dialogue line or a choice to break the loop.", "Этот путь зациклен без диалога или выбора. Добавьте реплику или выбор, чтобы разорвать цикл.", [

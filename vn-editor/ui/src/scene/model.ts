@@ -202,7 +202,8 @@ export function createStep(
       return {
         type,
         id,
-        to: Object.keys(project.scenes).find((sceneId) => sceneId !== scene.id) ?? scene.id,
+        // The artist chooses where: a guess here made loops (#8w93cge4).
+        to: "",
       };
     case "camera":
       return { type, id, zoom: 1, x: 0.5, y: 0.5, duration_ms: 0, wait: false };
@@ -531,7 +532,7 @@ export function stepSummary(step: Step, variables: Variable[] = [], names: Summa
       return `? ${tp("scene.optionCount", step.options.length)}`;
     case "jump": {
       const condition = formatCondition(step.when, { meta: { variables } });
-      return `→ ${names.scenes?.[step.to]?.title || step.to}${condition ? ` ${t("summary.if", { condition })}` : ""}`;
+      return `→ ${names.scenes?.[step.to]?.title || step.to || t("scene.pickScene")}${condition ? ` ${t("summary.if", { condition })}` : ""}`;
     }
     case "camera": {
       const num = (value: number) => String(Math.round(value * 100) / 100);

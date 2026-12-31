@@ -647,6 +647,7 @@ export function StepForm({ project, scene, step, assets, theme, onChange, fieldP
               onChange={(to) => update({ to })}
             />
           </label>
+          {step.to === "" && <p className="stage-format-hint" data-testid="jump-scene-hint">{t("scene.sceneUnset")}</p>}
           <label className="checkbox">
             <input
               type="checkbox"
@@ -1288,9 +1289,11 @@ function SceneSelect({
   return (
     <select
       data-issue-field={field}
+      className={value === "" ? "unfilled" : undefined}
       value={value}
       onChange={(event) => onChange(event.target.value)}
     >
+      {value === "" && <option value="">{t("scene.pickScene")}</option>}
       {scenes.map((scene) => (
         <option key={scene.id} value={scene.id}>
           {sceneOptionLabel(scene, scenes)}

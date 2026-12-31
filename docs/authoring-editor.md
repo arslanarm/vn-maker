@@ -580,7 +580,9 @@ The map shows every scene as a card and every way from one scene to another as
 an arrow. It reads from left to right. Amber dashed arrows lead back to an
 earlier scene. An arrow is named after the answer or zone it belongs to; the
 others say **Jump** (Переход) or **Otherwise** (Иначе), for when no condition
-fits. Click a name to select the scene the arrow leads to.
+fits. A name stands on its arrow. A long one is cut; hold the pointer over it
+or over the arrow to read it whole and to see which arrow it is. Click a name to
+select the scene the arrow leads to.
 
 | To do this | Do this |
 | --- | --- |
@@ -751,7 +753,8 @@ makes the ID from the name; you can change both later in **Project**.
 
 A **Remember something** step with no variable chosen yet doesn't stop the
 preview, which goes past it. **Problems** (Проблемы) lists it, and the game
-can't be exported until you choose one.
+can't be exported until you choose one. A new **Jump to scene** (Переход к
+сцене) is the same: it goes nowhere until you choose its scene.
 
 A new project starts with the game's own words (menus, headings, hints, the
 first scene «Начало») in the editor's language, so a project made in Russian

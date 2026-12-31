@@ -400,8 +400,8 @@ pub fn validate_with_context(
 
 /// Whether an issue blocks starting the editor's preview. A step that is not
 /// filled in yet is only a problem for export: the preview goes past it. That
-/// is an empty hotspots step (the artist draws the first zone on the stage)
-/// and a `set` step whose variable is not chosen.
+/// is an empty hotspots step (the artist draws the first zone on the stage),
+/// a `set` step whose variable is not chosen and a jump whose scene is not.
 pub fn issue_blocks_preview(issue: &Issue) -> bool {
     let empty_zones = issue.kind == IssueKind::HotspotInvalid
         && issue.reason.as_deref() == Some("empty_hotspots");
@@ -409,7 +409,9 @@ pub fn issue_blocks_preview(issue: &Issue) -> bool {
         && issue.step.is_some()
         && issue.field == "variable"
         && issue.reason.as_deref() == Some("unset");
-    !(empty_zones || unset_variable)
+    let unset_jump = issue.kind == IssueKind::DeadEnd
+        && issue.reason.as_deref() == Some("unset_target");
+    !(empty_zones || unset_variable || unset_jump)
 }
 
 /// Every animation asset referenced by the story frame (expressions + backgrounds;
@@ -1465,7 +1467,7 @@ impl<'a> Validator<'a> {
                     }
                 }
                 Step::Jump { to, when, .. } => {
-                    if when.is_none() && index + 1 < scene.steps.len() {
+                    if when.is_none() && !to.is_empty() && index + 1 < scene.steps.len() {
                         self.push(
                             Severity::Warning,
                             IssueKind::DeadEnd,
@@ -1478,7 +1480,20 @@ impl<'a> Validator<'a> {
                             ),
                         &[("reason", "steps_after_jump")]);
                     }
-                    if self.project.scene(to).is_none() {
+                    if to.is_empty() {
+                        self.push(
+                            Severity::Error,
+                            IssueKind::DeadEnd,
+                            Some(scene_id),
+                            Some(index),
+                            "to",
+                            format!(
+                                "Scene \"{}\" has a jump without a scene. Choose which scene it goes to.",
+                                self.label(scene_id)
+                            ),
+                            &[("reason", "unset_target")],
+                        );
+                    } else if self.project.scene(to).is_none() {
                         self.push(
                             Severity::Error,
                             IssueKind::DeadEnd,
