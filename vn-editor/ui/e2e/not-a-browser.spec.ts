@@ -28,6 +28,9 @@ test("a right click opens no browser menu, except in a text field", async ({ pag
   await openDemo(page);
   expect(await browserMenu(page, page.locator(".rail"), { x: 20, y: 400 })).toBe(false);
   expect(await browserMenu(page, page.locator(".topbar"), { x: 500, y: 10 })).toBe(false);
+  const anna = page.locator('[data-stage-item="game.sprite.anna"]');
+  await expect(anna).toBeAttached({ timeout: 30_000 });
+  expect(await browserMenu(page, anna)).toBe(false);
   // Cut, Copy and Paste stay where one types.
   expect(await browserMenu(page, page.getByPlaceholder("Search the shelf"))).toBe(true);
   // A menu of the editor's own still opens.
