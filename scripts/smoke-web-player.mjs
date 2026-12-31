@@ -525,6 +525,34 @@ async function runQuestionSmoke(browser, consoleErrors) {
     await still("a press on an answer let go on the quick menu");
     await click(640, 190);
     await waitState(page, (state) => state.screen !== "choice", "an answer picked with the mouse");
+
+    // The editor's stage at the choice: the box is named with its own moment,
+    // and the answers with the room their place is counted in.
+    const { steps } = JSON.parse(fs.readFileSync(path.join(ROOT, "examples/demo/scenes/talk.json"), "utf8"));
+    const at = steps.findIndex((step) => step.type === "choice");
+    const line = steps.slice(0, at).filter((step) => step.type === "line").pop();
+    const elements = await page.evaluate(
+      (src) =>
+        new Promise((resolve, reject) => {
+          const frame = document.createElement("iframe");
+          frame.src = src;
+          frame.style.cssText = "position:fixed;inset:0;z-index:9;border:0;width:1280px;height:720px";
+          setTimeout(() => reject(new Error("no stage elements at a choice")), 20000);
+          window.addEventListener("message", (event) => {
+            if (event.source !== frame.contentWindow || !event.data) return;
+            if (event.data.type === "vn-preview-capabilities") frame.contentWindow.postMessage({ type: "vn-preview-visual", op: "elements", seq: 1 }, "*");
+            else if (event.data.seq === 1) resolve(event.data.elements);
+          });
+          document.body.appendChild(frame);
+        }),
+      `/demo-question/index.html?scene=talk&step=${steps[at].id}&still=1&audio=0&visual_edit=1`,
+    );
+    const box = elements.find((element) => element.id === "game.question");
+    const answers = elements.find((element) => element.id === "game.choices");
+    const room = answers?.room_rect;
+    if (box?.step_id !== line.id || !room || room.y + room.h > box.rect.y || answers.rect.y + answers.rect.h > room.y + room.h + 0.001) {
+      throw new Error(`the question on the editor's stage: ${JSON.stringify({ line: line.id, box, answers })}`);
+    }
   } catch (error) {
     await shotOnFailure(page, "question");
     throw error;
@@ -1473,7 +1501,7 @@ async function main() {
     await runAdv(browser, consoleErrors);
     console.log("ok: ADV drawer path (Q open/close, H)");
     await runQuestionSmoke(browser, consoleErrors);
-    console.log("ok: the line stays beside the answers (its box, its quick menu, the answers under the mouse)");
+    console.log("ok: the line stays beside the answers (its box, its quick menu, the answers under the mouse, the editor's stage)");
     await runExportNoVisualAnswer(browser);
     console.log("ok: without visual_edit=1 no visual_query capability and no answers");
     await runVisualEditSmoke(browser);
