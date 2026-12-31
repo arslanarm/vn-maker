@@ -23,6 +23,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -36,6 +37,8 @@ RECENT, SCENES, LIBRARY = (270, 178), (23, 66), (23, 192)
 LINE, CARD_1, CARD_2 = (700, 439), (120, 665), (260, 665)
 NAME, SECOND_SCENE, CHOICE, ANSWER = (1150, 548), (1150, 412), (495, 665), (530, 290)
 ESC = "Escape"
+# Displays opened at the same moment can fall on the same number.
+OPENING = threading.Lock()
 
 # name: field, where to go after typing, ms between keys, ms a key takes the page.
 ROWS = {
@@ -50,15 +53,9 @@ ROWS = {
 
 class Editor:
     def __init__(self, binary, work, in_order, slow):
-        self.work, self.children = work, []
-        read, write = os.pipe()
-        # Its own free display: numbers taken by others are never touched.
-        self.start(["Xvfb", "-displayfd", str(write), "-screen", "0", "1440x900x24", "-noreset"],
-                   pass_fds=(write,), stderr=subprocess.DEVNULL)
-        os.close(write)
-        name = ":" + os.read(read, 16).decode().strip()
-        os.close(read)
-        subprocess.run(["setxkbmap", "-display", name, "us"], check=True)
+        self.work, self.children, self.turn = work, [], 0
+        with OPENING:
+            name = self.open_display()
         self.display = display.Display(name)
         self.project = work / "project"
         shutil.copytree(ROOT / "examples/tutorial/en", self.project)
@@ -78,6 +75,20 @@ class Editor:
         time.sleep(12)
         self.click(RECENT)
         time.sleep(8)
+
+    def open_display(self):
+        """A free display of its own: numbers taken by others are never touched."""
+        read, write = os.pipe()
+        self.start(["Xvfb", "-displayfd", str(write), "-screen", "0", "1440x900x24", "-noreset"],
+                   pass_fds=(write,), stderr=subprocess.DEVNULL)
+        os.close(write)
+        with os.fdopen(read) as said:
+            name = ":" + said.readline().strip()
+        for _ in range(40):
+            if subprocess.run(["setxkbmap", "-display", name, "us"], capture_output=True).returncode == 0:
+                return name
+            time.sleep(0.25)
+        raise SystemExit(f"key order: display {name} does not answer")
 
     def start(self, command, **options):
         self.children.append(subprocess.Popen(command, start_new_session=True, **options))
@@ -107,9 +118,49 @@ class Editor:
         xtest.fake_input(self.display, X.ButtonRelease, 1)
         self.display.sync()
 
-    def scene(self, name):
-        path = self.project / f"scenes/{name}.json"
-        return path.stat().st_mtime_ns, json.loads(path.read_text(encoding="utf-8"))
+    def open_field(self, field):
+        """The field with all its words selected: typing takes their place."""
+        # Not twice on the same spot: that takes what lies under the line.
+        self.turn += 1
+        aside = 20 * (self.turn % 6)
+        if field == "answer":
+            # Once: with a choice open the panel has other things there.
+            if self.turn == 1:
+                self.click(SECOND_SCENE)
+                time.sleep(3)
+            self.click(CHOICE)
+            time.sleep(3)
+            self.click((ANSWER[0] + aside, ANSWER[1]))
+        elif field == "name":
+            self.click(NAME)
+        else:
+            self.click(CARD_1)
+            time.sleep(3)
+            self.click((LINE[0] - aside, LINE[1]))
+        time.sleep(2.5)
+        self.key("a", "Control_L")
+        time.sleep(1)
+
+    def save(self, field, before, seconds):
+        """Ctrl+S; whether the file has other words than `before` now."""
+        self.key("s", "Control_L")
+        until = time.time() + seconds
+        while self.words(field) == before:
+            if time.time() > until:
+                return False
+            time.sleep(0.3)
+        time.sleep(1)
+        return True
+
+    def leave(self):
+        self.key(ESC)
+        time.sleep(1)
+        self.click(SCENES)
+        time.sleep(3)
+
+    def words(self, field):
+        name, of = FIELDS[field]
+        return of(json.loads((self.project / f"scenes/{name}.json").read_text(encoding="utf-8")))
 
 
 FIELDS = {
@@ -122,44 +173,42 @@ FIELDS = {
 def measure(binary, row, in_order, runs):
     """What each run left in the file, and what was typed."""
     field, target, gap, slow = ROWS[row]
-    file, value = FIELDS[field]
     results = []
     with tempfile.TemporaryDirectory(prefix="vn-key-order-", ignore_cleanup_errors=True) as work:
         editor = Editor(binary, Path(work), in_order, slow)
         try:
-            for run in range(runs):
-                if field == "answer":
-                    if run == 0:
-                        editor.click(SECOND_SCENE)
-                        time.sleep(4)
-                    editor.click(CHOICE)
-                    time.sleep(3)
-                    editor.click(ANSWER)
-                elif field == "name":
-                    editor.click(NAME)
-                else:
-                    editor.click(CARD_1)
-                    time.sleep(3)
-                    editor.click(LINE)
-                time.sleep(2.5)
-                editor.key("a", "Control_L")
-                time.sleep(1)
-                text = f"run {'abcdefghij'[run % 10]} one two three four five six"
+            # The project is open once words typed slowly reach its file.
+            for _ in range(6):
+                before = editor.words(field)
+                editor.open_field(field)
+                for letter in "ready":
+                    editor.key(letter)
+                    time.sleep(0.5)
+                if editor.save(field, before, 8):
+                    break
+            else:
+                raise SystemExit(f"key order: the editor takes no words ({row})")
+            editor.leave()
+            again = 0
+            while len(results) < runs:
+                before = editor.words(field)
+                editor.open_field(field)
+                text = f"run {'abcdefghij'[editor.turn % 10]} one two three four five six"
                 for letter in text:
                     editor.key("space" if letter == " " else letter)
                     time.sleep(gap / 1000)
-                before, _ = editor.scene(file)
-                editor.key(target) if target == ESC else editor.click(target)
+                (editor.key if target == ESC else editor.click)(target)
                 # After all the keys above, in the same queue.
                 time.sleep(0.3)
-                editor.key("s", "Control_L")
-                until = time.time() + 60
-                while editor.scene(file)[0] == before and time.time() < until:
-                    time.sleep(0.3)
-                time.sleep(1)
-                results.append((value(editor.scene(file)[1]), text))
-                editor.click(SCENES)
-                time.sleep(4)
+                if editor.save(field, before, 45):
+                    results.append((editor.words(field), text))
+                else:
+                    # Not one letter: the click did not open the field. Not a run.
+                    again += 1
+                    print(f"key order: the field did not open, once more ({row})", file=sys.stderr)
+                    if again > 5:
+                        raise SystemExit(f"key order: the field does not open ({row})")
+                editor.leave()
         finally:
             editor.close()
     return results
