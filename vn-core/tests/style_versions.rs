@@ -5,6 +5,9 @@ use vn_core::style::{bundled_presets, merge_theme_patch, StylePreset};
 use vn_core::style_versions::{previous_presets, style_origin};
 use vn_core::theme::Theme;
 
+/// Styles in each version of `previous_presets`.
+const STYLES: usize = 6;
+
 fn wear(theme: &Theme, preset: &StylePreset) -> Theme {
     merge_theme_patch(theme, &preset.theme).unwrap()
 }
@@ -121,8 +124,9 @@ fn an_earlier_style_over_a_look_of_its_own_is_not_edited() {
 
 #[test]
 fn the_last_style_put_on_is_the_one_that_is_known() {
-    for first in previous_presets() {
-        for second in previous_presets() {
+    // In the order they shipped: an earlier version never goes on a later one.
+    for (index, first) in previous_presets().into_iter().enumerate() {
+        for second in previous_presets().into_iter().skip(index / STYLES * STYLES) {
             let worn = wear(&wear(&Theme::default(), &first), &second);
             let found = style_origin(&worn).unwrap();
             assert_eq!((found.id, found.edited), (second.id, false));
@@ -231,5 +235,35 @@ fn nothing_is_offered_when_the_artist_changed_every_group() {
         assert!(found.edited);
         assert_eq!(found.id, old.id);
         assert_eq!(found.update, None, "{}", old.id);
+    }
+}
+
+/// What the present version sets for the first time was the game's before.
+#[test]
+fn a_border_and_a_line_of_the_games_own_stay_and_stop_nothing() {
+    for (old, new) in previous_presets().into_iter().zip(bundled_in_order()) {
+        let mut worn = wear(&Theme::default(), &old);
+        for (path, value) in [
+            ("menus.button.disabled.border.color", "#123456"),
+            ("title.divider.color", "#234567"),
+            ("menus.line_color", "#345678"),
+        ] {
+            worn = edit(&worn, path, json!(value));
+        }
+        let found = style_origin(&worn).unwrap();
+        assert_eq!((&found.id, found.edited), (&old.id, false));
+        let update = found.update.unwrap();
+        assert_eq!(update.kept, Vec::<&str>::new());
+        let mut fresh = wear(&worn, &new);
+        fresh.menus.button.disabled.border = worn.menus.button.disabled.border.clone();
+        fresh.title.divider = worn.title.divider.clone();
+        fresh.menus.line_color = worn.menus.line_color.clone();
+        assert_eq!(update.theme, fresh, "{}", old.id);
+        let after = style_origin(&update.theme);
+        assert!(
+            after.is_none_or(|after| after.update.is_none()),
+            "{}",
+            old.id
+        );
     }
 }

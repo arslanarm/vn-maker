@@ -712,13 +712,14 @@ pub fn base_elements() -> Vec<VisualElement> {
         "menus.heading",
         "menus",
         "heading",
-        &["menus.heading", "strings.headings"],
+        &["menus.heading", "menus.line_color", "strings.headings"],
         &[],
         &[
             "menus.heading.font",
             "menus.heading.color",
             "menus.heading.size",
             "menus.heading.line_spacing",
+            "menus.line_color",
         ],
         vec![],
         vec![],
@@ -823,6 +824,7 @@ pub fn base_elements() -> Vec<VisualElement> {
             "save_slots.thumbnail",
             "save_slots.layout",
             "save_slots.empty_align",
+            "save_slots.back_button",
             "save_slots.columns",
             "save_slots.rows",
             "save_slots.grid",
@@ -832,6 +834,7 @@ pub fn base_elements() -> Vec<VisualElement> {
         &[
             "save_slots.thumbnail",
             "save_slots.layout",
+            "save_slots.back_button",
             "save_slots.grid.columns",
             "save_slots.grid.rows",
             "save_slots.card.background",
@@ -1443,10 +1446,11 @@ pub const MAX_LIST_SLOTS: usize = 9;
 
 /// What a save list shows of the slot settings. The card, the grid and its free
 /// place act only on cards.
-const LIST_SLOT_POPOVER: [&str; 3] = [
+const LIST_SLOT_POPOVER: [&str; 4] = [
     "save_slots.layout",
     "save_slots.thumbnail",
     "save_slots.empty_align",
+    "save_slots.back_button",
 ];
 
 /// `save.slots` of a list (`SaveSlots::shows_list`): the game places the rows,
@@ -2109,7 +2113,8 @@ mod tests {
                         [
                             "save_slots.layout",
                             "save_slots.thumbnail",
-                            "save_slots.empty_align"
+                            "save_slots.empty_align",
+                            "save_slots.back_button"
                         ]
                     );
                     assert!(element.popover.iter().all(|p| owns_theme_path(element, p)));

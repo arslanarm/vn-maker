@@ -20,7 +20,9 @@
 //! game's own (`artist_file_fields`: title background, logo and music, menu
 //! backgrounds, window icon, UI sounds, custom fonts). A style's `null` there
 //! means "no file of mine", never "erase yours": only a style that brings its
-//! own file replaces the artist's.
+//! own file replaces the artist's. While the title's picture stays, so do the
+//! colours of the title and the line under it (#mnxgnegh): they were chosen
+//! for that picture.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -554,6 +556,13 @@ fn merge_theme_patch_inner(
     let before = value.clone();
     merge_json(&mut value, patch, "", &origin);
     let (kept, replaced) = file_fates(&before, &value, &origin);
+    // The style's words are for its own background: over the artist's picture
+    // the title and its line stay in the colours chosen for it.
+    if kept.iter().any(|field| field == "title.background") {
+        for text in ["title_text", "subtitle_text"] {
+            value["title"][text]["color"] = before["title"][text]["color"].clone();
+        }
+    }
     let theme = serde_json::from_value(value).map_err(|error| {
         parse_error(format!(
             "merged theme: {}",
@@ -1740,5 +1749,48 @@ mod tests {
             unknown.theme.title.background.as_deref(),
             Some("assets/images/bg_hallway.png")
         );
+    }
+
+    /// «Classic Night» over a light picture of the game's own (#mnxgnegh).
+    #[test]
+    fn over_the_artists_title_picture_the_title_keeps_its_colours() {
+        let mut base = Theme::default();
+        base.title.background = Some("assets/images/bg_rooftop.png".into());
+        base.title.title_text.color = "#112233".into();
+        base.title.subtitle_text.color = "#445566".into();
+        for preset in bundled_presets() {
+            let title = preset.apply(&base, &demo_assets()).unwrap().theme.title;
+            assert_eq!(title.title_text.color, "#112233", "{}", preset.id);
+            assert_eq!(title.subtitle_text.color, "#445566", "{}", preset.id);
+            // Only the colours: the sizes and all the rest are the style's.
+            assert_eq!(
+                serde_json::to_value(title.title_text.size).unwrap(),
+                preset.theme["title"]["title_text"]["size"]
+            );
+            assert_eq!(
+                title.button.normal.color,
+                preset.theme["title"]["button"]["normal"]["color"],
+            );
+            // Without a picture they are the style's.
+            let plain = preset
+                .apply(&Theme::default(), &demo_assets())
+                .unwrap()
+                .theme
+                .title;
+            assert_eq!(
+                plain.title_text.color,
+                preset.theme["title"]["title_text"]["color"]
+            );
+        }
+        // A style that brings its own picture brings its colours.
+        let mut preset = sample_preset();
+        preset.theme = json!({
+            "title": {
+                "background": "assets/images/bg_hallway.png",
+                "title_text": { "color": "#ffffff" }
+            }
+        });
+        let title = preset.apply(&base, &demo_assets()).unwrap().theme.title;
+        assert_eq!(title.title_text.color, "#ffffff");
     }
 }

@@ -1,0 +1,14 @@
+{
+  "theme_version": 4,
+  "menus": {
+    "line_color": "#c8b89a"
+  },
+  "save_slots": {
+    "back_button": true
+  },
+  "strings": {
+    "hints": {
+      "choice": "Выберите ответ"
+    }
+  }
+}

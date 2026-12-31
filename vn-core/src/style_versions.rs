@@ -16,15 +16,28 @@ use serde_json::{Map, Value};
 use crate::style::{bundled_presets, merge_theme_patch, StylePreset};
 use crate::theme::{OptionsLayout, Theme};
 
-/// The version before #vc6auts6. When a built-in style changes again, its file
-/// here is replaced by the one that shipped last.
-const PREVIOUS: [&str; 6] = [
-    include_str!("../../presets/previous/classic_night.vnstyle.json"),
-    include_str!("../../presets/previous/paper.vnstyle.json"),
-    include_str!("../../presets/previous/high_contrast.vnstyle.json"),
-    include_str!("../../presets/previous/warm_ink.vnstyle.json"),
-    include_str!("../../presets/previous/mono.vnstyle.json"),
-    include_str!("../../presets/previous/arcade_blue.vnstyle.json"),
+/// Every version that has shipped, but for the present one, oldest first: a
+/// file for each change of the styles. When they change again, the files that
+/// shipped last join these.
+const PREVIOUS: [[&str; 6]; 2] = [
+    // Before #vc6auts6: words and fills.
+    [
+        include_str!("../../presets/previous/classic_night.vnstyle.json"),
+        include_str!("../../presets/previous/paper.vnstyle.json"),
+        include_str!("../../presets/previous/high_contrast.vnstyle.json"),
+        include_str!("../../presets/previous/warm_ink.vnstyle.json"),
+        include_str!("../../presets/previous/mono.vnstyle.json"),
+        include_str!("../../presets/previous/arcade_blue.vnstyle.json"),
+    ],
+    // Before #mnxgnegh: borders of unavailable buttons and the lines.
+    [
+        include_str!("../../presets/previous/classic_night.2.vnstyle.json"),
+        include_str!("../../presets/previous/paper.2.vnstyle.json"),
+        include_str!("../../presets/previous/high_contrast.2.vnstyle.json"),
+        include_str!("../../presets/previous/warm_ink.2.vnstyle.json"),
+        include_str!("../../presets/previous/mono.2.vnstyle.json"),
+        include_str!("../../presets/previous/arcade_blue.2.vnstyle.json"),
+    ],
 ];
 
 /// How many in a hundred of a style's own values a game must have.
@@ -49,29 +62,94 @@ pub struct StyleUpdate {
     pub kept: Vec<&'static str>,
 }
 
-struct Version {
-    old: StylePreset,
+struct Style {
+    /// The versions that shipped, oldest first, and the present one.
+    olds: Vec<StylePreset>,
     new: StylePreset,
     /// The default look with each version.
-    old_look: Value,
+    old_looks: Vec<Value>,
     new_look: Value,
-    /// Fields whose value only this style has, the same in both versions.
+    /// Fields whose value only this style has, the same in all versions.
     own: Vec<String>,
     /// Single fields the versions differ in, by the groups they are in.
     changes: Vec<Vec<String>>,
 }
 
-impl Version {
-    /// The artist changed something at `path`. A field this style never sets
-    /// may be left from the look before it: that is no change.
-    fn edited(&self, now: &Value, path: &str) -> bool {
-        let mut fields = Vec::new();
-        leaves(at(now, path), path, &mut fields);
-        leaves(at(&self.old_look, path), path, &mut fields);
-        fields.iter().any(|field| {
-            let left_over =
-                at(&self.old.theme, field).is_null() && at(&self.new.theme, field).is_null();
-            !left_over && !same(at(now, field), at(&self.old_look, field))
+impl Style {
+    fn looks(&self) -> impl Iterator<Item = &Value> {
+        self.old_looks.iter().chain([&self.new_look])
+    }
+
+    /// `now` has at `path` what some version of the style has there. A look can
+    /// mix them: "Use the new version" may have left a part of an earlier one.
+    fn known(&self, now: &Value, path: &str) -> bool {
+        self.looks().any(|look| same(at(now, path), at(look, path)))
+    }
+
+    /// The present version is the first to set this field. Before it the game
+    /// drew what the look had, so another value than the default is the game's.
+    fn first_set(&self, field: &str) -> bool {
+        self.olds.iter().all(|old| at(&old.theme, field).is_null())
+            && !at(&self.new.theme, field).is_null()
+    }
+
+    /// The artist changed something in the group: it is as in no version. A
+    /// field this style never sets may be left from the look before it: that is
+    /// no change. Nor is an earlier value of a field that another group has too:
+    /// "Use the new version" left it there when that group was changed.
+    fn edited(&self, now: &Value, index: usize) -> Vec<String> {
+        let group = &groups()[index];
+        let fields: Vec<String> = {
+            let mut fields = Vec::new();
+            for look in self.looks().chain([now]) {
+                for path in group {
+                    leaves(at(look, path), path, &mut fields);
+                }
+            }
+            fields.sort();
+            fields.dedup();
+            let versions = || self.olds.iter().chain([&self.new]);
+            let never_set =
+                |field: &str| versions().all(|version| at(&version.theme, field).is_null());
+            fields.retain(|field| !never_set(field) && !self.first_set(field));
+            fields
+        };
+        let looks: Vec<&Value> = self.looks().collect();
+        let mut fewest: Option<Vec<String>> = None;
+        for (version, look) in looks.iter().enumerate() {
+            let as_left = |field: &str| {
+                self.left_with_another(now, index, field)
+                    && looks[..version]
+                        .iter()
+                        .any(|earlier| same(at(now, field), at(earlier, field)))
+            };
+            let other: Vec<String> = fields
+                .iter()
+                .filter(|field| !same(at(now, field), at(look, field)) && !as_left(field))
+                .cloned()
+                .collect();
+            if fewest
+                .as_ref()
+                .is_none_or(|least| other.len() < least.len())
+            {
+                fewest = Some(other);
+            }
+        }
+        fewest.unwrap_or_default()
+    }
+
+    /// Another group has this field too and could not take a new version whole.
+    fn left_with_another(&self, now: &Value, index: usize, field: &str) -> bool {
+        self.changes.iter().enumerate().any(|(other, changes)| {
+            let group = &groups()[other];
+            other != index
+                && changes.iter().any(|change| change == field)
+                && (group.iter().any(|path| self.unfit(now, path, changes))
+                    || self.looks().all(|look| {
+                        group.iter().any(|path| {
+                            !same(at(now, path), at(look, path)) && !self.known(now, path)
+                        })
+                    }))
         })
     }
 
@@ -89,20 +167,41 @@ impl Version {
         };
         let on_picture = || at(now, "title.version_label.show") == &Value::Bool(true);
         ((path == "title.background" && on_picture()) || (path.ends_with(".variant") && colours()))
-            && !same(at(now, path), at(&self.old_look, path))
+            && !self.known(now, path)
     }
 
     /// The single fields at the paths of a group the versions differ in.
     fn changes(&self, group: &[String]) -> Vec<String> {
         let mut fields = Vec::new();
         for path in group {
-            leaves(at(&self.old_look, path), path, &mut fields);
-            leaves(at(&self.new_look, path), path, &mut fields);
+            for look in self.looks() {
+                leaves(at(look, path), path, &mut fields);
+            }
         }
         fields.sort();
         fields.dedup();
-        fields.retain(|field| !same(at(&self.old_look, field), at(&self.new_look, field)));
+        fields.retain(|field| {
+            self.old_looks
+                .iter()
+                .any(|old| !same(at(old, field), at(&self.new_look, field)))
+        });
         fields
+    }
+
+    /// How many of the fields the versions differ in are as in `look`.
+    fn like(&self, now: &Value, look: &Value) -> usize {
+        let changing = self.changes.iter().flatten();
+        changing
+            .filter(|field| same(at(now, field), at(look, field)))
+            .count()
+    }
+
+    /// The earlier version most of this look comes from.
+    fn worn(&self, now: &Value) -> &Value {
+        self.old_looks
+            .iter()
+            .max_by_key(|look| self.like(now, look))
+            .expect("a style has an earlier version")
     }
 }
 
@@ -170,25 +269,28 @@ fn with(theme: &Theme, preset: &StylePreset) -> Theme {
     merge_theme_patch(theme, &preset.theme).expect("a bundled style is a look patch")
 }
 
-fn versions() -> &'static [Version] {
-    static VERSIONS: OnceLock<Vec<Version>> = OnceLock::new();
-    VERSIONS.get_or_init(|| {
+fn styles() -> &'static [Style] {
+    static STYLES: OnceLock<Vec<Style>> = OnceLock::new();
+    STYLES.get_or_init(|| {
         let default = Theme::default();
         let plain = look(&default);
-        let mut all: Vec<Version> = PREVIOUS
-            .iter()
-            .map(|text| {
-                let old = StylePreset::from_json(text).expect("an earlier style is valid");
+        let mut all: Vec<Style> = (0..PREVIOUS[0].len())
+            .map(|index| {
+                let olds: Vec<StylePreset> = PREVIOUS
+                    .iter()
+                    .map(|version| StylePreset::from_json(version[index]))
+                    .collect::<Result<_, _>>()
+                    .expect("an earlier style is valid");
                 let new = bundled_presets()
                     .into_iter()
-                    .find(|preset| preset.id == old.id)
+                    .find(|preset| olds.iter().all(|old| old.id == preset.id))
                     .expect("an earlier style has a new version");
-                Version {
-                    old_look: look(&with(&default, &old)),
+                Style {
+                    old_looks: olds.iter().map(|old| look(&with(&default, old))).collect(),
                     new_look: look(&with(&default, &new)),
                     own: Vec::new(),
                     changes: Vec::new(),
-                    old,
+                    olds,
                     new,
                 }
             })
@@ -196,15 +298,15 @@ fn versions() -> &'static [Version] {
         for index in 0..all.len() {
             let this = &all[index];
             let mut own = Vec::new();
-            leaves(&this.old.theme, "", &mut own);
+            leaves(&this.new.theme, "", &mut own);
             own.retain(|path| {
-                let value = at(&this.old_look, path);
+                let value = at(&this.new_look, path);
                 let elsewhere = all
                     .iter()
                     .enumerate()
                     .filter(|(other, _)| *other != index)
-                    .flat_map(|(_, other)| [&other.old_look, &other.new_look]);
-                same(value, at(&this.new_look, path))
+                    .flat_map(|(_, other)| other.looks());
+                this.looks().all(|look| same(value, at(look, path)))
                     && std::iter::once(&plain)
                         .chain(elsewhere)
                         .all(|look| !same(value, at(look, path)))
@@ -241,7 +343,12 @@ const ON_MENU_BUTTONS: [&str; 4] = [
 
 /// Words and everything under them, as theme fields. The versions differ in
 /// nothing that is not in one of these.
-fn groups() -> Vec<Vec<String>> {
+fn groups() -> &'static [Vec<String>] {
+    static GROUPS: OnceLock<Vec<Vec<String>>> = OnceLock::new();
+    GROUPS.get_or_init(make_groups)
+}
+
+fn make_groups() -> Vec<Vec<String>> {
     let mut all: Vec<Vec<String>> = Vec::new();
     let mut add = |paths: &[&str], under: &[&str]| {
         all.push(
@@ -304,6 +411,8 @@ fn groups() -> Vec<Vec<String>> {
         &["title.version_label.style.color", "title.background"],
         &TITLE,
     );
+    add(&["title.divider.color"], &TITLE);
+    add(&["menus.line_color"], &MENU);
     all
 }
 
@@ -340,80 +449,93 @@ fn element(path: &str) -> Option<&'static str> {
 /// None when in doubt.
 pub fn style_origin(theme: &Theme) -> Option<StyleOrigin> {
     let now = look(theme);
-    let version = versions().iter().find(|version| {
-        let same_values = version
+    let style = styles().iter().find(|style| {
+        let same_values = style
             .own
             .iter()
-            .filter(|path| same(at(&now, path), at(&version.old_look, path)))
+            .filter(|path| same(at(&now, path), at(&style.new_look, path)))
             .count();
-        same_values * 100 >= version.own.len() * ENOUGH
+        same_values * 100 >= style.own.len() * ENOUGH
     })?;
-    if with(theme, &version.new) == *theme {
+    if with(theme, &style.new) == *theme {
         return None;
     }
-    let changing = || version.changes.iter().flatten();
-    // A value of either version is the style's: after an update some of the
+    // A value of any version is the style's: after an update some of the
     // earlier ones may be left (`unfit`).
     let edited = {
-        let old = look(&with(theme, &version.old));
-        let new = look(&with(theme, &version.new));
+        let worn: Vec<Value> = style
+            .olds
+            .iter()
+            .chain([&style.new])
+            .map(|version| look(&with(theme, version)))
+            .collect();
         let mut fields = Vec::new();
-        for look in [&now, &old, &new] {
+        for look in worn.iter().chain([&now]) {
             leaves(look, "", &mut fields);
         }
         fields.iter().any(|field| {
-            !same(at(&now, field), at(&old, field)) && !same(at(&now, field), at(&new, field))
-        }) || changing().any(|field| {
-            version.edited(&now, field) && !same(at(&now, field), at(&version.new_look, field))
-        })
+            worn.iter()
+                .all(|look| !same(at(&now, field), at(look, field)))
+        }) || (0..groups().len()).any(|index| !style.edited(&now, index).is_empty())
     };
-    // Mostly the new version's values: it is not the earlier one that is worn.
-    let like = |look: &Value| {
-        changing()
-            .filter(|field| same(at(&now, field), at(look, field)))
-            .count()
-    };
-    let newer = like(&version.new_look) > like(&version.old_look);
+    // Mostly the new version's values: it is not an earlier one that is worn.
+    let newer = style.like(&now, &style.new_look) > style.like(&now, style.worn(&now));
     Some(StyleOrigin {
-        id: version.old.id.clone(),
+        id: style.new.id.clone(),
         edited,
-        update: (!newer).then(|| update(theme, &now, version)).flatten(),
+        update: (!newer).then(|| update(theme, &now, style)).flatten(),
     })
 }
 
-fn update(theme: &Theme, now: &Value, version: &Version) -> Option<StyleUpdate> {
-    let groups = groups();
+fn update(theme: &Theme, now: &Value, style: &Style) -> Option<StyleUpdate> {
+    let worn = style.worn(now);
+    let fresh = |field: &str| at(&style.new_look, field);
+    // The new version has something else here than the look, or than the
+    // earlier version under the artist's change.
+    let to_change = |field: &String| {
+        !same(at(now, field), fresh(field))
+            && (style.known(now, field) || !same(at(worn, field), fresh(field)))
+    };
     let mut taken: Vec<&String> = Vec::new();
     // A field in two groups changes only when both take the new version.
     let mut left: Vec<&String> = Vec::new();
     let mut kept = Vec::new();
-    for (group, changes) in groups.iter().zip(&version.changes) {
-        if changes.is_empty() {
+    for (index, (group, changes)) in groups().iter().zip(&style.changes).enumerate() {
+        if !changes.iter().any(to_change) {
             continue;
         }
-        let edited: Vec<&String> = group
-            .iter()
-            .filter(|path| version.edited(now, path))
-            .collect();
-        let unfit = group.iter().any(|path| version.unfit(now, path, changes));
-        if edited.is_empty() && !unfit {
+        let edited = style.edited(now, index);
+        if edited.is_empty() && !group.iter().any(|path| style.unfit(now, path, changes)) {
             taken.extend(changes);
             continue;
         }
         left.extend(changes);
-        for name in edited.into_iter().filter_map(|path| element(path)) {
+        // Named in the order of the group, not of the letters.
+        for name in group
+            .iter()
+            .filter(|path| {
+                edited
+                    .iter()
+                    .any(|field| field == *path || field.starts_with(&format!("{path}.")))
+            })
+            .filter_map(|path| element(path))
+        {
             if !kept.contains(&name) {
                 kept.push(name);
             }
         }
     }
-    taken.retain(|field| !left.contains(field));
+    taken.retain(|field| {
+        let games_own =
+            style.first_set(field) && !same(at(now, field), at(&style.old_looks[0], field));
+        !left.contains(field) && !games_own && !same(at(now, field), fresh(field))
+    });
     if taken.is_empty() {
         return None;
     }
     let mut next = now.clone();
     for field in taken {
-        put(&mut next, field, at(&version.new_look, field).clone());
+        put(&mut next, field, fresh(field).clone());
     }
     let mut next: Theme =
         serde_json::from_value(next).expect("two looks of one theme make a theme");
@@ -424,11 +546,15 @@ fn update(theme: &Theme, now: &Value, version: &Version) -> Option<StyleUpdate> 
     Some(StyleUpdate { theme: next, kept })
 }
 
-/// The version before the present one, for tests of old projects.
+/// Every version before the present one, oldest first and each with all the
+/// styles, for tests of old projects.
 pub fn previous_presets() -> Vec<StylePreset> {
-    versions()
-        .iter()
-        .map(|version| version.old.clone())
+    (0..PREVIOUS.len())
+        .flat_map(|version| {
+            styles()
+                .iter()
+                .map(move |style| style.olds[version].clone())
+        })
         .collect()
 }
 
@@ -439,12 +565,17 @@ mod tests {
     #[test]
     fn everything_the_versions_differ_in_is_in_a_group() {
         let groups = groups();
-        for version in versions() {
+        for style in styles() {
             let mut paths = Vec::new();
-            leaves(&version.old_look, "", &mut paths);
-            leaves(&version.new_look, "", &mut paths);
+            for look in style.looks() {
+                leaves(look, "", &mut paths);
+            }
             for path in paths {
-                if same(at(&version.old_look, &path), at(&version.new_look, &path)) {
+                if style
+                    .old_looks
+                    .iter()
+                    .all(|old| same(at(old, &path), at(&style.new_look, &path)))
+                {
                     continue;
                 }
                 assert!(
@@ -453,7 +584,7 @@ mod tests {
                         .flatten()
                         .any(|known| path == *known || path.starts_with(&format!("{known}."))),
                     "{}: {path}",
-                    version.old.id
+                    style.new.id
                 );
             }
         }
@@ -461,22 +592,99 @@ mod tests {
 
     #[test]
     fn a_style_is_known_only_by_enough_of_its_own_values() {
-        for version in versions() {
-            let id = &version.old.id;
-            assert!(version.own.len() >= 50, "{id}: {}", version.own.len());
+        for style in styles() {
+            let id = &style.new.id;
+            assert!(style.own.len() >= 50, "{id}: {}", style.own.len());
             let plain = look(&Theme::default());
-            let mut now = version.old_look.clone();
-            let most = version.own.len() * (100 - ENOUGH) / 100;
-            for path in &version.own[..most] {
+            for old_look in &style.old_looks {
+                let mut now = old_look.clone();
+                let most = style.own.len() * (100 - ENOUGH) / 100;
+                for path in &style.own[..most] {
+                    put(&mut now, path, at(&plain, path).clone());
+                }
+                let known = |now: &Value| {
+                    style_origin(&serde_json::from_value(now.clone()).unwrap())
+                        .map(|found| found.id)
+                };
+                assert_eq!(known(&now).as_ref(), Some(id));
+                let path = &style.own[most];
                 put(&mut now, path, at(&plain, path).clone());
+                assert_eq!(known(&now), None, "{id}");
             }
-            let known = |now: &Value| {
-                style_origin(&serde_json::from_value(now.clone()).unwrap()).map(|found| found.id)
-            };
-            assert_eq!(known(&now).as_ref(), Some(id));
-            let path = &version.own[most];
-            put(&mut now, path, at(&plain, path).clone());
-            assert_eq!(known(&now), None, "{id}");
+        }
+    }
+
+    /// `now` after the first "Use the new version" button (#82baaisc), which
+    /// knew the first two versions: a group with a change stays, fields and all.
+    fn updated_to_the_second(now: &Value, style: &Style) -> Value {
+        let [first, second] = [&style.old_looks[0], &style.old_looks[1]];
+        let (mut taken, mut left) = (Vec::new(), Vec::new());
+        for group in groups() {
+            let mut fields = Vec::new();
+            for path in group {
+                leaves(at(first, path), path, &mut fields);
+                leaves(at(second, path), path, &mut fields);
+            }
+            let whole = fields
+                .iter()
+                .all(|field| same(at(now, field), at(first, field)));
+            let list = if whole { &mut taken } else { &mut left };
+            list.extend(fields);
+        }
+        let mut next = now.clone();
+        for field in taken.iter().filter(|field| !left.contains(field)) {
+            put(&mut next, field, at(second, field).clone());
+        }
+        next
+    }
+
+    /// The artist changed something in the first version and took the second:
+    /// one look holds parts of both. All but the change goes on (@lead).
+    #[test]
+    fn a_look_updated_in_part_goes_on_to_the_present_version() {
+        for style in styles() {
+            for path in [
+                "choices.button.hover.color",
+                "title.button.disabled.color",
+                "dialogue.box.color",
+                "menus.background_color",
+            ] {
+                let id = format!("{} {path}", style.new.id);
+                let mut edited = style.old_looks[0].clone();
+                put(&mut edited, path, "#123456".into());
+                let part = updated_to_the_second(&edited, style);
+                assert_ne!(part, edited, "{id}");
+                let found = style_origin(&serde_json::from_value(part).unwrap()).unwrap();
+                assert_eq!((&found.id, found.edited), (&style.new.id, true), "{id}");
+                let next = look(&found.update.expect(&id).theme);
+                assert_eq!(at(&next, path), "#123456", "{id}");
+                // Every group the change is not in is as in the present version.
+                for (group, changes) in groups().iter().zip(&style.changes) {
+                    let holds = |group: &[String]| {
+                        group
+                            .iter()
+                            .any(|known| path == known || path.starts_with(&format!("{known}.")))
+                    };
+                    let shared = |field: &String| {
+                        groups()
+                            .iter()
+                            .zip(&style.changes)
+                            .any(|(other, changes)| holds(other) && changes.contains(field))
+                    };
+                    if holds(group) {
+                        continue;
+                    }
+                    for field in changes.iter().filter(|field| !shared(field)) {
+                        assert_eq!(
+                            at(&next, field),
+                            at(&style.new_look, field),
+                            "{id}: {field}"
+                        );
+                    }
+                }
+                let after = style_origin(&serde_json::from_value(next).unwrap()).unwrap();
+                assert_eq!((after.edited, after.update), (true, None), "{id}");
+            }
         }
     }
 }
