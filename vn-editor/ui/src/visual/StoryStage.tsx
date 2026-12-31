@@ -183,7 +183,8 @@ export function StoryStage({
   /** Counts changes made in every scene; 0: no note. */
   const [note, setNote] = useState(0);
   const [leaving, setLeaving] = useState(false);
-  const [typing, setTyping] = useState<{ stepId: string; start: { x: number; y: number } | { offset: number }; serial: number; at: TypingAt } | null>(null);
+  /** `waits`: begun before the player that takes the stage has said what it can. */
+  const [typing, setTyping] = useState<{ stepId: string; start: { x: number; y: number } | { offset: number }; serial: number; at: TypingAt; waits?: boolean } | null>(null);
   /** `fresh`: a new choice's answer, its default word selected (QA P2-8). */
   const [answerTyping, setAnswerTypingNow] = useState<{ index: number; at: TypingAt; fresh?: boolean } | null>(null);
   const sessionNote = useStage((state) => state.note);
@@ -362,6 +363,21 @@ export function StoryStage({
     }
     if (answerTyping && !keepsTyping(answerTyping.at, now)) setAnswerTypingNow(null);
   }, [sceneId, stepIndex, ending, selectedId, live, typing, answerTyping]);
+
+  // Typing begun between two players: it opens on the stage once the new one can
+  // show it, and in the panel only when that is an old template (#2fyyf28c).
+  useEffect(() => {
+    if (!typing?.waits || mode === "pending") return;
+    if (mode === "live") {
+      setTyping({ ...typing, waits: false });
+      return;
+    }
+    const held = keepHeld(sceneId, typing.stepId);
+    setTyping(null);
+    const current = useEditor.getState().snapshot?.project;
+    const words = (current && lineStep(current, sceneId, typing.stepId)?.text) || "";
+    useStage.setState({ lineText: typing.stepId, lineTextReason: null, lineTextCaret: held ? words.length : null });
+  }, [typing, mode, sceneId]);
 
   // Typing stopped (Escape, another moment, Play): keys held for a next line
   // have no line to go to; the keyboard is the page's again.
@@ -723,8 +739,12 @@ export function StoryStage({
       document.querySelector<HTMLTextAreaElement>("[data-testid=stage-line-text]")?.focus();
       return;
     }
-    if (mode === "live" && stepId) setTyping({ stepId, start, serial: Date.now(), at: typingAt(null) });
-    else if (stepId) useStage.setState({ lineText: stepId, lineTextReason: null, lineTextCaret: null });
+    if (mode !== "still" && stepId) {
+      const waits = mode === "pending";
+      setTyping({ stepId, start, serial: Date.now(), at: typingAt(null), waits });
+      // Letters typed meanwhile are kept for the field.
+      if (waits) typeAhead.start([], t("stage.typeLine"));
+    } else if (stepId) useStage.setState({ lineText: stepId, lineTextReason: null, lineTextCaret: null });
   }
 
   function lineFallback(reason: LineFallback, afterHeld = false) {
@@ -1173,7 +1193,7 @@ export function StoryStage({
       )}
       {mode === "still" && <p className="stage-old" data-testid="stage-old-template">{t("stage.oldTemplate")}</p>}
       {importError && <p className="stage-old stage-old-bad" role="alert" data-testid="stage-import-error">{importError}</p>}
-      {typing && (
+      {typing && !typing.waits && (
         <StageTyping
           key={`${typing.stepId}-${typing.serial}`}
           sceneId={sceneId}

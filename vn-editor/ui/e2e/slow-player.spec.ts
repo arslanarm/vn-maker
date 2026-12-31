@@ -138,9 +138,9 @@ const annaOnly = (page: Page) =>
     });
   });
 
-// A project edited before the first player is ready is loaded into a second one,
-// which may take the stage in the middle of a drag. It must show the drag.
-test("a character being dragged stays under the pointer when another player takes the stage", async ({ page }) => {
+/** A project edited before the first player is ready is loaded into a second
+ * one. The first is on the stage; the second comes with the returned call. */
+async function secondPlayerHeld(page: Page) {
   let pages = 0;
   let arrive = () => {};
   const held = new Promise<void>((resolve) => { arrive = resolve; });
@@ -159,8 +159,14 @@ test("a character being dragged stays under the pointer when another player take
   await annaOnly(page);
   await page.getByTestId("moment-0").click();
   await expect.poll(() => pages).toBe(2);
+  await expect(page.getByTestId("story-stage")).toHaveAttribute("data-stage-mode", "live", { timeout: 30_000 });
+  return () => arrive();
+}
+
+// The second player may take the stage in the middle of a drag. It must show the drag.
+test("a character being dragged stays under the pointer when another player takes the stage", async ({ page }) => {
+  const arrive = await secondPlayerHeld(page);
   const stage = page.getByTestId("story-stage");
-  await expect(stage).toHaveAttribute("data-stage-mode", "live", { timeout: 30_000 });
   const outline = page.locator('[data-stage-item="game.sprite.anna"]');
   await expect(outline).toBeAttached();
   await expect(stage).toHaveAttribute("data-pictures", "ready");
@@ -193,4 +199,33 @@ test("a character being dragged stays under the pointer when another player take
   await expect(frame).toHaveAttribute("data-still-settled", "1");
   await expect.poll(async () => Math.abs(middle(await outline.boundingBox()) - (x - 97))).toBeLessThan(1.5);
   await expect.poll(async () => Math.abs(middle(await sprite.boundingBox()) - (x - 97))).toBeLessThan(1.5);
+});
+
+// Between two players the stage does not know yet what the new one can do. A line
+// opened then is typed on the stage once it does, not as text in the panel.
+test("a line opened while another player takes the stage is typed on the stage", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (window !== window.top) return;
+    window.addEventListener("message", (event) => {
+      // Only the player on show is not heard: the coming one must get there.
+      const shown = document.querySelector<HTMLIFrameElement>('[data-testid="preview-frame"]')?.contentWindow;
+      if ((window as any).__deaf && event.source === shown && event.data?.type === "vn-preview-capabilities") event.stopImmediatePropagation();
+    }, true);
+  });
+  const arrive = await secondPlayerHeld(page);
+  const stage = page.getByTestId("story-stage");
+  const line = page.locator('[data-stage-item="game.dialogue.text"]');
+  await expect(line).toBeAttached();
+  await page.evaluate(() => { (window as any).__deaf = true; });
+  arrive();
+  await expect(stage).toHaveAttribute("data-stage-mode", "pending");
+  await line.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(" two");
+  await page.evaluate(() => { (window as any).__deaf = false; });
+
+  await expect(page.getByTestId("stage-text")).toHaveAttribute("data-ready", "true");
+  await expect(page.locator(".stage-text-field")).toHaveText("One two");
+  await expect(page.locator(".stage-text-field")).toBeFocused();
+  await expect(page.getByTestId("stage-line-text")).toHaveCount(0);
 });
