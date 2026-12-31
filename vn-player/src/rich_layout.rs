@@ -227,6 +227,15 @@ pub fn paginate(lines: Vec<LaidLine>, max_lines: usize) -> Vec<Vec<LaidLine>> {
         .collect()
 }
 
+/// The end of a line of dialogue that stays on show while the player picks an
+/// answer: its last `max_lines` rows, or all of them when they fit. Not its last
+/// page, which may hold a single word of the question.
+pub fn last_rows(pages: Vec<Vec<LaidLine>>, max_lines: usize) -> Vec<LaidLine> {
+    let mut rows: Vec<LaidLine> = pages.into_iter().flatten().collect();
+    rows.drain(..rows.len().saturating_sub(max_lines.max(1)));
+    rows
+}
+
 /// Reveal position before a reflow (window resize, text scale or typeface
 /// change): the page the reader is on, its character bounds and how far the
 /// typewriter has revealed it.
@@ -921,6 +930,37 @@ mod tests {
             }
         }
         lines
+    }
+
+    #[test]
+    fn a_question_longer_than_the_box_keeps_its_last_rows() {
+        let shown = |text: &str, max_lines: usize| -> Vec<String> {
+            let laid = layout_with_spacing(text, 1.0, 10.0, 200.0, 0.0, |_, _, _| 10.0);
+            last_rows(paginate(laid.lines, max_lines), max_lines)
+                .iter()
+                .map(|line| line.glyphs.iter().map(|glyph| glyph.ch).collect())
+                .collect()
+        };
+        // Twenty letters a row: read as two pages, the second one word long.
+        let long = "Сторож обходит крышу каждые полчаса и что же мне теперь делать?";
+        assert_eq!(
+            shown(long, 9),
+            [
+                "Сторож обходит крышу",
+                "каждые полчаса и что",
+                "же мне теперь",
+                "делать?"
+            ]
+        );
+        assert_eq!(shown(long, 4), shown(long, 9), "it fits: nothing changes");
+        assert_eq!(
+            shown(long, 3),
+            ["каждые полчаса и что", "же мне теперь", "делать?"]
+        );
+        assert_eq!(shown(long, 2), ["же мне теперь", "делать?"]);
+        assert_eq!(shown(long, 1), ["делать?"]);
+        assert_eq!(shown(long, 0), ["делать?"], "a box always has a row");
+        assert_eq!(shown("Да?", 3), ["Да?"]);
     }
 
     #[test]

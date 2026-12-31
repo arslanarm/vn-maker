@@ -42,6 +42,12 @@ export function placeRectOf(frame: Rect, startFrame: Rect, startPlace?: Rect | n
   };
 }
 
+/** The layout a place on the screen is counted in: the room the player gives
+ * the element (`room_rect`, canvas pixels), else the whole screen. */
+export function roomLayout(layout: VisualLayout, room?: Rect | null): VisualLayout {
+  return room ? { ...layout, area: room } : layout;
+}
+
 /** Theme patches that move `element` to `draftRect` (canvas pixels). */
 export function movePatch(element: VisualElementInfo, draftRect: Rect, layout: VisualLayout): ThemePatch[] | null {
   const paths = activeFields(element, "move");

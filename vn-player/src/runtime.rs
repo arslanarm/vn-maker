@@ -649,8 +649,19 @@ async fn run_loaded(
                 ui.drawer.reset();
             }
         }
-        let quick_shown =
-            !ui.ui_hidden && quick_bar_shown(&theme, &ui.story_screen, hotspots_active);
+        let quick_shown = !ui.ui_hidden
+            && quick_bar_shown(
+                &theme,
+                &ui.story_screen,
+                hotspots_active,
+                question_shown(
+                    &ui.story_screen,
+                    &fonts,
+                    &theme,
+                    &layout,
+                    persistent.settings.text_scale as f64,
+                ),
+            );
         let drawer_active = theme.quick_bar.mode == QuickMode::Drawer
             && ui.menu.is_none()
             && quick_shown
@@ -1015,6 +1026,16 @@ async fn run_loaded(
             }
             action
         };
+        // A choice that opened this frame, a loaded one, a new theme or window:
+        // what is drawn now is what the next frame's input goes by.
+        sync_question(
+            &mut ui.story_screen,
+            || asked_line(&story, &ui.still_choice),
+            &fonts,
+            &theme,
+            &layout,
+            persistent.settings.text_scale as f64,
+        );
         draw_all(
             &story,
             &ui.story_screen,
@@ -1111,19 +1132,28 @@ async fn run_loaded(
                 crate::preview::emit_visual_result(&ack.to_string());
             }
             let view = (visual_screen == "game").then(|| stage_view(&story, &ui));
-            let choice_areas = match &ui.story_screen {
-                StoryScreen::Choice { options, .. } => choice_geometry(
-                    options,
-                    &fonts,
-                    &theme,
-                    &layout,
-                    persistent.settings.text_scale as f64,
-                )
-                .rects
-                .iter()
-                .map(|rect| area_of_rect(*rect))
-                .collect(),
-                _ => Vec::new(),
+            let text_scale = persistent.settings.text_scale as f64;
+            let (choice_areas, question): (Vec<_>, _) = match &ui.story_screen {
+                StoryScreen::Choice {
+                    options, question, ..
+                } => {
+                    let question = question.as_deref();
+                    let geometry =
+                        choice_geometry(options, question, &fonts, &theme, &layout, text_scale);
+                    let shown = question.filter(|_| geometry.beside).and_then(|question| {
+                        let key = &question.key.line.key;
+                        let kept = question_areas(question, &fonts, &theme, &layout);
+                        Some(crate::visual_query::QuestionBox {
+                            area: *kept.first()?,
+                            room: crate::choice_stack::room_beside(&layout, &kept)?,
+                            scene: key.scene.clone(),
+                            step: key.id.clone(),
+                        })
+                    });
+                    let areas = geometry.rects.iter().map(|rect| area_of_rect(*rect));
+                    (areas.collect(), shown)
+                }
+                _ => (Vec::new(), None),
             };
             let asset_dims = |path: &str| {
                 if let Some(cached) = visual_asset_dims_cache.borrow().get(path) {
@@ -1210,6 +1240,7 @@ async fn run_loaded(
                     credit_blocks: credit_blocks.as_deref(),
                     extras_tab_widths: extras_tab_widths.as_deref(),
                     choice_areas: Some(&choice_areas),
+                    question: question.as_ref(),
                 },
                 &|| {
                     text_overlay(
@@ -1788,10 +1819,135 @@ enum StoryScreen {
         /// on the editor's editing frame only. Empty in the game.
         hidden: Vec<usize>,
         focus: crate::choice_focus::ChoiceFocus,
+        /// The line it answers, on show beside the answers where they leave
+        /// room (`choices.keep_last_line`). Kept up to date by `sync_question`.
+        question: Option<Box<Question>>,
     },
     End {
         stuck: Option<String>,
     },
+}
+
+/// The line a choice answers, laid out for the dialogue box.
+struct Question {
+    key: QuestionKey,
+    dialogue: Dialogue,
+}
+
+/// Everything the layout of the question depends on.
+#[derive(Clone, PartialEq)]
+struct QuestionKey {
+    line: BacklogLine,
+    style: vn_core::theme::Dialogue,
+    quick_bar: vn_core::theme::QuickBar,
+    layout: UiLayout,
+    text_scale: f64,
+    fonts: u64,
+}
+
+impl Question {
+    fn new(key: QuestionKey, fonts: &FontRoles, theme: &Theme) -> Self {
+        let speaker = key.line.speaker_name.is_some();
+        let display = ingame::adv_display_text(
+            &key.line.text,
+            speaker,
+            false,
+            theme.dialogue.mode,
+            &theme.dialogue.adv,
+        );
+        let (max_width, max_lines, text_size) =
+            dialogue_metrics(theme, &key.layout, speaker, key.text_scale);
+        let mut dialogue = Dialogue::from_backlog(
+            key.line.clone(),
+            display,
+            fonts,
+            max_width,
+            max_lines,
+            text_size,
+            0.0,
+        );
+        dialogue.keep_last_rows(max_lines);
+        dialogue.waits = false;
+        Question { key, dialogue }
+    }
+}
+
+/// Puts the line the choice on show answers beside it, as the theme says, or
+/// takes it off. The line is only laid out again when something it depends on
+/// has changed.
+fn sync_question(
+    screen: &mut StoryScreen,
+    line: impl FnOnce() -> Option<BacklogLine>,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+    text_scale: f64,
+) {
+    let StoryScreen::Choice { question, .. } = screen else {
+        return;
+    };
+    let line = if theme.choices.keep_last_line {
+        line()
+    } else {
+        None
+    };
+    let Some(line) = line else {
+        *question = None;
+        return;
+    };
+    let key = QuestionKey {
+        line,
+        style: theme.dialogue.clone(),
+        quick_bar: theme.quick_bar.clone(),
+        layout: *layout,
+        text_scale,
+        fonts: fonts.revision,
+    };
+    if question.as_ref().is_none_or(|known| known.key != key) {
+        *question = Some(Box::new(Question::new(key, fonts, theme)));
+    }
+}
+
+/// The line the choice on show answers: of a running story, or of a still
+/// (`shown`), which stands at the choice without waiting for an answer.
+fn asked_line(story: &Story, shown: &crate::stage::ShownChoice) -> Option<BacklogLine> {
+    if story.state().pending.is_some() {
+        return story.question_line();
+    }
+    let step = if shown.exit {
+        None
+    } else {
+        Some(story.state().step.checked_sub(1)?)
+    };
+    story.question_line_at(&story.state().scene, step)
+}
+
+/// What the answers keep clear of while the question is on show: the box or the
+/// text at the bottom, a name plate that stands out of the box, the quick menu.
+fn question_areas(
+    question: &Question,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> Vec<crate::layout::Area> {
+    let dialogue = &question.dialogue;
+    let (speaker, text_scale) = (dialogue.has_speaker(), question.key.text_scale);
+    let mut areas = Vec::new();
+    if theme.dialogue.mode == DialogueMode::Adv {
+        let lines = dialogue.pages.get(dialogue.page).map_or(0, Vec::len);
+        areas.push(AdvGeometry::new(theme, layout, speaker, text_scale).block_for_lines(lines));
+    } else {
+        let box_rect =
+            DialogueGeometry::with_text_scale(theme, layout, speaker, text_scale).box_rect;
+        areas.push(box_rect);
+        if let Some(name) = &dialogue.speaker {
+            areas.push(name_on_box(name, fonts, theme, layout, box_rect).1.plate);
+        }
+    }
+    if quick_bar_in_row(theme) {
+        areas.extend(quick_row(fonts, theme, layout).rects);
+    }
+    areas
 }
 
 /// A menu drawn over the game (or the title screen when there is no game yet).
@@ -2293,10 +2449,14 @@ fn story_input(
     // button acts on release and never advances the text. Disabled buttons
     // ignore hover/press/click/sounds, but presses on the strip are still
     // absorbed so the story does not advance underneath them.
-    if matches!(screen, StoryScreen::Line(_)) && theme.quick_bar.mode == QuickMode::Inline {
+    let text_scale = settings.text_scale as f64;
+    if theme.quick_bar.mode == QuickMode::Inline
+        && (matches!(screen, StoryScreen::Line(_))
+            || question_shown(screen, fonts, theme, layout, text_scale))
+    {
         let buttons = quick_buttons(theme);
         let rects = quick_menu_rects(fonts, theme, layout);
-        if let Some(index) = clicked_enabled_section(&rects, quick_enabled, BTN_MAIN) {
+        if let Some(index) = clicked_enabled_section(&rects, quick_enabled, BTN_QUICK) {
             if let Some(button) = buttons.get(index) {
                 return quick_action_intent(button.action);
             }
@@ -2347,12 +2507,23 @@ fn story_input(
             }
             Intent::None
         }
-        StoryScreen::Choice { options, focus, .. } => {
+        StoryScreen::Choice {
+            options,
+            focus,
+            question,
+            ..
+        } => {
             if options.is_empty() {
                 return Intent::None;
             }
-            let geometry =
-                choice_geometry(options, fonts, theme, layout, settings.text_scale as f64);
+            let geometry = choice_geometry(
+                options,
+                question.as_deref(),
+                fonts,
+                theme,
+                layout,
+                settings.text_scale as f64,
+            );
             let keys = crate::choice_focus::ChoiceKeys {
                 up: is_key_pressed(KeyCode::Up),
                 down: is_key_pressed(KeyCode::Down),
@@ -5316,6 +5487,7 @@ fn make_still_screen(
             options,
             hidden: Vec::new(),
             focus: Default::default(),
+            question: None,
         };
     }
     if let Some(line) = line {
@@ -5457,6 +5629,8 @@ fn still_story_at_index<'a>(
     if let StoryScreen::Choice { hidden, .. } = &mut screen {
         *hidden = choice.hidden_places();
     }
+    let line = || asked_line(&story, &choice);
+    sync_question(&mut screen, line, fonts, theme, layout, 1.0);
     Ok(StillMoment {
         story,
         screen,
@@ -5538,7 +5712,9 @@ fn story_from_preview_setup<'a>(
     let story = Story::from_state(project, setup.state.clone())
         .map_err(|error| error.to_string())?
         .with_transition_defaults(&theme.transitions);
-    let screen = frame_screen(&setup.frame, setup.line_seen, fonts, theme, layout);
+    let mut screen = frame_screen(&setup.frame, setup.line_seen, fonts, theme, layout);
+    let line = || story.question_line();
+    sync_question(&mut screen, line, fonts, theme, layout, 1.0);
     Ok((story, screen))
 }
 
@@ -7434,6 +7610,7 @@ fn pump(
                     options,
                     hidden: Vec::new(),
                     focus: Default::default(),
+                    question: None,
                 };
                 return;
             }
@@ -7467,6 +7644,8 @@ struct Dialogue {
     typed_since_sound: u32,
     last_sound_at: f64,
     was_seen: bool,
+    /// The arrow shows that a click goes on. Not while the answers wait.
+    waits: bool,
 }
 
 impl Dialogue {
@@ -7496,6 +7675,7 @@ impl Dialogue {
             typed_since_sound: 0,
             last_sound_at: 0.0,
             was_seen: false,
+            waits: true,
         };
         dialogue.relayout(fonts, max_width, max_lines, text_size, letter_spacing);
         dialogue
@@ -7539,6 +7719,16 @@ impl Dialogue {
 
     fn page_fully_revealed(&self) -> bool {
         self.typing.revealed >= self.page_end() as f32
+    }
+
+    /// Of a line longer than the box, its last rows stay on show as one page.
+    fn keep_last_rows(&mut self, max_lines: usize) {
+        let rows = crate::rich_layout::last_rows(std::mem::take(&mut self.pages), max_lines);
+        let first = rows.iter().flat_map(|row| &row.glyphs).next();
+        self.starts = vec![first.map_or(0, |glyph| glyph.char_index)];
+        self.ends = vec![self.typing.total_chars];
+        self.pages = vec![rows];
+        self.page = 0;
     }
 
     fn reveal_all(&mut self) {
@@ -8132,9 +8322,13 @@ fn draw_all(
         if let Some((message, until, kind)) = toast {
             // The word about the keys never lies on the answers it is about.
             let answers: Vec<_> = match story_screen {
-                StoryScreen::Choice { options, .. } if *kind == crate::toast::ToastKind::Hint => {
+                StoryScreen::Choice {
+                    options, question, ..
+                } if *kind == crate::toast::ToastKind::Hint => {
                     let scale = persistent.settings.text_scale as f64;
-                    choice_geometry(options, fonts, theme, layout, scale)
+                    let question = question.as_deref();
+                    let geometry = choice_geometry(options, question, fonts, theme, layout, scale);
+                    let mut parts: Vec<_> = geometry
                         .rects
                         .iter()
                         .map(|rect| crate::layout::Area {
@@ -8143,7 +8337,11 @@ fn draw_all(
                             w: rect.w,
                             h: rect.h,
                         })
-                        .collect()
+                        .collect();
+                    if let Some(question) = question.filter(|_| geometry.beside) {
+                        parts.extend(question_areas(question, fonts, theme, layout));
+                    }
+                    parts
                 }
                 _ => Vec::new(),
             };
@@ -10132,8 +10330,10 @@ fn draw_story_ui(
                 options,
                 hidden,
                 focus,
+                question,
             } => draw_choice(
                 options,
+                question.as_deref(),
                 hidden,
                 focus.selected(),
                 fonts,
@@ -11295,7 +11495,7 @@ fn draw_adv_dialogue(
             line_index += 1;
         }
     }
-    if dialogue.page_fully_revealed() {
+    if dialogue.waits && dialogue.page_fully_revealed() {
         let indicator = &adv.continue_indicator;
         let rect = geometry.indicator_rect;
         let alpha = ingame::adv_indicator_alpha(get_time(), indicator.pulse, reduce_motion);
@@ -11350,6 +11550,27 @@ fn measure_name_text(font: &Font, size: u16, text: &str) -> NameMetrics {
     }
 }
 
+/// The speaker's name as it is drawn on the dialogue box, cut when too long,
+/// and where it and its plate are.
+fn name_on_box(
+    speaker: &str,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+    box_rect: crate::layout::Area,
+) -> (String, crate::layout::DialogueNameGeometry) {
+    let style = &theme.dialogue.name.text;
+    let font = style_font(fonts, style.font, vn_core::theme::FontRole::Name);
+    let size = layout.font_size(style.size);
+    let max_text_w = dialogue_name_max_text_w(theme, layout, box_rect);
+    let shown = fit_dialogue_name(speaker, max_text_w, |text| {
+        measure_name_text(font, size, text).width
+    });
+    let metrics = measure_name_text(font, size, &shown);
+    let geometry = dialogue_name_geometry(theme, layout, box_rect, metrics);
+    (shown, geometry)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_dialogue(
     dialogue: &Dialogue,
@@ -11402,12 +11623,7 @@ fn draw_dialogue(
             .name_color
             .unwrap_or_else(|| theme_color(&name_style.text.color));
         let plate = &name_style.plate;
-        let max_text_w = dialogue_name_max_text_w(theme, layout, geometry.box_rect);
-        let shown = fit_dialogue_name(speaker, max_text_w, |text| {
-            measure_name_text(name_font, name_size, text).width
-        });
-        let metrics = measure_name_text(name_font, name_size, &shown);
-        let name_geometry = dialogue_name_geometry(theme, layout, geometry.box_rect, metrics);
+        let (shown, name_geometry) = name_on_box(speaker, fonts, theme, layout, geometry.box_rect);
         if plate.color.is_some() || plate.image.is_some() || plate.border.width > 0.0 {
             draw_panel(
                 name_geometry.plate,
@@ -11531,7 +11747,7 @@ fn draw_dialogue(
         }
     }
 
-    if dialogue.page_fully_revealed() {
+    if dialogue.waits && dialogue.page_fully_revealed() {
         let indicator = &dialog.continue_indicator;
         let rect = crate::layout::dialogue_continue_rect(theme, layout, geometry.box_rect);
         let size = rect.w;
@@ -11635,12 +11851,15 @@ struct ChoiceGeometry {
     measured: f32,
     /// The theme's letters are too large for the screen (`is_crowded`).
     crowded: bool,
+    /// The question stays on show: the answers stand beside its box.
+    beside: bool,
 }
 
 #[derive(Clone, PartialEq)]
 struct ChoiceGeometryKey {
     texts: Vec<String>,
     choices: vn_core::theme::Choices,
+    kept: Vec<crate::layout::Area>,
     layout: UiLayout,
     text_scale: f64,
     fonts: u64,
@@ -11652,6 +11871,7 @@ const CHOICE_GEOMETRIES: usize = 4;
 /// Measured once for a set of answers, window, font and text scale.
 fn choice_geometry(
     options: &[ChoiceView],
+    question: Option<&Question>,
     fonts: &FontRoles,
     theme: &Theme,
     layout: &UiLayout,
@@ -11661,9 +11881,13 @@ fn choice_geometry(
         static KNOWN: std::cell::RefCell<Vec<(ChoiceGeometryKey, std::rc::Rc<ChoiceGeometry>)>> =
             const { std::cell::RefCell::new(Vec::new()) };
     }
+    let kept = question.map_or_else(Vec::new, |question| {
+        question_areas(question, fonts, theme, layout)
+    });
     let key = ChoiceGeometryKey {
         texts: options.iter().map(|option| option.text.clone()).collect(),
         choices: theme.choices.clone(),
+        kept,
         layout: *layout,
         text_scale,
         fonts: fonts.revision,
@@ -11676,7 +11900,9 @@ fn choice_geometry(
     if let Some(geometry) = known {
         return geometry;
     }
-    let geometry = std::rc::Rc::new(measure_choice(options, fonts, theme, layout, text_scale));
+    let geometry = std::rc::Rc::new(measure_choice(
+        options, &key.kept, fonts, theme, layout, text_scale,
+    ));
     KNOWN.with(|known| {
         let mut known = known.borrow_mut();
         if known.len() == CHOICE_GEOMETRIES {
@@ -11689,11 +11915,48 @@ fn choice_geometry(
 
 fn measure_choice(
     options: &[ChoiceView],
+    kept: &[crate::layout::Area],
     fonts: &FontRoles,
     theme: &Theme,
     layout: &UiLayout,
     text_scale: f64,
 ) -> ChoiceGeometry {
+    if !kept.is_empty() {
+        let mut measured = 0.0;
+        let stack = crate::choice_stack::fit_beside(
+            &theme.choices,
+            layout,
+            text_scale,
+            options.len(),
+            kept,
+            |size, width| {
+                measured = layout.font_size(size) as f32;
+                let rows = |option: &ChoiceView| {
+                    choice_rows(
+                        &option.text,
+                        width,
+                        measured,
+                        measured,
+                        fonts,
+                        theme,
+                        layout,
+                    )
+                    .lines
+                    .len()
+                };
+                options.iter().map(rows).collect()
+            },
+        );
+        if let Some(stack) = stack {
+            return ChoiceGeometry {
+                rects: stack.rects.into_iter().map(to_mq_rect).collect(),
+                size: measured,
+                measured,
+                crowded: false,
+                beside: true,
+            };
+        }
+    }
     let fit = |text_scale: f64| {
         let mut measured = 0.0;
         let stack = crate::choice_stack::fit(
@@ -11734,6 +11997,7 @@ fn measure_choice(
         size,
         measured,
         crowded,
+        beside: false,
     }
 }
 
@@ -11796,11 +12060,15 @@ fn choice_overlay(
     text_scale: f64,
     index: usize,
 ) -> Option<crate::visual_query::TextOverlay> {
-    let StoryScreen::Choice { options, .. } = screen else {
+    let StoryScreen::Choice {
+        options, question, ..
+    } = screen
+    else {
         return None;
     };
     let option = options.get(index)?;
-    let geometry = choice_geometry(options, fonts, theme, layout, text_scale);
+    let question = question.as_deref();
+    let geometry = choice_geometry(options, question, fonts, theme, layout, text_scale);
     let label = choice_label(&option.text, index, &geometry, fonts, theme, layout);
     let (ascent, descent) = fonts.for_role(label.role).line_metrics(label.size)?;
     let mut end = 0;
@@ -11863,6 +12131,7 @@ fn choice_overlay(
 #[allow(clippy::too_many_arguments)]
 fn draw_choice(
     options: &[ChoiceView],
+    question: Option<&Question>,
     hidden: &[usize],
     selected: Option<usize>,
     fonts: &FontRoles,
@@ -11875,7 +12144,20 @@ fn draw_choice(
     text_scale: f64,
 ) {
     draw_rectangle(0.0, 0.0, sw, sh, Color::from_rgba(4, 6, 12, 170));
-    let geometry = choice_geometry(options, fonts, theme, layout, text_scale);
+    let geometry = choice_geometry(options, question, fonts, theme, layout, text_scale);
+    // Over the dimmed stage, as bright as when it was read.
+    if let Some(question) = question.filter(|_| geometry.beside) {
+        draw_dialogue(
+            &question.dialogue,
+            fonts,
+            theme,
+            layout,
+            bundle,
+            textures,
+            true,
+            text_scale,
+        );
+    }
     for (index, option) in options.iter().enumerate() {
         let rect = geometry.rects[index];
         let dim = choice_opacity(hidden, index);
@@ -15062,15 +15344,40 @@ fn quick_button_enabled(theme: &Theme, context: QuickContext) -> Vec<bool> {
         .collect()
 }
 
+/// Whether the quick menu is the row of buttons, and has any.
+fn quick_bar_in_row(theme: &Theme) -> bool {
+    theme.quick_bar.enabled
+        && theme.quick_bar.mode == QuickMode::Inline
+        && !quick_buttons(theme).is_empty()
+}
+
+/// Whether the choice on show has the line it answers beside it.
+fn question_shown(
+    screen: &StoryScreen,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+    text_scale: f64,
+) -> bool {
+    matches!(screen, StoryScreen::Choice { options, question: Some(question), .. }
+        if choice_geometry(options, Some(question), fonts, theme, layout, text_scale).beside)
+}
+
 /// Whether the active quick-bar mode draws anything for this screen.
-fn quick_bar_shown(theme: &Theme, screen: &StoryScreen, hotspots_active: bool) -> bool {
+/// `question`: the choice on show keeps the dialogue box ([`question_shown`]).
+fn quick_bar_shown(
+    theme: &Theme,
+    screen: &StoryScreen,
+    hotspots_active: bool,
+    question: bool,
+) -> bool {
     if !theme.quick_bar.enabled || quick_buttons(theme).is_empty() {
         return false;
     }
     let line_ok =
         hotspots_active || matches!(screen, StoryScreen::Line(Dialogue { caption: false, .. }));
     match theme.quick_bar.mode {
-        QuickMode::Inline => line_ok,
+        QuickMode::Inline => line_ok || question,
         QuickMode::Drawer => {
             line_ok || matches!(screen, StoryScreen::Choice { .. } | StoryScreen::End { .. })
         }
@@ -15117,7 +15424,8 @@ fn drawer_input(
         consumed,
         intent: Intent::None,
     };
-    if theme.quick_bar.mode != QuickMode::Drawer || !quick_bar_shown(theme, screen, hotspots_active)
+    if theme.quick_bar.mode != QuickMode::Drawer
+        || !quick_bar_shown(theme, screen, hotspots_active, false)
     {
         return none(false);
     }
@@ -15240,7 +15548,7 @@ fn draw_quick_menu(
         let hovered_now = mouse_position_opt()
             .map(|(x, y)| point_in_rect(x, y, rect))
             .unwrap_or(false);
-        let state = if is_enabled && (button_is_pressed(index) || active) {
+        let state = if is_enabled && (pressed_in(BTN_QUICK, index) || active) {
             ButtonState::Pressed
         } else if is_enabled && hovered_now {
             ButtonState::Hover
@@ -15520,7 +15828,8 @@ fn draw_ingame_quick_bar(
     sw: f32,
     sh: f32,
 ) {
-    if !quick_bar_shown(theme, screen, hotspots_active) {
+    let question = question_shown(screen, fonts, theme, layout, settings.text_scale as f64);
+    if !quick_bar_shown(theme, screen, hotspots_active, question) {
         return;
     }
     match theme.quick_bar.mode {
@@ -15820,7 +16129,13 @@ fn hover_target(
                     }
                 }
             }
-            QuickMode::Inline if matches!(ui.story_screen, StoryScreen::Line(_)) => {
+            // `quick_shown`: a line, or a choice with its question.
+            QuickMode::Inline
+                if matches!(
+                    ui.story_screen,
+                    StoryScreen::Line(_) | StoryScreen::Choice { .. }
+                ) =>
+            {
                 let rects = quick_menu_rects(fonts, theme, layout);
                 if let Some(index) = hovered_enabled(&rects, quick_enabled) {
                     return Some((SOUND_QUICK, index));
@@ -15830,8 +16145,14 @@ fn hover_target(
         }
     }
     match &ui.story_screen {
-        StoryScreen::Choice { options, focus, .. } => {
-            let geometry = choice_geometry(options, fonts, theme, layout, text_scale);
+        StoryScreen::Choice {
+            options,
+            focus,
+            question,
+            ..
+        } => {
+            let question = question.as_deref();
+            let geometry = choice_geometry(options, question, fonts, theme, layout, text_scale);
             hovered(&geometry.rects)
                 .filter(|index| focus.selected() == Some(*index))
                 .map(|index| (SOUND_CHOICES, index))
@@ -16205,6 +16526,8 @@ const BTN_PAGES: u8 = 3;
 const BTN_DRAWER_HANDLE: u8 = 4;
 const BTN_DRAWER_ITEMS: u8 = 5;
 const BTN_SIDE_TAB: u8 = 6;
+/// The quick menu's row: not `BTN_MAIN`, the answers of a choice beside it are.
+const BTN_QUICK: u8 = 7;
 const PAGE_HIT_PREV: usize = 0;
 const PAGE_HIT_NEXT: usize = 1;
 const PAGE_HIT_TAB_BASE: usize = 2;
@@ -18220,6 +18543,38 @@ mod tests {
     /// #chg7frkn: the editing frame lays out every answer with the game's own
     /// geometry; without the flag a still is what the player sees.
     #[test]
+    fn a_still_at_a_choice_knows_the_line_it_answers() {
+        let project: vn_core::Project = serde_json::from_value(serde_json::json!({
+            "meta": {"format_version": 8, "title": "P", "start_scene": "s"},
+            "characters": {},
+            "scenes": {"s": {"id": "s", "title": "S", "graph_pos": {"x": 0.0, "y": 0.0},
+                "steps": [
+                    {"type": "choice", "id": "first", "options": [{"label": "A", "then": "continue"}]},
+                    {"type": "line", "id": "q", "text": "Where to?"},
+                    {"type": "choice", "id": "second", "options": [{"label": "B", "then": "continue"}]},
+                    {"type": "line", "id": "end", "text": "And now?"}],
+                "exit": {"type": "choice", "options": [
+                    {"text": "Again", "target": "s"}, {"text": "Stop", "target": "s"}]}}}
+        }))
+        .unwrap();
+        let scene = project.scene("s").unwrap();
+        let asked = |index: usize| {
+            let transitions = vn_core::theme::Transitions::default();
+            let view = StillView::default();
+            let (story, _) = settled_story_at(&project, scene, index, view, &transitions).unwrap();
+            let shown = crate::stage::ShownChoice {
+                options: vec![0],
+                hidden: vec![],
+                exit: index >= scene.steps.len(),
+            };
+            asked_line(&story, &shown).map(|line| line.key.id)
+        };
+        assert_eq!(asked(0), None, "nothing is said before it");
+        assert_eq!(asked(2).as_deref(), Some("q"));
+        assert_eq!(asked(4).as_deref(), Some("end"), "the scene's own choice");
+    }
+
+    #[test]
     fn a_hidden_answer_keeps_its_place_only_on_the_editing_frame() {
         let choice = |id: &str| {
             serde_json::json!({"type": "choice", "id": id, "options": [
@@ -18923,6 +19278,7 @@ mod tests {
                 typed_since_sound: 0,
                 last_sound_at: 0.0,
                 was_seen: false,
+                waits: true,
             }
         };
         let normal_max = Settings {

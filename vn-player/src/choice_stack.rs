@@ -22,6 +22,8 @@ const EDGE: f64 = 24.0;
 /// Words this much taller than their button still count as inside it, in theme
 /// pixels: two rows of 26 on 58 take 58.5.
 const SLACK: f64 = 1.0;
+/// Room between the answers and a dialogue box that stays, in theme pixels.
+const BESIDE: f64 = 16.0;
 /// Rounding must not count as leaving the screen.
 const EPSILON: f32 = 0.01;
 
@@ -80,6 +82,67 @@ pub fn fit(
         }
         size = smaller(size, theme_size);
     }
+}
+
+/// The stack beside a dialogue box that stays on screen while the player picks
+/// (`choices.keep_last_line`): in the largest free room above, below or between
+/// `kept` (the box, a name plate that stands out of it, the quick menu), with
+/// `position` counted within that room. The gaps shrink and the room around the
+/// words, never the letters: their size may be the player's own setting. `None`:
+/// the answers don't fit, the box goes and [`fit`] has the whole screen.
+pub fn fit_beside(
+    choices: &Choices,
+    layout: &UiLayout,
+    text_scale: f64,
+    count: usize,
+    kept: &[Area],
+    mut rows: impl FnMut(f64, f32) -> Vec<usize>,
+) -> Option<ChoiceStack> {
+    let size = choices.button.text.size * text_scale.clamp(1.0, 1.5);
+    let room = UiLayout {
+        area: room_beside(layout, kept)?,
+        ..*layout
+    };
+    if count == 0 {
+        return None;
+    }
+    let columns = Columns::new(choices, &room, count);
+    let rows = rows(size, columns.w);
+    let words: Vec<f32> = (0..count)
+        .map(|index| {
+            let rows = rows.get(index).copied().unwrap_or(1);
+            rows_height(rows, size as f32 * layout.font_scale)
+        })
+        .collect();
+    let (heights, gap) = columns.heights(choices, &room, &words, 0.0, false)?;
+    Some(ChoiceStack {
+        rects: columns.place(choices, &room, &heights, gap, 0.0),
+        size,
+    })
+}
+
+/// The tallest strip of the screen clear of `kept` and of the screen's edge.
+/// `None` when nothing is left.
+pub fn room_beside(layout: &UiLayout, kept: &[Area]) -> Option<Area> {
+    let area = layout.area;
+    let (edge, beside) = (layout.h(EDGE), layout.h(BESIDE));
+    let mut taken: Vec<(f32, f32)> = kept
+        .iter()
+        .map(|rect| (rect.y - beside, rect.y + rect.h + beside))
+        .collect();
+    taken.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let bottom = area.y + area.h - edge;
+    taken.push((bottom, bottom));
+    let mut from = area.y + edge;
+    let mut best: Option<(f32, f32)> = None;
+    for (top, end) in taken {
+        let h = top.min(bottom) - from;
+        if h > best.map_or(0.0, |(_, h)| h) {
+            best = Some((from, h));
+        }
+        from = from.max(end);
+    }
+    best.map(|(y, h)| Area { y, h, ..area })
 }
 
 /// Whether the letters had to become smaller than the theme's: the author has
@@ -548,5 +611,173 @@ mod tests {
             |_, _| Vec::new(),
         );
         assert!(stack.rects.is_empty());
+    }
+
+    /// The default box: 250 tall, 24 off the bottom.
+    fn low_box(layout: &UiLayout) -> Area {
+        Area {
+            x: layout.area.x + layout.w(24.0),
+            y: layout.area.y + layout.area.h - layout.h(274.0),
+            w: layout.area.w - layout.w(48.0),
+            h: layout.h(250.0),
+        }
+    }
+
+    fn off_the_box(stack: &ChoiceStack, layout: &UiLayout, kept: Area) {
+        clear_of_the_edges(stack, layout);
+        let beside = layout.h(16.0) - 0.02;
+        for rect in &stack.rects {
+            let above = rect.y + rect.h <= kept.y - beside;
+            assert!(above || rect.y >= kept.y + kept.h + beside, "{rect:?}");
+        }
+    }
+
+    /// The answers of a new project: buttons of 66.
+    fn new_project() -> Choices {
+        Choices {
+            height: 66.0,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn beside_a_box_answers_stand_in_the_middle_of_the_free_room() {
+        for scaling in [Scaling::Native, Scaling::Fit, Scaling::Stretch] {
+            let mut theme = Theme::default();
+            theme.screen.scaling = scaling;
+            for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (1600.0, 1200.0)] {
+                let layout = UiLayout::new(&theme, w, h);
+                let low = low_box(&layout);
+                let high = Area {
+                    y: layout.area.y + layout.h(24.0),
+                    ..low
+                };
+                for kept in [low, high] {
+                    for count in 1..=5 {
+                        let stack =
+                            fit_beside(&theme.choices, &layout, 1.0, count, &[kept], |_, _| {
+                                vec![1; count]
+                            })
+                            .unwrap();
+                        off_the_box(&stack, &layout, kept);
+                        let last = stack.rects[count - 1];
+                        let middle = (stack.rects[0].y + last.y + last.h) / 2.0;
+                        let (from, to) = if kept == low {
+                            (layout.area.y + layout.h(24.0), kept.y - layout.h(16.0))
+                        } else {
+                            let end = layout.area.y + layout.area.h - layout.h(24.0);
+                            (kept.y + kept.h + layout.h(16.0), end)
+                        };
+                        assert!((middle - (from + to) / 2.0).abs() < 0.02);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn beside_a_box_the_gaps_shrink_and_the_room_around_words_but_no_letters() {
+        let layout = window(1280.0, 720.0);
+        let kept = low_box(&layout);
+        let at = |choices: &Choices, scale: f64, rows: usize, count: usize| {
+            let stack = fit_beside(choices, &layout, scale, count, &[kept], |_, _| {
+                vec![rows; count]
+            });
+            if let Some(stack) = &stack {
+                off_the_box(stack, &layout, kept);
+                assert_eq!(stack.size, 26.0 * scale, "the letters stay");
+            }
+            stack.is_some()
+        };
+        // What the plan promises (#6urume4n): how many answers fit, one more
+        // does not.
+        for (choices, scale, rows, fits) in [
+            (Choices::default(), 1.0, 2, 6),
+            (new_project(), 1.0, 2, 5),
+            (new_project(), 1.0, 3, 3),
+            (new_project(), 1.5, 1, 7),
+            (new_project(), 1.5, 2, 3),
+        ] {
+            assert!(
+                at(&choices, scale, rows, fits),
+                "{fits} of {rows} at {scale}"
+            );
+            assert!(
+                !at(&choices, scale, rows, fits + 1),
+                "{} of {rows} at {scale}",
+                fits + 1
+            );
+        }
+        assert!(at(&new_project(), 1.0, 1, 6), "six short answers");
+    }
+
+    #[test]
+    fn a_small_window_still_has_room_beside_the_box() {
+        let layout = window(800.0, 600.0);
+        let kept = low_box(&layout);
+        for (scale, fits) in [(1.0, 6), (1.5, 5)] {
+            for count in [fits, 6] {
+                let stack = fit_beside(&new_project(), &layout, scale, count, &[kept], |_, _| {
+                    vec![1; count]
+                });
+                assert_eq!(stack.is_some(), count <= fits, "{count} at {scale}");
+                if let Some(stack) = stack {
+                    off_the_box(&stack, &layout, kept);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_authors_place_counts_within_the_free_room_and_a_row_works_too() {
+        let layout = window(1280.0, 720.0);
+        let kept = low_box(&layout);
+        for direction in [LayoutDirection::Vertical, LayoutDirection::Horizontal] {
+            let at = |y: f64| {
+                let choices = Choices {
+                    layout: direction,
+                    position: vn_core::theme::Point { x: 0.5, y },
+                    ..Default::default()
+                };
+                let stack =
+                    fit_beside(&choices, &layout, 1.0, 3, &[kept], |_, _| vec![1, 2, 1]).unwrap();
+                off_the_box(&stack, &layout, kept);
+                stack.rects[0].y
+            };
+            assert!((at(0.0) - 24.0).abs() < 0.01, "at the top of the room");
+            assert!(at(0.0) < at(0.5) && at(0.5) < at(1.0));
+        }
+    }
+
+    #[test]
+    fn a_box_over_the_whole_screen_leaves_no_room() {
+        let layout = window(1280.0, 720.0);
+        for kept in [
+            layout.area,
+            Area {
+                y: 30.0,
+                h: 660.0,
+                ..layout.area
+            },
+        ] {
+            assert!(
+                fit_beside(&Choices::default(), &layout, 1.0, 2, &[kept], |_, _| vec![
+                    1;
+                    2
+                ])
+                .is_none()
+            );
+        }
+        // A box in the middle: the larger side takes the answers.
+        let middle = Area {
+            y: 300.0,
+            h: 150.0,
+            ..layout.area
+        };
+        let stack = fit_beside(&Choices::default(), &layout, 1.0, 2, &[middle], |_, _| {
+            vec![1; 2]
+        })
+        .unwrap();
+        assert!(stack.rects[1].y + 58.0 <= 284.0);
     }
 }

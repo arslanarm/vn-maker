@@ -75,6 +75,7 @@ pub fn target_infos(templates: &Path) -> Vec<TargetInfo> {
                 0,
                 0,
                 0,
+                0,
                 1,
                 1,
                 0,
@@ -226,7 +227,7 @@ mod tests {
             std::fs::create_dir_all(root.join(target)).unwrap();
             std::fs::write(
                 root.join(target).join("template.json"),
-                br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"text_colors_version":1,"save_back_button_version":1,"menu_line_color_version":1,"choice_hint_version":1,"quick_word_margin_version":1,"letter_fallback_version":1,"player_version":"test"}"#,
+                br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"text_colors_version":1,"save_back_button_version":1,"menu_line_color_version":1,"choice_hint_version":1,"quick_word_margin_version":1,"choice_last_line_version":1,"letter_fallback_version":1,"player_version":"test"}"#,
             )
             .unwrap();
         }

@@ -37,7 +37,7 @@ const TEXT = {
   },
 } as const;
 
-const ALL = "player_fonts,placement,caption_styling,hotspot_styling,credits_styling,drawn_details,credits_autoscroll,title_divider,control_sounds,quick_tooltip_strings,asset_credits_screen,empty_slot_align,text_colors,save_back_button,menu_line_color,choice_hint,quick_word_margin";
+const ALL = "player_fonts,placement,caption_styling,hotspot_styling,credits_styling,drawn_details,credits_autoscroll,title_divider,control_sounds,quick_tooltip_strings,asset_credits_screen,empty_slot_align,text_colors,save_back_button,menu_line_color,choice_hint,quick_word_margin,choice_last_line";
 
 async function open(page: Page, locale: "en" | "ru", gates: string) {
   await page.setViewportSize({ width: 1280, height: 800 });

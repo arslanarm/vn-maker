@@ -327,6 +327,11 @@ over the button instead.
 | Make a new scene for it | Click the tag, then **New scene** (Новая сцена). The scene gets the answer's words as its title (with **(2)** if that title is taken) and appears on the Map next to this one; **Open it** (Открыть) goes there. |
 | Show it only sometimes | **Condition** (Условие) in the panel opens the answer's condition. |
 
+When the game keeps the line on screen during a choice (**Show the line while
+choosing**, Показывать реплику во время выбора), the stage shows it too. Its words
+are typed on their own moment: point at the box to read **Line from moment 3. Click
+to go to it.** (Реплика из момента 3. Нажмите, чтобы перейти к ней.), and click.
+
 The tags beside the answers belong to the editor: players never see them. A
 small **if** (если) on a tag means the answer has a condition. When the answers
 stand side by side, each tag is under its own answer; a scene name that does not
