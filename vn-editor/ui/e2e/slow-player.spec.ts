@@ -271,3 +271,43 @@ test("an answer goes on being typed while another player takes the stage", async
     return state.snapshot.project.scenes[state.sceneId].steps.find((step: any) => step.id === "ask").options[0].label;
   })).toBe("Stay here!");
 });
+
+// The press that begins a drag counts between two players as well.
+test("a character is dragged and nudged from the moment another player takes the stage", async ({ page }) => {
+  await makeDeafOnCall(page);
+  const arrive = await secondPlayerHeld(page);
+  const stage = page.getByTestId("story-stage");
+  await expect(stage).toHaveAttribute("data-pictures", "ready");
+  const box = (await page.locator('[data-stage-item="game.sprite.anna"]').boundingBox())!;
+  const at = { x: box.x + box.width / 2, y: box.y + box.height * 0.3 };
+  const placed = () => page.evaluate(() => {
+    const state = (window as unknown as Win).__VN_EDITOR_STORE__.getState();
+    return state.snapshot.project.scenes[state.sceneId].steps.find((step: any) => step.id === "enter").position.x as number;
+  });
+  await page.evaluate(() => { (window as any).__deaf = true; });
+  arrive();
+  await expect(stage).toHaveAttribute("data-stage-mode", "pending");
+  await page.keyboard.down("Alt");
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x - 30, at.y);
+  await page.mouse.move(at.x - 60, at.y);
+  await page.mouse.up();
+  await page.keyboard.up("Alt");
+  const width = (await stage.boundingBox())!.width;
+  await expect.poll(async () => Math.abs((await placed()) - (0.5 - 60 / width))).toBeLessThan(0.002);
+  const dragged = await placed();
+  await expect(stage).toHaveAttribute("data-stage-mode", "pending");
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(placed).toBeGreaterThan(dragged);
+
+  // The player that came shows it there.
+  await page.evaluate(() => { (window as any).__deaf = false; });
+  await expect(stage).toHaveAttribute("data-stage-mode", "live");
+  const x = await placed();
+  await expect.poll(async () => {
+    const sprite = (await page.frameLocator('[data-testid="preview-frame"]').locator('[data-sprite="anna"]').boundingBox())!;
+    const area = (await stage.boundingBox())!;
+    return Math.abs(sprite.x + sprite.width / 2 - area.x - x * area.width);
+  }).toBeLessThan(1.5);
+});

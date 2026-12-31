@@ -468,7 +468,9 @@ export function StoryStage({
       };
     }
     useStage.setState({ characters });
-  }, [hits, stateAt]);
+    // `frameUrl`: a player going away takes the places with it, and they are
+    // still true while the next one has not reported its own.
+  }, [hits, stateAt, frameUrl]);
 
   // A change of the whole game made from a scene always says so.
   const lastTheme = useRef({ theme: snapshot?.theme, revision: historyRevision });
@@ -543,7 +545,9 @@ export function StoryStage({
     event.preventDefault();
     overlay.current?.focus({ preventScroll: true });
     const point = pointOf(event);
-    if (!point || mode !== "live" || paused) return;
+    // Between two players a drag may begin too: the one that comes is told where
+    // the thing is, as in the middle of a drag (#2fyyf28c).
+    if (!point || mode === "still" || paused) return;
     const corner = (event.target as HTMLElement).dataset.corner as Corner | undefined;
     // A thing just let go lies where it was left, whatever its last frame says.
     const left = draftRef.current;
@@ -823,7 +827,7 @@ export function StoryStage({
       return;
     }
     const target = selected && storyTarget(selected);
-    if (!event.key.startsWith("Arrow") || !target || !layout || mode !== "live") return;
+    if (!event.key.startsWith("Arrow") || !target || !layout || mode === "still") return;
     if (target.kind !== "sprite" && target.kind !== "insert") return;
     event.preventDefault();
     event.stopPropagation();

@@ -71,9 +71,15 @@ test("a burst of edits asks for each card once on a slow machine too", async ({ 
   await expect(page.locator('.v2-screen-thumb[data-still="1"]')).toHaveCount(10);
   const cards = await page.locator(".v2-screen-thumb img").evaluateAll((images) => images.map((image) => image.getAttribute("src")));
   const before = (await log(page)).length;
+  const player = page.locator('iframe[title="player-preview"]');
+  const old = (await player.getAttribute("src"))!;
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
   for (let i = 0; i < 8; i += 1) await setTitleColour(page, `#10203${i}`);
+  // The page of the last edit loads, takes the stage, and only then draws the cards.
+  await expect(player).not.toHaveAttribute("src", old, { timeout: 30_000 });
+  await expect(page.locator('iframe[title="player-preview-next"]')).toHaveCount(0);
+  await expect.poll(async () => (await log(page)).slice(before).some((entry) => entry.title === "#102037")).toBe(true);
   // Every card ends with a new picture, and each was drawn once, with the last edit.
   // They are drawn one after another, so each is waited for by itself.
   const pictures = page.locator(".v2-screen-thumb img");
