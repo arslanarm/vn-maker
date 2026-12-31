@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { saveAndWait } from "./preview";
 
 test("assets: import, use in a character, and refuse deleting a referenced file", async ({ page }) => {

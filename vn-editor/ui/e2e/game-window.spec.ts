@@ -1,6 +1,6 @@
 // #rsgdsygx: "Game window" at the end of the cards in Screens shows the game
 // in a 1280×720 or a 1920×1080 window. It is only a way of looking.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { editInPreview } from "./preview";
 
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };

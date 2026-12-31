@@ -1,7 +1,7 @@
 // #t7xs49sz: a theme whose sizes are in screen pixels is laid out in the
 // game's own window and shown scaled down as one picture; `stretch` and `fit`
 // keep a player window of the preview's size.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { editInPreview } from "./preview";
 
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };

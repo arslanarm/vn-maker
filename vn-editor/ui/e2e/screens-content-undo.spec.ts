@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // #n4dmst45: typing in a Screens Content entry right after Undo of a delete,
 // before the page draws the undone list, changes the entry the artist sees.

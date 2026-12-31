@@ -180,6 +180,76 @@ function recoveryKey(path: string): string {
   return `${RECOVERY_PREFIX}${path}`;
 }
 
+/** Copies set aside, the newest first. */
+function asideNumbers(path: string): number[] {
+  const prefix = asideKey(path, "");
+  const keys = typeof localStorage !== "undefined" ? Object.keys(localStorage) : [...recoveryMemory.keys()];
+  return keys.filter((key) => key.startsWith(prefix)).map((key) => Number(key.slice(prefix.length))).sort((a, b) => b - a);
+}
+
+function asideKey(path: string, aside: number | string): string {
+  return `${RECOVERY_PREFIX}aside:${path}:${aside}`;
+}
+
+function earlierCopy(path: string, asides: number[]): { earlier_ms?: number } {
+  const earlier = asides.length ? readCopy(asideKey(path, asides[0])) : null;
+  return earlier ? { earlier_ms: earlier.recovery.saved_at_ms } : {};
+}
+
+function readCopy(key: string): RecoveryReadResult | null {
+  const raw = storageGet(key);
+  if (raw === null) return null;
+  if (new TextEncoder().encode(raw).length > MAX_RECOVERY_BYTES) {
+    storageRemove(key);
+    return null;
+  }
+  let parsed: (RecoverySnapshot & { live_instance?: boolean }) | null = null;
+  try {
+    parsed = JSON.parse(raw) as RecoverySnapshot & { live_instance?: boolean };
+  } catch {
+    storageRemove(key);
+    return null;
+  }
+  if (
+    !parsed ||
+    parsed.recovery_version !== 1 ||
+    parsed.project_path !== lastPath ||
+    typeof parsed.project_title !== "string" ||
+    typeof parsed.saved_at_ms !== "number" ||
+    !validHash(parsed.base_hash) ||
+    !validInstanceId(parsed.editor_instance_id) ||
+    !parsed.snapshot ||
+    typeof parsed.snapshot.project !== "object" ||
+    parsed.snapshot.project === null ||
+    parsed.project_title !== parsed.snapshot.project.meta.title
+  ) {
+    storageRemove(key);
+    return null;
+  }
+  const pid = typeof parsed.pid === "number" ? parsed.pid : null;
+  const sameInstance = parsed.editor_instance_id === editorInstanceId;
+  const otherAlive = !sameInstance && parsed.live_instance === true;
+  const result: RecoveryReadResult = {
+    recovery: {
+      recovery_version: parsed.recovery_version,
+      project_path: parsed.project_path,
+      project_title: parsed.project_title,
+      saved_at_ms: parsed.saved_at_ms,
+      base_hash: parsed.base_hash,
+      editor_instance_id: parsed.editor_instance_id,
+      pid,
+      snapshot: parsed.snapshot,
+    },
+    disk_changed: parsed.base_hash !== diskHash,
+    other_instance_alive: otherAlive,
+    own: sameInstance || (afterRestart && !otherAlive),
+    ...(otherAlive
+      ? { other_instance_id: parsed.editor_instance_id, other_pid: pid }
+      : {}),
+  };
+  return result;
+}
+
 function diskOverrideKey(path: string): string {
   return `${DISK_OVERRIDE_PREFIX}${path}`;
 }
@@ -791,58 +861,12 @@ export const mockApi: EditorApi = {
   },
   async recoveryRead() {
     if (!lastPath || !snapshot) return null;
-    const key = recoveryKey(lastPath);
-    const raw = storageGet(key);
-    if (raw === null) return null;
-    if (new TextEncoder().encode(raw).length > MAX_RECOVERY_BYTES) {
-      storageRemove(key);
-      return null;
-    }
-    let parsed: (RecoverySnapshot & { live_instance?: boolean }) | null = null;
-    try {
-      parsed = JSON.parse(raw) as RecoverySnapshot & { live_instance?: boolean };
-    } catch {
-      storageRemove(key);
-      return null;
-    }
-    if (
-      !parsed ||
-      parsed.recovery_version !== 1 ||
-      parsed.project_path !== lastPath ||
-      typeof parsed.project_title !== "string" ||
-      typeof parsed.saved_at_ms !== "number" ||
-      !validHash(parsed.base_hash) ||
-      !validInstanceId(parsed.editor_instance_id) ||
-      !parsed.snapshot ||
-      typeof parsed.snapshot.project !== "object" ||
-      parsed.snapshot.project === null ||
-      parsed.project_title !== parsed.snapshot.project.meta.title
-    ) {
-      storageRemove(key);
-      return null;
-    }
-    const pid = typeof parsed.pid === "number" ? parsed.pid : null;
-    const sameInstance = parsed.editor_instance_id === editorInstanceId;
-    const otherAlive = !sameInstance && parsed.live_instance === true;
-    const result: RecoveryReadResult = {
-      recovery: {
-        recovery_version: parsed.recovery_version,
-        project_path: parsed.project_path,
-        project_title: parsed.project_title,
-        saved_at_ms: parsed.saved_at_ms,
-        base_hash: parsed.base_hash,
-        editor_instance_id: parsed.editor_instance_id,
-        pid,
-        snapshot: parsed.snapshot,
-      },
-      disk_changed: parsed.base_hash !== diskHash,
-      other_instance_alive: otherAlive,
-      own: sameInstance || (afterRestart && !otherAlive),
-      ...(otherAlive
-        ? { other_instance_id: parsed.editor_instance_id, other_pid: pid }
-        : {}),
-    };
-    return result;
+    const asides = asideNumbers(lastPath);
+    const fresh = readCopy(recoveryKey(lastPath));
+    if (fresh) return { ...fresh, ...earlierCopy(lastPath, asides) };
+    const [aside, ...older] = asides;
+    const kept = aside === undefined ? null : readCopy(asideKey(lastPath, aside));
+    return kept && { ...kept, own: false, aside, ...earlierCopy(lastPath, older) };
   },
   async recoveryWrite(req: RecoverySlices) {
     if (!lastPath || !snapshot) failApp("project.open_first", "Open or create a project first.", { target: noneTarget() });
@@ -896,6 +920,22 @@ export const mockApi: EditorApi = {
     const of = path ?? lastPath;
     if (!of) return;
     storageRemove(recoveryKey(of));
+  },
+  async recoverySetAside() {
+    if (!lastPath) return;
+    const text = storageGet(recoveryKey(lastPath));
+    if (text === null) return;
+    if (mockRecoveryWriteFailure !== null) failApp("recovery.write_failed", mockRecoveryWriteFailure, { target: noneTarget() });
+    let number = (JSON.parse(text) as RecoverySnapshot).saved_at_ms;
+    while (storageGet(asideKey(lastPath, number)) !== null) number += 1;
+    storageSet(asideKey(lastPath, number), text);
+    storageRemove(recoveryKey(lastPath));
+  },
+  async recoveryDropAside(aside) {
+    if (lastPath) storageRemove(asideKey(lastPath, aside));
+  },
+  async editorClose() {
+    document.documentElement.dataset.mockWindow = "closed";
   },
   async projectClose() {
     if (lastPath !== null && snapshot) otherProjects.set(lastPath, snapshot);

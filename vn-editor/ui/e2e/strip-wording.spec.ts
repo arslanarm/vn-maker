@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { en, ru } from "../src/i18n";
 
 // #bv6e5jhp: the strip's footer says the scene's real end (P2-1), every step

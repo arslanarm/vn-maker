@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { saveAndWait } from "./preview";
 import { addAnswerCondition, addStep, answerConditionEditor, answerConditionField, panel, selectStepByText } from "./v2";
 import { reopenDemo } from "./reopen";

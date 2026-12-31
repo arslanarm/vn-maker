@@ -1,6 +1,6 @@
 // #43fneev6: «Сдвиг» / "Shift" is whole pixels. A drag writes integers; an old
 // fractional shift is only shown rounded and stays as saved until edited.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { editInPreview } from "./preview";
 
 type Lang = "en" | "ru";

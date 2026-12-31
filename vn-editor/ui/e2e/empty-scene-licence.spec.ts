@@ -1,6 +1,6 @@
 // Problems and Export warn about an empty scene and about used files with no
 // licence; neither blocks the export (#34vvptaa).
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const L = {
   en: {

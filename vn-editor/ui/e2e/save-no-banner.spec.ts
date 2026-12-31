@@ -2,7 +2,7 @@
 // "Saved"); information notices close by themselves, hold while the pointer is
 // over one of their buttons or the focus is inside, and let clicks through.
 // Errors stay until they are closed.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { editInPreview, saveAndWait } from "./preview";
 
 type Lang = "en" | "ru";

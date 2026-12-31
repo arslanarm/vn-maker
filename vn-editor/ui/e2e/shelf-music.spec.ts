@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // Music on the Sound shelf (#vc6auts6): a long file is offered as music and
 // repeats, and the tile's menu adds it the other way.

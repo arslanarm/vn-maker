@@ -1,7 +1,7 @@
 // #bv6e5jhp + #chg7frkn: a choice whose condition hides every answer still
 // takes the stage (each answer dimmed with its "hidden" mark), so the ghost
 // dialogue box must not appear over it: as a step and as the scene's end.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type Lang = "en" | "ru";
 type Home = "step" | "exit";

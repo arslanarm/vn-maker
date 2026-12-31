@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 // QA first run v2 (#rsu2fsbn): the editor's language and the new project's folder.
 

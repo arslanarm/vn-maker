@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // The «Step preview» row lies on top of the strip; the cards stay under it
 // also after one of them was pressed (#uiv5zrc5).

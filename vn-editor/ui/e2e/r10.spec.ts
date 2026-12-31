@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 test("Welcome rows are wide and Help does not overlap the title at 1440 and 1280", async ({ page }) => {
   for (const [w, h] of [[1440, 900], [1280, 720]] as const) {

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { selectStepByText, typeLineOnStage } from "./v2";
 
 async function openDemo(page: Page) {

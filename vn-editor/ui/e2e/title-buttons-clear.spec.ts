@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { editInPreview } from "./preview";
 
 // #d6kzudmv: the title's buttons never cover its heading. The mock follows the

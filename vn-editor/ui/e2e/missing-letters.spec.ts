@@ -1,7 +1,7 @@
 // Letters the game's fonts lack: named in Problems with a jump to the line,
 // and said again after the export (#zf5y8y9e). The mock's fonts have every
 // letter but pictures such as ☕.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { panel } from "./v2";
 
 const L = {

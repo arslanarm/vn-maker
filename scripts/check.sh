@@ -86,6 +86,13 @@ if missing:
     sys.exit(1)
 PY
 
+    echo "==> Playwright specs take \`test\` from e2e/test.ts"
+    # Only that one fails a test when a part of the editor could not be shown.
+    if grep -nE "from ['\"]@playwright/test" vn-editor/ui/e2e/*.spec.ts; then
+        echo 'import from "./test" instead of "@playwright/test"' >&2
+        exit 1
+    fi
+
     echo "==> editor UI (npm ci + tsc + vitest)"
     (
         cd vn-editor/ui
@@ -93,6 +100,8 @@ PY
         npx tsc --noEmit
         npx vitest run
     )
+    echo "==> Playwright's switch is not in the editor"
+    scripts/check-e2e-switch.sh
 fi
 
 echo "==> all checks passed"

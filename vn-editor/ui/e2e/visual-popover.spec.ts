@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type StoreState = {
   snapshot: { theme: Record<string, any> } | null;

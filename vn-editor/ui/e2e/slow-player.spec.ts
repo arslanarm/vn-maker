@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { STILL_REFRESH_MS } from "../src/visual/stillRules";
 
 // #7sqvr5up: what goes wrong when the preview's player is slow, as on a busy

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { everyStep, panel } from "./v2";
 
 // Fixes found while writing the author guides (#saacb2uc): one word per thing in

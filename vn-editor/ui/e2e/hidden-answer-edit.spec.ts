@@ -2,7 +2,7 @@
 // are fewer than the answers. Typing, Enter and Delete on a button must change
 // the answer drawn on it, never the hidden one. Since #chg7frkn the player draws
 // every answer on the editing frame; this is a template from before that.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type Lang = "en" | "ru";
 type Home = "step" | "exit";

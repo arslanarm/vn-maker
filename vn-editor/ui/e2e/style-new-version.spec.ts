@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { reopenDemo } from "./reopen";
 
 // A game that wears an earlier version of a built-in style (#82baaisc).

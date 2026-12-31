@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { saveAndWait } from "./preview";
 import { everyStep, panel, showMoments } from "./v2";
 

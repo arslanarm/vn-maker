@@ -1,5 +1,5 @@
 /** The confusing spots of the artist walk (#7auctwe3, findings of #9mxrujpa). */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 async function openDemo(page: Page, locale: "en" | "ru" = "en") {
   await page.addInitScript((lang) => localStorage.setItem("vn-editor-locale", lang), locale);

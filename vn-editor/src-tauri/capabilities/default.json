@@ -22,6 +22,8 @@
     "allow-recovery-read",
     "allow-recovery-write",
     "allow-recovery-clear",
+    "allow-recovery-set-aside",
+    "allow-recovery-drop-aside",
     "allow-window-restarted",
     "allow-window-restart",
     "allow-editor-close",

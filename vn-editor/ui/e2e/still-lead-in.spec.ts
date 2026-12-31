@@ -4,7 +4,7 @@
 // own and keeps it. A player without `still_lead_in` gets no `lead_in` and
 // draws a clean stage, as before. A way from the middle (a jump, an answer)
 // carries the stage of that moment, for a version 2 player (#wwv3udgy).
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type LogEntry = { name: string; scene?: string; step?: string; exit?: boolean; lead_in?: string[]; background?: string | null; unchanged: boolean };
 
@@ -179,7 +179,7 @@ for (const locale of ["en", "ru"] as const) {
     await page.getByTestId("carried-remove").click();
     await expect(anna).toHaveCount(0);
     expect(await steps()).toEqual(["hide", "line"]);
-    await expect(page.getByTestId("moment-0")).toContainText("− Анна");
+    await expect(page.locator('.v2-chip[data-kind="hide"]')).toHaveText("− Анна");
     await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().undo());
     await expect(anna).toBeVisible();
     expect(await steps()).toEqual(["line"]);

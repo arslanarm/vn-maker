@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // #cy9e4fyb (QA P2-2): the step cards in the strip stay readable under every
 // built-in style. Their words are the editor's, in its own colours: text

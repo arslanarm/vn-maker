@@ -41,12 +41,21 @@ fn apply_linux_env_defaults() {
     }
 }
 
+/// No browser menu ("Reload" closed the project) and no keys that load the page
+/// again: in every frame of every window, the preview's and the game's too.
+fn not_a_browser<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::<R>::new("not-a-browser")
+        .js_init_script_on_all_frames(include_str!("../../ui/src/notABrowser.js"))
+        .build()
+}
+
 pub fn run() {
     apply_linux_env_defaults();
     page_crash::skip_core_dumps();
     audio_probe::apply_appimage_registry();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(not_a_browser())
         .register_uri_scheme_protocol("vnprev", |_app, request| {
             preview::response_for(&commands::data_dir(), request.uri().path())
         })
@@ -98,6 +107,8 @@ pub fn run() {
             commands::recovery_read,
             commands::recovery_write,
             commands::recovery_clear,
+            commands::recovery_set_aside,
+            commands::recovery_drop_aside,
             page_crash::window_restarted,
             page_crash::window_restart,
             page_crash::editor_close,

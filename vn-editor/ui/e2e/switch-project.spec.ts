@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // From an open project to another one: the menu at the novel's name, the
 // question about unsaved edits, the end of the tutorial (#c5j9v4ns).

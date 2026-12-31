@@ -20,6 +20,7 @@ export default defineConfig({
     command: "npm run build:mock && npm run preview",
     url: `http://127.0.0.1:${port}`,
     reuseExistingServer: false,
+    env: { VN_E2E: "1" },
     // The mock build (incl. wasm) runs inside webServer; allow for a cold CI.
     timeout: 180_000,
   },

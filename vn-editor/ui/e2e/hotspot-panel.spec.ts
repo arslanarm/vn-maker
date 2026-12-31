@@ -1,5 +1,5 @@
 // #uda4n6az: the hotspot panel per §13.2 (designer's 3a–3e and 5), en and ru.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { addStep, panel } from "./v2";
 
 const TEXT = {

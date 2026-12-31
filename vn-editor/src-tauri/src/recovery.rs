@@ -67,6 +67,12 @@ pub struct RecoveryReadResult {
     pub other_instance_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub other_pid: Option<u32>,
+    /// A copy the artist set aside to open the saved version; its number.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aside: Option<u64>,
+    /// When the newest of the older copies set aside was written.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub earlier_ms: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -160,6 +166,37 @@ fn recoveries_dir(data_dir: &Path) -> PathBuf {
 pub fn recovery_path(data_dir: &Path, canonical_project_root: &Path) -> PathBuf {
     let hash = fnv1a64_hex(canonical_project_root.to_string_lossy().as_bytes());
     recoveries_dir(data_dir).join(format!("{hash}.json"))
+}
+
+const PARSE_STACK: usize = 16 * 1024 * 1024;
+const ASIDE: &str = ".aside-";
+
+/// The copies the artist has set aside (#j8aj5np9), the newest first: the
+/// saved version was opened instead of them, with the promise to keep them.
+/// New copies, saving and the startup cleanup leave them alone.
+fn aside_paths(data_dir: &Path, canonical_project_root: &Path) -> Vec<(u64, PathBuf)> {
+    let own = recovery_path(data_dir, canonical_project_root);
+    let Some(stem) = own.file_stem().and_then(|stem| stem.to_str()) else {
+        return Vec::new();
+    };
+    let prefix = format!("{stem}{ASIDE}");
+    let mut found: Vec<(u64, PathBuf)> = std::fs::read_dir(recoveries_dir(data_dir))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let number = name.to_str()?.strip_prefix(&prefix)?;
+            let number = number.strip_suffix(".json")?.parse().ok()?;
+            Some((number, entry.path()))
+        })
+        .collect();
+    found.sort_by_key(|(number, _)| std::cmp::Reverse(*number));
+    found
+}
+
+fn aside_path(data_dir: &Path, canonical_project_root: &Path, number: u64) -> PathBuf {
+    recovery_path(data_dir, canonical_project_root).with_extension(format!("aside-{number}.json"))
 }
 
 fn hash_text(hasher: &mut u64, label: &str, text: &str) {
@@ -429,25 +466,51 @@ pub fn write_recovery(input: RecoveryWriteInput<'_>) -> Result<RecoveryWriteResu
 /// Read and validate a recovery file. Missing, corrupt, oversized, legacy or
 /// foreign copies return None and are cleaned up; this never touches project
 /// files.
-fn load_valid_recovery(path: &Path, canonical_project_root: &Path) -> Option<RecoverySnapshot> {
-    let metadata = std::fs::metadata(path).ok()?;
-    if metadata.len() > MAX_RECOVERY_BYTES as u64 {
-        let _ = std::fs::remove_file(path);
-        return None;
-    }
-    let text = std::fs::read_to_string(path).ok()?;
-    let recovery: RecoverySnapshot = match serde_json::from_str(&text) {
-        Ok(recovery) => recovery,
-        Err(_) => {
+fn load_valid_recovery(
+    path: &Path,
+    canonical_project_root: &Path,
+) -> Option<Box<RecoverySnapshot>> {
+    match parse_recovery(path, canonical_project_root) {
+        Ok(recovery) => Some(recovery),
+        Err(Unreadable::NotThere) => None,
+        Err(Unreadable::Broken) => {
             let _ = std::fs::remove_file(path);
-            return None;
+            None
         }
-    };
-    if validate_recovery(&recovery, canonical_project_root).is_err() {
-        let _ = std::fs::remove_file(path);
-        return None;
     }
-    Some(recovery)
+}
+
+enum Unreadable {
+    NotThere,
+    Broken,
+}
+
+fn parse_recovery(
+    path: &Path,
+    canonical_project_root: &Path,
+) -> Result<Box<RecoverySnapshot>, Unreadable> {
+    let metadata = std::fs::metadata(path).map_err(|_| Unreadable::NotThere)?;
+    if metadata.len() > MAX_RECOVERY_BYTES as u64 {
+        return Err(Unreadable::Broken);
+    }
+    let text = std::fs::read_to_string(path).map_err(|_| Unreadable::NotThere)?;
+    // Reading a project with its theme takes about 2 MB of stack in a debug
+    // build: as much as the thread of a command has.
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(PARSE_STACK)
+            .spawn_scoped(scope, || {
+                let recovery: Box<RecoverySnapshot> =
+                    serde_json::from_str(&text).map_err(|_| Unreadable::Broken)?;
+                validate_recovery(&recovery, canonical_project_root)
+                    .map_err(|_| Unreadable::Broken)?;
+                Ok(recovery)
+            })
+            // Not the copy's fault: it must not be removed as a broken one.
+            .map_err(|_| Unreadable::NotThere)?
+            .join()
+            .unwrap_or(Err(Unreadable::NotThere))
+    })
 }
 
 pub fn read_recovery(
@@ -457,7 +520,25 @@ pub fn read_recovery(
     current_instance_id: &str,
 ) -> Option<RecoveryReadResult> {
     let path = recovery_path(data_dir, canonical_project_root);
-    let recovery = load_valid_recovery(&path, canonical_project_root)?;
+    // One that cannot be read is passed over, never removed.
+    let mut asides = aside_paths(data_dir, canonical_project_root)
+        .into_iter()
+        .filter_map(|(number, path)| {
+            Some((number, parse_recovery(&path, canonical_project_root).ok()?))
+        });
+    let Some(recovery) = load_valid_recovery(&path, canonical_project_root) else {
+        let (number, recovery) = asides.next()?;
+        return Some(RecoveryReadResult {
+            disk_changed: recovery.base_hash != disk_hash,
+            recovery: *recovery,
+            other_instance_alive: false,
+            own: false,
+            other_instance_id: None,
+            other_pid: None,
+            aside: Some(number),
+            earlier_ms: asides.next().map(|(_, earlier)| earlier.saved_at_ms),
+        });
+    };
     let owner = recovery_owner_state(
         current_instance_id,
         &recovery.editor_instance_id,
@@ -471,12 +552,56 @@ pub fn read_recovery(
     };
     Some(RecoveryReadResult {
         disk_changed: recovery.base_hash != disk_hash,
-        recovery,
+        recovery: *recovery,
         other_instance_alive,
         own: owner == RecoveryOwner::Current,
         other_instance_id,
         other_pid,
+        aside: None,
+        earlier_ms: asides.next().map(|(_, earlier)| earlier.saved_at_ms),
     })
+}
+
+/// Keep the copy under a name of its own: the artist opens the saved version,
+/// and new edits must not take the copy's place. One that belongs to another
+/// live editor stays where it is.
+pub fn set_recovery_aside(
+    data_dir: &Path,
+    canonical_project_root: &Path,
+    current_instance_id: &str,
+) -> Result<(), String> {
+    let path = recovery_path(data_dir, canonical_project_root);
+    let Some(recovery) = load_valid_recovery(&path, canonical_project_root) else {
+        return Ok(());
+    };
+    let owner = recovery_owner_state(
+        current_instance_id,
+        &recovery.editor_instance_id,
+        recovery.pid.map(pid_is_alive),
+    );
+    if owner == RecoveryOwner::OtherLive {
+        return Ok(());
+    }
+    let mut number = recovery.saved_at_ms;
+    while aside_path(data_dir, canonical_project_root, number).exists() {
+        number += 1;
+    }
+    std::fs::rename(&path, aside_path(data_dir, canonical_project_root, number))
+        .map_err(|error| format!("cannot set the recovery copy aside: {error}"))
+}
+
+/// Remove a copy that was set aside: declined, or restored and saved.
+pub fn drop_aside(
+    data_dir: &Path,
+    canonical_project_root: &Path,
+    number: u64,
+) -> Result<(), String> {
+    match std::fs::remove_file(aside_path(data_dir, canonical_project_root, number)) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            Err(format!("cannot remove recovery copy: {error}"))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Remove the recovery copy unless it belongs to another live editor instance.
@@ -504,7 +629,8 @@ pub fn clear_recovery(
 }
 
 /// Startup cleanup: remove recovery files older than 30 days or belonging to a
-/// project folder that no longer exists.
+/// project folder that no longer exists. Copies set aside stay: they were
+/// promised to be kept, and the project may be on a drive that is not connected.
 pub fn prune_stale_recoveries(data_dir: &Path, now_ms: u64) {
     let dir = recoveries_dir(data_dir);
     let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -529,7 +655,7 @@ pub fn prune_stale_recoveries(data_dir: &Path, now_ms: u64) {
             }
             continue;
         }
-        if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+        if name.contains(ASIDE) || path.extension().and_then(|ext| ext.to_str()) != Some("json") {
             continue;
         }
         let missing_project = std::fs::read_to_string(&path)
@@ -1151,6 +1277,83 @@ mod tests {
     }
 
     #[test]
+    fn copies_set_aside_stay_until_they_are_dropped() {
+        let work = temp_root("aside");
+        let data_dir = work.join("data");
+        let (root, project, theme, screens) = sample_project(&work);
+        let hash = snapshot_hash(&project, theme.as_ref(), screens.as_ref()).unwrap();
+        let me = "current-instance-5678";
+        let write = |title: &str, owner: &str, pid: Option<u32>, at: u64| {
+            let mut edited = project.clone();
+            edited.meta.title = title.into();
+            write_sample(&data_dir, &root, &edited, None, None, &hash, owner, pid, at);
+        };
+        let read = |disk: &str| read_recovery(&data_dir, &root, disk, me);
+        let title = |found: &RecoveryReadResult| found.recovery.project_title.clone();
+
+        set_recovery_aside(&data_dir, &root, me).unwrap();
+        assert!(
+            read(&hash).is_none(),
+            "nothing to set aside is not an error"
+        );
+
+        write("First", me, None, 100);
+        set_recovery_aside(&data_dir, &root, me).unwrap();
+        let first = read(&hash).unwrap();
+        assert_eq!((title(&first).as_str(), first.aside), ("First", Some(100)));
+        assert!(!first.own, "it is asked about even after a restart");
+        assert_eq!(first.earlier_ms, None);
+
+        // New edits, saving and the cleanup go past it.
+        write("Second", me, None, 200);
+        let fresh = read(&hash).unwrap();
+        assert_eq!((title(&fresh).as_str(), fresh.aside), ("Second", None));
+        assert_eq!(fresh.earlier_ms, Some(100));
+        clear_recovery(&data_dir, &root, me).unwrap();
+        prune_stale_recoveries(&data_dir, now_ms() + STALE_AFTER_MS + 1);
+        let kept = read("fnv1a64:0000000000000000").unwrap();
+        assert_eq!(kept.aside, Some(100));
+        assert!(kept.disk_changed, "the project was saved meanwhile");
+
+        // Several, the newest first; copies of the same moment don't collide.
+        write("Second", me, None, 200);
+        set_recovery_aside(&data_dir, &root, me).unwrap();
+        write("Third", me, None, 200);
+        set_recovery_aside(&data_dir, &root, me).unwrap();
+        let newest = read(&hash).unwrap();
+        assert_eq!(
+            (title(&newest).as_str(), newest.aside),
+            ("Third", Some(201))
+        );
+        assert_eq!(newest.earlier_ms, Some(200));
+        drop_aside(&data_dir, &root, 201).unwrap();
+        drop_aside(&data_dir, &root, 201).unwrap();
+        assert_eq!(read(&hash).unwrap().aside, Some(200));
+
+        // The copy of another live editor is not ours to move.
+        write(
+            "Theirs",
+            "other-instance-1234",
+            Some(std::process::id()),
+            300,
+        );
+        set_recovery_aside(&data_dir, &root, me).unwrap();
+        assert!(read(&hash).unwrap().other_instance_alive);
+        std::fs::remove_file(recovery_path(&data_dir, &root)).unwrap();
+
+        // One that cannot be read is passed over and left alone.
+        let broken = aside_path(&data_dir, &root, 400);
+        std::fs::write(&broken, b"{").unwrap();
+        assert_eq!(read(&hash).unwrap().aside, Some(200));
+        assert!(broken.exists());
+
+        // The project's folder is gone (a drive not connected).
+        std::fs::remove_dir_all(&root).unwrap();
+        prune_stale_recoveries(&data_dir, now_ms() + STALE_AFTER_MS + 1);
+        assert_eq!(aside_paths(&data_dir, &root).len(), 3);
+    }
+
+    #[test]
     fn stale_prune_removes_old_and_missing_project_copies_only() {
         let work = temp_root("prune");
         let data_dir = work.join("data");
@@ -1251,5 +1454,42 @@ mod tests {
             ));
             assert!(!app.details.unwrap_or_default().is_empty());
         }
+    }
+
+    #[test]
+    fn copies_are_read_on_the_small_stack_of_a_command() {
+        let work = temp_root("stack");
+        let data_dir = work.join("data");
+        let (root, project, theme, screens) = sample_project(&work);
+        let hash = snapshot_hash(&project, theme.as_ref(), screens.as_ref()).unwrap();
+        let me = "current-instance-5678";
+        let write = |at: u64| {
+            let (theme, screens) = (theme.as_ref(), screens.as_ref());
+            write_sample(
+                &data_dir, &root, &project, theme, screens, &hash, me, None, at,
+            );
+        };
+        for at in [100, 200] {
+            write(at);
+            set_recovery_aside(&data_dir, &root, me).unwrap();
+        }
+        // Less than the 2 MB a command has: other calls stand below this one.
+        let on_small_stack = |expected: Option<u64>| {
+            std::thread::scope(|scope| {
+                std::thread::Builder::new()
+                    .stack_size(1024 * 1024)
+                    .spawn_scoped(scope, || {
+                        let found = read_recovery(&data_dir, &root, &hash, me).unwrap();
+                        assert_eq!(found.aside, expected);
+                        assert!(found.earlier_ms.is_some());
+                    })
+                    .unwrap()
+                    .join()
+                    .unwrap();
+            });
+        };
+        on_small_stack(Some(200));
+        write(300);
+        on_small_stack(None);
     }
 }

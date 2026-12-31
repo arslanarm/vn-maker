@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // #ywu3cd6a: a setting field or "Reset" used right after Undo, before the
 // panel draws the undone theme, changes the theme as it is now. Before, it was

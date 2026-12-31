@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // Plain errors P6 fixes (#ksretkcr, report `reports/qa-plain-errors`):
 // F2 screens inline issue, F3 theme inline issue, F4 runtime-warning asset

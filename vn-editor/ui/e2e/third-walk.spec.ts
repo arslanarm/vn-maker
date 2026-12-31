@@ -1,5 +1,5 @@
 /** What the third artist walk stumbled over (#8w93cge4, findings of #y8vzu4hb). */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type Lang = "en" | "ru";
 async function openDemo(page: Page, locale: Lang = "en") {

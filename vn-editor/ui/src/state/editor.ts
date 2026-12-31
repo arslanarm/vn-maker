@@ -63,7 +63,7 @@ import type { HelpSection } from "../gen/HelpSection";
 import type { JukeboxTrack } from "../gen/JukeboxTrack";
 import type { Achievement } from "../gen/Achievement";
 import type { SplashEntry } from "../gen/SplashEntry";
-import { askSave } from "../confirm";
+import { askSave, confirmBroken } from "../confirm";
 import { leaveStage } from "../visual/stageLeave";
 import { playStart } from "../scene/moments";
 import { playerLeadIn } from "../scene/leadIn";
@@ -86,6 +86,8 @@ export const RECOVERY_SLOW_MS = 60;
 export const RECOVERY_REST = 30;
 export const RECOVERY_PAUSE_MS = 500;
 export const RECOVERY_LONGEST_WAIT_MS = 10000;
+/** A second press of the cross within this time closes the window without the edits. */
+export const CLOSE_AGAIN_MS = 10_000;
 
 export interface RecoveryPromptState {
   savedAtMs: number;
@@ -95,6 +97,12 @@ export interface RecoveryPromptState {
   otherInstanceAlive: boolean;
   otherInstanceId: string | null;
   otherPid: number | null;
+  /** The number of a copy set aside; null: the usual copy. */
+  aside: number | null;
+  /** There are older copies set aside; when the newest of them was written. */
+  earlierMs: number | null;
+  /** It could not be set aside, so the saved version was not opened. */
+  notKept: boolean;
 }
 
 export interface EditorState {
@@ -234,9 +242,23 @@ export interface EditorState {
   joinNextEdit(): void;
   flushRecovery(): Promise<void>;
   restoreRecovery(): void;
+  /** The project goes on as it is saved. */
+  closeRecoveryPrompt(): void;
   /** After a crash of the page: opens the project it had, with its edits. */
   reopenAfterRestart(): Promise<void>;
+  /** The copy goes, and the next of those set aside is offered. */
   discardRecovery(): Promise<void>;
+  /** The saved version is opened; the copy is kept and offered next time. */
+  setRecoveryAside(): Promise<void>;
+  /** Writes the unsaved edits down now. True: they are in the copy, or there are none. */
+  keepCopy(): Promise<boolean>;
+  /** The editor broke here: leaves the project with its copy, or asks when there is none. */
+  leaveBroken(): Promise<boolean>;
+  /** The same for the editor's window. */
+  closeBroken(): Promise<void>;
+  /** The cross was pressed, no question can be shown and the edits are nowhere
+   * but here: said until the second press, for `CLOSE_AGAIN_MS`. */
+  closeWarning: boolean;
   selectScene(id: string): void;
   openSceneInEditor(id: string): void;
   showSceneOnGraph(id: string): void;
@@ -448,6 +470,8 @@ export function createEditorStore(api: EditorApi) {
     let recoveryTook = 0;
     let lastEditAt = 0;
     let recoveryDueAt: number | null = null;
+    /** The copy set aside that is being edited again: it goes with a save. */
+    let restoredAside: number | null = null;
     let projectGeneration = 0;
     /** Known once the example has been opened. */
     let examplePath: string | null = null;
@@ -583,8 +607,10 @@ export function createEditorStore(api: EditorApi) {
       };
       const disk = sliceOf(state.snapshot);
       if (slicesEqual(disk, recovered)) {
-        set({ recoveryPrompt: null, editingBlocked: false });
-        void state.api.recoveryClear().catch(() => undefined);
+        const cleared = result.aside != null ? state.api.recoveryDropAside(result.aside) : state.api.recoveryClear();
+        const gone = await cleared.then(() => true, () => false);
+        if (gone && result.earlier_ms != null) return checkRecoveryOnOpen(generation);
+        if (generation === projectGeneration) set({ recoveryPrompt: null, editingBlocked: false });
         return;
       }
       clearRecoveryTimer();
@@ -598,10 +624,13 @@ export function createEditorStore(api: EditorApi) {
           otherInstanceAlive: result.other_instance_alive,
           otherInstanceId: result.other_instance_id ?? null,
           otherPid: result.other_pid ?? null,
+          aside: result.aside ?? null,
+          earlierMs: result.earlier_ms ?? null,
+          notKept: false,
         },
       });
       // Edits this very editor kept a moment ago: nothing to ask about.
-      if (restarting && result.own && !result.disk_changed) {
+      if (restarting && result.own && result.aside == null && !result.disk_changed) {
         get().restoreRecovery();
         restarting.restored = true;
       }
@@ -634,6 +663,15 @@ export function createEditorStore(api: EditorApi) {
       await recoveryInFlight;
       return generation === projectGeneration;
     };
+    /** The next press of the cross closes the window without the edits. */
+    let warnedUntil = 0;
+    const warnBeforeClosing = () => {
+      warnedUntil = Date.now() + CLOSE_AGAIN_MS;
+      set({ closeWarning: true });
+      setTimeout(() => {
+        if (Date.now() >= warnedUntil) set({ closeWarning: false });
+      }, CLOSE_AGAIN_MS);
+    };
     /** Edits the artist chose not to keep: once the project is really left, it
      * must not offer them again. Call it before the switch, the result after. */
     const droppedEdits = () => {
@@ -656,11 +694,21 @@ export function createEditorStore(api: EditorApi) {
         if (!get().dirty || isEditingBlocked()) return true;
         const generation = projectGeneration;
         void api.windowShow?.().catch(() => undefined);
+        if (confirmBroken()) {
+          // Nobody can be asked: the copy answers, or the second press.
+          if (!(await get().keepCopy()) && Date.now() >= warnedUntil) {
+            warnBeforeClosing();
+            return false;
+          }
+          closing = true;
+          return true;
+        }
         if (await mayLeave()) {
           closing = true;
           await droppedEdits()();
           return true;
         }
+        if (confirmBroken()) continue;
         // Another project came up meanwhile: the answer was not about it.
         if (generation === projectGeneration) break;
       }
@@ -680,6 +728,8 @@ export function createEditorStore(api: EditorApi) {
     const adopt = (snapshot: ProjectSnapshot | null, path: string | null, extra: Partial<EditorState> = {}) => {
       projectGeneration += 1;
       resetRecoveryTracking();
+      restoredAside = null;
+      warnedUntil = 0;
       history.reset();
       savedBaseline = snapshot ? sliceOf(snapshot) : null;
       tooBigTold = false;
@@ -710,6 +760,7 @@ export function createEditorStore(api: EditorApi) {
         requestedThemeWorkspace: null,
         requestedPreviewScreen: null,
         recoveryPrompt: null,
+        closeWarning: false,
         editingBlocked: false,
         sceneId: snapshot?.project.meta.start_scene ?? null,
         tab: "scenes",
@@ -769,6 +820,7 @@ export function createEditorStore(api: EditorApi) {
     visualSelectedId: null, visualHelpRow: null, visualHelpTab: 0, visualCredits: null, visualSplashEntry: 0, visualOptionsTab: 0, visualSelectedPlace: null,
     windowRestarted: null,
     recoveryPrompt: null,
+    closeWarning: false,
     saving: false,
     editingBlocked: false,
     error: null,
@@ -1012,10 +1064,14 @@ export function createEditorStore(api: EditorApi) {
         resetRecoveryTracking();
         try {
           await api.recoveryClear();
+          if (restoredAside !== null) await api.recoveryDropAside(restoredAside);
+          restoredAside = null;
         } catch {
           /* cleanup is best-effort */
         }
+        warnedUntil = 0;
         set({
+          closeWarning: false,
           saving: false,
           dirty: dirtyNow,
           // The status bar says "Saved" (with a short highlight); no banner
@@ -1118,6 +1174,35 @@ export function createEditorStore(api: EditorApi) {
     joinNextEdit() {
       history.joinNext();
     },
+    async keepCopy() {
+      for (;;) {
+        while (recoveryInFlight || get().saving) {
+          if (recoveryInFlight) await recoveryInFlight;
+          else await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        const { snapshot, dirty } = get();
+        if (!snapshot || !dirty || closing) return true;
+        const slices = sliceOf(snapshot);
+        if (recoveryWritten && refsEqual(recoveryWritten, slices)) return true;
+        // A copy that failed a moment ago is tried once more.
+        recoveryNeedsEditAfterFailure = false;
+        await performRecoveryWrite();
+        if (recoveryFailed) return false;
+      }
+    },
+    async leaveBroken() {
+      if (!(await get().keepCopy())) return get().leaveToStart();
+      clearRecoveryTimer();
+      await api.projectClose().catch(() => undefined);
+      adopt(null, null, { startsNew: false, tutorialPanelOpen: false });
+      await get().loadRecent();
+      return true;
+    },
+    async closeBroken() {
+      if (await get().keepCopy()) closing = true;
+      else if (!(await get().closeWindow())) return;
+      await api.editorClose?.();
+    },
     async flushRecovery() {
       await performRecoveryWrite();
     },
@@ -1130,6 +1215,7 @@ export function createEditorStore(api: EditorApi) {
       history.reset();
       savedBaseline = disk;
       resetRecoveryTracking();
+      restoredAside = prompt.aside;
       set({
         snapshot: {
           ...state.snapshot,
@@ -1176,9 +1262,33 @@ export function createEditorStore(api: EditorApi) {
         // The recovery copy belongs to another live editor window; closing the
         // prompt must not delete its unsaved work.
         resetRecoveryTracking();
+      } else if (prompt.aside !== null) {
+        await api.recoveryDropAside(prompt.aside).catch(() => undefined);
       } else {
         await clearRecoveryCopy();
       }
+      if (!prompt.otherInstanceAlive && prompt.earlierMs !== null) {
+        await checkRecoveryOnOpen(projectGeneration);
+        return;
+      }
+      get().closeRecoveryPrompt();
+    },
+    async setRecoveryAside() {
+      const prompt = get().recoveryPrompt;
+      if (!prompt) return;
+      if (!prompt.otherInstanceAlive && prompt.aside === null) {
+        try {
+          await api.recoverySetAside();
+        } catch {
+          // Opened now, the project would soon write another copy over this one.
+          if (get().recoveryPrompt === prompt) set({ recoveryPrompt: { ...prompt, notKept: true } });
+          return;
+        }
+      }
+      if (get().recoveryPrompt === prompt) get().closeRecoveryPrompt();
+    },
+    closeRecoveryPrompt() {
+      resetRecoveryTracking();
       history.reset();
       set({
         recoveryPrompt: null,

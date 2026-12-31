@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { addStep, selectStepByText } from "./v2";
 
 test("scene transition picker drives graph badge, lock and shared fields", async ({ page }) => {

@@ -1,6 +1,6 @@
 // Quick-menu tooltips are game words (#42n8iv8k): a new ru project starts with
 // Russian tooltips, and All settings › Texts edits them.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const L = {
   en: {

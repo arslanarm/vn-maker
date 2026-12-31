@@ -74,6 +74,8 @@ export const tauriApi: EditorApi = {
   recoveryRead: () => invoke("recovery_read"),
   recoveryWrite: (req) => invoke("recovery_write", args(req)),
   recoveryClear: (path) => invoke("recovery_clear", { path: path ?? null }),
+  recoverySetAside: () => invoke("recovery_set_aside"),
+  recoveryDropAside: (aside) => invoke("recovery_drop_aside", { aside }),
   projectClose: () => invoke("project_close"),
   previewClose: () => invoke("preview_close"),
   windowRestarted: () => invoke("window_restarted"),
@@ -98,6 +100,7 @@ export const tauriApi: EditorApi = {
       void stop.then((unlisten) => unlisten());
     };
   },
+  editorClose: () => invoke("editor_close"),
   windowShow: () => invoke("window_show"),
   async assetsList() {
     const assets = await invoke<AssetEntry[]>("assets_list");

@@ -2,7 +2,7 @@
 // preview (#hmr64dus), so the editor says in a note what the game would do.
 // The note writes nothing to the project and goes away when the mode ends.
 // Each runs in English and Russian.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { addStep, selectStep } from "./v2";
 
 type Lang = "en" | "ru";

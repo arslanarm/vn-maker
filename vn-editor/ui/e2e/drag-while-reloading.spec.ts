@@ -2,7 +2,7 @@
 // player takes it in place, and about 0.3 s later a new page is loaded. A drag
 // must neither be lost to the new page nor start from a frame of the old theme.
 // Every order here is forced: pages and answers come when the test lets them.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };
 const PAGE = /mock-player\/index\.html\?.*\bscreen=title\b/;

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { mapSettled } from "./map";
 
 // A quick drag reaches the page as one or two long mouse moves. The card has to stay under the

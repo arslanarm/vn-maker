@@ -1,7 +1,7 @@
 // #6urume4n: the line a choice answers stays beside the answers. It is turned
 // on where the answers are set up, stands on the stage at a choice, and leads
 // to its own moment, where its words are typed.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { showMoments } from "./v2";
 
 type Step = { id: string; type: string; presentation?: string };

@@ -47,7 +47,16 @@ export async function askSave(title: string): Promise<"save" | "discard" | "canc
   return answer === true ? "save" : answer === "other" ? "discard" : "cancel";
 }
 
+/** The window of questions itself could not be drawn: nobody would see one. */
+let broken = false;
+export const confirmBroken = () => broken;
+export function setConfirmBroken(value: boolean) {
+  broken = value;
+  if (value) useConfirm.getState().answer(false);
+}
+
 function ask(question: ConfirmQuestion): Promise<ConfirmAnswer> {
+  if (broken) return Promise.resolve(false);
   // A question still open is answered "no" by the next one.
   useConfirm.getState().answer(false);
   return new Promise((resolve) => {

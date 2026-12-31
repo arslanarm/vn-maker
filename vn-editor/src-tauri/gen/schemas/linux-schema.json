@@ -435,10 +435,22 @@
           "markdownDescription": "Enables the recovery_clear command without any pre-configured scope."
         },
         {
+          "description": "Enables the recovery_drop_aside command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-drop-aside",
+          "markdownDescription": "Enables the recovery_drop_aside command without any pre-configured scope."
+        },
+        {
           "description": "Enables the recovery_read command without any pre-configured scope.",
           "type": "string",
           "const": "allow-recovery-read",
           "markdownDescription": "Enables the recovery_read command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_set_aside command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-set-aside",
+          "markdownDescription": "Enables the recovery_set_aside command without any pre-configured scope."
         },
         {
           "description": "Enables the recovery_write command without any pre-configured scope.",
@@ -777,10 +789,22 @@
           "markdownDescription": "Denies the recovery_clear command without any pre-configured scope."
         },
         {
+          "description": "Denies the recovery_drop_aside command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-drop-aside",
+          "markdownDescription": "Denies the recovery_drop_aside command without any pre-configured scope."
+        },
+        {
           "description": "Denies the recovery_read command without any pre-configured scope.",
           "type": "string",
           "const": "deny-recovery-read",
           "markdownDescription": "Denies the recovery_read command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_set_aside command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-set-aside",
+          "markdownDescription": "Denies the recovery_set_aside command without any pre-configured scope."
         },
         {
           "description": "Denies the recovery_write command without any pre-configured scope.",

@@ -3,7 +3,7 @@
 // adds an answer that is shown and focused. Typed letters are never lost: if
 // the new answer's button doesn't come, the typing goes on in the panel.
 // Each test runs in English and Russian.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type Lang = "en" | "ru";
 type Option = { label: string; then: unknown };

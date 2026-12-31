@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // F8 and F24 of reports/qa-stage-editing: the keyboard reaches the panel of the
 // thing selected on the stage, and comes back; Esc outside the stage.

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // #cy9e4fyb (QA P2-5): every style card shows one kind of picture — the
 // project's screen in that style, drawn by the player. Until it comes, a

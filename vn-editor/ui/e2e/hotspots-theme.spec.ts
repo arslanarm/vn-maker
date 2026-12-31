@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { openAllSettingsFor, themeAt } from "./design";
 
 test("caption default style has no frame until explicitly added; active zone settings stay editable", async ({ page }) => {

@@ -1,7 +1,7 @@
 // #e9htg3ve: the editor's own words on the stage never lie over an answer or
 // over each other: the name of the framed answer, where each answer leads, and
 // the hint of a stage without a background.
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 
 type Lang = "en" | "ru";
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };

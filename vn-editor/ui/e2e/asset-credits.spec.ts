@@ -1,5 +1,5 @@
 // Per-asset author and licence (format v10, `spec/asset-credits` §7, #itrtuxc5).
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const L = {
   en: {

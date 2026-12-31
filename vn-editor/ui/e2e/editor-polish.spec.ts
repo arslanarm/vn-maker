@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // #fqrtuzj5: a selected list item stands out from its group, each menu
 // screen's heading word comes first, and Help «Назад» edits its word.

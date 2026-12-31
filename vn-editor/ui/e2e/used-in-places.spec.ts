@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // #dwdu8szq: a delete confirmation says how many places use the file or character in one line;
 // the "Used by" list stays only on the card, under a 12 px semibold section header.
