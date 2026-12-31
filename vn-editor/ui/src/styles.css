@@ -1236,7 +1236,7 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-inspector .v2-setting-row { padding: 0; border: 0; }
 .v2-inspector .v2-row { min-height: var(--v2-row); margin-bottom: 2px; gap: 6px; }
 .v2-inspector .v2-row-label { font-size: 12px; }
-.v2-inspector .v2-field, .v2-inspector .v2-swatch { height: 22px; }
+.v2-inspector .v2-field, .v2-inspector .v2-swatch, .v2-inspector .v2-hex { height: 22px; }
 .v2-setting-row .v2-field::placeholder { color: var(--v2-mute); opacity: 1; }
 .v2-inspector .v2-number { width: 54px; }
 .v2-inspector .v2-slider-wrap { min-width: 40px; }
@@ -1251,7 +1251,7 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .v2-all-row-wrap { border-bottom: 1px solid #2c2c30; padding-bottom: 4px; margin-bottom: 4px; }
 .v2-all-row .v2-setting-row { padding: 0; border: 0; }
 .v2-all-row .v2-row { min-height: var(--v2-row); margin-bottom: 1px; gap: 6px; }
-.v2-all-row .v2-field, .v2-all-row .v2-swatch { height: 22px; }
+.v2-all-row .v2-field, .v2-all-row .v2-swatch, .v2-all-row .v2-hex { height: 22px; }
 .v2-all-row .v2-number { width: 56px; }
 .v2-all-owner { display: block; margin: 2px 0 1px; font-size: 10.5px; line-height: 1.25; color: #c9b5ff; }
 /* A row with a problem: a 2px stripe on its left (red error, amber warning)
@@ -2370,6 +2370,8 @@ select.unfilled { border-color: var(--v2-here) !important; box-shadow: 0 0 0 1px
 .stage-destination-button { display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; height: 22px; padding: 0 8px; border: 1px solid var(--v2-line); border-radius: 11px; background: #232326ee; color: var(--v2-ink); font: 12px var(--v2-font); cursor: pointer; box-shadow: 0 2px 6px #0008; }
 .stage-destination-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* No room for the scene's name: a small tag, a target of 24 px. */
+.stage-destination-button.two-rows { line-height: 15px; text-align: left; }
+.stage-destination-button.two-rows span { white-space: normal; text-overflow: clip; }
 .stage-destination-button.arrow { position: relative; padding: 0 5px; }
 .stage-destination-button.arrow::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100% + 2px, 24px); height: 24px; transform: translate(-50%, -50%); }
 .stage-destination-button em { flex: none; font-style: normal; font-size: 10.5px; padding: 0 4px; border-radius: 3px; background: var(--v2-raise2); color: var(--v2-mute); }
@@ -2709,6 +2711,14 @@ select.unfilled { border-color: var(--v2-here) !important; box-shadow: 0 0 0 1px
 .v2-shell .v2-panel .tutorial-panel > .tutorial-head, .v2-shell .v2-panel .tutorial-panel > .tutorial-reset, .v2-shell .v2-panel .tutorial-panel > .tutorial-updated { flex: none; }
 .v2-shell .v2-panel .tutorial-panel > .tutorial-steps { flex: 1 1 auto; min-height: 0; overflow: auto; padding-right: 12px; }
 .v2-shell .v2-panel .tutorial-panel > .tutorial-reset { align-self: flex-start; }
+/* All steps done: the words take a second row, and the list leaves the panel
+   above it to what is selected. */
+.v2-shell .v2-panel .tutorial-panel.all-done .tutorial-head { height: auto; min-height: 34px; padding-top: 6px; padding-bottom: 6px; flex-wrap: wrap; }
+.v2-shell .v2-panel .tutorial-panel.all-done .tutorial-progress { white-space: normal; min-width: 0; }
+.v2-shell .v2-panel .tutorial-panel.all-done .tutorial-head strong span { display: none; }
+.v2-shell .v2-panel .tutorial-panel.all-done .tutorial-head strong { flex: 1 0 calc(100% - 40px); }
+.v2-shell .v2-panel .tutorial-panel.all-done .tutorial-progress { order: 1; flex: 1 0 100%; }
+.v2-shell .v2-panel .tutorial-panel.all-done > .tutorial-steps { flex: 0 1 auto; max-height: 76px; }
 
 /* #29ztwput: holds the typing of a new answer until its button is on the stage. */
 .stage-answer-holding {
@@ -2907,3 +2917,8 @@ select.unfilled { border-color: var(--v2-here) !important; box-shadow: 0 0 0 1px
   .library-layout { grid-template-columns: minmax(0, 1fr); align-content: start; }
   .library-detail-panel { position: static; max-height: none; border-left: 0; border-top: 1px solid #000; }
 }
+
+/* A drag over the editor's own words does not select them; what one types,
+   and what one may want to copy, is still selectable. */
+.v2-shell { -webkit-user-select: none; user-select: none; }
+.v2-shell :is(input, textarea, [contenteditable], .error, .notice, [role="alert"], [role="dialog"] p, code, pre) { -webkit-user-select: text; user-select: text; }

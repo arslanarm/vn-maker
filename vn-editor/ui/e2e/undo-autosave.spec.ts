@@ -77,7 +77,7 @@ test("characters, project meta and variables undo/redo as separate steps", async
   await page.getByLabel("New expression name").fill("smile");
   await page.locator(".add-expression .asset-picker-field button").first().click();
   const dialog = page.getByRole("dialog");
-  await dialog.locator(".asset-picker-tile", { hasText: "anna_neutral.png" }).click();
+  await dialog.locator(".asset-picker-tile", { hasText: "anna_neutral" }).click();
   await dialog.getByRole("button", { name: "Use selected" }).click();
   await page.getByRole("button", { name: "Add expression" }).click();
   expect(Object.keys((await state(page)).snapshot.project.characters.character.expressions)).toEqual(["smile"]);
@@ -411,7 +411,7 @@ test("recovery timer writes after 2s, ru prompt/undo labels, quota + too-large n
   await page.getByRole("button", { name: "Открыть демо-проект" }).click();
   const prompt = page.getByTestId("recovery-prompt");
   await expect(prompt).toBeVisible();
-  await expect(prompt).toContainText("Найдены несохранённые изменения");
+  await expect(prompt).toContainText("Восстановить несохранённые изменения?");
   await expect(page.getByTestId("recovery-restore")).toHaveText("Восстановить");
   await expect(page.getByTestId("recovery-discard")).toHaveText("Не восстанавливать");
   await page.getByTestId("recovery-discard").click();

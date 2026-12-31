@@ -35,7 +35,7 @@ test("phase labels name both downloads", () => {
 
 test("the editor's previews load in its language", () => {
   assert.equal(loader.phaseLabel("wasm", "ru"), "Подготовка игры");
-  assert.equal(loader.formatProgress(256 * 1024, 0, "ru").text, "загружено 0,3 МБ");
+  assert.equal(loader.formatProgress(256 * 1024, 0, "ru").text, "0,3 МБ");
   assert.equal(loader.formatProgress(512 * 1024, 1024 * 1024, "ru").text, "50% \u00b7 0,5 МБ / 1,0 МБ");
   assert.equal(loader.words(null).reload, "Reload");
   assert.equal(loader.phaseLabel("wasm", "constructor"), "Preparing the game");

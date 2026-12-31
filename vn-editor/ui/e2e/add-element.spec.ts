@@ -187,7 +187,7 @@ test("Add element palette inserts every supported kind as one undo step and sele
   await insertAndUndo(page, "credit_block", /^extras\.credits\./);
   await page.getByRole("button", { name: "Choose Music track" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "theme.ogg" }).click();
+  await dialog.getByRole("button", { name: "theme" }).click();
   await dialog.getByRole("button", { name: "Use selected" }).click();
   await insertAndUndo(page, "jukebox_track", "extras.jukebox.track.new_track");
   await insertAndUndo(page, "achievement", "extras.achievement.new_achievement");
@@ -425,7 +425,7 @@ test("F1: every content add kind opens its element inspector, not the Content ed
     if (item.audio) {
       await page.getByRole("button", { name: "Choose Music track" }).click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByRole("button", { name: "theme.ogg" }).click();
+      await dialog.getByRole("button", { name: "theme" }).click();
       await dialog.getByRole("button", { name: "Use selected" }).click();
     }
     await page.getByTestId(`palette-add-${item.kind}`).click();
@@ -550,7 +550,7 @@ test("F1: editing the highlighted inspector field changes the newly added record
   const tracksBefore = trackBaseline.jukebox.tracks as Array<{ title: string }>;
   await page.getByRole("button", { name: "Choose Music track" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "theme.ogg" }).click();
+  await dialog.getByRole("button", { name: "theme" }).click();
   await dialog.getByRole("button", { name: "Use selected" }).click();
   await page.getByTestId("palette-add-jukebox_track").click();
   expect(await fillHighlighted(page, "Added track title")).toBe("jukebox.tracks[].title");

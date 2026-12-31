@@ -61,7 +61,7 @@ test("reload shows the recovery prompt; Restore loads unsaved edits dirty and Sa
   await reopenDemo(page);
   const prompt = page.getByTestId("recovery-prompt");
   await expect(prompt).toBeVisible();
-  await expect(prompt).toContainText("Unsaved changes from");
+  await expect(prompt).toContainText("changes from");
   await expect(page.getByTestId("recovery-disk-changed")).toHaveCount(0);
   await expect(page.getByTestId("recovery-other-window")).toHaveCount(0);
   await expect(page.locator(".shell")).toHaveAttribute("inert", "");

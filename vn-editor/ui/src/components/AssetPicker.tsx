@@ -218,6 +218,7 @@ export function AssetPicker({
   field,
   onChange,
   allowEmpty = false,
+  emptyLabel,
   hideLabel = false,
   trigger,
 }: {
@@ -228,6 +229,8 @@ export function AssetPicker({
   field?: string;
   onChange: (path: string | null) => void;
   allowEmpty?: boolean;
+  /** What an empty field says; "None" without it. */
+  emptyLabel?: string;
   hideLabel?: boolean;
   /** Shown instead of the field. The dialog then closes once a file is imported. */
   trigger?: (open: () => void) => ReactNode;
@@ -401,7 +404,7 @@ export function AssetPicker({
         <div className="asset-picker-value" title={value ? assetFileName(value) : undefined}>
           {value && kind === "image" && <AssetThumb asset={{ path: value, kind, bytes: 0 }} />}
           {value && kind === "audio" && <span className="asset-thumb kind">♪</span>}
-          <span className="asset-name">{value ? nameOf(value) : t("common.none")}</span>
+          <span className="asset-name">{value ? nameOf(value) : emptyLabel ?? t("common.none")}</span>
           <button
             type="button"
             className="small"

@@ -104,8 +104,8 @@ function SceneNodeView({ data, selected }: NodeProps<SceneNode>) {
       </div>
       <div className="graph-node-badges">
         {data.start && <span className="badge">{t("shell.start")}</span>}
-        {data.errors > 0 && <span className="badge error">{data.errors}</span>}
-        {data.warnings > 0 && <span className="badge warn">{data.warnings}</span>}
+        {data.errors > 0 && <span className="badge error" title={tp("scene.problemCount", data.errors + data.warnings)}>{data.errors}</span>}
+        {data.warnings > 0 && <span className="badge warn" title={tp("scene.problemCount", data.errors + data.warnings)}>{data.warnings}</span>}
       </div>
       <Handle
         type="source"

@@ -13,7 +13,7 @@ test("font import requires a licence and writes a <stem>_LICENSE.txt sidecar", a
   await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.getByRole("menuitem", { name: "Import files…", exact: true }).click();
-  const modal = page.getByRole("dialog", { name: "Import assets" });
+  const modal = page.getByRole("dialog", { name: "Import files" });
 
   // Without a licence the import is refused with a readable message.
   await modal.getByRole("radio", { name: "Font" }).click();

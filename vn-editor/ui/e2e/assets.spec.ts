@@ -9,7 +9,7 @@ test("assets: import, use in a character, and refuse deleting a referenced file"
   await page.getByRole("button", { name: "Pictures", exact: true }).click();
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.getByRole("menuitem", { name: "Import files…", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Import assets" });
+  const dialog = page.getByRole("dialog", { name: "Import files" });
   await dialog.getByLabel("Files").setInputFiles({
     name: "e2e.png",
     mimeType: "image/png",
@@ -26,7 +26,7 @@ test("assets: import, use in a character, and refuse deleting a referenced file"
   await page.getByTestId("add-expression-toggle").click();
   await page.getByLabel("New expression name").fill("logo");
   await page.getByRole("button", { name: "Choose New expression image" }).click();
-  await page.getByRole("option", { name: "e2e.png" }).dblclick();
+  await page.getByRole("option", { name: "e2e" }).dblclick();
   await page.getByRole("button", { name: "Add expression" }).click();
   await expect(page.locator(".sprite-preview")).toBeVisible();
   await saveAndWait(page, () => page.getByRole("button", { name: "Save", exact: true }).click());

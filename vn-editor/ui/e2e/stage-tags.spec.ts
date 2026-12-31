@@ -185,7 +185,7 @@ for (const lang of ["en", "ru"] as const) {
   }, index);
 
   for (const [side, css] of [["right", column("14%", "26%", "30%")], ["left", column("36%", "4%", "30%")]] as const) {
-    test(`${lang}: beside a column all tags are on the ${side}, cut as in a row`, async ({ page }) => {
+    test(`${lang}: beside a column all tags are on the ${side}, whole in two rows or cut as in a row`, async ({ page }) => {
       await open(page, lang, { css, answers: 3, condition: true });
       await openChoice(page, 3);
       const tags = [0, 1, 2].map((at) => destination(page, at));
@@ -194,10 +194,12 @@ for (const lang of ["en", "ru"] as const) {
         if (side === "right") expect(placed[at].x - answers[at].x - answers[at].width).toBeCloseTo(8, 0);
         else expect(answers[at].x - placed[at].x - placed[at].width).toBeCloseTo(8, 0);
         const shown = (await tag.locator("span").last().textContent())!;
+        const twoRows = await tag.evaluate((node) => node.classList.contains("two-rows"));
+        if (twoRows) expect(shown).toBe(`→ ${w.scene}`);
         // A hidden answer's tag may be wider: its name can be whole.
-        if (at !== 1 || shown.endsWith("…")) expect(shown).toMatch(/^→ .*[^\s,—–]…$/u);
+        else if (at !== 1 || shown.endsWith("…")) expect(shown).toMatch(/^→ .*[^\s,—–]…$/u);
         expect(await tag.locator("span").last().evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
-        await expect(tag).toHaveAttribute("title", new RegExp(`→ ${w.scene}$`));
+        if (shown.endsWith("…")) await expect(tag).toHaveAttribute("title", new RegExp(`→ ${w.scene}$`));
       }
       await expect(page.getByTestId("stage-answer-hidden-if-1")).toContainText(w.hidden);
     });

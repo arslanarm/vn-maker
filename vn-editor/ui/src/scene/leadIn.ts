@@ -1,8 +1,8 @@
 // Which scene leads into a scene: the pairing the "Scene starts" scrub uses,
 // and the scenes whose stage a scene's stills open on (#9xu2ziyg). Pure.
 //
-// - The scene that leads into S is the first scene in story order (the Scenes
-//   list's order, `sceneStoryOrder`) whose ending leads to S.
+// - The scene that leads into S is the first scene in story order
+//   (`sceneStoryOrder`) whose ending leads to S.
 // - S's stills open on the stage that scene leaves, which in turn opened on
 //   the stage of the scene leading into it, and so on back to the start
 //   scene, a scene nothing leads into, or a scene already in the chain.

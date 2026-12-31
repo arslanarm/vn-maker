@@ -226,3 +226,15 @@ fn a_jump_back_to_its_own_scene_stops_the_replay_there() {
     );
     assert!(!at.finished);
 }
+
+/// The number is the step of this scene the story left it from, not a count in
+/// the scene it went to (#8w93cge4).
+#[test]
+fn the_step_that_left_the_scene_is_named() {
+    let p = project(
+        r#"{"type":"line","id":"l1","text":"One"},{"type":"line","id":"l2","text":"Two"},
+           {"type":"jump","id":"j","to":"other"}"#,
+    );
+    let at = visual_state_at(&p, "s", 2).unwrap();
+    assert_eq!(at.assumed, ["step 2 jumped to scene \"other\""]);
+}

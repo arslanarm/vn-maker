@@ -244,7 +244,7 @@ test("R9 map: edge labels are read over close scene cards, but presses there are
 test("R9 library: search/filter joins characters and assets without licence clutter", async ({ page }) => {
   await openDemo(page);
   await page.getByRole("button", { name: "Library", exact: true }).click();
-  const search = page.getByLabel("Search characters and assets");
+  const search = page.getByLabel("Search characters and files");
   await expect(search).toBeVisible();
   for (const tab of ["Characters", "Backgrounds", "Pictures", "Music & sounds", "Fonts"]) {
     await expect(page.getByRole("button", { name: tab, exact: true })).toBeVisible();
@@ -338,7 +338,7 @@ test("R9 library: Russian labels, character fields and plain talk hint", async (
   await openDemo(page, "ru");
   await page.getByRole("button", { name: "Библиотека", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Библиотека", exact: true })).toBeVisible();
-  await expect(page.getByLabel("Поиск персонажей и ресурсов")).toBeVisible();
+  await expect(page.getByLabel("Поиск персонажей и файлов")).toBeVisible();
   await page.getByRole("button", { name: "Персонажи", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Анна", exact: true })).toBeVisible();
   await expect(page.locator(".library-card.character-card").first()).toContainText("2 эмоции, 3 сцены");
@@ -614,7 +614,7 @@ test("R9 library: empty search points to tabs with matches; Import menu closes o
 
   // On Characters, a query for backgrounds says Nothing found and links to Backgrounds: 2.
   await page.getByRole("button", { name: "Characters", exact: true }).click();
-  await page.getByLabel("Search characters and assets").fill("bg");
+  await page.getByLabel("Search characters and files").fill("bg");
   const empty = page.getByTestId("library-empty");
   await expect(empty).toContainText("Nothing found");
   await expect(empty).not.toContainText("Import files");
@@ -623,7 +623,7 @@ test("R9 library: empty search points to tabs with matches; Import menu closes o
   await link.click();
   await expect(page.getByRole("button", { name: "Backgrounds", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".asset-card").filter({ hasText: "bg rooftop" })).toBeVisible();
-  await page.getByLabel("Search characters and assets").fill("");
+  await page.getByLabel("Search characters and files").fill("");
 
   // New character from another tab opens Characters and selects it.
   await page.getByRole("button", { name: "Fonts", exact: true }).click();
@@ -636,7 +636,7 @@ test("R9 library: empty search points to tabs with matches; Import menu closes o
   await page.getByRole("button", { name: "Backgrounds", exact: true }).click();
   await importButton.click();
   await page.getByRole("menuitem", { name: "Import files…", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Import assets" });
+  const dialog = page.getByRole("dialog", { name: "Import files" });
   await dialog.getByLabel("Files").setInputFiles({
     name: "fresh_hall.png",
     mimeType: "image/png",

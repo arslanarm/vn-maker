@@ -118,7 +118,7 @@ for (const locale of ["en", "ru"] as const) {
     // Choosing another picture there clears the problem.
     await field.getByRole("button").first().click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("option", { name: /bg_rooftop\.png/ }).dblclick();
+    await dialog.getByRole("option", { name: /bg_rooftop/ }).dblclick();
     await expect(dialog).toBeHidden();
     await expect.poll(() => page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().snapshot.project.scenes.rooftop.steps.find((step: any) => step.id === "c2_bg")?.asset)).toBe("assets/images/bg_rooftop.png");
     await expect.poll(() => issueKinds(page)).not.toContain("missing_asset");

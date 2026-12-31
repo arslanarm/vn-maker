@@ -24,7 +24,7 @@ import { useTransitionInherited } from "../scene/useTransitionInherited";
 import { StepPreview } from "./StepPreview";
 import { StagePanel } from "../visual/StagePanel";
 import { LineForm, type LineStepData } from "../visual/LineForm";
-import { sceneStoryOrder } from "../scene/storyOrder";
+import { sceneListOrder } from "../scene/sceneListOrder";
 import { StagePortal, useSceneStepIndex } from "../v2/stage";
 import { firstMomentStep } from "../scene/moments";
 import { NumberField } from "../v2/controls";
@@ -80,7 +80,7 @@ export function SceneEditor() {
   const scenes = useMemo(
     () =>
       snapshot
-        ? sceneStoryOrder(snapshot.project)
+        ? sceneListOrder(snapshot.project)
             .map((id) => snapshot.project.scenes[id])
             .filter(Boolean)
         : [],
@@ -219,7 +219,7 @@ export function SceneEditor() {
                     {item.id === snapshot.project.meta.start_scene && (
                       <span className="badge">{t("shell.start")}</span>
                     )}
-                    {warnings > 0 && <span className="badge warn">{warnings}</span>}
+                    {warnings > 0 && <span className="badge warn" title={tp("scene.problemCount", warnings)}>{warnings}</span>}
                   </span>
                 </button>
               </li>
@@ -1200,6 +1200,7 @@ function AssetField({
   field,
   onChange,
   allowEmpty = false,
+  emptyLabel,
 }: {
   label: string;
   kind: AssetEntry["kind"];
@@ -1218,6 +1219,7 @@ function AssetField({
       value={value || null}
       field={field}
       allowEmpty={allowEmpty}
+      emptyLabel={emptyLabel}
       onChange={(path) => onChange(path ?? "")}
     />
   );

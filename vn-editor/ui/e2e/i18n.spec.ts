@@ -9,7 +9,7 @@ async function expectNoEnglishUi(page: Page) {
     "Add step",
     "After the last step",
     "Story variables",
-    "Import assets",
+    "Import files",
     "Live preview",
     "Search theme settings",
     "Output folder",
@@ -49,7 +49,7 @@ test("switch to Russian, walk the main tabs, stay Russian after reload", async (
 
   await rail.getByRole("button", { name: "Библиотека" }).click();
   await expect(page.getByRole("heading", { name: "Библиотека", exact: true })).toBeVisible();
-  await expect(page.getByLabel("Поиск персонажей и ресурсов")).toBeVisible();
+  await expect(page.getByLabel("Поиск персонажей и файлов")).toBeVisible();
   for (const tab of ["Персонажи", "Фоны", "Картинки", "Музыка и звуки", "Шрифты"]) {
     await expect(page.getByRole("button", { name: tab, exact: true })).toBeVisible();
   }

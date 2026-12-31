@@ -62,7 +62,7 @@ test("add between moments inserts a step at the boundary and one undo removes it
   await expect.poll(() => sceneSteps(page)).toBe(before);
 });
 
-test("where-next opens its scene and scenes follow story order without ids", async ({ page }) => {
+test("where-next opens its scene and scenes start in story order, without ids", async ({ page }) => {
   await openDemo(page);
   const firstNext = page.locator('[data-testid^="moment-next-"]').first();
   if (await firstNext.count()) {

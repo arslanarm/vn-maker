@@ -1,3 +1,4 @@
+import { keepSceneOrder } from "../scene/sceneListOrder";
 import { create } from "zustand";
 import { withControlSounds } from "../theme/controlSounds";
 import { errorMessage, previewErrorInfo, type PreviewErrorSource } from "../errors";
@@ -385,7 +386,7 @@ export function createEditorStore(api: EditorApi) {
       if (!snapshot || isEditingBlocked()) return;
       const before = sliceOf(snapshot);
       // Most edits pass only project/theme/screens: they keep the credits text.
-      const next: SnapshotSlices = { ...edit, credits: edit.credits === undefined ? before.credits : edit.credits };
+      const next: SnapshotSlices = { ...edit, project: keepSceneOrder(before.project, edit.project), credits: edit.credits === undefined ? before.credits : edit.credits };
       history.push(before, next, Date.now());
       set({
         snapshot: {

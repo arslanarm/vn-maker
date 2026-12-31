@@ -188,7 +188,7 @@ export function TutorialPanel() {
   const done = info.completed.filter((id) => TUTORIAL_STEP_IDS.includes(id));
   const updated = Boolean((info as { updated?: boolean; outdated?: boolean }).updated || (info as { outdated?: boolean }).outdated);
   return (
-    <aside className={`tutorial-panel${row ? " one-row" : ""}`} aria-label={t("tutorial.panel")} data-testid="tutorial-panel">
+    <aside className={`tutorial-panel${row ? " one-row" : current ? "" : " all-done"}`} aria-label={t("tutorial.panel")} data-testid="tutorial-panel">
       <div className="tutorial-head">
         <strong>{t("tutorial.title")}<span aria-hidden="true">{"\u00a0·\u00a0"}</span></strong>
         <span className="tutorial-progress" data-testid="tutorial-progress" data-done={done.length}>{done.length >= TUTORIAL_STEP_IDS.length ? t("tutorial.allDone") : t("tutorial.of", { done: done.length, total: TUTORIAL_STEP_IDS.length })}</span>

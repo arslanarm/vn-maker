@@ -46,9 +46,9 @@ test("screens content: edit help, add achievement with condition and jukebox tra
   await track.getByLabel("Track title").fill("E2E Theme");
   await track.getByRole("button", { name: "Choose Audio asset" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "theme.ogg" }).click();
+  await dialog.getByRole("button", { name: "theme" }).click();
   await dialog.getByRole("button", { name: "Use selected" }).click();
-  await expect(track).toContainText("theme.ogg");
+  await expect(track).toContainText("theme");
 
   // Wait for validation to settle, then save.
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -79,7 +79,7 @@ test("screens content: edit help, add achievement with condition and jukebox tra
   await expect(
     page.locator('[data-screens-field="jukebox.tracks[2]"]').getByLabel("Track title"),
   ).toHaveValue("E2E Theme");
-  await expect(page.locator('[data-screens-field="jukebox.tracks[2]"]')).toContainText("theme.ogg");
+  await expect(page.locator('[data-screens-field="jukebox.tracks[2]"]')).toContainText("theme");
 
   // A screens issue click opens the Content form at that item.
   await page.evaluate(() => {

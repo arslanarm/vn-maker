@@ -409,8 +409,8 @@ pub fn issue_blocks_preview(issue: &Issue) -> bool {
         && issue.step.is_some()
         && issue.field == "variable"
         && issue.reason.as_deref() == Some("unset");
-    let unset_jump = issue.kind == IssueKind::DeadEnd
-        && issue.reason.as_deref() == Some("unset_target");
+    let unset_jump =
+        issue.kind == IssueKind::DeadEnd && issue.reason.as_deref() == Some("unset_target");
     !(empty_zones || unset_variable || unset_jump)
 }
 

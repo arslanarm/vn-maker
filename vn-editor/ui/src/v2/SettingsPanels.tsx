@@ -80,6 +80,7 @@ import {
   Segments,
   SliderNumber,
   Stepper,
+  HexField,
   Swatch,
   Switch,
 } from "./controls";
@@ -419,7 +420,6 @@ export function OptionalColor({
         {set ? (
           <>
             <i style={{ background: value! }} />
-            <span>{value!.toUpperCase()}</span>
           </>
         ) : (
           <>
@@ -428,13 +428,14 @@ export function OptionalColor({
           </>
         )}
       </button>
+      {set && <HexField value={value!} label={label} onChange={onChange} />}
       <input
         ref={input}
         type="color"
         aria-hidden="true"
         tabIndex={-1}
         value={value ?? emptyColor ?? "#000001"}
-        style={{ position: "absolute", opacity: 0, width: 0, height: 0 }}
+        style={{ position: "absolute", opacity: 0, width: 0, height: 0, pointerEvents: "none" }}
         onChange={(event) => {
           if (event.target.value) onChange(event.target.value);
         }}

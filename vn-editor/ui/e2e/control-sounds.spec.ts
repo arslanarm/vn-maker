@@ -26,7 +26,7 @@ for (const locale of ["en", "ru"] as const) {
     await expect(click).not.toHaveClass(/v2-inactive/);
 
     await click.locator(".asset-picker-value .small").first().click();
-    await page.locator(".asset-audio-list button.small", { hasText: "ui_click.ogg" }).first().click();
+    await page.locator(".asset-audio-list button.small", { hasText: "ui_click" }).first().click();
     await page.getByRole("button", { name: locale === "ru" ? "Выбрать" : "Use selected", exact: true }).click();
     await expect.poll(() => controlSounds(page)).toEqual({ on: true, click: "assets/audio/ui_click.ogg" });
     await expect(toggle.getByRole("switch")).toHaveAttribute("aria-checked", "true");

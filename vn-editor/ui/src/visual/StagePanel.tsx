@@ -57,7 +57,7 @@ import { addAnswer, answerCondition, answers, answerToNewScene, moveAnswer, remo
 import { expressionLabel } from "../scene/expressionLabel";
 import { lineAt, removeStep } from "./stageLines";
 import { parseLine, retype, writeLine } from "./stageRich";
-import { sceneStoryOrder } from "../scene/storyOrder";
+import { sceneListOrder } from "../scene/sceneListOrder";
 import { sceneChangeLines } from "./sceneScrub";
 import type { Project } from "../gen/Project";
 import { inspectorOwnerLabel } from "../theme/inspector";
@@ -728,7 +728,7 @@ function ChoicePanel({ sceneId, stepIndex, ending = false }: { sceneId: string; 
   if (!project || !home) return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
   const list = answers(project, home);
   const change = (edit: (current: Project) => Project) => useEditor.getState().mutateProject(edit);
-  const order = sceneStoryOrder(project);
+  const order = sceneListOrder(project);
   const field = (index: number, name: string) => `options[${index}].${name}`;
   const setOpen = (index: number, open: boolean) =>
     setOpenConditions((current) => ({ ...current, [index]: open }));

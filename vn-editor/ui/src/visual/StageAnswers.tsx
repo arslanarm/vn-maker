@@ -3,7 +3,7 @@ import type { Project } from "../gen/Project";
 import { formatCondition } from "../graph/condition";
 import { t } from "../i18n";
 import { groupSceneMoments, showsExitChoice } from "../scene/moments";
-import { sceneStoryOrder } from "../scene/storyOrder";
+import { sceneListOrder } from "../scene/sceneListOrder";
 import { useEditor } from "../store";
 import {
   addAnswer,
@@ -30,7 +30,7 @@ import type { StageFrame } from "./gameFrame";
 import { StageTextField, type FieldSelection, type TextFieldApi } from "./StageTextField";
 import { StageFormatBar } from "./StageFormat";
 import { StageMenu } from "./StageMenu";
-import { answersInRow, columnRoom, columnSide, columnTagHeight, cutWords, destinationsUnder, leastName, TAG_GAP, TAG_SPACE, tagShows } from "./stageTagPlace";
+import { answersInRow, columnRoom, columnSide, columnTagHeight, cutWords, fitsTwoRows, roomForTwoRows, TWO_ROWS_HEIGHT, destinationsUnder, leastName, TAG_GAP, TAG_SPACE, tagShows } from "./stageTagPlace";
 import { physicalLetter } from "./formatKeys";
 import type { VisualElementHit, VisualRect } from "./types";
 
@@ -183,7 +183,7 @@ export function StageAnswers({
   const unfit = useStage((state) => (state.unfit?.choice === choiceKey(home) ? state.unfit.answers : null));
   if (!project) return null;
   const list = answers(project, home);
-  const order = sceneStoryOrder(project);
+  const order = sceneListOrder(project);
   const titleOf = (id: string) => project.scenes[id]?.title || id;
 
   const lead = (index: number, to: Destination | "new") => {
@@ -221,6 +221,7 @@ export function StageAnswers({
   const items = rects.map((rect) => ({ left: rect.x * frame.width, top: rect.y * frame.height, width: rect.w * frame.width, height: rect.h * frame.height }));
   const side = row ? "right" : columnSide(frame, items, buttons.map((button) => tagOf(button)?.least ?? 0));
   const tagHeight = row ? undefined : columnTagHeight(items);
+  const tall = roomForTwoRows(frame, items, row ? (under ? "row-under" : "row-over") : side);
 
   const remove = (index: number) => {
     const latest = useEditor.getState().snapshot?.project;
@@ -250,7 +251,10 @@ export function StageAnswers({
         const named = shows === "name";
         const marked = named || shows === "marks";
         const mark = !marked ? null : hidden && named ? why(shownCondition(condition, room, (text) => tagWidth(why(text), fullLead, spills))) : said.mark;
-        const shownLead = named ? cutWords(fullLead, room - tagWidth(mark, "", spills), (text) => editorTextWidth(text, 12)) : ARROW;
+        const forLead = room - tagWidth(mark, "", spills);
+        const measured = (text: string) => editorTextWidth(text, 12);
+        const twoRows = named && tall && measured(fullLead) > forLead && fitsTwoRows(fullLead, forLead, measured);
+        const shownLead = twoRows ? fullLead : named ? cutWords(fullLead, forLead, measured) : ARROW;
         const title = [
           !marked && spills ? t("stage.answerSpills") : null,
           !marked && !hidden && answer.conditional ? t("stage.conditionalHint") : null,
@@ -314,8 +318,8 @@ export function StageAnswers({
               <button
                 type="button"
                 title={title || undefined}
-                style={tagHeight === undefined ? undefined : { height: tagHeight }}
-                className={`stage-destination-button${shownLead === ARROW ? " arrow" : ""}${answer.to === "continue" ? " here" : ""}${unset ? " unset" : ""}`}
+                style={twoRows ? { height: TWO_ROWS_HEIGHT } : tagHeight === undefined ? undefined : { height: tagHeight }}
+                className={`stage-destination-button${shownLead === ARROW ? " arrow" : ""}${answer.to === "continue" ? " here" : ""}${unset ? " unset" : ""}${twoRows ? " two-rows" : ""}`}
                 aria-haspopup="menu"
                 aria-expanded={menu === index}
                 aria-label={`${t("stage.answer", { n: index + 1 })}: ${where}${hidden ? `. ${why(condition)}` : ""}${spills ? `. ${t("stage.answerSpills")}` : ""}`}
@@ -328,7 +332,7 @@ export function StageAnswers({
                 )}
                 {hidden && marked && <em data-testid={`stage-answer-hidden-if-${index}`}>{mark}</em>}
                 {!hidden && marked && answer.conditional && <em title={t("stage.conditionalHint")}>{t("stage.conditional")}</em>}
-                <span>{shownLead}</span>
+                <span style={twoRows ? { width: Math.floor(forLead) } : undefined}>{shownLead}</span>
               </button>
               {menu === index && (
                 <StageMenu role="menu" label={t("stage.leadsTo")} testId="stage-destination-menu" end={side !== "right"} onClose={() => setMenu(null)}>

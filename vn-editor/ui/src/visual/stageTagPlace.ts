@@ -34,7 +34,7 @@ const within = (value: number, size: number, room: number) => Math.max(0, Math.m
  * `answer`: beside it the tag is on the button's middle. `row`: the answers
  * stand side by side, so it goes over or under its own button, past that
  * button's "→ …" tag. `end`: over the item's right end. Null: no free place. */
-export function namePlace({ stage, item, tag, avoid, end = false, answer = false, row = false }: {
+export function namePlace({ stage, item, tag, avoid, end = false, answer = false, row = false, rowTag = DESTINATION_HEIGHT }: {
   stage: Size;
   item: Box;
   tag: Size;
@@ -42,10 +42,12 @@ export function namePlace({ stage, item, tag, avoid, end = false, answer = false
   end?: boolean;
   answer?: boolean;
   row?: boolean;
+  /** Height of the row's "→ …" tags. */
+  rowTag?: number;
 }): Spot | null {
   const right = item.left + item.width;
   const bottom = item.top + item.height;
-  const past = DESTINATION_HEIGHT + TAG_SPACE;
+  const past = rowTag + TAG_SPACE;
   const over = { left: within(end ? right - tag.width : item.left, tag.width, stage.width), top: item.top - TAG_SPACE - tag.height };
   const middle = item.left + (item.width - tag.width) / 2;
   const under = { left: answer ? middle : over.left, top: bottom + TAG_SPACE };
@@ -155,6 +157,28 @@ export function hintPlace(stage: Size, hint: Size, taken: Box[]): Spot | null {
     .filter((strip) => strip.height >= hint.height + 2 * TAG_SPACE)
     .map((strip) => ({ left, top: strip.from + (strip.height - hint.height) / 2 }));
   return freeSpot(stage, hint, spots, taken);
+}
+
+/** Height of a tag whose words stand in two rows. */
+export const TWO_ROWS_HEIGHT = 36;
+
+/** Whether `text` stands whole in two rows of `max` pixels, broken between
+ * words. */
+export function fitsTwoRows(text: string, max: number, width: (text: string) => number): boolean {
+  const words = text.split(" ");
+  let first = 0;
+  while (first < words.length && width(words.slice(0, first + 1).join(" ")) <= max) first += 1;
+  return first > 0 && width(words.slice(first).join(" ")) <= max;
+}
+
+/** Whether every tag of the column or row has the height of two rows free:
+ * on the stage and clear of the next answer's tag. */
+export function roomForTwoRows(stage: Size, items: Box[], place: "row-under" | "row-over" | ColumnSide): boolean {
+  if (place === "row-under") return items.every((item) => item.top + item.height + TAG_SPACE + TWO_ROWS_HEIGHT <= stage.height);
+  if (place === "row-over") return items.every((item) => item.top - TAG_SPACE - TWO_ROWS_HEIGHT >= 0);
+  const middles = items.map((item) => item.top + item.height / 2).sort((a, b) => a - b);
+  return items.every((item) => place !== "inside" || item.height >= TWO_ROWS_HEIGHT)
+    && middles.every((middle, at) => middle >= TWO_ROWS_HEIGHT / 2 && middle + TWO_ROWS_HEIGHT / 2 <= stage.height && (at === 0 || middle - middles[at - 1]! >= TWO_ROWS_HEIGHT + 2));
 }
 
 /** `kept` without the space, comma or dash that would hang before a "…". */
