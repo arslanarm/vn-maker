@@ -1452,6 +1452,12 @@
           { id: "sound", label_key: "options.tab.sound", groups: [] },
         ];
         const TOGGLES = ["display.fullscreen", "skip.unread", "skip.after_choices", "accessibility.reduce_motion", "volume.mute_all"];
+        // `options::setting_shown`: no row for a setting with nothing to change.
+        function settingShown(c, id) {
+          if (id === "text.typeface") return ((c.theme.fonts || {}).player_choices || []).some((choice) => choice.path && choice.id !== "default");
+          if (id === "volume.voice") return Boolean((c.theme.dialogue || {}).typewriter_sound);
+          return true;
+        }
         // `options_geometry` with `resolve_layout`: the theme's tabs and
         // groups (or the built-in ones, which have no group element).
         function settingsHtml(c) {
@@ -1471,10 +1477,10 @@
           const colW = (1280 * 0.92 - 16) / 2;
           const colX = (1280 - (colW * 2 + 16)) / 2;
           const columns = [0, 1].map((column) => {
-            const groups = (tabs[shown] ? tabs[shown].groups : []).filter((g) => (Number(g.column) || 0) === column);
+            const groups = (tabs[shown] ? tabs[shown].groups : []).filter((g) => (Number(g.column) || 0) === column && (!(g.items || []).length || g.items.some((setting) => settingShown(c, setting))));
             const body = groups.map((group) => {
               const id = custom ? `options.group.${group.id}` : "";
-              const rows = (group.items || []).map((setting) => `<div data-mock-el="options.widget.${esc(setting)}"${id ? ` data-mock-child-of="${id}"` : ""} data-mock-extra='{"kind":"widget","source":"theme"}' style="display:flex;align-items:center;justify-content:space-between;height:${u(44)};padding:0 ${u(10)};font-size:${u(20)}"><span>${esc(settingLabel(c, setting))}</span>${TOGGLES.includes(setting) ? `<span style="width:${u(22)};height:${u(22)};border:2px solid #ffcf8a;border-radius:${u(4)}"></span>` : `<span style="width:40%;height:${u(8)};background:#8fb7ff;border-radius:${u(4)}"></span>`}</div>`).join("");
+              const rows = (group.items || []).filter((setting) => settingShown(c, setting)).map((setting) => `<div data-mock-el="options.widget.${esc(setting)}"${id ? ` data-mock-child-of="${id}"` : ""} data-mock-extra='{"kind":"widget","source":"theme"}' style="display:flex;align-items:center;justify-content:space-between;height:${u(44)};padding:0 ${u(10)};font-size:${u(20)}"><span>${esc(settingLabel(c, setting))}</span>${TOGGLES.includes(setting) ? `<span style="width:${u(22)};height:${u(22)};border:2px solid #ffcf8a;border-radius:${u(4)}"></span>` : `<span style="width:40%;height:${u(8)};background:#8fb7ff;border-radius:${u(4)}"></span>`}</div>`).join("");
               return `<div${id ? ` data-mock-el="${id}" data-mock-extra='{"kind":"group","source":"theme"}'` : ""} style="margin-bottom:${u(12)}"><div style="font-size:${u(16)};color:#9fb4d8;padding:0 ${u(10)} ${u(4)}">${esc(optionLabel(c, group.title_key))}</div>${rows}</div>`;
             }).join("");
             return `<div style="${at(colX + column * (colW + 16), top, colW, 420)}">${body}</div>`;
@@ -1501,11 +1507,14 @@
           const border = card.border || {};
           const empty = c.menu.empty_slot || "— empty —";
           const paged = Boolean((slots.pages || {}).enabled);
-          const frame = (inner) => menuFrame(c, which === "load" ? headings.load_game || "Load" : headings.save_game || "Save", (which === "load" ? hints.load : hints.save) || "", inner);
+          // `slots_back_area`: the button above the hint line; the slots end above it.
+          const hintLine = (Number(((c.theme.menus || {}).hint || {}).size) || 18) * 1.35;
+          const back = slots.back_button !== true ? "" : `<div data-mock-el="menus.buttons" data-mock-union style="position:absolute;inset:0;pointer-events:none">${buttonHtml("menus.button.0", c.menu.back || "Back", 230, 720 - 24 - hintLine - 12 - 44, 820, 44, c.theme, ' data-mock-item data-mock-child-of="menus.buttons" data-mock-save-back')}</div>`;
+          const frame = (slotsHtml) => menuFrame(c, which === "load" ? headings.load_game || "Load" : headings.save_game || "Save", (which === "load" ? hints.load : hints.save) || "", slotsHtml + back);
           if (!paged && slots.layout !== "grid") {
             // `slot_list::words_indent`: one left edge for all rows.
             const indent = slots.empty_align !== "left" ? null : ["small", "large"].includes(slots.thumbnail) ? 8 + (44 * 16) / 9 + 10 : 12;
-            const list = Array.from({ length: 9 }, (_, i) => buttonHtml(`save.slot.${i}`, `${i + 1}. ${empty}`, 230, 95.4 + i * 64, 820, 52, c.theme, ` data-mock-item data-mock-child-of="save.slots" data-mock-extra='{"kind":"slot"}'`, indent)).join("");
+            const list = Array.from({ length: back ? 7 : 9 }, (_, i) => buttonHtml(`save.slot.${i}`, `${i + 1}. ${empty}`, 230, 95.4 + i * 64, 820, 52, c.theme, ` data-mock-item data-mock-child-of="save.slots" data-mock-extra='{"kind":"slot"}'`, indent)).join("");
             return frame(`<div data-mock-el="save.slots" data-mock-union style="position:absolute;inset:0">${list}</div>`);
           }
           const cards = Array.from({ length: paged ? columns * rows : Math.min(9, columns * rows) }, (_, i) => `<div data-mock-item data-mock-el="save.slot.${i}" data-mock-child-of="save.slots" data-mock-extra='{"kind":"slot"}' style="display:flex;gap:${u(12)};align-items:center;padding:${u(10)};box-sizing:border-box;background:${color(card.background, "#1b2740")};border:${u(Number(border.width) || 1)} solid ${color(border.color, "#36507d")};border-radius:${u(8)};overflow:hidden;font-size:${u(18)}"><div data-mock-el="save.thumbnail" data-mock-child-of="save.slot.${i}" style="flex:0 0 ${u(128)};height:${u(72)};background:linear-gradient(#405a86,#1c2942);border-radius:${u(4)}"></div><div>${i + 1}. ${esc(empty)}</div></div>`).join("");
@@ -1571,7 +1580,7 @@
                 + "</div>").join("")
               + "</div>";
           }
-          const divider = `<div data-mock-el="extras.divider" style="${at(dividerX, cy, 2, ch)};background:#4664a0"></div>`;
+          const divider = `<div data-mock-el="extras.divider" style="${at(dividerX, cy, 2, ch)};background:${color((c.theme.menus || {}).line_color, "#3c5a96")}"></div>`;
           const back = buttonHtml("extras.back", c.menu.back || "Back", 1280 * 0.06, 720 - 70, 180, 46, c.theme);
           const headingStyle = (c.theme.menus || {}).heading || {};
           return `<div data-mock-el="menus.background menus.chrome.backdrop" style="position:absolute;inset:0;background:rgba(11,17,32,.92);color:#e7eefc;${font}">`

@@ -180,6 +180,24 @@ if "text_colors_version" not in template:
 if int(template["text_colors_version"]) != 1:
     print(f"template.json declares text colors v{template['text_colors_version']}, expected 1")
     sys.exit(1)
+if "save_back_button_version" not in template:
+    print("template.json has no save_back_button_version")
+    sys.exit(1)
+if int(template["save_back_button_version"]) != 1:
+    print(f"template.json declares save back button v{template['save_back_button_version']}, expected 1")
+    sys.exit(1)
+if "menu_line_color_version" not in template:
+    print("template.json has no menu_line_color_version")
+    sys.exit(1)
+if int(template["menu_line_color_version"]) != 1:
+    print(f"template.json declares menu line color v{template['menu_line_color_version']}, expected 1")
+    sys.exit(1)
+if "choice_hint_version" not in template:
+    print("template.json has no choice_hint_version")
+    sys.exit(1)
+if int(template["choice_hint_version"]) != 1:
+    print(f"template.json declares choice hint v{template['choice_hint_version']}, expected 1")
+    sys.exit(1)
 if "letter_fallback_version" not in template:
     print("template.json has no letter_fallback_version")
     sys.exit(1)
@@ -693,6 +711,55 @@ assert theme["menus"]["button"]["text_colors"] == {"pressed": "#000000"}, theme[
 PYEOF
     echo "text colours: older template refuses them, exports themes without them; built template packs them"
     rm -rf "$TC_DIR"
+fi
+
+# The Back button of the save screens, the colour of the menus' lines and the
+# hint of a choice: a gate each, needed only when the theme sets the field. An
+# older template refuses each in plain words; the built template packs them.
+if [ -n "$OLD_TARGET" ]; then
+    echo "==> screen words with a $OLD_TARGET template from before their gates"
+    SW_DIR="$OUT/screen-words"
+    rm -rf "$SW_DIR"
+    mkdir -p "$SW_DIR/templates" "$SW_DIR/out-old" "$SW_DIR/out-new" "$SW_DIR/out-default"
+    cp -R examples/demo "$SW_DIR/project"
+    cp -R "dist/templates/$OLD_TARGET" "$SW_DIR/templates/$OLD_TARGET"
+    "$PY" - "$SW_DIR/templates/$OLD_TARGET/template.json" "$SW_DIR/project/theme.json" <<'PYEOF'
+import json, sys
+path, theme = sys.argv[1:]
+meta = json.load(open(path, encoding="utf-8"))
+for key in ["save_back_button_version", "menu_line_color_version", "choice_hint_version"]:
+    assert meta.pop(key, None) == 1, f"built template should declare {key} 1"
+json.dump(meta, open(path, "w", encoding="utf-8"))
+text = open(theme, encoding="utf-8").read()
+assert "back_button" not in text and "line_color" not in text, "the demo should not set these fields"
+PYEOF
+    "$CLI" "$SW_DIR/project" --target "$OLD_TARGET" --templates "$SW_DIR/templates" --out "$SW_DIR/out-default"
+    echo "older template without the fields: export ok"
+    cp "$SW_DIR/project/theme.json" "$SW_DIR/theme.json"
+    for case in \
+        'save_slots|back_button|true|no Back button on the Save and Load screens' \
+        'menus|line_color|"#b9a98a"|only in blue' \
+        'strings.hints|choice|"Pick one"|no hint about the keys of a choice'; do
+        IFS='|' read -r SW_AT SW_KEY SW_VALUE SW_WORDS <<<"$case"
+        "$PY" - "$SW_DIR/theme.json" "$SW_DIR/project/theme.json" "$SW_AT" "$SW_KEY" "$SW_VALUE" <<'PYEOF'
+import json, sys
+source, path, at, key, value = sys.argv[1:]
+theme = json.load(open(source, encoding="utf-8"))
+part = theme
+for name in at.split("."):
+    part = part.setdefault(name, {})
+part[key] = json.loads(value)
+json.dump(theme, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+        if "$CLI" "$SW_DIR/project" --target "$OLD_TARGET" --templates "$SW_DIR/templates" --out "$SW_DIR/out-old" >"$SW_DIR/old.log" 2>&1; then
+            echo "an older template exported a game with $SW_AT.$SW_KEY" >&2; exit 1
+        fi
+        grep -q "$SW_WORDS" "$SW_DIR/old.log" || { echo "older template refused $SW_AT.$SW_KEY without the plain message:" >&2; cat "$SW_DIR/old.log" >&2; exit 1; }
+        echo "older template refused $SW_AT.$SW_KEY"
+        "$CLI" "$SW_DIR/project" --target "$OLD_TARGET" --templates dist/templates --out "$SW_DIR/out-new"
+    done
+    echo "screen words: older template refuses them, exports themes without them; built template packs them"
+    rm -rf "$SW_DIR"
 fi
 
 # Letters a font lacks (`letter_fallback_version`): needed only when the game

@@ -682,6 +682,7 @@ for (const [key, en, ru, hintEn, hintRu] of [
   menuPictures(key, tx(en, ru), tx(`The picture behind ${hintEn}`, `Картинка на фоне ${hintRu}`), picture, { whenEmpty: tx("Only the colour", "Только цвет"), find: ["background", "фон"] });
 }
 letters(scope("menus", "menus.heading"), "heading", tx("the headings of menus", "заголовков меню"));
+scope("menus", "menus.heading", tx("Line", "Линия"))("line_color", tx("Line colour", "Цвет линии"), tx("The thin line under the heading of a menu and beside the tabs of Extras", "Тонкая линия под заголовком меню и рядом с вкладками «Дополнительно»"), color);
 letters(scope("menus", "menus.hint"), "hint", tx("the help line at the bottom of menus", "строки-подсказки внизу меню"));
 button("menus.button", "menus.buttons", tx("the menu buttons", "кнопок меню"), { sounds: "both" });
 scope("menus", "menus.buttons", tx("Sounds", "Звуки"))("control_sounds", CONTROL_SOUNDS_NAME,
@@ -733,7 +734,7 @@ group("id", tx("Inner name", "Внутреннее имя"), tx("Used inside the
 group("tab", tx("On the tab", "На вкладке"), tx("Which tab shows this group", "На какой вкладке видна эта группа"), { control: "list", search: W.mode });
 group("title_key", tx("Title of the group", "Заголовок группы"), tx("What the player reads above these settings", "Что игрок читает над этими настройками"), typed(80));
 group("column", tx("Column", "Столбец"), tx("0 is the left column, 1 is the right one", "0 это левый столбец, 1 это правый"), count());
-group("items", tx("Settings in the group", "Настройки в группе"), tx("Which settings the player finds here, and in what order", "Какие настройки игрок найдёт здесь и в каком порядке"), {
+group("items", tx("Settings in the group", "Настройки в группе"), tx("What the player finds here, in this order. Font shows only with fonts to choose from, Voice volume only with a typing sound", "Что игрок найдёт здесь и в каком порядке. Шрифт виден, только если есть из чего выбирать, громкость голоса — если есть звук печати"), {
   control: "order",
   options: {
     "display.fullscreen": tx("Fullscreen", "Полный экран"),
@@ -845,6 +846,7 @@ const saves = scope("save_slots", SLOTS, tx("Arrangement", "Расположен
 saves("thumbnail", tx("Pictures of the scene", "Картинки сцены"), tx("Each save shows where the player stopped. Large pictures take more space in the browser", "Каждое сохранение показывает, где остановился игрок. Крупные картинки занимают больше места в браузере"), pick({ off: tx("None", "Нет"), small: tx("Small", "Маленькие"), large: tx("Large", "Крупные") }), { find: ["thumbnail screenshot preview", "миниатюра скриншот"] });
 saves("layout", ARRANGED_AS, tx("One save per line, or cards in a grid", "Сохранения строками или карточками в сетке"), pick({ list: tx("List", "Список"), grid: tx("Cards", "Карточки") }), ARRANGED_FIND);
 saves("empty_align", tx("Empty slot label", "Подпись пустого слота"), tx("Where “— empty —” sits in the slot list. Filled slots are always left-aligned.", "Где стоит «— пусто —» в списке слотов. Занятые слоты всегда выровнены слева."), pick({ center: tx("Centered", "По центру"), left: tx("Left", "Слева") }, W.align), { find: ["empty label", "пусто пустой подпись"] });
+saves("back_button", tx("Back button", "Кнопка «Назад»"), tx("A button under the slots that leaves the Save or Load screen", "Кнопка под слотами, которая закрывает экран сохранения или загрузки"), toggle, { find: ["close return", "закрыть вернуться"] });
 saves("columns", tx("Saves per page, across", "На странице по ширине"), tx("With the number of rows it sets how many saves one page holds. Only when there are pages", "Вместе с числом рядов задаёт, сколько сохранений на странице. Только если есть страницы"), count(1, 3));
 saves("rows", tx("Saves per page, down", "На странице по высоте"), tx("With the number across it sets how many saves one page holds. Only when there are pages", "Вместе с числом по ширине задаёт, сколько сохранений на странице. Только если есть страницы"), count(1, 6));
 grid("save_slots.grid", SLOTS, tx("saves", "сохранений"), false);
@@ -1163,6 +1165,7 @@ strings("hints", "menus.hint", tx("Words", "Слова"), [
   ["save", "Help line in Save", "Подсказка в сохранении", "Tells how to pick a place for the save", "Объясняет, как выбрать место для сохранения"],
   ["load", "Help line in Load", "Подсказка в загрузке", "Tells how to pick a save", "Объясняет, как выбрать сохранение"],
   ["settings", "Help line in Settings", "Подсказка в настройках", "Tells how to move the sliders", "Объясняет, как двигать ползунки"],
+  ["choice", "Hint at a choice", "Подсказка при выборе", "Appears for a moment when a key is pressed and no answer is picked", "Появляется ненадолго, если нажать клавишу, не выбрав ответ"],
   ["end", "Help line at the end", "Подсказка в конце", "Tells how to return to the title screen", "Объясняет, как вернуться на титульный экран"],
 ]);
 
@@ -1247,7 +1250,7 @@ export const MAIN_SETTINGS: Record<string, string[]> = {
   "splash.background": ["splash.background.color"],
   "splash.text": ["splash[].text", "splash[].duration_ms", "splash[].click_to_continue", ...under_("splash", "position", "text.font", "text.size", "text.color", "text.align", "text.line_spacing")],
   "menus.background": ["menus.background_color", "menus.background_opacity", ...under_("menus.background_images", "pause", "save", "load", "settings", "backlog")],
-  "menus.heading": [...under_("menus.heading", "font", "size", "color"), ...under_("strings.headings", "pause", "save_game", "load_game", "settings", "backlog")],
+  "menus.heading": [...under_("menus.heading", "font", "size", "color"), "menus.line_color", ...under_("strings.headings", "pause", "save_game", "load_game", "settings", "backlog")],
   "menus.hint": [...under_("menus.hint", "font", "size", "color"), "strings.hints.save", "strings.hints.settings"],
   "menus.buttons": [...under_("menus.button", ...BUTTON_TOP), "menus.button.sounds.hover", "menus.button.sounds.click", CONTROL_SOUNDS],
   "menus.slider": under_("menus.slider", "value_color", "track_color", "track_height", "fill_color", "knob_color", "knob_size", "knob_image", "track_image"),
@@ -1259,7 +1262,7 @@ export const MAIN_SETTINGS: Record<string, string[]> = {
   "menus.chrome.decoration.*": under_("menus.chrome.decorations[]", "image", "color", "anchor", "width", "height", "opacity", "layer"),
   "options.tabs": ["options.tabs.items[].label_key", ...under_("options.tabs", "orientation", "gap", "position"), ...under_("options.tabs.style", "variant", "normal.color", "hover.color", "text.font", "text.size", "text.color")],
   "options.group.*": under_("options.groups[]", "title_key", "tab", "column", "items", "id"),
-  "save.slots": [...under_("save_slots", "thumbnail", "layout", "grid.columns", "grid.rows", "grid.gap_x", "grid.gap_y"), ...under_("save_slots.card", "background", "opacity", "image", "border", "padding", "title_style.size")],
+  "save.slots": [...under_("save_slots", "thumbnail", "layout", "back_button", "grid.columns", "grid.rows", "grid.gap_x", "grid.gap_y"), ...under_("save_slots.card", "background", "opacity", "image", "border", "title_style.size")],
   "save.pages": [...under_("save_slots.pages", "enabled", "manual_pages", "include", "show_page_labels"), ...under_("save_slots.pages.page_arrows", "variant", "normal.color", "hover.color", "text.size", "text.color"), "strings.menu.empty_slot"],
   "save.thumbnail": under_("save_slots.card.thumb", "width", "height", "fit", "frame_image", "frame_slice"),
   "help.tabs": ["help[].title", ...under_("help.tabs", "orientation", "gap", "position"), ...under_("help.tabs.style", "variant", "normal.color", "hover.color", "text.font", "text.size", "text.color")],

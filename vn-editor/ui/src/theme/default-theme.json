@@ -291,6 +291,7 @@
   },
   "menus": {
     "background_color": "#04060c",
+    "line_color": "#3c5a96",
     "background_opacity": 0.78,
     "background_images": {
       "pause": null,
@@ -777,6 +778,7 @@
     "thumbnail": "off",
     "layout": "list",
     "empty_align": "center",
+    "back_button": false,
     "columns": 1,
     "rows": 3,
     "grid": {
@@ -1072,7 +1074,8 @@
       "save": "Click a slot; wheel to scroll; Esc/right-click to go back",
       "load": "Click a saved slot; wheel to scroll; Esc/right-click to go back",
       "settings": "Click or drag a slider, wheel or Left/Right to adjust; Esc/right-click to go back",
-      "end": "Click or press Enter to return to the title"
+      "end": "Click or press Enter to return to the title",
+      "choice": "↑ ↓ · Enter"
     }
   },
   "extras": {

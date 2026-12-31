@@ -6,7 +6,7 @@ import type { VisualElementInfo } from "../visual/types";
 import { isGamePlacedList } from "../visual/protocol";
 import type { VisualElementHit } from "../visual/types";
 import { inspectorRows, searchSettings } from "./inspector";
-import { EMPTY_ALIGN_PATH, LIST_SLOT_PATHS, isSlotOwner, slotsHavePages, slotsShowList, withListRows } from "./saveSlots";
+import { BACK_BUTTON_PATH, EMPTY_ALIGN_PATH, LIST_SLOT_PATHS, isSlotOwner, slotsHavePages, slotsShowList, withListRows } from "./saveSlots";
 
 initSync({ module: fs.readFileSync(new URL("../wasm/vn_core_wasm_bg.wasm", import.meta.url)) });
 
@@ -36,6 +36,7 @@ describe("the slots of the save and load screens (#d3eya88g)", () => {
   it("has a row for each setting of a list, and the empty label only there", () => {
     const cards = inspectorRows("save.slots").map((row) => row.key);
     expect(cards).not.toContain(EMPTY_ALIGN_PATH);
+    expect(cards).toContain(BACK_BUTTON_PATH);
     const list = withListRows(inspectorRows("save.slots")).map((row) => row.key);
     expect(list.filter((key) => LIST_SLOT_PATHS.includes(key)).sort()).toEqual([...LIST_SLOT_PATHS].sort());
     expect(list.indexOf(EMPTY_ALIGN_PATH)).toBe(list.indexOf("save_slots.layout") + 1);

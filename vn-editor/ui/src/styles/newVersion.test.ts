@@ -9,20 +9,34 @@ import { BUNDLED_STYLE_IDS, STYLE_ELEMENTS, activeStylePreset, mergeStylePreset,
 
 initSync({ module: fs.readFileSync("src/wasm/vn_core_wasm_bg.wasm") });
 
-const earlier = (id: string) => JSON.parse(fs.readFileSync(`../../presets/previous/${id}.vnstyle.json`, "utf8")) as StylePreset;
+/** The shipped versions before the present one: `""` the first, `".2"` the second. */
+const VERSIONS = ["", ".2"];
+const earlier = (id: string, version = "") => JSON.parse(fs.readFileSync(`../../presets/previous/${id}${version}.vnstyle.json`, "utf8")) as StylePreset;
 const present = (id: string) => JSON.parse(fs.readFileSync(`../../presets/${id}.vnstyle.json`, "utf8")) as StylePreset;
 
 afterEach(() => setCurrentLocale("en"));
 
 describe("an earlier version of a built-in style (#82baaisc)", () => {
-  it.each(BUNDLED_STYLE_IDS)("%s: known, offered, and then simply the style", async (id) => {
-    const { theme } = await mergeStylePreset(earlier(id), DEFAULT_THEME, []);
+  it.each(BUNDLED_STYLE_IDS.flatMap((id) => VERSIONS.map((version) => [id, version])))("%s%s: known, offered, and then simply the style", async (id, version) => {
+    const { theme } = await mergeStylePreset(earlier(id, version), DEFAULT_THEME, []);
     expect(activeStylePreset(theme, [present(id)])).toBeNull();
     const origin = await styleOrigin(theme);
     expect(origin).toMatchObject({ id, edited: false, update: { kept: [] } });
     const next = origin!.update!.theme;
     expect(activeStylePreset(next, [present(id)])?.id).toBe(id);
     expect(await styleOrigin(next)).toBeNull();
+  });
+
+  it.each(["", ...VERSIONS.map((version) => `previous/%${version}`)])("the title's colours over the artist's picture are theirs, and the style is still the style (%s)", async (file) => {
+    const own = { ...DEFAULT_THEME, title: { ...(DEFAULT_THEME as any).title, background: "assets/images/sky.png" } } as any;
+    own.title.title_text = { ...own.title.title_text, color: "#ff8800" };
+    const style = file ? earlier("classic_night", file.split("%")[1]) : present("classic_night");
+    let { theme } = await mergeStylePreset(style, own, ["assets/images/sky.png"]);
+    if (file) theme = (await styleOrigin(theme))!.update!.theme;
+    expect((theme as any).title.title_text.color).toBe("#ff8800");
+    expect(activeStylePreset(theme, [present("classic_night")])?.id).toBe("classic_night");
+    const plain = { ...(theme as any), title: { ...(theme as any).title, background: null } };
+    expect(activeStylePreset(plain, [present("classic_night")])).toBeNull();
   });
 
   it("the game's words stay as they are stored", async () => {

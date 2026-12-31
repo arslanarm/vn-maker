@@ -98,7 +98,7 @@ for (const lang of ["en", "ru"] as const) {
       await expect(inspector.locator("h3")).toHaveText(l.slots);
       await expect(page.getByTestId("visual-outline-selected-label")).toHaveText(l.slots);
       const shown = await inspector.locator('[data-testid^="inspector-setting-"]').evaluateAll((rows) => rows.map((r) => r.getAttribute("data-testid")));
-      expect(shown).toEqual(["thumbnail", "layout", "empty_align"].map((key) => `inspector-setting-save_slots.${key}`));
+      expect(shown).toEqual(["thumbnail", "layout", "empty_align", "back_button"].map((key) => `inspector-setting-save_slots.${key}`));
       await expect(page.getByTestId("slot-pages-note")).toHaveCount(0);
 
       // Nothing to take hold of.

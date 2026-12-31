@@ -263,7 +263,24 @@ function styleValueMatches(patch: unknown, value: unknown, path = ""): boolean {
 /** A preset is the active style when every leaf of its look patch matches the theme. */
 export function presetMatchesTheme(preset: StylePreset, theme: Theme | null): boolean {
   if (!theme) return false;
-  return styleValueMatches(preset.theme, theme);
+  return styleValueMatches(withoutKeptWords(preset.theme, theme), theme);
+}
+
+/** Over the artist's own title picture the title and the line under it keep
+ * their colours (vn-core `merge_style`), so they don't tell one style from another. */
+function withoutKeptWords(look: StylePreset["theme"], theme: Theme): StylePreset["theme"] {
+  const picture = (theme as { title?: { background?: string | null } }).title?.background;
+  const { title } = look as { title?: Record<string, unknown> };
+  if (!picture || !title) return look;
+  const words = Object.fromEntries(
+    ["title_text", "subtitle_text"]
+      .filter((key) => title[key] && typeof title[key] === "object")
+      .map((key) => {
+        const { color: _, ...rest } = title[key] as Record<string, unknown>;
+        return [key, rest];
+      }),
+  );
+  return { ...look, title: { ...title, ...words } } as StylePreset["theme"];
 }
 
 export function activeStylePreset(theme: Theme | null, presets: StylePreset[]): StylePreset | null {
