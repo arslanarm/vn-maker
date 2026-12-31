@@ -231,6 +231,8 @@ test("the card's menu works from the keyboard and does what the Scene screen doe
   await expect(item("Open")).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(item("Delete")).toBeFocused();
+  const colour = (name: string) => item(name).evaluate((button) => getComputedStyle(button).color);
+  expect(await colour("Delete")).not.toBe(await colour("Open"));
   await page.keyboard.press("Escape");
   await expect(cardMenu(page)).toHaveCount(0);
   await expect(node(page, "talk")).toBeFocused();

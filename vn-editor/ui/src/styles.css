@@ -2699,6 +2699,8 @@ select.unfilled { border-color: var(--v2-here) !important; box-shadow: 0 0 0 1px
 /* The step card menu: the same actions as the panel. */
 .v2-add-menu.v2-step-menu { display: grid; width: max-content; min-width: 180px; max-width: calc(100vw - 16px); padding: 4px; gap: 2px; }
 .v2-add-menu.v2-step-menu button { text-align: left; }
+/* Pointed at, a delete is red with a fill here: every item of a menu gets one. */
+.v2-add-menu.v2-step-menu button.danger:not(:disabled):is(:hover, :focus-visible) { color: var(--v2-bad); }
 .v2-add-menu.v2-step-menu hr { width: 100%; margin: 2px 0; border: 0; border-top: 1px solid #4a4a4f; }
 .v2-shell .v2-strip-card.dragging { cursor: grabbing; }
 /* "Then the story goes to" opens how the scene ends. */
