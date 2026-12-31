@@ -341,4 +341,40 @@ describe("History engine", () => {
     history.push(fresh, setText(fresh, "fresh"), 0);
     expect(history.canUndo()).toBe(true);
   });
+
+  describe("a window whose choices can be taken back", () => {
+    const at = (color: string): SnapshotSlices => ({ project: projectWith("a"), theme: themeWith(color) as never, screens: null });
+
+    it("makes one step of everything chosen in it, whenever it was", () => {
+      const history = new History();
+      history.push(at("#0"), at("#1"), 0);
+      history.beginTrial();
+      history.push(at("#1"), at("#2"), 10);
+      history.endGroup();
+      history.push(at("#2"), at("#3"), 10_000);
+      history.endTrial();
+      history.push(at("#3"), at("#4"), 10_010);
+      expect(history.undo()).toEqual(at("#3"));
+      expect(history.undo()).toEqual(at("#1"));
+      expect(history.undo()).toEqual(at("#0"));
+      expect(history.undo()).toBeNull();
+    });
+
+    it("cancelled, gives back Undo and Redo as they were, at the limit too", () => {
+      const history = new History({ limit: 2 });
+      for (const n of [0, 1, 2]) history.push(at(`#${n}`), at(`#${n + 1}`), n * 10_000);
+      history.undo();
+      history.push(at("#2"), at("#9"), 50_000);
+      history.undo();
+      history.beginTrial();
+      history.push(at("#2"), at("#5"), 60_000);
+      expect(history.canRedo()).toBe(false);
+      history.push(at("#5"), at("#2"), 61_000);
+      history.cancelTrial();
+      expect(history.redo()).toEqual(at("#9"));
+      expect(history.undo()).toEqual(at("#2"));
+      expect(history.undo()).toEqual(at("#1"));
+      expect(history.canUndo()).toBe(false);
+    });
+  });
 });

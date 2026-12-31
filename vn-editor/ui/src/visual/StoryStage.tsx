@@ -135,6 +135,8 @@ export function StoryStage({
   const selectedId = useEditor((state) => state.visualSelectedId);
   const select = useEditor((state) => state.setVisualSelectedId);
   const historyRevision = useEditor((state) => state.historyRevision);
+  const trials = useEditor((state) => state.trials);
+  const trialsCancelled = useEditor((state) => state.trialsCancelled);
   const mode = useStage((state) => state.mode);
   // A chip that scrubs its effect shows the effect alone (no answers on the
   // player's screen; a scene change shows the next scene): the answer labels
@@ -446,14 +448,24 @@ export function StoryStage({
   }, [hits, stateAt]);
 
   // A change of the whole game made from a scene always says so.
-  const lastTheme = useRef({ theme: snapshot?.theme, revision: historyRevision });
+  const lastTheme = useRef({ theme: snapshot?.theme, revision: historyRevision, cancelled: trialsCancelled });
+  /** The note there was when the colour window opened. */
+  const noteBefore = useRef({ trial: trials, note: 0 });
   useEffect(() => {
     const before = lastTheme.current;
-    lastTheme.current = { theme: snapshot?.theme, revision: historyRevision };
+    lastTheme.current = { theme: snapshot?.theme, revision: historyRevision, cancelled: trialsCancelled };
+    if (noteBefore.current.trial !== trials) noteBefore.current = { trial: trials, note };
+    // Cancelled there: nothing changed after all.
+    if (before.cancelled !== trialsCancelled) {
+      setNote(noteBefore.current.note);
+      return;
+    }
     if (before.theme === snapshot?.theme) return;
     // A change in every scene brings a new note; Undo or Redo takes it away.
     setNote((count) => (before.revision === historyRevision ? count + 1 : 0));
-  }, [snapshot?.theme, historyRevision]);
+    // `note` is read only as it was when the window opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshot?.theme, historyRevision, trials, trialsCancelled]);
   const closeEverywhereNote = useCallback(() => setNote(0), []);
   const closeSessionNote = useCallback(() => useStage.setState({ note: null }), []);
 

@@ -11,6 +11,7 @@ import { HelpMenu, TutorialPanel } from "../components/TutorialUI";
 import { isTutorialProjectPath } from "../tutorial/types";
 import type { Tab } from "../state/editor";
 import { isSaveShortcut, saveDisabled } from "../save";
+import { watchColourWindows } from "../colourWindow";
 import { saveFromKeyboard } from "../saveKey";
 import { historyTargetOf, runHistoryKey, watchFieldTyping } from "../fieldTyping";
 import { historyShortcutAction, isEditableTarget, selectsWholeEditor } from "../historyShortcuts";
@@ -143,6 +144,7 @@ export function Shell() {
   }, []);
 
   useEffect(watchFieldTyping, []);
+  useEffect(watchColourWindows, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

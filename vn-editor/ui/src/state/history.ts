@@ -144,6 +144,7 @@ export class History {
   private held = false;
   private joining: string | null = null;
   private heldBase = 0;
+  private trial: { past: HistoryEntry[]; future: HistoryEntry[]; entry: HistoryEntry | null } | null = null;
   private readonly limit: number;
   private readonly windowMs: number;
 
@@ -188,7 +189,31 @@ export class History {
     this.joining = null;
   }
 
+  /** A window opens where every choice is seen at once and can still be taken
+   * back (the system's colour window). Until `endTrial()` all edits are one
+   * step; `cancelTrial()` leaves the history as it was. */
+  beginTrial(): void {
+    this.endGroup();
+    this.trial = { past: [...this.past], future: [...this.future], entry: null };
+  }
+
+  /** What was chosen stays, as a step of its own. */
+  endTrial(): void {
+    if (!this.trial) return;
+    this.trial = null;
+    this.endGroup();
+  }
+
+  cancelTrial(): void {
+    if (!this.trial) return;
+    this.past = this.trial.past;
+    this.future = this.trial.future;
+    this.trial = null;
+    this.endGroup();
+  }
+
   reset(): void {
+    this.trial = null;
     this.joining = null;
     this.past = [];
     this.future = [];
@@ -200,6 +225,7 @@ export class History {
   /** Apply a pure snapshot transform to every past/future entry, so a
    * non-undoable disk rename never reintroduces a stale path through undo. */
   rewriteSnapshots(transform: (slices: SnapshotSlices) => SnapshotSlices): void {
+    this.endTrial();
     const rewrite = (entry: HistoryEntry): HistoryEntry => ({
       ...entry,
       before: transform(entry.before),
@@ -217,7 +243,12 @@ export class History {
     this.future = [];
     const joining = this.joining;
     this.joining = null;
-    if (this.held && this.past.length > this.heldBase) {
+    if (this.trial?.entry) {
+      this.trial.entry.after = after;
+      this.trial.entry.at = now;
+      return;
+    }
+    if (this.held && !this.trial && this.past.length > this.heldBase) {
       const entry = this.past[this.past.length - 1];
       entry.after = after;
       entry.at = now;
@@ -260,6 +291,7 @@ export class History {
       at: now,
     };
     this.past.push(entry);
+    if (this.trial) this.trial.entry = entry;
     if (this.past.length > this.limit) {
       this.past.splice(0, this.past.length - this.limit);
     }
@@ -268,6 +300,7 @@ export class History {
 
   /** Undo one entry and return the slices to restore (null when empty). */
   undo(): SnapshotSlices | null {
+    this.endTrial();
     this.joining = null;
     this.endGroup();
     const entry = this.past.pop();
@@ -278,6 +311,7 @@ export class History {
 
   /** Redo one entry and return the slices to restore (null when empty). */
   redo(): SnapshotSlices | null {
+    this.endTrial();
     this.joining = null;
     this.endGroup();
     const entry = this.future.pop();
