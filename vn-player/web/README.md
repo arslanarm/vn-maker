@@ -52,7 +52,8 @@ macroquad):
 4. `load(url, options)` accepts optional `onProgress(loaded, total)` and
    `onError(error)` callbacks. With `onProgress`, the wasm is fetched with a
    stream reader and compiled/instantiated from the bytes instead of
-   `compileStreaming`; plain `load("vn-player.wasm")` keeps the upstream path.
+   `compileStreaming`; an error of the download itself is marked `vnDownload`, so
+   the page can advise trying again. Plain `load("vn-player.wasm")` keeps the upstream path.
 3. macroquad_audio: a failed `decodeAudioData` no longer hangs startup. WebKitGTK
    without the GStreamer OGG decoder calls the error callback and never loads the
    buffer; quad-snd's `while !is_loaded` then waited forever before the first
@@ -134,11 +135,15 @@ query string behave exactly as before. `window.vnPreviewNotifyStuck(scene)` /
 bridge directly.
 
 
-## Language of the loading screen (`?lang=ru`)
+## Language of the loading screen
 
-The words shown while the engine loads (and when it can't) are English. With
-`lang=ru` they are Russian: the editor adds it to its previews. Exported games
-open without it.
+The words shown until the game starts (and when it can't) follow the page's
+`<html lang>`: Russian for `ru`, English for anything else. The export sets it to
+the language of the story (`vn-export/src/language.rs`), and `?lang=ru` or
+`?lang=en` overrides it: the editor's previews use its own language. All the words
+are in `vn_loader.js`. The player's messages for a game that can't start
+(`vn-player/src/player_text.rs`) are translated there by their English text; a
+test fails when one of them has no translation.
 
 ## Still-frame mode (`?scene=&step=&still=1`)
 

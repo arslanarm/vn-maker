@@ -393,6 +393,7 @@ with zipfile.ZipFile(archive) as z:
         assert required in names, f"web zip missing {required}"
     html = z.read("index.html").decode("utf-8")
     assert f"<title>{title}</title>" in html, "web page title is not the game title"
+    assert '<html lang="en">' in html, "web page does not say the language of the story"
 print("web zip structure and title: ok")
 PYEOF
 fi

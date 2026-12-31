@@ -140,6 +140,18 @@
         <button id="vn-loading-reload" type="button" hidden>Reload</button>
       </div>
     </div>
+    <!-- Words of the loading overlay: first, so that nothing is seen in English
+         while the bigger scripts arrive. -->
+    <script src="vn_loader.js"></script>
+    <script>
+      var vnLoaderLang = VnLoader.pageLanguage(
+        new URLSearchParams(window.location.search).get("lang"),
+        document.documentElement.lang
+      );
+      document.documentElement.lang = vnLoaderLang;
+      document.getElementById("vn-loading-status").textContent = VnLoader.words(vnLoaderLang).loading + "…";
+      document.getElementById("vn-loading-reload").textContent = VnLoader.words(vnLoaderLang).reload;
+    </script>
     <!-- miniquad/macroquad runtime: WebGL, audio.js, sapp_jsutils, quad-net. -->
     <script src="mq_js_bundle.js"></script>
     <!-- Tiny localStorage bridge (vn_local_get / vn_local_set imports). -->
@@ -148,8 +160,7 @@
     <script src="vn_screenshot.js"></script>
     <!-- Editor preview bridge (?scene= and stuck/end postMessage). -->
     <script src="vn_preview.js"></script>
-    <!-- Loading overlay formatting + streaming game.vnb download/hand-off. -->
-    <script src="vn_loader.js"></script>
+    <!-- Streaming game.vnb download/hand-off. -->
     <script src="vn_bundle.js"></script>
     <script>
       // Keep Tab/Shift+Tab in the game canvas (focus navigation for hotspots).
@@ -168,10 +179,7 @@
         var errorText = document.getElementById("vn-loading-error");
         var reload = document.getElementById("vn-loading-reload");
         var phase = "bundle";
-        var lang = new URLSearchParams(window.location.search).get("lang");
-
-        status.textContent = VnLoader.words(lang).loading + "…";
-        reload.textContent = VnLoader.words(lang).reload;
+        var lang = vnLoaderLang;
 
         function showProgress(loaded, total) {
           var progress = VnLoader.formatProgress(loaded, total, lang);
@@ -185,7 +193,7 @@
           bar.hidden = true;
           status.hidden = true;
           errorText.hidden = false;
-          errorText.textContent = VnLoader.words(lang).failed + " " + message;
+          errorText.textContent = VnLoader.errorLine(message, Boolean(error && error.vnDownload), lang);
           reload.hidden = false;
         }
 

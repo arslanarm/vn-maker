@@ -8,6 +8,7 @@
 mod animations;
 pub mod export;
 mod font;
+pub mod language;
 mod media;
 pub mod notices;
 
