@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyThemePatches, movePatch, nudgePatch, placeRectOf, positionIsDefault, resetMovePatches, resizePatch } from "./gesture";
+import { applyThemePatches, movePatch, nudgePatch, placeRectOf, positionIsDefault, resetMovePatches, resizePatch, roomLayout } from "./gesture";
 import type { VisualElement } from "../gen/VisualElement";
 import type { VisualElementInfo } from "./gesture";
 import { placeByPositioning, type Positioning, type VisualLayout } from "./geometry";
@@ -44,6 +44,15 @@ describe("gesture → theme patches", () => {
       { path: "choices.position.x", value: 0.234 },
       { path: "choices.position.y", value: 0.243 },
     ]);
+    // Beside the line they answer, the place is counted in the free room: the
+    // middle of it is 50 %, and a drop on the box is brought back into it.
+    const beside = roomLayout(layout, { x: 0, y: 24, w: 1280, h: 460 });
+    expect(movePatch(choices, { x: 240, y: 154, w: 800, h: 200 }, beside)).toEqual([
+      { path: "choices.position.x", value: 0.5 },
+      { path: "choices.position.y", value: 0.5 },
+    ]);
+    expect(movePatch(choices, { x: 240, y: 500, w: 800, h: 200 }, beside)![1].value).toBe(0.783);
+    expect(roomLayout(layout, null)).toBe(layout);
 
     const title = element("title.buttons", ["title.button_position.x", "title.button_position.y"], ["title.button_width"]);
     expect(movePatch(title, { x: 0, y: 0, w: 100, h: 50 }, layout)).toEqual([

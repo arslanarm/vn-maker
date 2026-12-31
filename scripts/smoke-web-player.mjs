@@ -55,6 +55,9 @@ function fontTheme() {
   return JSON.stringify(theme);
 }
 
+/** The default look with the line kept on show during a choice (#6urume4n). */
+const QUESTION_THEME = JSON.stringify({ theme_version: 4, choices: { keep_last_line: true } });
+
 function prepare() {
   if (!fs.existsSync(path.join(TEMPLATE, "vn-player.wasm"))) {
     throw new Error("missing dist/templates/web/vn-player.wasm — run scripts/build-player.sh web first");
@@ -88,7 +91,7 @@ function prepare() {
   exportWeb(path.join(ROOT, "examples", "demo"), path.join(WORK, "demo"));
   for (const lang of ["ru", "en"]) exportWeb(path.join(ROOT, "examples", "tutorial", lang), path.join(WORK, `story-${lang}`));
 
-  for (const [name, theme] of [["demo-adv", advTheme()], ["demo-font", fontTheme()]]) {
+  for (const [name, theme] of [["demo-adv", advTheme()], ["demo-font", fontTheme()], ["demo-question", QUESTION_THEME]]) {
     const styled = path.join(WORK, `${name}-project`);
     fs.cpSync(path.join(ROOT, "examples", "demo"), styled, { recursive: true });
     fs.writeFileSync(path.join(styled, "theme.json"), theme);
@@ -476,6 +479,82 @@ async function runAdv(browser, consoleErrors) {
     await waitState(page, (state) => state.drawer === false, "drawer close");
   } catch (error) {
     await shotOnFailure(page, "adv");
+    throw error;
+  } finally {
+    activePage = null;
+    await ctx.close();
+  }
+}
+
+/** The line a choice answers stays in its box: the box takes no answer, its
+ * quick menu works, and the answers still take the mouse. */
+async function runQuestionSmoke(browser, consoleErrors) {
+  const { ctx, page } = await makePage(
+    browser,
+    `http://127.0.0.1:${PORT}/demo-question/?scene=rooftop&debug_state=1`,
+    consoleErrors,
+  );
+  activePage = page;
+  // Held for some frames: the player reads the mouse once a frame.
+  const click = async (x, y, to = null) => {
+    await page.mouse.move(x, y);
+    await frames(page, 3);
+    await page.mouse.down();
+    await frames(page, 3);
+    if (to) await page.mouse.move(to.x, to.y);
+    await frames(page, 3);
+    await page.mouse.up();
+    await frames(page, 6);
+  };
+  const save = { x: 551, y: 667 };
+  try {
+    await waitState(page, (state) => state.screen === "story", "story before the question");
+    const choice = await advanceUntil(page, (state) => state.screen === "choice", "choice with its question");
+    const still = async (what) => {
+      const state = await page.evaluate(() => window.__VN_DEBUG_STATE__);
+      if (state.screen !== "choice" || state.step !== choice.step) throw new Error(`${what}: ${JSON.stringify(state)}`);
+    };
+    await click(700, 560);
+    await still("a click on the question's box");
+    await click(save.x, save.y);
+    await waitState(page, (state) => state.screen === "save", "Save from the quick menu at a choice");
+    await press(page, "Escape");
+    await waitState(page, (state) => state.screen === "choice", "the choice after saving");
+    await still("back from the Save screen");
+    await click(640, 190, save);
+    await still("a press on an answer let go on the quick menu");
+    await click(640, 190);
+    await waitState(page, (state) => state.screen !== "choice", "an answer picked with the mouse");
+
+    // The editor's stage at the choice: the box is named with its own moment,
+    // and the answers with the room their place is counted in.
+    const { steps } = JSON.parse(fs.readFileSync(path.join(ROOT, "examples/demo/scenes/talk.json"), "utf8"));
+    const at = steps.findIndex((step) => step.type === "choice");
+    const line = steps.slice(0, at).filter((step) => step.type === "line").pop();
+    const elements = await page.evaluate(
+      (src) =>
+        new Promise((resolve, reject) => {
+          const frame = document.createElement("iframe");
+          frame.src = src;
+          frame.style.cssText = "position:fixed;inset:0;z-index:9;border:0;width:1280px;height:720px";
+          setTimeout(() => reject(new Error("no stage elements at a choice")), 20000);
+          window.addEventListener("message", (event) => {
+            if (event.source !== frame.contentWindow || !event.data) return;
+            if (event.data.type === "vn-preview-capabilities") frame.contentWindow.postMessage({ type: "vn-preview-visual", op: "elements", seq: 1 }, "*");
+            else if (event.data.seq === 1) resolve(event.data.elements);
+          });
+          document.body.appendChild(frame);
+        }),
+      `/demo-question/index.html?scene=talk&step=${steps[at].id}&still=1&audio=0&visual_edit=1`,
+    );
+    const box = elements.find((element) => element.id === "game.question");
+    const answers = elements.find((element) => element.id === "game.choices");
+    const room = answers?.room_rect;
+    if (box?.step_id !== line.id || !room || room.y + room.h > box.rect.y || answers.rect.y + answers.rect.h > room.y + room.h + 0.001) {
+      throw new Error(`the question on the editor's stage: ${JSON.stringify({ line: line.id, box, answers })}`);
+    }
+  } catch (error) {
+    await shotOnFailure(page, "question");
     throw error;
   } finally {
     activePage = null;
@@ -1421,6 +1500,8 @@ async function main() {
     console.log("ok: slot pictures (F5, save menu, auto-save) and the S screenshot show the game, also on a dense screen");
     await runAdv(browser, consoleErrors);
     console.log("ok: ADV drawer path (Q open/close, H)");
+    await runQuestionSmoke(browser, consoleErrors);
+    console.log("ok: the line stays beside the answers (its box, its quick menu, the answers under the mouse, the editor's stage)");
     await runExportNoVisualAnswer(browser);
     console.log("ok: without visual_edit=1 no visual_query capability and no answers");
     await runVisualEditSmoke(browser);

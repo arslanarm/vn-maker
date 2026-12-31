@@ -382,6 +382,31 @@ The thin line under the heading of a menu and beside the tabs of Extras has its
 own **Line colour** (Цвет линии): click the heading. A ready-made style sets it
 too.
 
+### The line during a choice
+
+In a new project the dialogue box stays while the player picks an answer: the last
+line before the choice, with its name, is still there to read, and the answers
+stand in the free part of the screen, above the box or below it. The place of the
+answers (**Screens → Choice**, or drag them) is counted within that free part.
+
+- Turn it on or off with **Show the line while choosing** (Показывать реплику во
+  время выбора) in the settings of the answers. Projects made before this setting
+  have it off, and look as before.
+- When the answers don't fit beside the box, the gaps between them shrink first,
+  then the room around their words. When that is not enough, the box goes and the
+  answers have the whole screen. The words never get smaller for the sake of the
+  box, also with a large **Text scale**. At 1280×720 a box at the bottom leaves
+  room for six short answers, or five of two rows.
+- Of a line longer than the box, its last rows stay, as many as the box holds.
+- There is no box when no line comes before the choice in the same scene (the
+  choice is the first thing there, or another choice or hotspots stand in
+  between), and when that line is a caption.
+- The quick menu in the box works during the choice; **Skip** and **Auto** wait.
+  A click on the box or the menu never picks an answer.
+
+A game with the setting on needs current player templates; export says so when
+they are older.
+
 ### Hint at a choice
 
 When a choice is on the screen, none of the answers is picked and the player

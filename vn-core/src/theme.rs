@@ -250,6 +250,12 @@ impl Theme {
         self.strings.hints.choice != HintStrings::default().choice
     }
 
+    /// True when the line before a choice stays on show during it and needs the
+    /// `choice_last_line_version` template gate.
+    pub fn has_choice_last_line(&self) -> bool {
+        self.choices.keep_last_line
+    }
+
     /// True when the quick menu keeps space beside its words and needs the
     /// `quick_word_margin_version` template gate.
     pub fn has_quick_word_margin(&self) -> bool {
@@ -2143,6 +2149,10 @@ pub struct Choices {
     pub height: f64,
     pub gap: f64,
     pub button: ButtonStyle,
+    /// The dialogue box with the line before the choice stays while the player
+    /// picks, and the answers stand beside it. Off when absent: older projects
+    /// hide the box and keep the place of their answers.
+    pub keep_last_line: bool,
 }
 
 impl Default for Choices {
@@ -2155,6 +2165,7 @@ impl Default for Choices {
             height: 58.0,
             gap: 14.0,
             button: standard_button("#50648c", FontRole::Dialogue, 26.0),
+            keep_last_line: false,
         }
     }
 }
@@ -3610,8 +3621,8 @@ pub struct HintStrings {
     pub settings: String,
     pub end: String,
     /// Shown for a moment when the player confirms a choice with no answer
-    /// highlighted. The default has no words, for games of any language made
-    /// before it.
+    /// highlighted. The default is `↑ ↓ · Enter`: keys only, so that a game made
+    /// before the field shows it in any language.
     pub choice: String,
 }
 

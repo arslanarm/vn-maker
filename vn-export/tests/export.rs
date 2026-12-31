@@ -50,7 +50,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"text_colors_version":1,"save_back_button_version":1,"menu_line_color_version":1,"choice_hint_version":1,"quick_word_margin_version":1,"letter_fallback_version":1,"player_version":"test"}"#,
+            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"text_colors_version":1,"save_back_button_version":1,"menu_line_color_version":1,"choice_hint_version":1,"quick_word_margin_version":1,"choice_last_line_version":1,"letter_fallback_version":1,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -2891,7 +2891,7 @@ fn caption_styling_and_drawn_details_gates_are_narrow() {
     let out = dir.join("out");
     let meta = |caption: u32, drawn: u32| {
         format!(
-            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"text_colors_version":1,"save_back_button_version":1,"menu_line_color_version":1,"choice_hint_version":1,"quick_word_margin_version":1,"letter_fallback_version":1,"player_version":"test"}}"#
+            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"hotspot_styling_version":1,"credits_styling_version":1,"credits_autoscroll_version":1,"control_sounds_version":1,"title_divider_version":1,"asset_credits_screen_version":1,"quick_tooltip_strings_version":1,"empty_slot_align_version":1,"text_colors_version":1,"save_back_button_version":1,"menu_line_color_version":1,"choice_hint_version":1,"quick_word_margin_version":1,"choice_last_line_version":1,"letter_fallback_version":1,"player_version":"test"}}"#
         )
     };
     // A plain v4 theme needs neither narrow gate.
@@ -3341,6 +3341,12 @@ fn screen_words_gates_apply_only_when_a_setting_is_used() {
             r#"{"theme_version":4,"quick_bar":{"word_margin":7}}"#,
             r#"{"theme_version":4,"quick_bar":{"word_margin":0}}"#,
             "no space beside the words of the quick menu",
+        ),
+        (
+            "choice_last_line_version",
+            r#"{"theme_version":4,"choices":{"keep_last_line":true}}"#,
+            r#"{"theme_version":4,"choices":{"keep_last_line":false}}"#,
+            "hides the line while the player picks",
         ),
     ];
     for (key, used, usual, words) in cases {
@@ -4085,7 +4091,7 @@ fn every_template_gate_is_in_the_theme_table_or_not_about_the_theme() {
     )
     .unwrap();
     let behind = old.theme_gates_behind();
-    assert_eq!(behind.len(), 16);
+    assert_eq!(behind.len(), 17);
     assert!(!behind.contains_key("title_divider"));
     assert_eq!(behind["empty_slot_align"], 0);
 }

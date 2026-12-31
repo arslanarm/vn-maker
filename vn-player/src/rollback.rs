@@ -125,6 +125,7 @@ where
                 options,
                 hidden: Vec::new(),
                 focus: Default::default(),
+                question: None,
             };
         }
         // Hotspot screens are driven by story state; current runtime has no
@@ -290,6 +291,7 @@ mod tests {
                 typed_since_sound: 0,
                 last_sound_at: 0.0,
                 was_seen: true,
+                waits: true,
             }
         });
         let StoryScreen::Line(dialogue) = &ui.story_screen else {

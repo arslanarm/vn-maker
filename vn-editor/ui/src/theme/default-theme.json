@@ -761,7 +761,8 @@
         "color": "#ffffff",
         "width": 2.0
       }
-    }
+    },
+    "keep_last_line": false
   },
   "toasts": {
     "color": "#dcebff",

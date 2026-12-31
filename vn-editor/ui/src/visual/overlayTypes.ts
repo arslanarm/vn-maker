@@ -24,6 +24,8 @@ export interface DragElementHit {
   rect: Rect;
   /** Layout box the placement positions, when it differs from `rect`. */
   place_rect?: Rect;
+  /** The part of the screen its position is counted in, when not all of it. */
+  room_rect?: Rect;
   source?: "theme" | "screens" | "scene";
   move?: "theme" | "screens" | "scene" | "none";
   resize?: "theme" | "screens" | "scene" | "none";

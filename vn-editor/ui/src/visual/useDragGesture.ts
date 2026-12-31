@@ -4,7 +4,7 @@ import type { Rect, ResizeHandle, VisualLayout } from "./geometry";
 import type { SnapGuide } from "./snap";
 import { RESIZE_HANDLES } from "./geometry";
 import { snapMove, snapResize, thresholdInCanvas } from "./snap";
-import { applyThemePatches, commitThemePatches, movePatch, nudgePatch, placeRectOf, positionIsDefault, resetMovePatches, resizePatch, type ThemePatch } from "./gesture";
+import { applyThemePatches, commitThemePatches, movePatch, nudgePatch, placeRectOf, positionIsDefault, resetMovePatches, resizePatch, roomLayout, type ThemePatch } from "./gesture";
 import { useEditor } from "../store";
 import type { DragElementHit, DragElementInfo } from "./overlayTypes";
 import { normalizedToCanvas } from "./overlayTypes";
@@ -37,6 +37,8 @@ interface Gesture {
   taken: Rect;
   /** Layout box at the start when the player sent one (`place_rect`). */
   place: Rect | null;
+  /** The part of the screen its position is counted in (`room_rect`). */
+  room: Rect | null;
   pointerId: number;
   clientX: number;
   clientY: number;
@@ -80,6 +82,7 @@ export function useDragGesture(options: DragGestureOptions) {
       start: normalizedToCanvas(hit.rect, layoutPx!),
       taken: hit.rect,
       place: hit.place_rect ? normalizedToCanvas(hit.place_rect, layoutPx!) : null,
+      room: hit.room_rect ? normalizedToCanvas(hit.room_rect, layoutPx!) : null,
       pointerId: event.pointerId,
       clientX: event.clientX,
       clientY: pageY(event),
@@ -113,7 +116,7 @@ export function useDragGesture(options: DragGestureOptions) {
       rect = result.rect;
       setGuides(result.guides);
       onGuides?.(result.guides);
-      patches = movePatch(element, placeRectOf(rect, current.start, current.place), layoutPx!);
+      patches = movePatch(element, placeRectOf(rect, current.start, current.place), roomLayout(layoutPx, current.room));
     } else {
       const result = snapResize(current.start, current.handle!, delta, layoutPx!, { ...baseOptions, minWidth: 8, minHeight: 8 });
       rect = result.rect;
@@ -231,7 +234,7 @@ export function useDragGesture(options: DragGestureOptions) {
         nudgeGroup.current.original = theme;
         store.beginHistoryGroup();
       }
-      const patches = nudgePatch(element, normalizedToCanvas(hit.place_rect ?? hit.rect, layoutPx!), event.key, event.shiftKey, layoutPx!, theme);
+      const patches = nudgePatch(element, normalizedToCanvas(hit.place_rect ?? hit.rect, layoutPx!), event.key, event.shiftKey, roomLayout(layoutPx, hit.room_rect && normalizedToCanvas(hit.room_rect, layoutPx)), theme);
       if (patches) {
         const next = applyThemePatches(theme, patches);
         store.updateTheme(next);
