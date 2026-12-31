@@ -65,7 +65,12 @@ for (const [locale, words] of [
     await expect(active).toHaveText(words.plain);
     await act(page, "s.updateTheme({ theme_version: 1, dialogue: { text: { color: '#112233' } } })");
     await expect(active).toHaveText(words.custom);
-    await act(page, "s.undo()");
+    await page.getByRole("button", { name: locale === "ru" ? "Дизайн" : "Design", exact: true }).click();
+    await page.getByTestId("open-all-settings").click();
+    await page.getByTestId("reset-all-theme").click();
+    await page.getByTestId("confirm-accept").click();
+    await page.getByTestId("close-all-settings").click();
+    await page.getByRole("button", { name: locale === "ru" ? "Стили" : "Styles", exact: true }).click();
     await expect(active).toHaveText(words.plain);
   });
 
