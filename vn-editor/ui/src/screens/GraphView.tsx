@@ -905,6 +905,9 @@ function GraphCanvas({
             applyConnection(connection.source, connection.target);
             setConnectDrag(null);
           }}
+          // The card is held where it was pressed. With a threshold it is held where the first
+          // move ended, so a quick drag leaves it behind the pointer and misses the scene under it.
+          nodeDragThreshold={0}
           onNodeDrag={(_event, node) => {
             if (node.id.startsWith("missing:")) return;
             const target = overlapTarget(node, nodes);
@@ -914,15 +917,29 @@ function GraphCanvas({
             const moved = dragged.filter((item) => !item.id.startsWith("missing:"));
             setConnectDrag(null);
             if (moved.length === 0) return;
+            const home = new Map(initialNodes.map((item) => [item.id, item.position]));
+            const putBack = () =>
+              setNodes((current) =>
+                current.map((item) => ({ ...item, position: home.get(item.id) ?? item.position })),
+              );
+            // Every press ends here, a plain click too. A card within a pixel of its place has not
+            // been moved: it saves nothing, and is put back only if it did shift, since redrawing the
+            // cards between the two clicks of a quick double click loses the second one.
+            const scale = flow.current?.getZoom() ?? 1;
+            const shift = Math.max(...moved.map((item) => {
+              const from = home.get(item.id) ?? item.position;
+              return Math.hypot(item.position.x - from.x, item.position.y - from.y) * scale;
+            }));
+            if (shift <= 1.01) {
+              if (shift > 0) putBack();
+              return;
+            }
             const source = moved[0];
             const target = overlapTarget(source, nodes);
             if (target) {
               // A drop on another scene asks for a connection, it never moves the card: put it back
               // whether the scenes get connected or the connection is refused.
-              const home = new Map(initialNodes.map((item) => [item.id, item.position]));
-              setNodes((current) =>
-                current.map((item) => ({ ...item, position: home.get(item.id) ?? item.position })),
-              );
+              putBack();
               const point = "clientX" in event ? { x: event.clientX, y: event.clientY } : undefined;
               applyConnection(source.id, target.id, undefined, point);
               return;
