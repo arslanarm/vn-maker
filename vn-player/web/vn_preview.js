@@ -200,8 +200,8 @@
           // scene_transition_scrub_version 1).
           payload.scene_transition_scrub = 1;
           // A still opens on the stage the scenes leading in left (`lead_in`,
-          // still_lead_in_version 1).
-          payload.still_lead_in = 1;
+          // still_lead_in_version; 2: also from the middle of a scene).
+          payload.still_lead_in = 2;
           // `show_state` with `play: true`: hotspots react as in the game
           // (still_play_version 1); 2: a zone click is reported as
           // `vn-preview-hotspot-visit` {scene, step, view_id?, hotspot_id,
@@ -362,7 +362,8 @@
     // ones their condition hides dimmed. Never sent for play.
     if (data.all_answers === true) params.set("all_answers", "1");
     var query = "?" + params.toString();
-    // The scenes leading in, oldest first (still_lead_in_version 1): each id
+    // The scenes leading in, oldest first (still_lead_in_version 2: `scene`,
+    // `scene:step` or `scene:step:view`): each
     // encoded on its own, so the commas between them stay commas.
     if (Array.isArray(data.lead_in) && data.lead_in.length) {
       query += "&lead_in=" + data.lead_in.filter(function (id) { return typeof id === "string"; }).map(encodeURIComponent).join(",");

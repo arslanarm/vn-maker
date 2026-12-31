@@ -51,7 +51,11 @@ Click the card of the moment where the character should appear. Then either:
   choose **Character enters** (Персонаж входит).
 
 The character stays on the stage in the moments that follow, until you add
-**Character leaves** (Персонаж уходит) or the scene ends.
+**Character leaves** (Персонаж уходит). They stay when the story goes on to
+another scene, too. There they are listed under **On the stage now** (Сейчас на
+сцене) with the mark **from the previous scene** (из прошлой сцены): click the
+name and choose **Remove from the stage** (Убрать со сцены) to add **Character
+leaves** at the start of that scene.
 
 ## Place and size
 

@@ -143,8 +143,11 @@ pub const SUPPORTED_CAPTION_TEXT_VERSION: u32 = 1;
 /// (`lead_in` on a moment still and on a stage moment). Preview-only: export
 /// never requires it; an older template ignores `lead_in`, and the editor does
 /// not send it, so its stills open on a clean stage as before.
+/// 2: an entry may leave its scene from the middle (`scene:step`,
+/// `scene:step:view`), and a scrubbed scene change takes `lead_in` too. To a
+/// version 1 player the editor sends whole scenes only, as before (#wwv3udgy).
 #[allow(dead_code)]
-pub const SUPPORTED_STILL_LEAD_IN_VERSION: u32 = 1;
+pub const SUPPORTED_STILL_LEAD_IN_VERSION: u32 = 2;
 
 /// Narrow gate for the editor's Settings preview opening a tab
 /// (`?screen=settings&options_tab=<n>`). Preview-only: export never requires

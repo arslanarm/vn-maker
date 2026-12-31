@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { EditorApi, ProjectSnapshot, ValidationReport } from "../api/types";
 import { createEditorStore } from "./editor";
 import { DEFAULT_THEME } from "../theme/defaults";
-import { setPlayerTakesLeadIn } from "../visual/playerLeadInSupport";
+import { setPlayerLeadInVersion } from "../visual/playerLeadInSupport";
 import { leadInChain, leadInScene, playerLeadIn } from "../scene/leadIn";
 
 const snapshot: ProjectSnapshot = {
@@ -441,19 +441,19 @@ describe("save before export", () => {
     }) as never);
     store.getState().selectScene("next");
     client.previewStart = vi.fn(async () => ({ url: "/mock-player/index.html?scene=next", mock: true }));
-    setPlayerTakesLeadIn(true);
+    setPlayerLeadInVersion(2);
     await store.getState().startPreview();
     expect(client.previewStart).toHaveBeenLastCalledWith(expect.objectContaining({ start_scene: "next", lead_in: ["start"] }));
     // An older player: no lead-in, as before.
-    setPlayerTakesLeadIn(false);
+    setPlayerLeadInVersion(0);
     await store.getState().startPreview();
     expect(client.previewStart).toHaveBeenLastCalledWith(expect.not.objectContaining({ lead_in: expect.anything() }));
     // The start scene has none.
-    setPlayerTakesLeadIn(true);
+    setPlayerLeadInVersion(2);
     store.getState().selectScene("start");
     await store.getState().startPreview();
     expect(client.previewStart).toHaveBeenLastCalledWith(expect.not.objectContaining({ lead_in: expect.anything() }));
-    setPlayerTakesLeadIn(false);
+    setPlayerLeadInVersion(0);
   });
 
   it("Play from a moment with two paths sends the same lead-in its «Показано» note names (#f7na4bzp nit)", async () => {
@@ -486,15 +486,15 @@ describe("save before export", () => {
 
     store.getState().selectScene("d");
     client.previewStart = vi.fn(async () => ({ url: "/mock-player/index.html?scene=d", mock: true }));
-    setPlayerTakesLeadIn(true);
+    setPlayerLeadInVersion(2);
     try {
       await store.getState().startPreview();
       expect(client.previewStart).toHaveBeenLastCalledWith(expect.objectContaining({ start_scene: "d", lead_in: chain }));
       const sent = vi.mocked(client.previewStart).mock.calls.at(-1)?.[0].lead_in;
-      expect(sent).toEqual(playerLeadIn(project, "d", true));
+      expect(sent).toEqual(playerLeadIn(project, "d", 2));
       expect(sent?.at(-1)).toBe(leadInScene(project, "d"));
     } finally {
-      setPlayerTakesLeadIn(false);
+      setPlayerLeadInVersion(0);
     }
   });
 

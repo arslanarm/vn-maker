@@ -667,6 +667,10 @@ pub struct Story<'a> {
     /// Preview replays only: the jump at this step stops the replay when it
     /// leads back to its own scene, instead of running the scene in a circle.
     stops_at_own_jump: Option<usize>,
+    /// Preview replays only: the story leaves this scene by this step, so it
+    /// stops at that jump, or those zones, even when a condition would pass
+    /// them over (see [`leaving_visual`]).
+    leaves_at: Option<(String, usize)>,
     /// The step the story is at while it runs it (the scene's end: one past
     /// the last step), and the one it last left a scene from. For the still's
     /// notes only, never saved.
@@ -720,6 +724,7 @@ impl<'a> Story<'a> {
             history_limit: DEFAULT_HISTORY_LIMIT,
             held_jumps: None,
             stops_at_own_jump: None,
+            leaves_at: None,
             running_step: 0,
             left_scene_at: None,
             all_answers_at: None,
@@ -760,6 +765,7 @@ impl<'a> Story<'a> {
             history_limit: DEFAULT_HISTORY_LIMIT,
             held_jumps: None,
             stops_at_own_jump: None,
+            leaves_at: None,
             running_step: 0,
             left_scene_at: None,
             all_answers_at: None,
@@ -783,6 +789,7 @@ impl<'a> Story<'a> {
             history_limit: self.history_limit,
             held_jumps: self.held_jumps.clone(),
             stops_at_own_jump: self.stops_at_own_jump,
+            leaves_at: self.leaves_at.clone(),
             running_step: self.running_step,
             left_scene_at: self.left_scene_at,
             all_answers_at: self.all_answers_at.clone(),
@@ -1102,6 +1109,9 @@ impl<'a> Story<'a> {
                         };
                         let visible = self.visible_hotspots(&pending);
                         if visible.is_empty() {
+                            if self.leaves_from(index) {
+                                return Event::End;
+                            }
                             continue;
                         }
                         self.state.pending_hotspots = Some(pending.clone());
@@ -1275,6 +1285,9 @@ impl<'a> Story<'a> {
                         transition,
                         ..
                     } => {
+                        if self.leaves_from(index) {
+                            return Event::End;
+                        }
                         // The scene is not chosen yet: the editor's preview goes past it.
                         if to.is_empty() {
                             continue;
@@ -2307,6 +2320,12 @@ impl<'a> Story<'a> {
             .collect()
     }
 
+    fn leaves_from(&self, step: usize) -> bool {
+        self.leaves_at
+            .as_ref()
+            .is_some_and(|(scene, at)| *scene == self.state.scene && *at == step)
+    }
+
     fn answer_offered(&self, condition: Option<&Condition>) -> bool {
         condition.is_none_or(|condition| evaluate_condition(&self.state.variables, condition))
     }
@@ -3009,13 +3028,27 @@ fn state_from(
             return empty_hotspots_state(project, scene, step_index, start);
         }
     }
-    let (first, first_choice) =
-        replay_to(project, scene_id, step_index, start, false, all_answers)?;
+    let (first, first_choice) = replay_to(
+        project,
+        scene_id,
+        step_index,
+        start,
+        false,
+        all_answers,
+        false,
+    )?;
     if reaches_step(project, scene_id, step_index, &first, first_choice) {
         return Ok(first);
     }
-    let (mut stayed, stayed_choice) =
-        replay_to(project, scene_id, step_index, start, true, all_answers)?;
+    let (mut stayed, stayed_choice) = replay_to(
+        project,
+        scene_id,
+        step_index,
+        start,
+        true,
+        all_answers,
+        false,
+    )?;
     let jumps_before = project.scene(scene_id).is_some_and(|scene| {
         scene
             .steps
@@ -3101,29 +3134,140 @@ fn empty_hotspots_state(
     Ok(at)
 }
 
+/// One scene of a lead-in chain and where the story leaves it. Written as
+/// `scene` (at its end), `scene:step` (from that jump, choice or zones step)
+/// or `scene:step:view` (from a zone in that view). Ids never hold a `:`.
+/// A step the scene no longer has means its end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LeadIn<'a> {
+    pub scene: &'a str,
+    pub step: Option<&'a str>,
+    pub view: Option<&'a str>,
+}
+
+impl<'a> LeadIn<'a> {
+    pub fn parse(entry: &'a str) -> Self {
+        let mut parts = entry.splitn(3, ':');
+        LeadIn {
+            scene: parts.next().unwrap_or_default(),
+            step: parts.next().filter(|id| !id.is_empty()),
+            view: parts.next().filter(|id| !id.is_empty()),
+        }
+    }
+}
+
+/// The stage as the story leaves a scene at `lead`, which opened on `start`:
+/// what stands there when the jump runs, the answer is picked, the zone is
+/// clicked or the scene ends. The answers' conditions do not matter: this path
+/// is the one taken.
+pub fn leaving_visual(
+    project: &Project,
+    lead: LeadIn,
+    start: Option<&VisualState>,
+) -> Result<VisualState, StoryError> {
+    let scene = project
+        .scene(lead.scene)
+        .ok_or_else(|| StoryError::UnknownScene {
+            id: lead.scene.to_string(),
+        })?;
+    let left_from = lead
+        .step
+        .and_then(|id| scene.steps.iter().position(|step| step.id() == id));
+    let Some(index) = left_from else {
+        return scene_end_visual(project, scene, start);
+    };
+    let (mut at, _) = replay_to(project, lead.scene, index, start, false, true, true)?;
+    if at.scene != lead.scene || at.finished {
+        // An earlier jump or answer left first: stay in the scene up to here.
+        at = replay_to(project, lead.scene, index, start, true, true, true)?.0;
+    }
+    let mut visual = at.visual;
+    if let Step::Hotspots { views, .. } = &scene.steps[index] {
+        let view = lead
+            .view
+            .and_then(|id| views.iter().find(|view| view.id == id));
+        if let Some(background) = view.and_then(|view| view.background.as_ref()) {
+            visual.background = Some(background.clone());
+        }
+    }
+    Ok(visual)
+}
+
+/// The stage at the end of `scene`. The first answer or zone may leave the
+/// scene before its end; the end is then reached by staying in it, as the
+/// stills of its last steps do.
+fn scene_end_visual(
+    project: &Project,
+    scene: &crate::model::Scene,
+    start: Option<&VisualState>,
+) -> Result<VisualState, StoryError> {
+    let stay = match scene.steps.len().checked_sub(1) {
+        Some(last) => {
+            let (at, choice) = replay_to(project, &scene.id, last, start, false, false, false)?;
+            !reaches_step(project, &scene.id, last, &at, choice)
+        }
+        None => false,
+    };
+    let (end, _) = replay_to(
+        project,
+        &scene.id,
+        scene.steps.len(),
+        start,
+        stay,
+        false,
+        false,
+    )?;
+    Ok(end.visual)
+}
+
 /// The stage a scene opens on when `chain` leads into it, oldest scene first:
 /// each scene is replayed to its end (the same path [`visual_state_at`] takes
 /// for the scene's end) on the stage the one before it left, and a scene
 /// change then resets what a jump resets (camera, effects, inserts, the line).
 /// An empty chain is the clean stage of the start scene (`None`).
+///
+/// An entry may also say where the story leaves the scene (see [`LeadIn`]): a
+/// jump, an answer or a zone in the middle carries the stage of that step, not
+/// of the scene's end (#wwv3udgy).
 pub fn carried_visual(
     project: &Project,
     chain: &[&str],
 ) -> Result<Option<VisualState>, StoryError> {
     let mut carried: Option<VisualState> = None;
-    for scene_id in chain {
-        let scene = project
-            .scene(scene_id)
-            .ok_or_else(|| StoryError::UnknownScene {
-                id: (*scene_id).to_string(),
-            })?;
-        let end = visual_state_from(project, scene_id, scene.steps.len(), carried.as_ref())?;
-        let mut visual = end.visual;
+    for entry in chain {
+        let mut visual = leaving_visual(project, LeadIn::parse(entry), carried.as_ref())?;
         visual.enter_scene();
         visual.current_line = None;
         carried = Some(visual);
     }
     Ok(carried)
+}
+
+/// Whether step `step_index` of `scene_id` shows another background or other
+/// characters after one of `chains` than after the first: then a still of one
+/// way in says it is only one of them (#wwv3udgy).
+pub fn lead_ins_differ(
+    project: &Project,
+    scene_id: &str,
+    step_index: usize,
+    chains: &[Vec<&str>],
+) -> Result<bool, StoryError> {
+    let mut first: Option<VisualState> = None;
+    for chain in chains {
+        let start = carried_visual(project, chain)?;
+        let at = editing_state_from(project, scene_id, step_index, start.as_ref())?.visual;
+        match &first {
+            Some(first) => {
+                if first.background != at.background
+                    || first.sprites_in_draw_order() != at.sprites_in_draw_order()
+                {
+                    return Ok(true);
+                }
+            }
+            None => first = Some(at),
+        }
+    }
+    Ok(false)
 }
 
 /// The story standing just before step `step_index` of `scene_id`, ready to
@@ -3245,7 +3389,8 @@ fn hidden_answers(story: &Story) -> Vec<usize> {
 
 /// `stay`: the second replay, which keeps to the scene up to the selected
 /// step (no earlier jump fires, choices and zones that leave are passed over).
-/// `all_answers`: see [`editing_state_from`].
+/// `all_answers`: see [`editing_state_from`]. `leaves`: the scene is left by
+/// the selected step (`Story::leaves_at`).
 fn replay_to(
     project: &Project,
     scene_id: &str,
@@ -3253,6 +3398,7 @@ fn replay_to(
     start: Option<&VisualState>,
     stay: bool,
     all_answers: bool,
+    leaves: bool,
 ) -> Result<(StateAt, Option<usize>), StoryError> {
     let mut story = Story::start_at(project, scene_id)?;
     if let Some(start) = start {
@@ -3261,6 +3407,9 @@ fn replay_to(
     story.stops_at_own_jump = Some(step_index);
     if stay {
         story.held_jumps = Some((scene_id.to_string(), step_index));
+    }
+    if leaves {
+        story.leaves_at = Some((scene_id.to_string(), step_index));
     }
     if all_answers {
         story.all_answers_at = Some((scene_id.to_string(), step_index));

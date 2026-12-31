@@ -4,7 +4,9 @@
  * and a scene by its title. One «Shown:» leads them all. Pure. */
 import type { Scene } from "../gen/Scene";
 import { t } from "../i18n";
+import { answerInNote } from "../visual/stageChoices";
 import { groupSceneMoments, momentForStep } from "./moments";
+import type { WayOut } from "./targets";
 
 /** vn-core's words for a still that stayed in the scene (`visual_state_at`). */
 const STAYED = "stayed in this scene: no jump before the selected step was taken";
@@ -58,20 +60,42 @@ export function assumedNote(assumed: string[], scene: Pick<Scene, "steps" | "exi
   return t("preview.shown", { parts: assumedParts(assumed, scene, titles).join("; ") });
 }
 
+/** What the stage still shows of the scene leading in, and the way it came. */
+export interface LeadInNote {
+  what: "background" | "characters" | "both";
+  /** The title of the scene it comes from. */
+  scene: string;
+  way: Pick<WayOut, "kind" | "answer" | "option" | "zone">;
+  /** How many ways lead in, when their pictures differ; else 0. */
+  ways: number;
+}
+
+/** The lead-in's part of the line. `full`: with the whole answer, for the hint
+ * under the pointer. */
+export function leadInPart({ what, scene, way, ways }: LeadInNote, full = false): string {
+  const quoted = (text: string | undefined) => {
+    const words = answerInNote(text ?? "");
+    return words && full ? words.full ?? words.text : words?.text;
+  };
+  const zone = quoted(way.zone);
+  const at =
+    way.kind === "jump" ? t("preview.leadIn.jump", { scene })
+    : way.kind === "answer" ? t("preview.leadIn.answer", { scene, answer: quoted(way.answer) ?? (way.option ?? 0) + 1 })
+    : way.kind === "zone" ? (zone ? t("preview.leadIn.zoneNamed", { scene, zone }) : t("preview.leadIn.zone", { scene }))
+    : t("preview.leadIn.exit", { scene });
+  return t("preview.leadIn", { what: t(`preview.leadIn.${what}`), at }) + (ways > 1 ? t("preview.leadIn.many", { count: ways }) : "");
+}
+
 /** The one line above the stage: one «Shown:», then the parts joined by «; ».
- * First what came over from the scene leading in (`leadIn`: what the stage
- * still shows of it, the scene, and how many scenes lead in), then the other
+ * First what came over from the scene leading in, then the other
  * assumptions. */
 export function stageAssumedLine(
-  leadIn: { what: "background" | "characters" | "both"; scene: string; count: number } | null,
+  leadIn: LeadInNote | null,
   assumed: string[],
   scene: Pick<Scene, "steps" | "exit">,
   titles: Record<string, string> = {},
+  full = false,
 ): string | null {
-  const lead = leadIn
-    ? t(`preview.leadIn.${leadIn.what}`, { scene: leadIn.scene }) +
-      (leadIn.count > 1 ? t("preview.leadIn.many", { count: leadIn.count }) : "")
-    : null;
-  const parts = [...(lead ? [lead] : []), ...assumedParts(assumed, scene, titles)];
+  const parts = [...(leadIn ? [leadInPart(leadIn, full)] : []), ...assumedParts(assumed, scene, titles)];
   return parts.length ? t("preview.shown", { parts: parts.join("; ") }) : null;
 }

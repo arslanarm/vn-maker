@@ -42,3 +42,57 @@ export function sceneTargets(scene: { steps: Step[]; exit: Exit }): string[] {
   out.push(...exitTargets(scene.exit));
   return out;
 }
+
+/** One way out of a scene: where it goes and where in the scene it leaves. */
+export interface WayOut {
+  to: string;
+  kind: "exit" | "jump" | "answer" | "zone";
+  /** The step it leaves from; null at the scene's end. */
+  step: Step | null;
+  /** The view the zone is in, for a zones step with views. */
+  view?: string;
+  /** The zone's hint, when it has one. */
+  zone?: string;
+  /** The answer's text and its place among all answers, for a choice step or a
+   * choice at the end. */
+  answer?: string;
+  option?: number;
+}
+
+/** Every way out of a scene, in the order the story meets them. Conditions are
+ * not weighed: a way that has one may be taken. Nothing after a jump without a
+ * condition ever plays, the scene's end included. Steps inside an examine
+ * cannot leave the scene (`examine_nested`). */
+export function waysOut(scene: { steps: Step[]; exit: Exit }): WayOut[] {
+  const out: WayOut[] = [];
+  const zones = (step: Step, hotspots: Hotspot[] | undefined, view?: string) => {
+    for (const { then, tooltip } of hotspots ?? []) {
+      if (then && typeof then === "object" && "goto" in then) {
+        out.push({ to: then.goto, kind: "zone", step, ...(view ? { view } : {}), ...(tooltip ? { zone: tooltip } : {}) });
+      }
+    }
+  };
+  for (const step of scene.steps) {
+    if (step.type === "jump" && step.to) {
+      out.push({ to: step.to, kind: "jump", step });
+      if (!step.when) return out;
+    } else if (step.type === "choice") {
+      for (const [index, option] of step.options.entries()) {
+        if (typeof option.then === "object" && option.then !== null && "goto" in option.then) {
+          out.push({ to: option.then.goto, kind: "answer", step, answer: option.label, option: index });
+        }
+      }
+    } else if (step.type === "hotspots") {
+      zones(step, step.hotspots);
+      for (const view of step.views ?? []) zones(step, view.hotspots, view.id);
+    }
+  }
+  if (scene.exit.type === "choice") {
+    for (const [index, option] of scene.exit.options.entries()) {
+      out.push({ to: option.target, kind: "exit", step: null, answer: option.text, option: index });
+    }
+  } else {
+    for (const to of exitTargets(scene.exit)) out.push({ to, kind: "exit", step: null });
+  }
+  return out;
+}

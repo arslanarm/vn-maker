@@ -3,7 +3,7 @@ import type { Exit } from "../gen/Exit";
 import type { Step } from "../gen/Step";
 import { storyOrderedIds } from "../graph/layout";
 import { sceneStoryOrder } from "../scene/storyOrder";
-import { sceneChangeHasEffect, sceneChangeLines, sceneChangeScrub, sceneChangeWinner } from "./sceneScrub";
+import { sceneChangeHasEffect, sceneChangeLeadIn, sceneChangeLines, sceneChangeScrub, sceneChangeWinner } from "./sceneScrub";
 
 const bg = (id: string) => ({ id, type: "background", asset: "a.png" }) as Step;
 const line = (id: string) => ({ id, type: "line", text: "x" }) as Step;
@@ -162,5 +162,43 @@ describe("scene change effect presence (F8)", () => {
     // A theme effect also counts, and a route answer beats the scene's own.
     expect(sceneChangeHasEffect(base, into(base), fade)).toBe(true);
     expect(sceneChangeHasEffect(base, into(base), { kind: "none" })).toBe(false);
+  });
+});
+
+describe("a scene change that leaves from the middle (#wwv3udgy)", () => {
+  const fade = { kind: "fade", duration_ms: 300 };
+  const p = {
+    meta: { start_scene: "a" },
+    scenes: {
+      a: scene("a", [line("a1")], { type: "goto", scene: "b" } as Exit),
+      b: { ...scene("b", [
+        line("b1"),
+        { type: "jump", id: "bj", to: "c", when: { all: [] }, transition: fade } as unknown as Step,
+        { type: "choice", id: "bq", options: [{ label: "Stay", then: "continue" }, { label: "Go", then: { goto: "d" }, transition: fade }] } as unknown as Step,
+        line("b2"),
+      ], { type: "end" } as Exit), exit_transition: { kind: "none" } },
+      c: scene("c", [line("c1")], { type: "end" } as Exit),
+      d: scene("d", [line("d1")], { type: "end" } as Exit),
+    },
+  } as Proj;
+
+  it("Scene starts leaves from the jump or the answer, with its own transition", () => {
+    const jump = sceneChangeScrub(p, "c", "sceneIn")!;
+    expect(jump).toEqual({ from: { scene: "b", step: "bj" }, to: { scene: "c", step: "c1" }, leaves: true });
+    const answer = sceneChangeScrub(p, "d", "sceneIn")!;
+    expect(answer).toEqual({ from: { scene: "b", step: "bq" }, to: { scene: "d", step: "d1" }, option: 1, leaves: true });
+    for (const change of [jump, answer]) {
+      expect(sceneChangeWinner(p, change)).toBe("route");
+      expect(sceneChangeHasEffect(p, change)).toBe(true);
+    }
+    expect(sceneChangeLines(p, "c", "sceneIn")).toEqual({ shown: { key: "from", scene: "b" }, override: { kind: "route", scene: "b", step: "bj" } });
+  });
+
+  it("the player gets the ways in; a version 1 player sees what it saw before", () => {
+    expect(sceneChangeLeadIn(p, "c", "sceneIn", 2)).toEqual(["a", "b:bj"]);
+    expect(sceneChangeLeadIn(p, "b", "sceneOut", 2)).toEqual(["a", "b"]);
+    expect(sceneChangeLeadIn(p, "c", "sceneIn", 1)).toEqual([]);
+    expect(sceneChangeScrub(p, "c", "sceneIn", 1)).toEqual({ from: null, to: { scene: "c", step: "c1" } });
+    expect(sceneChangeLines(p, "c", "sceneIn", 1)?.shown).toEqual({ key: "noInbound" });
   });
 });

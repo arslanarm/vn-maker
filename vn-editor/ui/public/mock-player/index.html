@@ -774,7 +774,7 @@
       function postCapabilities() {
         try {
           if (window.parent && window.parent !== window) {
-            window.__mockAnnounce({ type: "vn-preview-capabilities", swap_project: true, ...(forgetsStory() ? {} : { swap_keeps_stage: 1 }), max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(localStorage.getItem("vn-mock-no-sprite-layer") === "1" ? {} : { sprite_layer: 1 }), ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }), ...(localStorage.getItem("vn-mock-old-captions") === "1" ? {} : { caption_text: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" ? {} : { effect_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" || localStorage.getItem("vn-mock-no-scene-scrub") === "1" ? {} : { scene_transition_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-lead-in") === "1" ? {} : { still_lead_in: 1 }), still_play: 2 } : {}) });
+            window.__mockAnnounce({ type: "vn-preview-capabilities", swap_project: true, ...(forgetsStory() ? {} : { swap_keeps_stage: 1 }), max_swap_bytes: 8 * 1024 * 1024, visual_query: params.get("visual_edit") === "1" ? 1 : 0, ...(localStorage.getItem("vn-mock-no-sprite-layer") === "1" ? {} : { sprite_layer: 1 }), ...(stageCapable() ? { text_overlay: 1, live_patch: 1, story_elements: 1, moment_stills: 2, ...(localStorage.getItem("vn-mock-old-choices") === "1" ? {} : { choice_text: 1 }), ...(localStorage.getItem("vn-mock-old-captions") === "1" ? {} : { caption_text: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" ? {} : { effect_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-scrub") === "1" || localStorage.getItem("vn-mock-no-scene-scrub") === "1" ? {} : { scene_transition_scrub: 1 }), ...(localStorage.getItem("vn-mock-no-lead-in") === "1" ? {} : { still_lead_in: localStorage.getItem("vn-mock-old-lead-in") === "1" ? 1 : 2 }), still_play: 2 } : {}) });
           }
         } catch (e) {}
       }
@@ -1179,13 +1179,22 @@
             return { name: [data.screen, data.state].filter(Boolean).join(" "), content: [project.meta.title, snapshot.screens], theme };
           }
           const steps = ((project.scenes[data.scene] || {}).steps || []);
-          // `lead_in` (still_lead_in_version 1): the still opens on the stage
+          // `lead_in` (still_lead_in_version 2): the still opens on the stage
           // those scenes leave. The mock only follows the background: the last
           // one set up to the moment, else the newest one a lead-in scene set.
           const leadIn = Array.isArray(data.lead_in) ? data.lead_in : [];
           const lastBackground = (list) => list.filter((step) => step.type === "background").map((step) => step.asset).pop() || null;
-          const carried = leadIn.map((id) => lastBackground((project.scenes[id] || {}).steps || [])).filter(Boolean).pop() || null;
-          const leadContent = leadIn.map((id) => (project.scenes[id] || {}).steps || []);
+          // `scene:step:view` leaves from that step (and view) instead of the end.
+          const leadSteps = (entry) => {
+            const [id, stepId, viewId] = entry.split(":");
+            const all = (project.scenes[id] || {}).steps || [];
+            const at = stepId ? all.findIndex((step) => step.id === stepId) : -1;
+            if (at < 0) return all;
+            const view = (all[at].views || []).find((item) => item.id === viewId);
+            return [...all.slice(0, at + 1), ...(view && view.background ? [{ type: "background", asset: view.background }] : [])];
+          };
+          const carried = leadIn.map((entry) => lastBackground(leadSteps(entry))).filter(Boolean).pop() || null;
+          const leadContent = leadIn.map(leadSteps);
           if (data.exit) return { name: "exit choice", content: [steps, project.scenes[data.scene].exit, leadContent], theme, background: lastBackground(steps) || carried };
           const index = steps.findIndex((step) => step.id === data.step);
           if (index < 0) return null;

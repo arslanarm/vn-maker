@@ -7,7 +7,7 @@ import { t } from "../i18n";
 import { stageAssumedLine, withAfterChoice } from "../scene/assumedNote";
 import { useEditor } from "../store";
 import { assetCreditsJson } from "../project/assetCreditsScreen";
-import { visualStateAt, type VisualStateAt } from "../scene/visual-state";
+import { leadInsDiffer, visualStateAt, type VisualStateAt } from "../scene/visual-state";
 import { parseRichText, type RichRun } from "../rich/rich-text";
 import { DEFAULT_THEME } from "../theme/defaults";
 import { endsHotspotEdit, hotspotsStepShown, stillPlays, useHotspotEdit, type StageSelection } from "../scene/hotspot-edit";
@@ -29,7 +29,7 @@ import { OldTemplatesNote } from "../visual/OldTemplatesNote";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 import { momentForStep } from "../scene/moments";
 import { useStage } from "../visual/stageSession";
-import { carriedOver, inboundScenes, playerLeadIn } from "../scene/leadIn";
+import { carriedOver, inboundWays, leadInChains, playerLeadIn } from "../scene/leadIn";
 import { EffectStage } from "../visual/EffectStage";
 import { CameraOnStage } from "../visual/CameraStage";
 import { askedStep } from "../visual/selectedStep";
@@ -718,17 +718,32 @@ export function StepPreview({
   const ratio = useMemo(() => aspectRatio(aspect, projectWidth, projectHeight), [aspect, projectWidth, projectHeight]);
   // Where the carried-over stage comes from, while the stage still shows some
   // of it (#9xu2ziyg), then the other assumptions: one line.
-  const leadScene = leadInRef.current[leadInRef.current.length - 1];
   const project = snapshot?.project;
-  const carried = leadScene && project && stateAt ? carriedOver(scene.steps, Math.min(shownIndex, scene.steps.length - 1), stateAt.visual) : null;
+  const ways = useMemo(
+    () => (leadInKey && project ? inboundWays(project, scene.id, stillLeadIn) : []),
+    [leadInKey, project, scene.id, stillLeadIn],
+  );
+  const leadWay = leadInRef.current.length ? ways[0] : undefined;
+  // The line says there are other ways in only while they look different.
+  const [waysDiffer, setWaysDiffer] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    if (!project || ways.length < 2) { setWaysDiffer(false); return; }
+    void leadInsDiffer(project, scene.id, shownIndex, leadInChains(project, scene.id, stillLeadIn))
+      .then((differ) => { if (alive) setWaysDiffer(differ); })
+      .catch(() => { if (alive) setWaysDiffer(false); });
+    return () => { alive = false; };
+  }, [project, scene.id, shownIndex, stillLeadIn, ways]);
+  const carried = leadWay && project && stateAt ? carriedOver(scene.steps, Math.min(shownIndex, scene.steps.length - 1), stateAt.visual) : null;
   const leadIn = carried && project
-    ? { what: carried, scene: project.scenes[leadScene]?.title || leadScene, count: inboundScenes(project, scene.id).length }
+    ? { what: carried, scene: project.scenes[leadWay!.from]?.title || leadWay!.from, way: leadWay!, ways: waysDiffer ? ways.length : 0 }
     : null;
   const titles = useMemo(
     () => Object.fromEntries(Object.values(project?.scenes ?? {}).map((item) => [item.id, item.title])),
     [project?.scenes],
   );
   const assumedLine = stateAt ? stageAssumedLine(leadIn, stateAt.assumed ?? [], scene, titles) : null;
+  const assumedHint = stateAt ? stageAssumedLine(leadIn, stateAt.assumed ?? [], scene, titles, true) : null;
   const clickedZone = play && zoneVisit ? visitedZone(scene.steps[zoneVisit.step] as unknown as ZonesStepLike | undefined, zoneVisit) : null;
   const zoneNote = clickedZone && zoneVisit
     ? hotspotClickNote(clickedZone, scene.steps[zoneVisit.step] as unknown as ZonesStepLike, zoneVisit, (id) => titles[id] || id, (id) => (project ? variableLabel(project, id) : id))
@@ -809,7 +824,7 @@ export function StepPreview({
       {visible && (
         <>
           {assumedLine && !play ? (
-            <p className="muted preview-assumed" title={assumedLine} data-testid="preview-assumed">
+            <p className="muted preview-assumed" title={assumedHint ?? undefined} data-testid="preview-assumed">
               {assumedLine}
             </p>
           ) : null}

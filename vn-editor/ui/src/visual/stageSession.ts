@@ -15,7 +15,7 @@ import type { StageClient } from "./stageProtocol";
 import type { EffectTarget } from "./effectTarget";
 import type { CameraValues } from "./cameraFrame";
 import type { FormatState } from "./StageFormat";
-import { playerTakesLeadIn, setPlayerTakesLeadIn } from "./playerLeadInSupport";
+import { playerLeadInVersion, setPlayerLeadInVersion } from "./playerLeadInSupport";
 import { playerLeadIn } from "../scene/leadIn";
 import type { TextFieldApi } from "./StageTextField";
 import {
@@ -26,6 +26,7 @@ import {
   placeWithoutPointing,
   type SceneEdit,
   type ShelfItem,
+  removeCarried,
 } from "./storyElements";
 import { setInFront } from "./inFront";
 import { answerInNote } from "./stageChoices";
@@ -106,8 +107,9 @@ interface StageSession {
   effectScrub: boolean;
   /** The player can show a scene change part-way (`scene_transition_scrub`). */
   sceneScrub: boolean;
-  /** Stills open on the stage the scenes leading in left (`still_lead_in`). */
-  stillLeadIn: boolean;
+  /** Stills open on the stage the scenes leading in left: the player's
+   * `still_lead_in` version, 0 without it. */
+  stillLeadIn: number;
   /** The preview's player knows `keep_layer` (`sprite_layer`); null until one
    * has answered. Every preview has the same templates, so this stays. */
   keepsLayers: boolean | null;
@@ -149,7 +151,7 @@ export const useStage = create<StageSession>(() => ({
   effect: null,
   effectScrub: false,
   sceneScrub: false,
-  stillLeadIn: false,
+  stillLeadIn: 0,
   keepsLayers: null,
   themeGatesBehind: {},
   cameraView: "aim",
@@ -189,7 +191,7 @@ useEditor.subscribe((state, before) => {
 });
 
 // The editor store asks whether "Play from here" may send a lead-in.
-useStage.subscribe((state) => setPlayerTakesLeadIn(state.stillLeadIn));
+useStage.subscribe((state) => setPlayerLeadInVersion(state.stillLeadIn));
 
 /** Open a chip's effect: its moment is selected and nothing on the stage is. */
 export function openEffect(effect: EffectTarget | null) {
@@ -200,7 +202,7 @@ export function openEffect(effect: EffectTarget | null) {
 /** Where «Открыть» on a scene chip's note goes: that scene's "Scene ends"
  * chip (on its last moment), or its ending (where an answer's own transition
  * is set). */
-export type SceneOpen = "sceneOut" | "ending";
+export type SceneOpen = "sceneOut" | "ending" | { step: string };
 
 let pendingOpen: { sceneId: string; open: SceneOpen } | null = null;
 
@@ -232,9 +234,15 @@ function applyOpen(sceneId: string, open: SceneOpen) {
   const moments = groupSceneMoments(scene.steps, scene.exit);
   const last = moments.length - 1;
   if (last < 0) return;
+  setScenePanel(null);
+  if (typeof open === "object") {
+    openEffect(null);
+    setSceneExitSelected(false);
+    setSceneStepIndex(Math.max(0, scene.steps.findIndex((step) => step.id === open.step)));
+    return;
+  }
   setSceneStepIndex(stepForMoment(moments, last));
   setSceneExitSelected(Boolean(moments[last].exitOnly));
-  setScenePanel(null);
   openEffect({ stepId: sceneId, kind: "sceneOut" });
 }
 
@@ -288,6 +296,12 @@ function commit(make: (sceneId: string, stepIndex: number) => SceneEdit | null):
   mutateProject(() => edit.project);
   setSceneStepIndex(edit.stepIndex);
   return true;
+}
+
+/** "Remove from the stage" for a character who stayed from the scene before. */
+export function removeCarriedCharacter(character: string) {
+  const data = project();
+  if (data) commit((scene, stepIndex) => removeCarried(data, scene, stepIndex, character));
 }
 
 const project = () => useEditor.getState().snapshot?.project;
@@ -359,7 +373,7 @@ export function addFromShelf(item: ShelfItem, place: Placement | null): { charac
   const made = item.kind === "picture" && item.use === "character" ? characterForPicture(data, item.asset, library()) : null;
   const character = item.kind === "character" ? item.character : made?.character ?? null;
   const done = commit((sceneId, stepIndex) => {
-    const leadIn = playerLeadIn(data, sceneId, playerTakesLeadIn());
+    const leadIn = playerLeadIn(data, sceneId, playerLeadInVersion());
     const at = place ?? (character ? placeWithoutPointing(data, sceneId, stepIndex, character, leadIn) : USUAL_PLACE);
     return dropOnMoment(data, sceneId, stepIndex, item, at, library());
   });
@@ -486,7 +500,7 @@ async function placeCharacters(assets: string[], place: Placement | null): Promi
   const { sceneId } = useEditor.getState();
   const before = project();
   if (!before || !sceneId || pictures.length === 0) return false;
-  const leadIn = playerLeadIn(before, sceneId, playerTakesLeadIn());
+  const leadIn = playerLeadIn(before, sceneId, playerLeadInVersion());
   const came: Array<{ character: string; asset: string; made: boolean }> = [];
   const whose = new Set<string>();
   const done = commit((scene, stepIndex) => {

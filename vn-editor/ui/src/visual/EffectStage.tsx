@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useEditor } from "../store";
 import { ScrubBar, type ScrubMode } from "./ScrubBar";
-import { sceneChangeHasEffect, sceneChangeScrub } from "./sceneScrub";
+import { sceneChangeHasEffect, sceneChangeLeadIn, sceneChangeScrub } from "./sceneScrub";
 import type { ScrubAnswer } from "./stageProtocol";
 import { useStage } from "./stageSession";
 import { playerLeadIn } from "../scene/leadIn";
@@ -31,7 +31,7 @@ export function EffectStage({ sceneId, effect, revision, idle = false, knownDura
   const stageMode = useStage((state) => state.mode);
   const playerScrubs = useStage((state) => state.effectScrub);
   const playerScrubsScenes = useStage((state) => state.sceneScrub);
-  const playerLeadsIn = useStage((state) => state.stillLeadIn);
+  const leadInVersion = useStage((state) => state.stillLeadIn);
   const project = useEditor((state) => state.snapshot?.project);
   const themeScene = useEditor((state) => (state.snapshot?.theme as { transitions?: { scene?: unknown } } | null | undefined)?.transitions?.scene);
   const [duration, setDuration] = useState(0);
@@ -44,8 +44,8 @@ export function EffectStage({ sceneId, effect, revision, idle = false, knownDura
   const isScene = effect.kind === "sceneIn" || effect.kind === "sceneOut";
   // Which two moments a scene chip blends (`scene_transition_scrub_version`).
   const change = useMemo(
-    () => (isScene && project ? sceneChangeScrub(project as never, sceneId, effect.kind as "sceneIn" | "sceneOut") : null),
-    [isScene, project, sceneId, effect.kind],
+    () => (isScene && project ? sceneChangeScrub(project as never, sceneId, effect.kind as "sceneIn" | "sceneOut", leadInVersion) : null),
+    [isScene, project, sceneId, effect.kind, leadInVersion],
   );
   const asksPlayer = scrubModeFor(effect.kind, stageMode === "live" && playerScrubs, playerScrubsScenes) === "scrub";
   // A player that could not answer shows the greyed bar of an old one; a
@@ -62,9 +62,9 @@ export function EffectStage({ sceneId, effect, revision, idle = false, knownDura
   const scrubs = asksPlayer;
   const ask = (timeMs: number): Promise<ScrubAnswer | null> => {
     if (!client) return Promise.resolve(null);
-    if (!isScene) return client.scrub(sceneId, effect.stepId, timeMs, project ? playerLeadIn(project as never, sceneId, playerLeadsIn) : []);
+    if (!isScene) return client.scrub(sceneId, effect.stepId, timeMs, project ? playerLeadIn(project as never, sceneId, leadInVersion) : []);
     if (!change) return Promise.resolve({ ok: false, error: "no scene change" });
-    return client.scrubScene(change, timeMs);
+    return client.scrubScene(change, timeMs, project ? sceneChangeLeadIn(project as never, sceneId, effect.kind as "sceneIn" | "sceneOut", leadInVersion) : []);
   };
 
   const timeRef = useRef(time);

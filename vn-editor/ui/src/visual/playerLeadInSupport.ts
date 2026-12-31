@@ -1,13 +1,13 @@
-// Whether the player on the stage takes a lead-in (`still_lead_in_version`),
+// Which lead-in the player on the stage takes (`still_lead_in_version`, 0: none),
 // for code that must not import the stage session (the editor store): the
 // stage session keeps it in step with its `stillLeadIn` (#f7na4bzp).
 
-let takesLeadIn = false;
+let version = 0;
 
-export function setPlayerTakesLeadIn(value: boolean): void {
-  takesLeadIn = value;
+export function setPlayerLeadInVersion(value: number): void {
+  version = value;
 }
 
-export function playerTakesLeadIn(): boolean {
-  return takesLeadIn;
+export function playerLeadInVersion(): number {
+  return version;
 }
