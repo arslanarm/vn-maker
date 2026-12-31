@@ -34,7 +34,7 @@ import { keepHeld, StageTyping, type LineFallback } from "./StageTyping";
 import { typeAhead } from "./typeAhead";
 import { keepsTyping, STAGE_LEAVE_EVENT, startsElsewhere, waitPlace, type TypingAt } from "./stageLeave";
 import { askAction } from "./stageAsk";
-import { drawnLine, stackAt, type DrawnLine } from "./drawnLine";
+import { drawnLine, stackAt, type DrawnLine, type LinePart } from "./drawnLine";
 import { answerHits, answerId, cycleHit, outlineRect, reachOf, remapLineSelection, storyTarget, type Reach } from "./storyElements";
 import { stageTab } from "./keyboardRegions";
 import { EverySceneNote, StageNote } from "./StageNote";
@@ -595,7 +595,7 @@ export function StoryStage({
       }
       const point = paused ? null : pointOf(event);
       const under = point ? stackAt(selectable, line, point.x, point.y) : null;
-      setHoveredId(under?.stack[0]?.id ?? null);
+      setHoveredId((under && (onNamed(under.part) ? cycleHit(under.stack, selectedId, true) : under.stack[0]))?.id ?? null);
       setOverWords(under?.part === "words");
       return;
     }
@@ -697,6 +697,11 @@ export function StoryStage({
     return () => window.removeEventListener("keydown", onEscape, true);
   });
 
+  /** The name of the line it has selected is under the pointer: a click
+   * anywhere on it goes on to the plate. */
+  const onNamed = (part: LinePart | null) =>
+    part === "name" && selected !== null && storyTarget(selected)?.kind === "text" && speakerOf !== null && speakerOf === shownLineStep();
+
   function onClick(event: React.MouseEvent<HTMLDivElement>) {
     if (!pressTaken.current || (event.target as HTMLElement).closest(`button, ${OWN_CONTROLS}`)) return;
     const point = pointOf(event);
@@ -709,7 +714,7 @@ export function StoryStage({
     // While typing, the line's own clicks place the cursor (Esc first to reach
     // what lies under it).
     if (typing && part === "words") return;
-    const next = cycleHit(stack, selectedId, same);
+    const next = cycleHit(stack, selectedId, same || onNamed(part));
     select(next?.id ?? null);
     // A click on the words puts the cursor there; on an answer, types it.
     const kind = next && storyTarget(next);
@@ -717,7 +722,11 @@ export function StoryStage({
     // or a stray letter would change the speaker.
     const named = kind?.kind === "text" && part === "name" ? shownLineStep() : null;
     useStage.setState({ speakerOf: named });
-    if (named) return;
+    if (named) {
+      // The frame of what one more click here takes: the name's plate.
+      setHoveredId(cycleHit(stack, next!.id, true)?.id ?? null);
+      return;
+    }
     if (kind?.kind === "text" && !same) editLine({ x: event.clientX, y: event.clientY });
     else if (kind?.kind === "answer" && !same) typeAnswer(kind.index);
   }

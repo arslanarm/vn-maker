@@ -177,7 +177,7 @@ keep working.
 | Set exact numbers | Use the place and the size in the panel. Nothing needs dragging. |
 | Change what is said | Click the words, or select the line and press **Enter**. See below. |
 | Change the dialogue box in every scene | Click the box where there are no words: beside them or under them. The frame under the pointer shows what the click takes. Its violet outline means the change applies to every scene; a note offers **Undo** (Отменить). |
-| Change who says the line | Click the name: the panel points out **Speaker** (Кто говорит). |
+| Change who says the line | Click the name: the panel points out **Speaker** (Кто говорит). Click the name again for its plate, which is the same in every scene. |
 | Remove a line or an answer | With the line or answer selected (press **Esc** if you are typing), press **Delete**. The editor offers **Undo** (Отменить). |
 
 When nothing is selected, the panel shows **Put on the stage** (Добавить на

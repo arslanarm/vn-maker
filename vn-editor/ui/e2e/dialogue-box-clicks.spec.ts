@@ -83,6 +83,18 @@ for (const locale of ["en", "ru"] as const) {
     for (const key of ["Enter", "m", "ArrowDown", "Backspace", "Delete", "Enter"]) await page.keyboard.press(key);
     expect(await store(page)).toEqual(before);
     await expect(page.locator(".stage-text-field")).toHaveCount(0);
+    // One more click takes the name's plate, and its frame says so before it.
+    const hover = page.getByTestId("stage-hover");
+    await expect(hover).toHaveAttribute("data-stage-id", "game.dialogue.name");
+    await page.mouse.move(at.name.x + 5, at.name.y + 2);
+    await expect(hover).toHaveAttribute("data-stage-id", "game.dialogue.name");
+    await page.mouse.click(at.name.x + 5, at.name.y + 2);
+    expect(await selected(page)).toBe("game.dialogue.name");
+    await expect(page.locator(".v2-panel .stage-theme h2")).toHaveText(locale === "ru" ? "Плашка имени" : "Name plate");
+    for (const key of ["Enter", "Enter", "a"]) await page.keyboard.press(key);
+    expect((await store(page)).theme).toBe(before.theme);
+    await page.mouse.click(at.name.x + 5, at.name.y + 2);
+    expect(await selected(page)).toBe("game.dialogue.box");
     // A click on the words types in them; the name is not pointed out any more.
     await page.mouse.click(at.words.x, at.words.y);
     await expect(page.locator(".stage-text-field")).toBeFocused();
