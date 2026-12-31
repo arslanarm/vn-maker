@@ -529,6 +529,16 @@ pub fn merge_style(
     }
 }
 
+/// The built-in style a changed or earlier look comes from (#82baaisc):
+/// `{"origin": {id, edited, update?: {theme, kept}} | null}`.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn style_origin(theme_json: &str) -> String {
+    match parse_theme_input(theme_json) {
+        Ok(theme) => json!({ "origin": vn_core::style_versions::style_origin(&theme) }).to_string(),
+        Err(error) => error_json(error),
+    }
+}
+
 /// Export a theme's non-default look delta as a style patch object.
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn style_patch(theme_json: &str) -> String {

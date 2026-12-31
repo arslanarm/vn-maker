@@ -1,4 +1,4 @@
-import init, { current_theme_version, merge_style, style_patch } from "../wasm/vn_core_wasm.js";
+import init, { current_theme_version, merge_style, style_origin, style_patch } from "../wasm/vn_core_wasm.js";
 import type { StylePreset, Theme } from "../api/types";
 import type { Issue } from "../gen/Issue";
 import { styleMissingAssets } from "../api/style";
@@ -83,6 +83,51 @@ export async function mergeStylePreset(
     kept: Array.isArray(result.kept) ? (result.kept as string[]) : [],
     replaced: Array.isArray(result.replaced) ? (result.replaced as string[]) : [],
   };
+}
+
+/** Elements of the look an artist changed, as `vn-core::style_versions` names them. */
+export const STYLE_ELEMENTS = [
+  "title_buttons",
+  "version_label",
+  "menu_buttons",
+  "hints",
+  "setting_values",
+  "menu_background",
+  "quick_bar",
+  "answers",
+  "page_arrows",
+  "save_cards",
+  "extras_tabs",
+  "music_player",
+  "credits_heading",
+  "help_tabs",
+  "help_keys",
+  "settings_tabs",
+  "speaker_name",
+  "dialogue_box",
+] as const;
+export type StyleElement = (typeof STYLE_ELEMENTS)[number];
+
+/** The built-in style a look comes from when it isn't that style as it is now. */
+export interface StyleOrigin {
+  id: string;
+  /** The artist changed something the style sets. */
+  edited: boolean;
+  /** The look with the style's new version, when there is something to take. */
+  update?: { theme: Theme; kept: StyleElement[] };
+}
+
+/** Null: a built-in style as it is now, or a look of no known style (#82baaisc). */
+export async function styleOrigin(theme: Theme): Promise<StyleOrigin | null> {
+  await ensureStyleWasm();
+  const parsed = parseWasmObject(style_origin(JSON.stringify(theme)), "style origin");
+  const origin = (parsed.origin as StyleOrigin | null | undefined) ?? null;
+  // The game's words stay as they are stored, without the core's defaults.
+  if (origin?.update) {
+    if (theme.strings !== undefined) origin.update.theme.strings = theme.strings;
+    else delete (origin.update.theme as Partial<Theme>).strings;
+  }
+  return origin;
 }
 
 /// Build a canonical-style preset from the current theme's non-default look

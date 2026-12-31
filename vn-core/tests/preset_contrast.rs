@@ -46,7 +46,7 @@ fn contrast(a: Rgb, b: Rgb) -> f64 {
 }
 
 #[derive(Default)]
-struct Words(Vec<(String, f64, f64)>);
+struct Words(Vec<(String, f64, f64)>, Vec<String>);
 
 impl Words {
     fn on(&mut self, what: &str, color: &str, alpha: f64, back: Rgb) {
@@ -81,7 +81,10 @@ impl Words {
         self.0.push((format!("{what} disabled"), pale, 3.0));
         let usual = fill(&button.normal);
         let usual = contrast(rgb(words(button, "normal")), usual);
-        assert!(pale < usual, "{what}: a disabled button must stay paler");
+        if pale >= usual {
+            self.1
+                .push(format!("{what}: a disabled button must stay paler"));
+        }
     }
 
     fn card(&mut self, what: &str, card: &CardStyle, alphas: [f64; 2], back: Rgb) {
@@ -120,6 +123,12 @@ fn fill(state: &StateStyle, back: Rgb) -> Rgb {
 }
 
 fn drawn(theme: &Theme) -> Vec<(String, f64, f64)> {
+    let words = drawn_as_is(theme);
+    assert!(words.1.is_empty(), "{:?}", words.1);
+    words.0
+}
+
+fn drawn_as_is(theme: &Theme) -> Words {
     let mut all = Words::default();
     let title = rgb(&theme.title.background_color);
     // Dialogue and menus let the scene through: the darkest and the lightest one.
@@ -195,7 +204,8 @@ fn drawn(theme: &Theme) -> Vec<(String, f64, f64)> {
                 fill(style, menu),
             );
         }
-        let tabs = &theme.options.as_ref().unwrap().tabs;
+        let built_in = vn_core::theme::OptionsLayout::built_in();
+        let tabs = &theme.options.as_ref().unwrap_or(&built_in).tabs;
         all.button("settings tabs", &tabs.style, menu);
         all.button("page arrows", &theme.save_slots.pages.page_arrows, menu);
         let extras = &theme.extras;
@@ -235,7 +245,7 @@ fn drawn(theme: &Theme) -> Vec<(String, f64, f64)> {
     );
     all.button("title", &theme.title.button, title);
     all.button("answer", &theme.choices.button, CHOICE_SHADE);
-    all.0
+    all
 }
 
 fn styled(theme: &Theme, id: &str) -> Theme {
@@ -289,3 +299,157 @@ fn a_style_keeps_the_settings_screen_of_a_theme_without_options() {
         assert_eq!(options.tabs.style.variant, built_in.tabs.style.variant);
     }
 }
+
+/// Every colour and opacity of an earlier style, changed one at a time as the
+/// artist could: the change survives the new version, and no words get harder
+/// to read than they were, unless they are still read well (#82baaisc).
+fn the_new_version_never_spoils_words(id: &str) {
+    use vn_core::style_versions::{previous_presets, style_origin};
+    fn leaves(value: &serde_json::Value, path: &str, out: &mut Vec<String>) {
+        match value.as_object() {
+            Some(map) => {
+                for (key, child) in map {
+                    leaves(child, &format!("{path}/{key}"), out);
+                }
+            }
+            None => out.push(path.to_string()),
+        }
+    }
+    let mut bad = Vec::new();
+    for old in previous_presets().iter().filter(|old| old.id == id) {
+        let worn = vn_core::style::merge_theme_patch(&Theme::default(), &old.theme).unwrap();
+        let worn = serde_json::to_value(worn).unwrap();
+        let mut paths = Vec::new();
+        leaves(&old.theme, "", &mut paths);
+        for path in paths {
+            let values: Vec<serde_json::Value> = match worn.pointer(&path) {
+                Some(value) if value.as_str().is_some_and(|text| text.starts_with('#')) => {
+                    ["#000000", "#808080", "#ffffff"].map(Into::into).into()
+                }
+                Some(value) if value.is_number() && path.ends_with("opacity") => {
+                    [0.1, 1.0].map(Into::into).into()
+                }
+                _ => continue,
+            };
+            for value in values {
+                let mut edited = worn.clone();
+                *edited.pointer_mut(&path).unwrap() = value.clone();
+                let edited: Theme = serde_json::from_value(edited).unwrap();
+                let found = style_origin(&edited).unwrap();
+                assert_eq!(found.id, old.id);
+                let Some(update) = found.update else { continue };
+                let next = serde_json::to_value(&update.theme).unwrap();
+                let now = serde_json::to_value(&edited).unwrap();
+                assert_eq!(
+                    next.pointer(&path),
+                    now.pointer(&path),
+                    "{}: {path}",
+                    old.id
+                );
+                let (was, is) = (drawn_as_is(&edited).0, drawn_as_is(&update.theme).0);
+                for ((what, before, least), (_, after, _)) in was.iter().zip(&is) {
+                    if *after + 0.005 < before.min(*least) {
+                        bad.push(format!(
+                            "{}: {path} = {value}: {what} {before:.2} -> {after:.2}",
+                            old.id
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} cases\n{}",
+        bad.len(),
+        bad[..bad.len().min(40)].join("\n")
+    );
+}
+
+/// The look a style was put on may have buttons of another kind: words only or
+/// in a box. The styles do not set that, and the new version suits both.
+#[test]
+fn the_new_version_never_spoils_words_on_buttons_of_another_kind() {
+    use vn_core::style_versions::{previous_presets, style_origin};
+    const BUTTONS: [&str; 9] = [
+        "/title/button",
+        "/menus/button",
+        "/quick_bar/button",
+        "/choices/button",
+        "/save_slots/pages/page_arrows",
+        "/extras/tabs/style",
+        "/extras/jukebox/transport_style",
+        "/help/tabs/style",
+        "/options/tabs/style",
+    ];
+    let example = |name: &str| {
+        let path = format!(
+            "{}/../examples/{name}/theme.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        Theme::from_json(&std::fs::read_to_string(path).unwrap()).unwrap()
+    };
+    let mut bad = Vec::new();
+    for base in [
+        Theme::default(),
+        example("demo"),
+        example("last-sunbeam"),
+        example("tutorial/en"),
+    ] {
+        for old in previous_presets() {
+            let mut worn = vn_core::style::merge_theme_patch(&base, &old.theme).unwrap();
+            worn.options
+                .get_or_insert_with(vn_core::theme::OptionsLayout::built_in);
+            let worn = serde_json::to_value(worn).unwrap();
+            for button in BUTTONS {
+                for variant in ["box", "text"] {
+                    let mut worn = worn.clone();
+                    worn.pointer_mut(button).unwrap()["variant"] = variant.into();
+                    let worn: Theme = serde_json::from_value(worn).unwrap();
+                    let next = style_origin(&worn).unwrap().update.unwrap().theme;
+                    let (was, is) = (drawn_as_is(&worn).0, drawn_as_is(&next).0);
+                    for ((what, before, least), (_, after, _)) in was.iter().zip(&is) {
+                        if *after + 0.005 < before.min(*least) {
+                            bad.push(format!(
+                                "{}: {button} {variant}: {what} {before:.2} -> {after:.2}",
+                                old.id
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    bad.sort();
+    bad.dedup();
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// One test a style: they run side by side.
+macro_rules! never_spoils_words {
+    ($($id:ident),*) => {
+        mod the_new_version_never_spoils_words_over_the_artists_changes {
+            $(#[test]
+            fn $id() {
+                super::the_new_version_never_spoils_words(stringify!($id));
+            })*
+
+            #[test]
+            fn every_style_is_here() {
+                let ids: Vec<String> = vn_core::style_versions::previous_presets()
+                    .into_iter()
+                    .map(|preset| preset.id)
+                    .collect();
+                assert_eq!(ids, [$(stringify!($id)),*]);
+            }
+        }
+    };
+}
+never_spoils_words!(
+    classic_night,
+    paper,
+    high_contrast,
+    warm_ink,
+    mono,
+    arcade_blue
+);
