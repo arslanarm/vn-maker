@@ -1,7 +1,7 @@
 // #chg7frkn: while the artist edits, a choice shows every answer in its own
 // place. One that its condition hides from the player is dimmed and says so; it
 // is selected, typed and removed like any other, and the answers below stay put.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type Lang = "en" | "ru";
 type Home = "step" | "exit";

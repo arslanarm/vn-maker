@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // The reverse highlight (a field of the inspector lights its element on the
 // stage) lives only while the field that lit it is focused and mounted

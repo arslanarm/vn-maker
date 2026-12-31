@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 
 // The system's colour window writes every swatch at once, and its Cancel (or
 // Esc) writes the first colour back. Cancelled, it leaves no trace (#g8qjncuz).

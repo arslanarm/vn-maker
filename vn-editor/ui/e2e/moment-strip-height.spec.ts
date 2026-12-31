@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 /** Everything on the moment strip, measured against the strip's inner edges. */
 async function stripLayout(page: Page) {

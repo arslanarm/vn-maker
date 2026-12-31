@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // Fixes from the QA walk of story editing on the stage (wiki
 // `reports/qa-stage-editing`, task #ffw8qwxa). Each test names its finding.

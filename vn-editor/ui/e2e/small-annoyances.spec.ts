@@ -1,5 +1,5 @@
 /** Small annoyances of the artist walk in Scenes and the Library (#qf5f34m2). */
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 
 async function openDemo(page: Page, locale: "en" | "ru" = "en") {
   await page.addInitScript((lang) => localStorage.setItem("vn-editor-locale", lang), locale);

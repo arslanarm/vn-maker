@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 
 type Step = { id: string; type: string; character?: string; asset?: string; position?: unknown; scale?: number; expression?: string };
 type EditorState = {

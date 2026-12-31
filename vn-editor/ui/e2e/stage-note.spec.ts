@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // F14/F20 of reports/qa-stage-editing: a note on the stage stays long enough
 // to reach its Undo — at least 8 s, then until the next action; never while

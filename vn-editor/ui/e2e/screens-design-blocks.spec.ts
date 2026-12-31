@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { openAllSettingsFor, searchAllSettings } from "./design";
 import { reopenDemo } from "./reopen";
 

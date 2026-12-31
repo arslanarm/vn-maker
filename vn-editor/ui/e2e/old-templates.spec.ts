@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // Player templates older than the editor: the preview goes without the theme
 // fields they don't know, and an amber row says which settings are not shown

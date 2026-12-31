@@ -2,7 +2,7 @@
 // window and one Undo step (#7rpcdwri).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const FONT = readFileSync(fileURLToPath(new URL("../../../examples/demo/assets/fonts/LiberationSerif-Regular.ttf", import.meta.url)));
 const font = (name = "My Font.ttf", buffer = FONT) => ({ name, mimeType: "font/ttf", buffer });

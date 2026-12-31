@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 test("Shell error banner from a failing structured API call shows plain text and real code/raw in Details", async ({ page }) => {
   await page.goto("/");

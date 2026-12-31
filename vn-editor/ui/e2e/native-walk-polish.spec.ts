@@ -1,7 +1,7 @@
 // #vahqgpkx: small things from the native walk of 2026-12-27.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 import { lastPlayerShown } from "./player-ready";
 
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };

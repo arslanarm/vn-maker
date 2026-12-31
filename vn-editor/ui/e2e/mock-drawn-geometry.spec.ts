@@ -4,7 +4,7 @@
 // - the help tabs are drawn, one per section, and framed where they are;
 // - a dragged title text moves together with its frame.
 // Each runs in English and Russian.
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 
 type Lang = "en" | "ru";
 type Box = { x: number; y: number; width: number; height: number };

@@ -1,7 +1,7 @@
 // #gcqrk45y: the title screen's divider line is a theme setting. Click it on
 // the Title stage, hide it with "Show", then show and recolour it. Each runs
 // in English and Russian.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type Lang = "en" | "ru";
 const LANGS: Lang[] = ["en", "ru"];

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { addStep, panel } from "./v2";
 
 test("hotspots step: required/goto, preview overlay, views/nav and graph edge", async ({ page }) => {

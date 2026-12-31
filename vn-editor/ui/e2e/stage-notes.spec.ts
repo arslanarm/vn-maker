@@ -1,6 +1,6 @@
 // #uda4n6az: a stage note is neutral (nothing is wrong, it changes this
 // moment), and violet only when the change reaches every scene.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { everyStep, panel } from "./v2";
 
 const TEXT = {

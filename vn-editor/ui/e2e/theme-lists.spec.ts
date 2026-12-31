@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { openAllSettingsFor, themeAt } from "./design";
 
 // #64yhfa38: one list pattern in All settings and the Design inspector for the

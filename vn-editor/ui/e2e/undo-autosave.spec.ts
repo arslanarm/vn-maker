@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { saveAndWait } from "./preview";
 import { openAllSettingsFor, searchAllSettings, setInvalidBaseWidth } from "./design";
 import { panel, selectStep, showMoments } from "./v2";

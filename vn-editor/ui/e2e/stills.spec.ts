@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { STILL_REFRESH_MS } from "../src/visual/stillRules";
 
 type LogEntry = { name: string; screen?: string; step?: string; exit?: boolean; title?: string; unchanged: boolean };

@@ -2,7 +2,7 @@
 // decided in the task thread. Each runs in English and Russian.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 
 const images = fileURLToPath(new URL("../../../examples/demo/assets/images/", import.meta.url));
 const PICTURE = readFileSync(`${images}bg_rooftop.png`);

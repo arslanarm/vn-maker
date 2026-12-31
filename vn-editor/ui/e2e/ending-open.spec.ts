@@ -1,7 +1,7 @@
 // #uda4n6az (from #h3zr6gdq): however the scene's ending is opened (its link
 // on the strip, or Problems → "Open this moment"), its card is selected too,
 // so the stage, the panel and Enter all act on the ending.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type Locale = "en" | "ru";
 type Win = { __VN_EDITOR_STORE__: { getState(): any } };

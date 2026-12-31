@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { saveAndWait } from "./preview";
 import { openAllSettingsFor, searchAllSettings, themeAt } from "./design";
 import { addStep, lineField, panel, selectStepByText, showMoments } from "./v2";

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 async function expectNoEnglishUi(page: Page) {
   const body = await page.locator("body").innerText();

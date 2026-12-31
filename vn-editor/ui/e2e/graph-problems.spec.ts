@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { addAnswerCondition, addStep, answerConditionField, panel } from "./v2";
 import { dragSceneToFreeSpot, mapSettled, mapTransform } from "./map";
 

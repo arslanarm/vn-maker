@@ -13,7 +13,7 @@
 // - the «Mock preview» note covers nothing the game draws, on every screen.
 // Each runs in English and Russian (the editor's language: the game's words
 // stay the theme's).
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type Lang = "en" | "ru";
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };

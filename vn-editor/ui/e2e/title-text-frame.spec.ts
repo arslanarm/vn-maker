@@ -2,7 +2,7 @@
 // encloses the drawn letters, «Reset position» shows only when there is a
 // position to reset, and «Sticks to» lights the cell where the text sits (the
 // cell a drag writes). Each runs in English and Russian.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type Lang = "en" | "ru";
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };

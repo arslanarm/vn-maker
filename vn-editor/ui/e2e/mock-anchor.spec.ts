@@ -6,7 +6,7 @@
 // - An explicit non-default anchor in the theme draws where the player
 //   computes it (numbers worked out from `placed_rect` below).
 // Each runs in English and Russian.
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 
 type Lang = "en" | "ru";
 type Box = { x: number; y: number; width: number; height: number };

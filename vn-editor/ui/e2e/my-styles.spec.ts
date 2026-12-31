@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // My styles are kept by the editor between sessions (the mock keeps them in
 // localStorage, the desktop app in its data folder), not in the project.

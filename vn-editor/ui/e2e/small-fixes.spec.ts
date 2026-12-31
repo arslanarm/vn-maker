@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // #8sbzhrvb: small editor fixes. The screen names on the strip, the three tabs
 // of Screens, text sizes, the title background's group, the scene settings,

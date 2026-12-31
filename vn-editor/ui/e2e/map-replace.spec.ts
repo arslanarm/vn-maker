@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { mapSettled } from "./map";
 
 // A scene that already goes somewhere is dropped on another scene: the menu

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { everyStep, showMoments } from "./v2";
 
 const strip = (page: Page) => page.getByTestId("moment-strip");

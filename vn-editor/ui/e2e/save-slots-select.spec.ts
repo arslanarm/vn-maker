@@ -2,7 +2,7 @@
 // Cards move and resize as with pages. The game places the rows of a list, so
 // no drag, resize or arrow key on them may touch the project: no change, no
 // undo step, no "unsaved" mark.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 type Lang = "en" | "ru";
 const T = {

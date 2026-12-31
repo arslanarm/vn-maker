@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { mapSettled } from "./map";
 
 // A moment after every edit the project check answers and the Map redraws its cards. A press on a

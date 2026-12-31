@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // The editor's page is here again after its process died (#sjvrjnkk). A reload
 // stands for the crash; the host's side is src-tauri/src/page_crash.rs.

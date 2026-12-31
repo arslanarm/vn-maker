@@ -1,6 +1,6 @@
 // #4kz4dwq2: a menu opened on the stage lies over everything else there, inside
 // the stage, and gives way to Esc or a press elsewhere without another effect.
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 
 type Lang = "en" | "ru";
 type Win = { __VN_EDITOR_STORE__: { getState: () => any } };

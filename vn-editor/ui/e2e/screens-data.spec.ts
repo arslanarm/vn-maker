@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator } from "./test";
 
 async function expectProblemRowGeometry(row: Locator) {
   const card = row.locator("..");

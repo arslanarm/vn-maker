@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 test("v2 controls: font, keyboard, hints and layout", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });

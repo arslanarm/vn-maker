@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // What a click in the dialogue box selects, and that keys pressed after it
 // change nothing by accident (#g8qjncuz).
