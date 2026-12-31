@@ -50,11 +50,31 @@ fn not_a_browser<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .build()
 }
 
+/// For `scripts/key-order.py`, in debug builds only: every key takes the page
+/// `VN_EDITOR_SLOW_KEYS` milliseconds.
+#[cfg(target_os = "linux")]
+fn slow_keys() -> String {
+    let slow = std::env::var("VN_EDITOR_SLOW_KEYS").ok();
+    match slow.and_then(|ms| ms.parse::<u32>().ok()) {
+        Some(ms) if cfg!(debug_assertions) => format!(
+            "addEventListener('keydown', () => {{ for (const end = performance.now() + {ms}; performance.now() < end;); }}, true);"
+        ),
+        _ => String::new(),
+    }
+}
+
+/// For the same script: the editor as it was without `input_order`.
+#[cfg(target_os = "linux")]
+fn keeps_order() -> bool {
+    !cfg!(debug_assertions) || std::env::var_os("VN_EDITOR_ANY_KEY_ORDER").is_none()
+}
+
 /// A click never overtakes the keys pressed before it (see `input_order`).
 #[cfg(target_os = "linux")]
 fn input_in_order<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    let script = input_order::COUNT_INPUT.to_string() + &slow_keys();
     tauri::plugin::Builder::<R>::new("input-in-order")
-        .js_init_script(input_order::COUNT_KEYS)
+        .js_init_script(script)
         .build()
 }
 
@@ -99,7 +119,9 @@ pub fn run() {
             recovery::prune_stale_recoveries(&data_dir, recovery::now_ms());
             page_crash::watch(app.handle())?;
             #[cfg(target_os = "linux")]
-            if let Some(window) = tauri::Manager::get_webview_window(app, "main") {
+            if let Some(window) =
+                tauri::Manager::get_webview_window(app, "main").filter(|_| keeps_order())
+            {
                 window.with_webview(|webview| input_order::keep(&webview.inner()))?;
             }
             Ok(())
