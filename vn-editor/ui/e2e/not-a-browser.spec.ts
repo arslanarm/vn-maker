@@ -22,6 +22,10 @@ async function browserMenu(page: Page, at: Locator, position?: { x: number; y: n
   expect(menus).toHaveLength(1);
   return !menus[0];
 }
+async function middle(page: Page, of: Locator) {
+  const [stage, box] = [(await page.getByTestId("v2-stage").boundingBox())!, (await of.boundingBox())!];
+  return { x: box.x + box.width / 2 - stage.x, y: box.y + box.height / 2 - stage.y };
+}
 const tab = (page: Page, name: string) => page.locator(".rail").getByRole("button", { name, exact: true });
 
 test("a right click opens no browser menu, except in a text field", async ({ page }) => {
@@ -30,7 +34,8 @@ test("a right click opens no browser menu, except in a text field", async ({ pag
   expect(await browserMenu(page, page.locator(".topbar"), { x: 500, y: 10 })).toBe(false);
   const anna = page.locator('[data-stage-item="game.sprite.anna"]');
   await expect(anna).toBeAttached({ timeout: 30_000 });
-  expect(await browserMenu(page, anna)).toBe(false);
+  // The picture under it takes the click: the character's button is for the keyboard.
+  expect(await browserMenu(page, page.getByTestId("v2-stage"), await middle(page, anna))).toBe(false);
   // Cut, Copy and Paste stay where one types.
   expect(await browserMenu(page, page.getByPlaceholder("Search the shelf"))).toBe(true);
   // A menu of the editor's own still opens.
