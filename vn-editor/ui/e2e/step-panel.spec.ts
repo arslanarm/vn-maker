@@ -350,3 +350,64 @@ for (const locale of ["en", "ru"] as const) {
     });
   }
 }
+
+// #ypncgdhg: the head of every step's panel, at the panel's usual width.
+for (const locale of ["en", "ru"] as const) {
+  test(`the title of every kind of step can be read whole (${locale})`, async ({ page }) => {
+    await openDemo(page, locale);
+    const kinds = await page.evaluate(() => {
+      const state = (window as any).__VN_EDITOR_STORE__.getState();
+      const all = [
+        { type: "background", asset: "assets/images/bg_rooftop.png" },
+        { type: "show", character: "anna", expression: "neutral", position: "center" },
+        { type: "hide", character: "anna" },
+        { type: "line", text: "One" },
+        { type: "line", text: "Two", presentation: "caption" },
+        { type: "music", asset: null },
+        { type: "sound", asset: "assets/audio/door_open.ogg" },
+        { type: "camera", zoom: 1.2, duration_ms: 300 },
+        { type: "camera_shake", strength: 0.5, duration_ms: 300 },
+        { type: "scene_effect", dim: 0.3 },
+        { type: "insert_show", insert: "photo", asset: "assets/images/bg_rooftop.png" },
+        { type: "insert_hide", insert: "photo" },
+        { type: "hotspots", hotspots: [] },
+        { type: "set", variable: "met_anna", value: true },
+        { type: "choice", options: [{ label: "A", then: "continue" }] },
+        { type: "jump", to: state.sceneId },
+      ].map((step, index) => ({ id: `k${index}`, ...step }));
+      state.mutateProject((data: any) => ({ ...data, scenes: { ...data.scenes, [state.sceneId]: { ...data.scenes[state.sceneId], steps: all } } }));
+      return all.map((step) => step.type);
+    });
+    await everyStep(page);
+    let wrapped = 0;
+    for (const [index, kind] of kinds.entries()) {
+      await page.getByTestId(`strip-step-${index}`).click();
+      const head = page.locator("[data-testid=stage-inspector] .stage-panel-head").first();
+      await expect(head, kind).toBeVisible();
+      const seen = await head.evaluate((node) => {
+        const title = node.querySelector("h2")!;
+        const back = node.querySelector<HTMLElement>("[data-testid=stage-back]");
+        const range = document.createRange();
+        range.selectNodeContents(title);
+        const [h, t, r, b] = [node, title, range, back].map((item) => item?.getBoundingClientRect());
+        return {
+          cut: title.scrollWidth > title.clientWidth + 1 || r!.bottom > h!.bottom + 1,
+          lines: Math.round(r!.height / 18),
+          apart: !b || (t!.right <= b.left && h!.right - b.right <= 1 && b.top - h!.top <= 5),
+        };
+      });
+      expect(seen.cut, `${kind} is cut`).toBe(false);
+      expect(seen.apart, `${kind}: the button stays at the top right`).toBe(true);
+      expect(seen.lines, kind).toBeLessThanOrEqual(2);
+      if (seen.lines === 2) wrapped += 1;
+      const back = head.getByTestId("stage-back");
+      if (await back.count()) {
+        await expect(back).toHaveText(locale === "ru" ? "К полке" : "← Shelf");
+        await expect(back).toHaveAttribute("title", locale === "ru" ? "К полке" : "Back to the shelf");
+      }
+      if (kind === "set" && locale === "en") await expect(head.locator("h2")).toHaveText("Remember something");
+    }
+    // Only the longest Russian one needs the second line.
+    expect(wrapped).toBe(locale === "ru" ? 1 : 0);
+  });
+}
