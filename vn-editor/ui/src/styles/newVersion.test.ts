@@ -1,0 +1,70 @@
+import fs from "node:fs";
+import { afterEach, describe, expect, it } from "vitest";
+import { hasMessageKey, setCurrentLocale } from "../i18n";
+import { initSync } from "../wasm/vn_core_wasm.js";
+import type { StylePreset } from "../api/types";
+import { DEFAULT_THEME } from "../theme/defaults";
+import { newVersionQuestion, originLabel } from "./newVersion";
+import { BUNDLED_STYLE_IDS, STYLE_ELEMENTS, activeStylePreset, mergeStylePreset, styleOrigin } from "./style";
+
+initSync({ module: fs.readFileSync("src/wasm/vn_core_wasm_bg.wasm") });
+
+const earlier = (id: string) => JSON.parse(fs.readFileSync(`../../presets/previous/${id}.vnstyle.json`, "utf8")) as StylePreset;
+const present = (id: string) => JSON.parse(fs.readFileSync(`../../presets/${id}.vnstyle.json`, "utf8")) as StylePreset;
+
+afterEach(() => setCurrentLocale("en"));
+
+describe("an earlier version of a built-in style (#82baaisc)", () => {
+  it.each(BUNDLED_STYLE_IDS)("%s: known, offered, and then simply the style", async (id) => {
+    const { theme } = await mergeStylePreset(earlier(id), DEFAULT_THEME, []);
+    expect(activeStylePreset(theme, [present(id)])).toBeNull();
+    const origin = await styleOrigin(theme);
+    expect(origin).toMatchObject({ id, edited: false, update: { kept: [] } });
+    const next = origin!.update!.theme;
+    expect(activeStylePreset(next, [present(id)])?.id).toBe(id);
+    expect(await styleOrigin(next)).toBeNull();
+  });
+
+  it("the game's words stay as they are stored", async () => {
+    const own = { ...DEFAULT_THEME, strings: { menu: { new_game: "Поехали" } } } as unknown as typeof DEFAULT_THEME;
+    const { theme } = await mergeStylePreset(earlier("paper"), own, []);
+    const written = { ...theme, strings: own.strings };
+    expect((await styleOrigin(written))!.update!.theme.strings).toEqual(own.strings);
+    const { strings: _, ...none } = theme;
+    expect("strings" in (await styleOrigin(none as typeof theme))!.update!.theme).toBe(false);
+  });
+
+  it("the default look comes from no style", async () => {
+    expect(await styleOrigin(DEFAULT_THEME)).toBeNull();
+  });
+
+  it("has the four labels, en and ru", () => {
+    expect(originLabel({ id: "paper", edited: false }, "Paper")).toBe("Custom, based on “Paper”");
+    expect(originLabel({ id: "paper", edited: true }, "Paper")).toBe("Custom, based on “Paper”, with your changes");
+    setCurrentLocale("ru");
+    expect(originLabel({ id: "paper", edited: false }, "Бумага")).toBe("Свой, на основе «Бумага»");
+    expect(originLabel({ id: "paper", edited: true }, "Бумага")).toBe("Свой, на основе «Бумага», с вашими правками");
+  });
+
+  it("the window names what is kept: three at most, nothing when nothing is", () => {
+    setCurrentLocale("ru");
+    expect(newVersionQuestion("Бумага", [])).toEqual({
+      title: "Взять новую версию стиля «Бумага»?",
+      message: "Изменятся только цвета, рамки и прозрачность стиля. Ваши правки вида и тексты игры останутся. Кнопка «Отменить» вернёт прежний вид.",
+      action: "Взять новую версию",
+    });
+    expect(newVersionQuestion("Бумага", ["answers", "speaker_name"]).message).toMatch(/\nВаши правки не тронуты: ответы, имя говорящего\.$/);
+    setCurrentLocale("en");
+    expect(newVersionQuestion("Paper", ["answers", "hints", "quick_bar", "speaker_name", "help_keys"]).message).toMatch(
+      /\nYour changes are kept: answers, hints, quick bar and 2 more\.$/,
+    );
+  });
+
+  it("every element the core names has its words", () => {
+    const source = fs.readFileSync("../../vn-core/src/style_versions.rs", "utf8");
+    const table = source.slice(source.indexOf("fn element("), source.indexOf("pub fn style_origin"));
+    const ids = [...table.matchAll(/\("[a-z_.]+", "([a-z_]+)"\)/g)].map((match) => match[1]);
+    expect(ids).toEqual([...STYLE_ELEMENTS]);
+    for (const id of ids) expect(hasMessageKey(`visual.styleElement.${id}`)).toBe(true);
+  });
+});

@@ -713,7 +713,7 @@ from, **Source** (Откуда). For **Other**, describe the terms in **Licence 
   file, gets no such warning.
 - A **CC BY** or **CC BY-SA** file needs an author. Without one it shows up in
   **Problems**, and the jump puts you in the **Author** field.
-- A font shows **Licence** (Есть лицензия) when its licence file was added with
+- A font shows **Has licence** (Есть лицензия) when its licence file was added with
   it; there is nothing to fill in.
 - A font whose licence file is set in the theme already shows **OFL**. Change it
   with **Open in theme** (Открыть в теме).

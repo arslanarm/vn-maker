@@ -5,7 +5,8 @@ import type { TypeAsk } from "./stageAsk";
 import { create } from "zustand";
 import type { AssetSource } from "../api/types";
 import { t, tp } from "../i18n";
-import { characterName, cleanAssetName, groupMoments, groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
+import { assetDisplayName } from "../project/assetNames";
+import { characterName, groupMoments, groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
 import { useEditor } from "../store";
 import { getSceneExitSelected, getSceneStepIndex, setScenePanel, setSceneExitSelected, setSceneStepIndex } from "../v2/stage";
 import { hotspotList, useHotspotEdit } from "../scene/hotspot-edit";
@@ -368,7 +369,7 @@ export function addFromShelf(item: ShelfItem, place: Placement | null): { charac
 
 /** A sound can't be seen on the stage, so say where it went. */
 function soundNote(kind: AudioUse, asset: string) {
-  undoNote(t(kind === "music" ? "stage.note.music" : "stage.note.sound", { name: cleanAssetName(asset), moment: currentMoment() + 1 }));
+  undoNote(t(kind === "music" ? "stage.note.music" : "stage.note.sound", { name: assetDisplayName(asset), moment: currentMoment() + 1 }));
 }
 
 /** The moment the stage shows, counted from 0. */

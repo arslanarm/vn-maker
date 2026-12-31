@@ -7,8 +7,8 @@ type Step = { type: string; asset?: string; loop?: boolean };
 type State = { sceneId: string; snapshot: { project: { scenes: Record<string, { steps: Step[] }> } } };
 
 const TEXT = {
-  en: { open: "Open demo project", sound: "Sound", asMusic: "Add as music", asSound: "Add as sound", playsMusic: /^Music theme_long plays from moment 1\./, isSound: /^Sound theme_long is in moment 1\./ },
-  ru: { open: "Открыть демо-проект", sound: "Звук", asMusic: "Добавить как музыку", asSound: "Добавить как звук", playsMusic: /^Музыка theme_long играет с момента 1\./, isSound: /^Звук theme_long — в моменте 1\./ },
+  en: { open: "Open demo project", sound: "Sound", asMusic: "Add as music", asSound: "Add as sound", playsMusic: /^Music theme long plays from moment 1\./, isSound: /^Sound theme long is in moment 1\./ },
+  ru: { open: "Открыть демо-проект", sound: "Звук", asMusic: "Добавить как музыку", asSound: "Добавить как звук", playsMusic: /^Музыка theme long играет с момента 1\./, isSound: /^Звук theme long — в моменте 1\./ },
 } as const;
 
 /** A silent WAV of 100 bytes a second. */

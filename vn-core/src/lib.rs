@@ -26,6 +26,7 @@ pub mod settings_schema;
 pub mod starter;
 pub mod story;
 pub mod style;
+pub mod style_versions;
 pub mod theme;
 pub mod theme_gates;
 pub mod transitions;

@@ -466,6 +466,24 @@ file your story doesn't have, the editor names the missing one; import it in the
 If a kept style can't be read, or it was made in a newer version of VN-Maker, My
 styles shows its file name with the reason. The other styles are still there.
 
+### A new version of a built-in style
+
+A new VN-Maker can improve its built-in styles. Your story keeps the look it had:
+nothing changes when you open or save it. If it wears an earlier version, Styles
+says so: **Custom, based on “Paper”** (Свой, на основе «Бумага»). If you changed
+something in that look, it adds **with your changes** (с вашими правками).
+
+Press **Use the new version of the style** (Взять новую версию стиля) to get the
+new colours, borders and transparency. Everything you changed yourself stays, and
+so do the words, pictures, music and screen size of your story. A text and what
+lies under it change together: if you gave the dialogue box a colour of your own,
+the speaker's name in it keeps its old colour too, so that it stays readable. The
+window names what is kept. One **Undo** brings the old look back.
+
+There is no button when nothing would change: the look is the new version already,
+or you have changed something everywhere the versions differ. **Custom** (Свой)
+alone means that the look isn't close to any built-in style.
+
 ### Styles from older and newer versions
 
 **Import style…** (Импортировать стиль…) accepts styles made in older versions of

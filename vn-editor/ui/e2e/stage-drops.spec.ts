@@ -41,7 +41,7 @@ const TEXT = {
     imported: "Added 2 files — they're on the shelf",
     background: "Background changed.",
     undo: "Undo",
-    sound: "Sound door_close is in moment 2.",
+    sound: "Sound door close is in moment 2.",
     soundBadge: "Sound: door close",
   },
   ru: {
@@ -60,7 +60,7 @@ const TEXT = {
     imported: "Добавлено 2 файла — они на полке",
     background: "Фон сменён.",
     undo: "Отменить",
-    sound: "Звук door_close — в моменте 2.",
+    sound: "Звук door close — в моменте 2.",
     soundBadge: "Звук: door close",
   },
 } as const;
