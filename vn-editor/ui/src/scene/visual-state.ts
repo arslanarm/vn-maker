@@ -1,4 +1,4 @@
-import init, { visual_state_at } from "../wasm/vn_core_wasm.js";
+import init, { lead_ins_differ, visual_state_at } from "../wasm/vn_core_wasm.js";
 import type { Project } from "../gen/Project";
 
 export interface VisualStateAt {
@@ -72,4 +72,13 @@ export async function visualStateAt(project: Project, scene: string, stepIndex: 
   const value = JSON.parse(visual_state_at(JSON.stringify(project), scene, stepIndex, leadIn, allAnswers)) as VisualStateAt | { error: string };
   if (value && typeof value === "object" && "error" in value) throw new Error(value.error);
   return value as VisualStateAt;
+}
+
+/** Whether the step looks different (background, characters) after the ways in
+ * (`leadInChains`). One call for all of them: a scene may have many. */
+export async function leadInsDiffer(project: Project, scene: string, stepIndex: number, chains: string[][]): Promise<boolean> {
+  if (chains.length < 2) return false;
+  if (!ready) ready = init();
+  await ready;
+  return JSON.parse(lead_ins_differ(JSON.stringify(project), scene, stepIndex, JSON.stringify(chains))) === true;
 }

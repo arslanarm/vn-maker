@@ -1382,6 +1382,15 @@ mod tests {
     fn parses_the_scenes_leading_in() {
         let start = parse_query("?scene=c&step=l1&still=1&lead_in=a,b%2Cx,").unwrap();
         assert_eq!(start.lead_in, ["a", "b,x"]);
+        // Left from the middle, encoded as the editor and the page do, or not.
+        for query in [
+            "?scene=c&lead_in=a%3As1,b%3Ah2%3Adoor&step=l1",
+            "?scene=c&lead_in=a:s1,b:h2:door&step=l1",
+        ] {
+            let start = parse_query(query).unwrap();
+            assert_eq!(start.lead_in, ["a:s1", "b:h2:door"]);
+            assert_eq!(start.step.as_deref(), Some("l1"));
+        }
         assert_eq!(
             parse_query("?scene=c").unwrap().lead_in,
             Vec::<String>::new()

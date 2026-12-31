@@ -241,8 +241,9 @@ pub fn canonical_screens(screens_json: &str) -> String {
 }
 
 /// Visual state at a step for the editor's still preview (see `spec/editor`).
-/// `lead_in`: the scenes leading into `scene`, oldest first; the scene opens
-/// on the stage they leave (empty: a clean stage). `all_answers`: the state for
+/// `lead_in`: the scenes leading into `scene`, oldest first, each `scene`,
+/// `scene:step` or `scene:step:view` (`LeadIn`); the scene opens on the stage
+/// they leave (empty: a clean stage). `all_answers`: the state for
 /// the editing frame, where a choice offers every answer and `hidden_options`
 /// lists the ones the player would not see (`editing_state_from`).
 #[wasm_bindgen::prelude::wasm_bindgen]
@@ -323,6 +324,30 @@ pub fn visual_state_at(
         "finished": state.finished,
     })
     .to_string()
+}
+
+/// Whether the step shows different backgrounds or characters after the ways
+/// in `chains_json` (a list of `lead_in` lists): `true`, `false` or an error
+/// object (`lead_ins_differ`).
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn lead_ins_differ(
+    project_json: &str,
+    scene: &str,
+    step_index: u32,
+    chains_json: &str,
+) -> String {
+    let project: Project = match serde_json::from_str(project_json) {
+        Ok(project) => project,
+        Err(error) => return error_json(error),
+    };
+    let chains: Vec<Vec<&str>> = match serde_json::from_str(chains_json) {
+        Ok(chains) => chains,
+        Err(error) => return error_json(error),
+    };
+    match vn_core::story::lead_ins_differ(&project, scene, step_index as usize, &chains) {
+        Ok(differ) => differ.to_string(),
+        Err(error) => error_json(error),
+    }
 }
 
 /// The stage "Play from here" starts on at `step_id` of `scene` (empty: the

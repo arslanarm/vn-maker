@@ -205,14 +205,16 @@ export class StageClient {
   }
 
   /** Show a scene change `timeMs` in: `from`'s moment going, `to`'s coming
-   * (see `sceneChangeScrub`). Shares the newest-only queue with `scrub`. */
-  scrubScene(change: SceneChangeScrub, timeMs: number): Promise<ScrubAnswer | null> {
+   * (see `sceneChangeScrub`), by the ways in
+   * `leadIn` (`sceneChangeLeadIn`). Shares the newest-only queue with `scrub`. */
+  scrubScene(change: SceneChangeScrub, timeMs: number, leadIn: string[] = []): Promise<ScrubAnswer | null> {
     const message = {
       type: "vn-preview-scrub",
       ...(change.from ? { from_scene: change.from.scene, from_step: change.from.step } : {}),
       to_scene: change.to.scene,
       to_step: change.to.step,
       ...(change.option != null ? { option: change.option } : {}),
+      ...(leadIn.length ? { lead_in: leadIn } : {}),
       t_ms: timeMs,
     };
     return new Promise((resolve) => {

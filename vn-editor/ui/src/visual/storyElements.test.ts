@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "../gen/Project";
 import type { Step } from "../gen/Step";
-import { answerHits, cycleHit, dropOnMoment, hitsAt, outlineRect, placeCharacter, placeInsert, placementAt, placeWithoutPointing, positionFor, reachOf, remapLineSelection, setupEnd, storyTarget } from "./storyElements";
+import { answerHits, carriedCharacters, cycleHit, dropOnMoment, hitsAt, outlineRect, placeCharacter, placeInsert, placementAt, placeWithoutPointing, positionFor, reachOf, remapLineSelection, removeCarried, setupEnd, storyTarget } from "./storyElements";
 import type { VisualElementHit } from "./types";
 
 const hits: VisualElementHit[] = [
@@ -329,5 +329,40 @@ describe("answer buttons when conditions hide answers (#pgk9hyws)", () => {
   it("leaves everything else as the player reported it", () => {
     expect(answerHits(hits)).toEqual(hits);
     expect(answerHits(drawn([], homes.step)).map((hit) => hit.id)).toEqual(["game.choices"]);
+  });
+});
+
+describe("characters who stayed from the scene before (#wwv3udgy)", () => {
+  const show = (id: string, character: string) => ({ type: "show", id, character, expression: "neutral", position: "center" });
+  const hide = (id: string, character: string) => ({ type: "hide", id, character });
+  const line = (id: string) => ({ type: "line", id, text: "x" });
+  const project = {
+    meta: { start_scene: "a", variables: [] }, characters: {},
+    scenes: {
+      a: { id: "a", title: "A", steps: [show("a1", "mira"), show("a2", "anna"), { type: "jump", id: "j", to: "b", when: { all: [] } }, hide("a3", "mira")], exit: { type: "end" } },
+      b: { id: "b", title: "B", steps: [line("b1"), show("b2", "anna"), line("b3")], exit: { type: "end" } },
+    },
+  } as never as Parameters<typeof carriedCharacters>[0];
+
+  it("are those on the stage at the moment of leaving whom this scene has not shown itself", () => {
+    expect(carriedCharacters(project, "b", 0, ["a:j"])).toEqual(["mira", "anna"]);
+    expect(carriedCharacters(project, "b", 2, ["a:j"])).toEqual(["mira"]);
+    expect(carriedCharacters(project, "b", 0, ["a"])).toEqual(["anna"]);
+    expect(carriedCharacters(project, "b", 0, [])).toEqual([]);
+  });
+
+  it("a new one takes a place that is free at the moment of leaving", () => {
+    const one = structuredClone(project) as any;
+    one.scenes.a.steps.splice(1, 1);
+    expect(placeWithoutPointing(one, "b", 0, "leo", ["a:j"]).x).not.toBe(0.5);
+    expect(placeWithoutPointing(one, "b", 0, "leo", ["a"]).x).toBe(0.5);
+  });
+
+  it("Remove from the stage adds a leaving step first and keeps the moment selected", () => {
+    const edit = removeCarried(project, "b", 2, "mira")!;
+    expect(edit.project.scenes.b.steps[0]).toMatchObject({ type: "hide", character: "mira" });
+    expect(edit.project.scenes.b.steps[edit.stepIndex].id).toBe("b3");
+    expect(carriedCharacters(edit.project, "b", edit.stepIndex, ["a:j"])).toEqual([]);
+    expect(project.scenes.b.steps).toHaveLength(3);
   });
 });

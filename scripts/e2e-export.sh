@@ -231,8 +231,8 @@ if int(template["scene_transition_scrub_version"]) != 1:
 if "still_lead_in_version" not in template:
     print("template.json has no still_lead_in_version")
     sys.exit(1)
-if int(template["still_lead_in_version"]) != 1:
-    print(f"template.json declares still lead-in v{template['still_lead_in_version']}, expected 1")
+if int(template["still_lead_in_version"]) != 2:
+    print(f"template.json declares still lead-in v{template['still_lead_in_version']}, expected 2")
     sys.exit(1)
 if "swap_keeps_stage_version" not in template:
     print("template.json has no swap_keeps_stage_version")
@@ -449,7 +449,7 @@ path = sys.argv[1]
 meta = json.load(open(path, encoding="utf-8"))
 assert meta.pop("effect_scrub_version", None) == 1, "built template should declare effect_scrub_version 1"
 assert meta.pop("scene_transition_scrub_version", None) == 1, "built template should declare scene_transition_scrub_version 1"
-assert meta.pop("still_lead_in_version", None) == 1, "built template should declare still_lead_in_version 1"
+assert meta.pop("still_lead_in_version", None) == 2, "built template should declare still_lead_in_version 2"
 assert meta.pop("caption_text_version", None) == 1, "built template should declare caption_text_version 1"
 assert meta.pop("swap_keeps_stage_version", None) == 1, "built template should declare swap_keeps_stage_version 1"
 json.dump(meta, open(path, "w", encoding="utf-8"))

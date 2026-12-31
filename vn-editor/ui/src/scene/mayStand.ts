@@ -11,7 +11,7 @@ import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import { positionPoint } from "./model";
 import { SPRITE_DEFAULT_SCALE } from "./spriteLimits";
-import { exitTargets, stepTargets } from "./targets";
+import { waysOut } from "./targets";
 
 type ShowStep = Extract<Step, { type: "show" }>;
 
@@ -35,8 +35,7 @@ type Beat = { show: string; looks: Looks } | { hide: string } | { to: string[] }
 function beatOf(step: Step): Beat | null {
   if (step.type === "show") return { show: step.character, looks: new Set([lookOf(step)]) };
   if (step.type === "hide") return { hide: step.character };
-  const to = stepTargets(step);
-  return to.length > 0 ? { to } : null;
+  return null;
 }
 
 /** An edit makes one new scene; the others keep their beats. */
@@ -46,17 +45,15 @@ function beats(scene: Scene): Beat[] {
   const known = beatsOf.get(scene);
   if (known) return known;
   const list: Beat[] = [];
-  let ends = true;
-  for (const step of scene.steps) {
+  const { steps, exit } = scene;
+  const ways = waysOut({ steps, exit });
+  for (const step of steps) {
     const beat = beatOf(step);
     if (beat) list.push(beat);
-    // Nothing after a jump without a condition ever plays.
-    if (step.type === "jump" && !step.when && step.to) {
-      ends = false;
-      break;
-    }
+    const to = ways.filter((way) => way.step === step).map((way) => way.to);
+    if (to.length > 0) list.push({ to });
   }
-  const to = ends ? exitTargets(scene.exit) : [];
+  const to = ways.filter((way) => way.step === null).map((way) => way.to);
   if (to.length > 0) list.push({ to });
   beatsOf.set(scene, list);
   return list;
