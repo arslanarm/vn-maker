@@ -151,8 +151,9 @@ for (const lang of ["en", "ru"] as const) {
     };
     await expect(page.getByTestId("stage-answer-hidden-if-0")).toHaveText(w.hidden);
     await inside();
-    // Little room: "hidden" and the arrow stay, the scene's name is cut (in Russian).
-    await expect(chip.locator("span").last()).toHaveText(lang === "ru" ? /^→ Продол.*[^\s]…$/ : "→ Continue here");
+    // Little room: "hidden" stays, and where it leads is whole, in two rows if need be (in Russian).
+    await expect(chip.locator("span").last()).toHaveText(lang === "ru" ? "→ Продолжить здесь" : "→ Continue here");
+    await expect(chip).toHaveClass(lang === "ru" ? /two-rows/ : /^(?!.*two-rows)/);
     // More room beside the button: the condition is there, cut with "…".
     await page.setViewportSize({ width: 2700, height: 1600 });
     await expect(page.getByTestId("stage-answer-hidden-if-0")).toHaveText(w.hiddenIf("Нашла ключ от старой ма…"), { timeout: 15_000 });

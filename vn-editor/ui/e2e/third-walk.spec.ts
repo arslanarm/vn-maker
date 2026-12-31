@@ -94,6 +94,8 @@ test("ru: a style of one's own that is an earlier version offers the new one bes
   await page.getByTestId("style-tryon-bar").getByRole("button", { name: "Взять этот стиль" }).click();
   await expect(page.getByTestId("style-active")).toHaveText("Активный стиль: Paper");
   await expect(page.getByTestId("style-new-version-out")).toContainText("Есть новая версия стиля «Бумага»");
+  const [name, out] = [(await page.getByTestId("style-active").boundingBox())!, (await page.getByTestId("style-new-version-out").boundingBox())!];
+  expect(out.y).toBeGreaterThanOrEqual(name.y + name.height);
   await expect(page.getByRole("button", { name: "Взять новую версию стиля" })).toBeVisible();
 });
 
