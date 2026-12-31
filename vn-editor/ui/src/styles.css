@@ -1644,6 +1644,7 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .graph-node-text { position: relative; }
 /* Lies over the title, and over the neighbours when a small map makes it wide. */
 .graph-node-name { justify-self: start; box-sizing: border-box; padding: 0 0.35em; border: 1px solid var(--v2-here); border-radius: 0.3em; background: #111113; color: var(--v2-ink); font-weight: 600; }
+.graph-node-name + .graph-node-moments { visibility: hidden; }
 .react-flow__node:has(.graph-node-name) { z-index: 1000 !important; }
 .graph-view:has(.graph-node-name) .graph-edge-label.over-card { visibility: hidden; }
 .graph-node-moments { color: var(--v2-mute); font-size: 10.5px; }
