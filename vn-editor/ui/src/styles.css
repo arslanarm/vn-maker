@@ -1596,13 +1596,15 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
    leaves, so ask the strip, not the window. */
 @media (min-width: 1361px) and (min-height: 781px) {
   /* The strip keeps the height of its content (16:9 still, chips, music lane,
-     next scenes: 205 px with its frame) and the stage takes the rest. The
+     next scenes: 217 px with its frame) and the stage takes the rest. The
      reserve is fixed per window, so the stage never moves when the panel or
      the scene changes. 90 px: top bar, status bar and the gaps around. */
-  .v2-shell .v2-stage { max-width: calc((100vh - 295px) * 16 / 9); }
+  .v2-shell .v2-stage { max-width: calc((100vh - 307px) * 16 / 9); }
   .v2-shell .v2-strip:has(.v2-moments-scroll) { container: moments / size; }
   @container moments (min-height: 157px) {
     .v2-shell .v2-moments-track { gap: 4px; }
+    /* The scrollbar stands under the cards, never on their signs (#9efjegsa). */
+    .v2-shell .v2-moments-scroll { padding-bottom: 14px; }
     .v2-shell .v2-moment-card, .v2-shell .v2-new-moment { height: 115px; }
     .v2-shell .v2-moment-pic { height: 65px; box-sizing: border-box; }
     .v2-shell .v2-moment-plus { top: 47px; }
@@ -1768,7 +1770,7 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
 .library-layout button.primary { background: var(--v2-ink); color: #171717; border-color: var(--v2-ink); font-weight: 600; }
 .library-layout button.primary:hover:not(:disabled) { background: #e7e7ea; }
 .library-layout input, .library-layout select { height: 26px; min-height: 26px; padding: 0 6px; background: #151516; color: var(--v2-ink); border: 1px solid var(--v2-line); border-radius: 5px; font: 11px var(--v2-font); box-sizing: border-box; }
-.library-layout select, .v2-shell .v2-import-panel select { appearance: none; -webkit-appearance: none; padding-right: 18px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23a8a8ad'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 5px center; background-size: 8px 5px; }
+.library-layout select, .v2-shell .modal.v2-import-modal select { appearance: none; -webkit-appearance: none; padding-right: 18px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23a8a8ad'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 5px center; background-size: 8px 5px; }
 .library-layout input[type="color"] { padding: 0; }
 .library-layout .muted { color: var(--v2-mute); }
 .library-head { display: grid; gap: 6px; }
@@ -2201,7 +2203,7 @@ html.pointer-input .language-switch:focus-visible, html.pointer-input .v2-shell 
   .v2-shell .v2-center:has(.v2-screen-cards) .v2-stage { max-width: calc((100vh - 316px) * 16 / 9); }
 }
 @media (min-width: 1841px) and (min-height: 781px) {
-  .v2-shell .v2-center:has(.v2-screen-cards) .v2-stage { max-width: calc((100vh - 295px) * 16 / 9); }
+  .v2-shell .v2-center:has(.v2-screen-cards) .v2-stage { max-width: calc((100vh - 307px) * 16 / 9); }
 }
 /* The game window's size at the end of the cards: the cards wrap beside it. */
 .v2-shell .v2-strip:has(> .v2-game-window) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; column-gap: 12px; }

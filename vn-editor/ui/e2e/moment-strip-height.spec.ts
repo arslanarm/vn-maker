@@ -9,18 +9,22 @@ async function stripLayout(page: Page) {
     const parts = [...document.querySelectorAll(".v2-moment-card, .v2-new-moment, .v2-music-lane, .v2-next")]
       .filter((element) => box(element).height > 0)
       .map((element) => ({ name: element.className, bottom: box(element).bottom }));
+    const scroll = box(document.querySelector(".v2-moments-scroll")!), wide = innerWidth > 1360;
     const stage = box(document.querySelector(".v2-stage")!);
     return {
       inner: box(strip).bottom - border,
       parts,
+      // Free height under the cards and the music, where the scrollbar stands.
+      bar: scroll.bottom - Math.max(...parts.filter((part) => !part.name.includes("v2-next")).map((part) => part.bottom)),
+      overNext: wide ? Math.max(0, scroll.bottom - box(document.querySelector(".v2-strip .v2-next")!).top) : 0,
       music: parts.some((part) => part.name.includes("v2-music-lane")),
       stage: [Math.round(stage.width), Math.round(stage.height)],
     };
   });
 }
 
-/** The stage at the sizes R3 fixed does not change. */
-const stageBefore: Record<string, number[]> = { "1280x720": [956, 538], "1440x900": [1076, 605] };
+/** The stage's size, fixed per window (#9efjegsa: room for the scrollbar). */
+const stageBefore: Record<string, number[]> = { "1280x720": [956, 538], "1440x900": [1054, 593] };
 
 for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080], [2560, 1440]] as const) {
   for (const locale of ["en", "ru"] as const) {
@@ -37,6 +41,9 @@ for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080], [2560, 14
       for (const part of layout.parts) expect(part.bottom, `${at} ${part.name}`).toBeLessThanOrEqual(layout.inner + 0.5);
       // The compact strip has no music lane; the others show it.
       expect(layout.music, at).toBe(width > 1360);
+      // The scrollbar covers no label: neither above it nor of the ways out.
+      expect(layout.bar, at).toBeGreaterThanOrEqual(8);
+      expect(layout.overNext, at).toBe(0);
       if (stageBefore[at]) expect(layout.stage, at).toEqual(stageBefore[at]);
 
       // The stage keeps its place for another moment and another scene.
