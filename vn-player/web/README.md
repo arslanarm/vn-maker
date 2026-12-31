@@ -134,6 +134,29 @@ query string behave exactly as before. `window.vnPreviewNotifyStuck(scene)` /
 `window.vnPreviewNotifyAudioWarning(message)` are exposed so tests can drive the
 bridge directly.
 
+### Frames of a still picture
+
+Drawing a picture that stands still costs several CPU cores without a graphics
+card, so a preview page (`?scene=`, `?step=` or `?still=1`) stops its frames.
+After every frame it asks the player's `vn_preview_frame_needed()`:
+
+- the player answers from the last frames (did they draw the same picture for
+  300 ms?) and from what runs on a clock without showing it yet (Auto, a toast,
+  the wait before the credits move…). The decision is `vn-player/src/frame_need.rs`;
+- a new thing that moves is noticed by its picture. One that stands for longer
+  than 300 ms between two pictures, or waits to begin, needs a flag in `Timed`;
+- a message, input, focus or a new size starts the frames again at once, and one
+  frame a second is drawn all the same, so nothing stays frozen for good. With
+  `?debug_state=1` a change found only by that frame is a console warning: a flag
+  is missing in `Timed`;
+- the stop is no time for the game: what starts after it runs from its beginning;
+- `{type: "vn-preview-rest", rest: true}` from the editor says that nobody sees
+  the preview (the "Play from here" window is in use). Then only what is asked for
+  is drawn, without the check frame, and what was moving goes on after
+  `rest: false` from where it stood. A hidden document or a frame outside the
+  view needs no message: the browser gives it no frames.
+
+An exported game's page never asks and draws every frame.
 
 ## Language of the loading screen
 

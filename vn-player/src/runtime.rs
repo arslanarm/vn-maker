@@ -421,6 +421,10 @@ async fn run_loaded(
     let mut debug_last = String::new();
     let mut loader_ready_sent = false;
     loop {
+        #[cfg(target_arch = "wasm32")]
+        if PREVIEW_STOPPED.with(|cell| cell.take()) {
+            macroquad::time::skip_stop(1.0 / 30.0);
+        }
         drop(ui.retired_menus.flush_next_frame());
         drop(ui.retired_textures.flush_next_frame());
         macroquad::text::flush_pending_texture_deletes();
@@ -1282,6 +1286,16 @@ async fn run_loaded(
                 }
             }
         }
+        #[cfg(target_arch = "wasm32")]
+        PREVIEW_TIMED.with(|cell| {
+            cell.set(Some(preview_timed(
+                &ui,
+                bundle,
+                &persistent.settings,
+                crate::hotspots::hotspots_active(&story),
+                !loader_ready_sent,
+            )))
+        });
         next_frame().await;
         if !loader_ready_sent {
             loader_ready_sent = true;
@@ -1290,6 +1304,97 @@ async fn run_loaded(
                 vn_loader_ready();
             }
         }
+    }
+}
+
+// Frames of the editor's preview (see `frame_need`). Only the preview page
+// asks; an exported game's page never does.
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    /// What the last frame left on a clock; `None` until the game runs.
+    static PREVIEW_TIMED: std::cell::Cell<Option<crate::frame_need::Timed>> =
+        const { std::cell::Cell::new(None) };
+    static PREVIEW_PICTURE: RefCell<crate::frame_need::PictureWatch> =
+        RefCell::new(Default::default());
+    /// The page was told that no frame is needed: the next one may come late.
+    /// Nothing moves meanwhile, so the stop is no time (`skip_stop`).
+    static PREVIEW_STOPPED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Asked by `vn_preview.js` right after a frame: is another one needed?
+/// `resting`: the editor says that nobody sees the preview.
+#[cfg(target_arch = "wasm32")]
+#[no_mangle]
+pub extern "C" fn vn_preview_frame_needed(resting: i32) -> i32 {
+    macroquad::frame_print::enable();
+    let print = macroquad::frame_print::last();
+    let now_ms = macroquad::miniquad::date::now() * 1000.0;
+    let unchanged = PREVIEW_PICTURE.with(|cell| cell.borrow_mut().unchanged_ms(print, now_ms));
+    let needed = PREVIEW_TIMED.with(|cell| cell.get()).is_none_or(|timed| {
+        let resting = resting != 0;
+        crate::frame_need::frame_needed(unchanged, &crate::frame_need::Timed { resting, ..timed })
+    });
+    PREVIEW_STOPPED.with(|cell| cell.set(!needed));
+    needed as i32
+}
+
+#[cfg(target_arch = "wasm32")]
+fn preview_timed(
+    ui: &Ui,
+    bundle: &Bundle,
+    settings: &Settings,
+    hotspots_active: bool,
+    loading: bool,
+) -> crate::frame_need::Timed {
+    let in_story = ui.menu.is_none();
+    let line = match &ui.story_screen {
+        StoryScreen::Line(dialogue) if in_story => Some(dialogue),
+        _ => None,
+    };
+    let between_lines =
+        in_story && !hotspots_active && matches!(ui.story_screen, StoryScreen::Blank);
+    let credits = match &ui.menu {
+        Some(Menu::Credits { scroll, .. }) => scroll.moves_by_itself(),
+        Some(Menu::Extras {
+            tab,
+            credits_scroll,
+            ..
+        }) => {
+            credits_scroll.moves_by_itself()
+                && bundle.screens().is_some_and(|screens| {
+                    screens_ui::extras_collections(screens).get(*tab)
+                        == Some(&screens_ui::ExtraCollection::Credits)
+                })
+        }
+        _ => false,
+    };
+    crate::frame_need::Timed {
+        still: crate::preview::still(),
+        resting: false,
+        scrubbed: scrub_at().is_some(),
+        typing: between_lines || line.is_some_and(|line| !line.page_fully_revealed()),
+        auto: line.is_some() && (settings.auto_advance || SKIP_ACTIVE.with(|c| c.get())),
+        toast: ui.toasts.is_active(),
+        splash: matches!(ui.menu, Some(Menu::Splash { .. })),
+        jukebox: debug_playing(ui.menu.as_ref()),
+        moving: ui.fade.is_some()
+            || (ui.drawer.anim > 0.0 && ui.drawer.anim < 1.0)
+            || scene_transition_active()
+            || bg_transition_active()
+            || element_moving()
+            || camera_moving()
+            || pump_stalled()
+            || EFFECTS.with(|cell| !cell.borrow().is_done()),
+        credits,
+        hint: hotspots_ui::hint_timed(),
+        frames: ANIM_FRAMES_TO_COME.with(|cell| cell.replace(false)),
+        work: loading
+            || ui.capture_game_frame
+            || ui.screenshot_flow.pending
+            || ui.screenshot_flow.capturing
+            || aux_thumbnails_pending()
+            || ui.textures.atlases_waiting(),
     }
 }
 
@@ -8852,6 +8957,13 @@ fn sprites_finish_skippable_blocking() -> bool {
     })
 }
 
+/// A sprite or an insert is appearing, leaving or changing.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn element_moving() -> bool {
+    SPRITE_ANIMS.with(|cell| cell.borrow().values().any(|a| !a.finished()))
+        || INSERTS.with(|cell| cell.borrow().iter().any(|a| !a.trans.finished))
+}
+
 fn element_blocking() -> bool {
     sprites_blocking() || inserts_blocking()
 }
@@ -9602,6 +9714,15 @@ fn camera_waiting() -> bool {
     CAMERA.with(|cell| cell.borrow().wait_until > anim_clock())
 }
 
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn camera_moving() -> bool {
+    camera_waiting()
+        || CAMERA.with(|cell| {
+            let cam = cell.borrow();
+            cam.duration > 0.0 || cam.shake.is_some()
+        })
+}
+
 /// Finish a `wait` camera move immediately (skip, Ctrl, still).
 fn camera_finish() {
     CAMERA.with(|cell| {
@@ -9656,6 +9777,8 @@ fn anim_reset(phase: AnimPhase) {
 thread_local! {
     static ANIM_TRACKER: RefCell<AdvanceTracker> = RefCell::new(AdvanceTracker::default());
     static ANIM_DT_MS: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+    /// A picture drawn since this was last read has more frames to show.
+    static ANIM_FRAMES_TO_COME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Call once per rendered frame before drawing: stores dt and allows each
@@ -9731,6 +9854,14 @@ fn animation_frame(
             advance,
         );
         let frame = playback.frame.min(def.frames.len() - 1);
+        if !still
+            && !reduce_motion
+            && phase != AnimPhase::Still
+            && !playback.done
+            && def.frames.len() > 1
+        {
+            ANIM_FRAMES_TO_COME.with(|cell| cell.set(true));
+        }
         map.insert(instance.to_string(), (asset.to_string(), playback, reduced));
         Some(frame)
     })?;
@@ -16888,6 +17019,12 @@ impl Textures {
         self.atlas_queue.request(atlas);
         let _ = bundle;
         None
+    }
+
+    /// Animated pictures wait for their turn to be decoded, one per frame.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    fn atlases_waiting(&self) -> bool {
+        !self.atlas_queue.is_empty()
     }
 
     /// Decode at most one queued atlas per frame.

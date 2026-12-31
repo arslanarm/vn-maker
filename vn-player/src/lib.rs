@@ -26,6 +26,7 @@ pub mod choice_focus;
 pub mod choice_stack;
 pub mod control_sounds;
 pub mod credits_scroll;
+pub mod frame_need;
 pub mod headless;
 pub mod ingame;
 pub mod jukebox;

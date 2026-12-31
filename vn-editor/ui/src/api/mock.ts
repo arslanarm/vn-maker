@@ -959,6 +959,12 @@ export const mockApi: EditorApi = {
     window.addEventListener("mock-window-close", onClose);
     return () => window.removeEventListener("mock-window-close", onClose);
   },
+  onGameInUse(handler) {
+    // Tests send the event.
+    const onUse = (event: Event) => handler((event as CustomEvent<boolean>).detail);
+    window.addEventListener("mock-game-in-use", onUse);
+    return () => window.removeEventListener("mock-game-in-use", onUse);
+  },
   async projectReveal() {
     /* no filesystem in the browser mock */
   },

@@ -7,6 +7,7 @@ pub use miniquad::{FilterMode, TextureId as MiniquadTexture, UniformDesc};
 use crate::{color::Color, logging::warn, telemetry, texture::Texture2D, tobytes::ToBytes, Error};
 
 use std::collections::BTreeMap;
+use std::hash::Hash;
 
 pub(crate) use crate::models::Vertex;
 
@@ -62,6 +63,25 @@ impl DrawCall {
             render_pass,
             capture: false,
         }
+    }
+}
+
+impl DrawCall {
+    /// Everything that tells this call's picture from another's, but the
+    /// textures and uniforms (see `frame_print`).
+    fn print(&self, print: &mut crate::frame_print::Fx, vertices: &[Vertex], indices: &[u16]) {
+        self.clip.hash(print);
+        self.viewport.hash(print);
+        self.pipeline.0.hash(print);
+        self.render_pass.is_some().hash(print);
+        for vertex in vertices {
+            print.pair(vertex.position.x, vertex.position.y);
+            print.pair(vertex.position.z, vertex.uv.x);
+            print.pair(vertex.uv.y, f32::from_bits(u32::from_le_bytes(vertex.color)));
+            print.pair(vertex.normal.x, vertex.normal.y);
+            print.pair(vertex.normal.z, vertex.normal.w);
+        }
+        indices.hash(print);
     }
 }
 
@@ -294,6 +314,14 @@ struct PipelineExt {
 }
 
 impl PipelineExt {
+    /// Every uniform but the clock (see `frame_print`).
+    fn print_uniforms(&self, print: &mut crate::frame_print::Fx) {
+        for uniform in self.uniforms.iter().filter(|uniform| uniform.name != "_Time") {
+            let end = uniform.byte_offset + uniform.byte_size;
+            self.uniforms_data[uniform.byte_offset..end].hash(print);
+        }
+    }
+
     fn set_uniform<T>(&mut self, name: &str, uniform: T) {
         let uniform_meta = self.uniforms.iter().find(
             |Uniform {
@@ -656,6 +684,10 @@ impl QuadGl {
 
     pub(crate) fn clear(&mut self, ctx: &mut dyn miniquad::RenderingBackend, color: Color) {
         let clear = PassAction::clear_color(color.r, color.g, color.b, color.a);
+        crate::frame_print::add(|print| {
+            print.pair(color.r, color.g);
+            print.pair(color.b, color.a);
+        });
 
         if let Some(current_pass) = self.state.render_pass {
             ctx.begin_pass(Some(current_pass), clear);
@@ -785,6 +817,18 @@ impl QuadGl {
             pipeline.set_uniform("Projection", projection);
             pipeline.set_uniform("Model", dc.model);
             pipeline.set_uniform("_Time", time);
+            crate::frame_print::add(|print| {
+                dc.print(
+                    print,
+                    &self.batch_vertex_buffer
+                        [dc.vertices_start..(dc.vertices_start + dc.vertices_count)],
+                    &self.batch_index_buffer
+                        [dc.indices_start..(dc.indices_start + dc.indices_count)],
+                );
+                (width, height).hash(print);
+                bindings.images.hash(print);
+                pipeline.print_uniforms(print);
+            });
             ctx.apply_uniforms_from_bytes(
                 pipeline.uniforms_data.as_ptr(),
                 pipeline.uniforms_data.len(),
