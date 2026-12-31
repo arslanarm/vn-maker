@@ -102,6 +102,13 @@ pub struct ButtonPointerStep {
     pub activate: bool,
 }
 
+/// Whether the keys lead a menu's selection: from an arrow press until the
+/// pointer does something. While they lead, a pointer that only rests on a
+/// button does not take the selection back.
+pub fn keys_lead(was: bool, key: bool, pointer: bool) -> bool {
+    (was || key) && !pointer
+}
+
 /// One frame of the shared pointer-button state machine: press inside arms and
 /// shows Pressed while held over the button; moving off cancels; release only
 /// activates when still armed and inside. Disabled never arms/activates.
@@ -1372,5 +1379,17 @@ mod tests {
         let (_, _, w, h) = cover_crop_source(160.0, 90.0, 160.0, 90.0).unwrap();
         assert!((w - 160.0).abs() < 0.001 && (h - 90.0).abs() < 0.001);
         assert!(cover_crop_source(0.0, 10.0, 100.0, 100.0).is_none());
+    }
+
+    #[test]
+    fn a_resting_pointer_leaves_the_selection_to_the_keys() {
+        // Lies on a button before any key: it selects.
+        assert!(!keys_lead(false, false, false));
+        // An arrow takes over, and keeps it while the mouse lies still.
+        assert!(keys_lead(false, true, false));
+        assert!(keys_lead(true, false, false));
+        // The mouse moves, clicks or scrolls: it leads again.
+        assert!(!keys_lead(true, false, true));
+        assert!(!keys_lead(false, true, true));
     }
 }

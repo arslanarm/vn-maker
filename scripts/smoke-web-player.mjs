@@ -5,6 +5,7 @@
 // web template (dist/templates/web, from scripts/build-player.sh web):
 //   - demo: the normal theme;
 //   - demo-adv: theme-adv.json copied over theme.json (ADV + drawer).
+//   - demo-font: the demo's theme with the lines in its second font.
 // Unpacks them to dist/smoke-web/ and serves them on 127.0.0.1 at SWARM_PORT_BASE
 // (or an OS-assigned free port when unset). The script drives the real wasm player
 // and waits on the
@@ -45,6 +46,13 @@ function advTheme() {
   return JSON.stringify(theme);
 }
 
+/** The demo's look with the lines in another font of the demo (#qf5f34m2). */
+function fontTheme() {
+  const theme = JSON.parse(fs.readFileSync(path.join(ROOT, "examples", "demo", "theme.json"), "utf8"));
+  theme.fonts = { ...theme.fonts, dialogue: theme.fonts.name };
+  return JSON.stringify(theme);
+}
+
 function prepare() {
   if (!fs.existsSync(path.join(TEMPLATE, "vn-player.wasm"))) {
     throw new Error("missing dist/templates/web/vn-player.wasm — run scripts/build-player.sh web first");
@@ -77,11 +85,13 @@ function prepare() {
   };
   exportWeb(path.join(ROOT, "examples", "demo"), path.join(WORK, "demo"));
 
-  const advProject = path.join(WORK, "demo-adv-project");
-  fs.cpSync(path.join(ROOT, "examples", "demo"), advProject, { recursive: true });
-  fs.writeFileSync(path.join(advProject, "theme.json"), advTheme());
-  exportWeb(advProject, path.join(WORK, "demo-adv"));
-  fs.rmSync(advProject, { recursive: true, force: true });
+  for (const [name, theme] of [["demo-adv", advTheme()], ["demo-font", fontTheme()]]) {
+    const styled = path.join(WORK, `${name}-project`);
+    fs.cpSync(path.join(ROOT, "examples", "demo"), styled, { recursive: true });
+    fs.writeFileSync(path.join(styled, "theme.json"), theme);
+    exportWeb(styled, path.join(WORK, name));
+    fs.rmSync(styled, { recursive: true, force: true });
+  }
 
   // The demo with a zones moment after the rooftop's first line (#hmr64dus).
   const zonesProject = path.join(WORK, "demo-zones-project");
@@ -777,15 +787,23 @@ async function runStorySwapSmoke(browser) {
       }
       // Another style altogether looks as in a page built with it; only the
       // edges of letters may differ (they lie elsewhere in the font's texture).
-      const adv = await picture({ ...snapshot, theme_json: advTheme() }, page);
-      const built = await open("demo-adv");
-      const fresh = await picture(null, built);
-      const off = await apart(png(adv), png(fresh));
-      if (off > PAGE_OFF) {
-        [adv, fresh].forEach((shot, index) => fs.writeFileSync(path.join(WORK, `swap-${name.replace("/", "-")}-adv-${index}.png`), shot));
-        throw new Error(`${name}: a style taken in place is ${off.toFixed(2)} from a page built with it (${WORK}/swap-*-adv-*.png)`);
-      }
-      await Promise.all([page.close(), built.close()]);
+      const like = async (build, theme_json) => {
+        const swapped = await picture({ ...snapshot, theme_json }, page);
+        const built = await open(build);
+        const fresh = await picture(null, built);
+        await built.close();
+        const off = await apart(png(swapped), png(fresh));
+        if (off > PAGE_OFF) {
+          [swapped, fresh].forEach((shot, index) => fs.writeFileSync(path.join(WORK, `swap-${name.replace("/", "-")}-${build}-${index}.png`), shot));
+          throw new Error(`${name}: a style taken in place is ${off.toFixed(2)} from the page ${build} built with it (${WORK}/swap-*-${build}-*.png)`);
+        }
+        return fresh;
+      };
+      await like("demo-adv", advTheme());
+      // Fonts come with the style: also those the page did not start with.
+      const lettered = await like("demo-font", fontTheme());
+      if (name === "game/normal" && lettered.equals(first)) throw new Error(`${name}: demo-font looks like the demo`);
+      await page.close();
     }));
   } finally {
     await context.close();
