@@ -2786,7 +2786,8 @@ select.unfilled { border-color: var(--v2-here) !important; box-shadow: 0 0 0 1px
 .stage-empty-hint.placed { left: 0; top: 0; transform: none; visibility: hidden; }
 /* Where the line would be in a moment with none: a click adds it (QA P2-9). */
 .stage-question { position: absolute; box-sizing: border-box; margin: 0; padding: 0; border: 1px solid transparent; border-radius: 4px; background: none; cursor: pointer; pointer-events: auto; }
-.stage-question:is(:hover, :focus-visible) { border-color: rgba(91, 182, 255, 0.9); outline: none; }
+/* Over the general look of a pointed button, which would cover the line. */
+.stage-overlay button.stage-question:is(:hover, :focus-visible, :active) { border-color: rgba(91, 182, 255, 0.9); background: none; box-shadow: none; outline: none; }
 .stage-ghost-line { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 1px dashed rgba(91, 182, 255, 0.5); border-radius: 4px; background: rgba(20, 20, 22, 0.35); color: #e8ecf4; font: 500 14px var(--v2-font, "Golos Text", system-ui, sans-serif); cursor: text; pointer-events: auto; }
 /* A light fill keeps the box seen on a light picture (a sky); the words sit on a darker plate. */
 .stage-ghost-line span { padding: 4px 10px; border-radius: 4px; background: rgba(20, 20, 22, 0.72); }

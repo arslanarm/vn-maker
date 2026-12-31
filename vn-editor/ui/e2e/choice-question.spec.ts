@@ -63,6 +63,9 @@ for (const lang of ["en", "ru"] as const) {
     expect(at).toBeGreaterThan(0);
     await expect(question).toHaveAttribute("title", words[lang].tip(at));
     await question.hover();
+    // The frame shows it can be clicked, the words under it stay readable.
+    await expect(question).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(question).toHaveCSS("border-top-color", "rgba(91, 182, 255, 0.9)");
     // Nothing under the box is pointed at.
     await expect(page.getByTestId("stage-hover")).toHaveCount(0);
     await question.click();
