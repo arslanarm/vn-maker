@@ -146,7 +146,9 @@ After every frame it asks the player's `vn_preview_frame_needed()`:
 - a new thing that moves is noticed by its picture. One that stands for longer
   than 300 ms between two pictures, or waits to begin, needs a flag in `Timed`;
 - a message, input, focus or a new size starts the frames again at once, and one
-  frame a second is drawn all the same, so nothing stays frozen for good;
+  frame a second is drawn all the same, so nothing stays frozen for good. With
+  `?debug_state=1` a change found only by that frame is a console warning: a flag
+  is missing in `Timed`;
 - the stop is no time for the game: what starts after it runs from its beginning.
 
 An exported game's page never asks and draws every frame.

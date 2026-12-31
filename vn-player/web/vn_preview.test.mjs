@@ -36,6 +36,7 @@ function load(search, canvas = null, frameFocus = { has: true }, player = {}) {
     wasm_memory,
     UTF8ToString: (ptr, len) => new TextDecoder().decode(new Uint8Array(wasm_memory.buffer, ptr, len)),
     performance: player.performance ?? performance,
+    console: player.console ?? console,
     setTimeout: player.setTimeout ?? setTimeout,
     clearTimeout: player.clearTimeout ?? clearTimeout,
     wasm_exports: player.exports,
@@ -131,13 +132,14 @@ function loop(search) {
   /** Frames asked of the browser and timers, by number. */
   const asked = new Map();
   const timers = new Map();
-  const state = { needed: true, frames: 0 };
+  const state = { needed: true, frames: 0, warnings: 0 };
   const page = load(search, null, { has: true }, {
     request: (callback) => (asked.set(next, callback), next++),
     cancel: (id) => asked.delete(id),
     setTimeout: (callback, ms) => (timers.set(next, { callback, at: now + ms }), next++),
     clearTimeout: (id) => timers.delete(id),
     performance: { now: () => now },
+    console: { warn: () => state.warnings++ },
     exports: { vn_preview_frame_needed: () => (state.needed ? 1 : 0) },
   });
   // As mq_js_bundle.js does it.
@@ -177,6 +179,24 @@ test("a preview that needs no frames draws about one a second", () => {
   page.state.needed = true;
   page.run(1100);
   assert.ok(page.run(1600) >= 95);
+});
+
+test("a change nobody promised is told in a test build only", () => {
+  for (const [search, warnings] of [["?scene=intro&debug_state=1", 1], ["?scene=intro", 0]]) {
+    const page = loop(search);
+    page.state.needed = false;
+    page.run(3000);
+    // Woken: the change was asked for.
+    page.fire("pointermove");
+    page.state.needed = true;
+    page.run(500);
+    page.state.needed = false;
+    page.run(3000);
+    assert.equal(page.state.warnings, 0);
+    page.state.needed = true;
+    page.run(3000);
+    assert.equal(page.state.warnings, warnings);
+  }
 });
 
 test("a message, input or a new size draws in the next frame", () => {

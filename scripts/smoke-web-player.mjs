@@ -146,6 +146,18 @@ function prepare() {
     source: { kind: "sequence", frames: ["bg_rooftop", "bg_hallway"].map((name) => `assets/images/${name}.png`), fps: 1 },
     mode: "loop",
   }));
+  // Eyes open for 3 s and shut for 0.1 s: the picture stands far longer than a
+  // preview needs to stop.
+  fs.writeFileSync(path.join(movesProject, "assets", "images", "blink.anim.json"), JSON.stringify({
+    animation_version: 1,
+    source: { kind: "sequence", frames: ["bg_rooftop", "bg_hallway"].map((name) => `assets/images/${name}.png`) },
+    delays_ms: BLINK_MS,
+    mode: "loop",
+  }));
+  edit("scenes/talk.json", (scene) => {
+    scene.steps = [{ type: "background", id: "blink", asset: "assets/images/blink.anim.json" }];
+    scene.exit = { type: "choice", options: [{ text: "One", target: "rooftop" }, { text: "Two", target: "rooftop" }] };
+  });
   edit("scenes/hallway.json", (scene) => {
     scene.steps = [{ type: "background", id: "slow", asset: "assets/images/slow.anim.json" }];
     scene.exit = { type: "choice", options: [{ text: "One", target: "talk" }, { text: "Two", target: "talk" }] };
@@ -163,6 +175,7 @@ function prepare() {
 }
 
 const SLOW_FADE_MS = 1500;
+const BLINK_MS = [3000, 100];
 
 // Zones of `demo-zones`, as fractions of the 1280×720 background.
 const ZONES = {
@@ -1531,12 +1544,21 @@ async function runStillPictureSmoke(browser, consoleErrors) {
     await context.addInitScript(() => {
       const request = window.requestAnimationFrame.bind(window);
       window.drawn = 0;
-      window.requestAnimationFrame = (callback) => request((time) => { window.drawn++; callback(time); });
+      /** Told of every frame once it is drawn. */
+      window.onDrawn = null;
+      window.requestAnimationFrame = (callback) => request((time) => { window.drawn++; callback(time); window.onDrawn?.(); });
+      /** The picture just drawn, as one number. Only from `onDrawn`. */
+      window.pictureNow = (x = 0, y = 0, w = gl.drawingBufferWidth, h = gl.drawingBufferHeight) => {
+        const pixels = new Uint8Array(w * h * 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        return pixels.reduce((hash, byte) => (Math.imul(hash, 31) + byte) | 0, 7);
+      };
     });
     const page = await context.newPage();
     activePage = page;
     page.on("console", (message) => {
-      if (message.type() === "error" || /glBindTexture/i.test(message.text())) consoleErrors.push(`${address}: ${message.text()}`);
+      if (message.type() === "error" || /glBindTexture|changed by itself/i.test(message.text())) consoleErrors.push(`${address}: ${message.text()}`);
     });
     page.on("pageerror", (error) => consoleErrors.push(`${address}: pageerror: ${error.message}`));
     await page.goto(`http://127.0.0.1:${PORT}/${address}`);
@@ -1583,12 +1605,24 @@ async function runStillPictureSmoke(browser, consoleErrors) {
         await stops(page, "a still");
         const before = await page.screenshot();
         check(await same(page, before), "a still that stands is not the same picture");
-        const frames = await page.evaluate((scene) => new Promise((resolve) => {
-          const from = window.drawn;
-          window.postMessage({ type: "show_state", scene, step: "s5", still: true }, "*");
-          setTimeout(() => resolve(window.drawn - from), 250);
+        const edit = await page.evaluate((scene) => new Promise((resolve) => {
+          let [old, sent] = [null, 0];
+          window.onDrawn = () => {
+            const picture = window.pictureNow();
+            if (sent) {
+              window.onDrawn = null;
+              resolve({ shown: picture !== old, ms: performance.now() - sent });
+            } else if (old === null) {
+              old = picture;
+              setTimeout(() => {
+                sent = performance.now();
+                window.postMessage({ type: "show_state", scene, step: "s5", still: true }, "*");
+              }, 400);
+            }
+          };
         }), ZONES.scene);
-        check(frames >= 1, "an edit waited for the once-a-second frame");
+        check(edit.shown, "an edit is not on the first frame after it");
+        check(edit.ms < 400, `an edit waited ${Math.round(edit.ms)} ms`);
         await until(async () => !(await same(page, before)), "an edit is not on the picture");
         await stops(page, "a still after an edit");
         const edited = await page.screenshot();
@@ -1665,8 +1699,12 @@ async function runStillPictureSmoke(browser, consoleErrors) {
         await drawn(page, 1500);
         check(await same(page, after), "the message was still there when the frames stopped");
         const { step } = await page.evaluate(() => window.__VN_DEBUG_STATE__);
+        const asked = Date.now();
         await page.mouse.click(205, 334);
         await waitState(page, (state) => state.step > step, "Auto to go on by itself", 20000);
+        // The wait is 2 s: neither cut by the stop before it nor stretched.
+        const waited = Date.now() - asked;
+        check(waited > 1800 && waited < 4000, `Auto waited ${waited} ms`);
       })(),
       // What moves by itself never stops, though its picture may stand for a while.
       (async () => {
@@ -1680,6 +1718,25 @@ async function runStillPictureSmoke(browser, consoleErrors) {
         const first = await page.screenshot();
         for (let i = 0; i < 4; i++) await live(page, 1000, "a picture that changes once a second");
         await until(async () => !(await same(page, first)), "the slow picture stands");
+      })(),
+      (async () => {
+        const page = await open("demo-moves/?scene=talk&debug_state=1");
+        await waitState(page, (state) => state.screen === "choice", "the choice over a blinking picture");
+        // When the top corner of the picture changed, for three rounds.
+        const changes = await page.evaluate(() => new Promise((resolve) => {
+          const changes = [];
+          let last = null;
+          window.onDrawn = () => {
+            const now = window.pictureNow(8, gl.drawingBufferHeight - 16, 8, 8);
+            if (now !== last && last !== null) changes.push(performance.now());
+            last = now;
+            if (changes.length >= 6) resolve(changes);
+          };
+          setTimeout(() => resolve(changes), 20000);
+        }));
+        const lengths = changes.slice(1).map((at, i) => Math.round(at - changes[i]));
+        // From the first change: shut, open, shut, open, shut.
+        check(lengths.length === 5 && lengths.every((ms, i) => (i % 2 ? ms > 2700 && ms < 4000 : ms > 30 && ms < 500)), `a blink of ${BLINK_MS} ms came as ${lengths}`);
       })(),
       (async () => {
         const page = await open("demo-moves/?screen=extras&tab=credits&still=1&audio=0");

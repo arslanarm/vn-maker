@@ -228,6 +228,8 @@
     /** The loop's next frame: asked of the browser, or put off by a timer. */
     var frame = 0;
     var timer = 0;
+    /** The frame being drawn is only the check: nothing asked for it. */
+    var checking = false;
     function queued() {
       return pendingStill.length || pendingSwaps.length || pendingVisual.length ||
         pendingStage.some(function (queue) { return queue.length; });
@@ -243,6 +245,10 @@
       if (timer) clearTimeout(timer);
       frame = timer = 0;
     }
+    function check() {
+      checking = true;
+      draw();
+    }
     function draw() {
       drop();
       frame = request(function (time) {
@@ -253,14 +259,21 @@
     window.requestAnimationFrame = function (callback) {
       if (callback !== window.animation) return request(callback);
       drop();
-      if (needed()) draw();
-      else timer = setTimeout(draw, CHECK_MS);
+      var more = needed();
+      if (more && checking && DEBUG_STATE) {
+        // Something runs on a clock and `Timed` (frame_need.rs) lacks it.
+        console.warn("vn-preview: a still picture changed by itself, nothing said it would");
+      }
+      checking = false;
+      if (more) draw();
+      else timer = setTimeout(check, CHECK_MS);
       // The loop cancels the number it got before it asks again: none to cancel,
       // `drop` has done it.
       return 0;
     };
     function wake() {
       awakeUntil = performance.now() + WAKE_MS;
+      checking = false;
       if (timer) draw();
     }
     ["message", "resize", "focus", "blur", "pageshow", "pointermove", "pointerdown", "pointerup", "mousemove",
