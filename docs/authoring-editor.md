@@ -696,7 +696,9 @@ Press **Import** (Импорт) and choose:
   **Image**, **Audio**, **Font** or **Licence** (Картинка, Звук, Шрифт,
   Лицензия). The editor guesses it; change it in the list if it is wrong. A file
   that can't go in is grey, says why and stays out. A font also needs its licence
-  file: one lying next to it is found by itself, or choose it below the list.
+  file: one lying next to it is found by itself, one among the chosen files is
+  taken for it (**Licence for …**, Лицензия к …), and if there is none, choose it
+  below the list.
   **Import (N)** (Импортировать (N)) says how many files will go in.
 - **New character** (Новый персонаж).
 - **Import animation…** (Импортировать анимацию…), see

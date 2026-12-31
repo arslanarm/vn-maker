@@ -27,7 +27,7 @@ test("font import requires a licence and writes a <stem>_LICENSE.txt sidecar", a
     .getByLabel("Licence files")
     .setInputFiles({ name: "OFL.txt", mimeType: "text/plain", buffer: Buffer.from("SIL OFL 1.1") });
   await modal.getByTestId("import-run").click();
-  await expect(modal.locator(".notice[role=\"status\"]")).toContainText("licences 1");
+  await expect(modal.locator(".notice[role=\"status\"]")).toContainText("Added 1 file and 1 licence.");
   await modal.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Fonts", exact: true }).click();
   await expect(page.locator(".asset-card", { hasText: "qa font" })).toBeVisible();
@@ -67,7 +67,7 @@ test("the import guesses each file's type, lets it be changed, and says why a fi
   await expect(run).toHaveText("Import (1)");
   await type("hall.png").selectOption("image");
   await run.click();
-  await expect(modal.getByTestId("import-summary")).toHaveText("Added 2 files");
+  await expect(modal.getByTestId("import-summary")).toHaveText("Added 2 files.");
   // What didn't go in is still in the list.
   await expect(modal.getByTestId("import-file")).toHaveText([/book\.pdf/, /notes\.txt/]);
   await expect(run).toBeDisabled();
@@ -83,9 +83,12 @@ test("a font in the import asks for its licence and refuses a font as one (#9efj
   await expect(licence).toContainText("Это файл шрифта, а не лицензия. Выберите текст лицензии, обычно OFL.txt.");
   await expect(run).toHaveText("Импортировать (1)");
   await licence.locator("input").setInputFiles(file("OFL.txt"));
-  await expect(licence).toContainText("OFL.txt");
+  // Now it is one of the files, with its font; there is nothing more to ask.
+  await expect(licence).toHaveCount(0);
+  await expect(modal.getByLabel("Тип файла OFL.txt").locator("option:checked")).toHaveText("Лицензия к Own.ttf");
   await expect(run).toHaveText("Импортировать (2)");
   await run.click();
+  await expect(modal.getByTestId("import-summary")).toHaveText("Добавлено: 2 файла и 1 лицензия.");
   await expect(modal.getByTestId("import-file")).toHaveCount(0);
   expect(await inProject(page)).toEqual(expect.arrayContaining(["assets/images/hall.png", "assets/fonts/Own.ttf", "assets/fonts/Own_LICENSE.txt"]));
 });

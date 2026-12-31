@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { fileKind } from "./fileKind";
-import { guessImportKind, importCount, importRefusal, needsLicence, type ImportFile, type ImportKind } from "./importPlan";
+import { fontsOf, guessImportKind, importCount, importRefusal, licencesOf, type ImportFile, type ImportKind } from "./importPlan";
 
 const file = (name: string, kind: ImportKind | null = guessImportKind(name), more: Partial<ImportFile> = {}): ImportFile => ({ name, kind, ...more });
-const why = (files: ImportFile[], chosen = 0) => files.map((item) => importRefusal(item, files, chosen));
+const why = (files: ImportFile[]) => files.map((item) => importRefusal(item, files));
 
 describe("the Library's import (#9efjegsa)", () => {
   it("takes a file for the same type as the shelf", () => {
@@ -18,18 +18,29 @@ describe("the Library's import (#9efjegsa)", () => {
     expect(why([file("Own.ttf", "licence")])).toEqual(["font_as_licence"]);
   });
 
-  it("asks for a licence only with a font: found, listed or chosen", () => {
-    expect(needsLicence([file("a.png")])).toBe(false);
+  it("asks for a licence only with a font: found or listed", () => {
     expect(why([file("OFL.txt")])).toEqual(["licence_alone"]);
     expect(why([file("Own.ttf")])).toEqual(["font_needs_licence"]);
-    expect(why([file("Own.ttf")], 1)).toEqual([null]);
     expect(why([file("Own.ttf", "font", { licence: "/fonts/OFL.txt" }), file("Other.ttf")])).toEqual([null, "font_needs_licence"]);
     expect(why([file("Own.ttf"), file("OFL.txt")])).toEqual([null, null]);
+    expect(why([file("Torn.ttf", "font", { refused: "damaged" }), file("OFL.txt")])).toEqual([null, "licence_alone"]);
+  });
+
+  it("tells which font a licence is for, and loses none", () => {
+    const ofl = file("OFL.txt", "licence", { path: "/a/OFL.txt" }), own = file("Own.ttf");
+    const beside = file("Bold.ttf", "font", { licence: "/b/Bold.txt" }), same = file("Same.ttf", "font", { licence: "/a/OFL.txt" });
+    // Bold keeps the one next to it; the listed one is for the font without.
+    expect(licencesOf(beside, [own, beside, ofl])).toEqual({ listed: [], found: "/b/Bold.txt" });
+    expect(fontsOf(ofl, [own, beside, ofl])).toEqual([own]);
+    // The same file, found and listed, is one licence.
+    expect(licencesOf(same, [same, ofl])).toEqual({ listed: [ofl], found: null });
+    expect(licencesOf(beside, [beside, ofl])).toEqual({ listed: [ofl], found: "/b/Bold.txt" });
+    expect(fontsOf(ofl, [own, same, ofl])).toEqual([own, same]);
   });
 
   it("counts what goes in, without licences and refused files", () => {
     const files = [file("a.png"), file("a.ogg"), file("book.pdf"), file("Own.ttf"), file("OFL.txt"), file("Torn.ttf", "font", { refused: "damaged" })];
-    expect(importCount(files, 0)).toBe(3);
-    expect(importCount([file("Own.ttf")], 0)).toBe(0);
+    expect(importCount(files)).toBe(3);
+    expect(importCount([file("Own.ttf")])).toBe(0);
   });
 });

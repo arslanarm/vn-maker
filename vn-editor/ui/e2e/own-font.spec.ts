@@ -180,7 +180,7 @@ test("the window speaks Russian", async ({ page }) => {
   await menu.getByRole("button", { name: "Добавить свой шрифт…" }).click();
   const window = page.getByRole("dialog", { name: "Добавить свой шрифт" });
   await page.getByTestId("add-font-input").setInputFiles(font());
-  await expect(window.getByTestId("add-font-missing")).toHaveText("Нужна лицензия: шрифт войдёт в игру, и её нужно приложить.");
+  await expect(window.getByTestId("add-font-missing")).toHaveText("Нужна лицензия: шрифт войдёт в игру, а вместе с ним и его лицензия.");
 });
 
 test("closing the editor over the window asks about unsaved edits on top of it", async ({ page }) => {

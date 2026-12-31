@@ -85,7 +85,7 @@ describe("LibraryScreen native import", () => {
       [{ kind: "image", sources: [{ kind: "path", path: "/tmp/qa/a.png" }] }],
       [{ kind: "audio", sources: [{ kind: "path", path: "/tmp/qa/b.ogg" }] }],
     ]);
-    expect(container.textContent).toContain("Added 2 files");
+    expect(container.textContent).toContain("Added 2 files.");
   });
 
   it("takes the licence found next to a font, and shows which", async () => {
@@ -94,7 +94,8 @@ describe("LibraryScreen native import", () => {
     const modal = await openImportModal();
     expect(button(modal, "Import")!.disabled).toBe(true);
     await act(async () => button(modal, "Choose files…")!.click());
-    expect(modal.querySelector('[data-testid="import-licence"]')!.textContent).toContain("OFL.txt (found next to the font)");
+    expect(modal.querySelector("li")!.textContent).toContain("Licence: OFL.txt (found next to the font)");
+    expect(modal.querySelector('[data-testid="import-licence"]')).toBeNull();
     await act(async () => button(modal, "Import (1)")!.click());
     expect(assetsImport.mock.calls).toEqual([
       [{ kind: "font", sources: [{ kind: "path", path: "/tmp/qa/Own.ttf" }, { kind: "path", path: "/tmp/qa/OFL.txt" }] }],

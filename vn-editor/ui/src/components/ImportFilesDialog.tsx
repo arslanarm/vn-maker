@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AppError } from "../problems/present";
 import type { AssetSource, ImportReport } from "../api/types";
 import { fileKind } from "../assets/fileKind";
-import { guessImportKind, IMPORT_KINDS, importCount, importRefusal, needsLicence, type ImportFile, type ImportKind } from "../assets/importPlan";
+import { guessImportKind, IMPORT_KINDS, importCount, importRefusal, fontsOf, licencesOf, type ImportFile, type ImportKind } from "../assets/importPlan";
 import { getLocale, t, tp } from "../i18n";
 import { presentError } from "../problems/present";
 import { useEditor } from "../store";
@@ -18,6 +18,12 @@ async function sourceOf(file: File | string): Promise<{ name: string; source: As
   return { name: file.name, source: { kind: "bytes", name: file.name, bytes: Array.from(new Uint8Array(await file.arrayBuffer())) } };
 }
 
+/** "Added 3 files and 1 licence." A licence the editor wrote beside its font is no file of its own here. */
+function added(report: ImportReport & { used: number }): string {
+  const files = tp("assets.fileCount", report.imported.filter((path) => fileKind({ name: path }) !== "licence").length);
+  return report.used > 0 ? t("assets.addedBoth", { files, licences: tp("assets.licenceCount", report.used) }) : t("assets.added", { files });
+}
+
 /** "Import files" of the Library: the files first, then what each of them is. */
 export function ImportFilesDialog({ dropped, onImported, onClose }: {
   /** Files dropped on the window, already chosen. */
@@ -29,16 +35,15 @@ export function ImportFilesDialog({ dropped, onImported, onClose }: {
   const browser = useEditor((state) => state.infoMock);
   const api = useEditor((state) => state.api);
   const [files, setFiles] = useState<Listed[]>([]);
-  const [licences, setLicences] = useState<{ name: string; source: AssetSource }[]>([]);
   const [licenceError, setLicenceError] = useState<string | null>(null);
-  const [report, setReport] = useState<ImportReport | null>(null);
+  const [report, setReport] = useState<(ImportReport & { used: number }) | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const nextId = useRef(0);
 
   /** A font is looked into at once: whether it can be read, and what licence lies next to it. */
   async function checked(item: Listed): Promise<Listed> {
-    if (item.kind !== "font" || importRefusal(item, [item], 1)) return item;
+    if (item.kind !== "font" || (importRefusal(item, [item]) ?? "font_needs_licence") !== "font_needs_licence") return item;
     try {
       const { licence } = await api.fontCheck(item.source);
       return { ...item, licence, refused: null };
@@ -47,16 +52,21 @@ export function ImportFilesDialog({ dropped, onImported, onClose }: {
     }
   }
 
+  async function listed(chosen: Array<File | string>): Promise<Listed[]> {
+    return Promise.all(chosen.map(async (file) => {
+      const { name, source } = await sourceOf(file);
+      nextId.current += 1;
+      return checked({ id: nextId.current, name, source, path: typeof file === "string" ? file : undefined, kind: guessImportKind(name) });
+    }));
+  }
+
   async function take(chosen: Array<File | string>) {
     if (chosen.length === 0) return;
     setError(null);
     setReport(null);
+    setLicenceError(null);
     try {
-      setFiles(await Promise.all(chosen.map(async (file) => {
-        const { name, source } = await sourceOf(file);
-        nextId.current += 1;
-        return checked({ id: nextId.current, name, source, kind: guessImportKind(name) });
-      })));
+      setFiles(await listed(chosen));
     } catch (cause) {
       setError(cause);
     }
@@ -76,13 +86,15 @@ export function ImportFilesDialog({ dropped, onImported, onClose }: {
 
   async function takeLicences(chosen: Array<File | string>) {
     if (chosen.length === 0) return;
-    const taken = await Promise.all(chosen.map(sourceOf));
-    if (taken.some(({ name }) => fileKind({ name }) === "font")) {
+    const names = chosen.map((file) => (typeof file === "string" ? baseOf(file) : file.name));
+    if (names.some((name) => fileKind({ name }) === "font")) {
       setLicenceError(t("assets.why.font_as_licence"));
       return;
     }
     setLicenceError(null);
-    setLicences(taken);
+    const taken = (await listed(chosen)).map((file): Listed => ({ ...file, kind: "licence" }));
+    // From here on it is one of the files, with its font named beside it.
+    setFiles((now) => [...now, ...taken]);
   }
 
   async function pick(kind: "files" | "licence") {
@@ -96,9 +108,9 @@ export function ImportFilesDialog({ dropped, onImported, onClose }: {
   }
 
   async function run() {
-    const ready = files.filter((file) => !file.refused && !importRefusal(file, files, licences.length));
-    const listed = ready.filter((file) => file.kind === "licence").map(({ source }) => source);
-    const total: ImportReport = { imported: [], skipped: [], errors: [], licences: 0 };
+    const ready = files.filter((file) => !file.refused && !importRefusal(file, files));
+    const total: ImportReport = { imported: [], skipped: [], errors: [] };
+    const used = new Set<string | number>();
     const left = new Set<number>();
     /** One file by itself, so the list keeps exactly those that failed; a refusal of the whole call is one of its errors. */
     const send = async (kind: "image" | "audio" | "font", file: Listed, extra: AssetSource[] = []) => {
@@ -107,7 +119,6 @@ export function ImportFilesDialog({ dropped, onImported, onClose }: {
         total.imported.push(...part.imported);
         total.skipped.push(...part.skipped);
         total.errors.push(...part.errors);
-        total.licences = (total.licences ?? 0) + (part.licences ?? 0);
         if (part.errors.length > 0) left.add(file.id);
       } catch (cause) {
         const known = cause as Partial<AppError> | null;
@@ -121,17 +132,15 @@ export function ImportFilesDialog({ dropped, onImported, onClose }: {
     setReport(null);
     try {
       for (const file of ready) if (file.kind === "image" || file.kind === "audio") await send(file.kind, file);
-      // Each font takes its own licence: the chosen ones, those of the list, or the one found.
-      const given = [...licences.map(({ source }) => source), ...listed];
       for (const font of ready.filter((file) => file.kind === "font")) {
-        await send("font", font, given.length > 0 ? given : [{ kind: "path", path: font.licence! }]);
+        const { listed: own, found } = licencesOf(font, files);
+        await send("font", font, [...own.map(({ source }) => source), ...(found ? [{ kind: "path" as const, path: found }] : [])]);
+        if (!left.has(font.id)) [...own.map(({ id }) => id), ...(found ? [found] : [])].forEach((licence) => used.add(licence));
       }
-      setReport(total);
-      const done = new Set(ready.filter(({ id, kind }) => kind !== "licence" && !left.has(id)).map(({ id }) => id));
-      const rest = files.filter(({ id }) => !done.has(id));
+      setReport({ ...total, used: used.size });
+      const rest = files.filter((file) => file.kind === "licence" || left.has(file.id) || !ready.includes(file));
       // Used licences leave with the last font; one that had no font stays, with its reason.
-      setFiles(needsLicence(rest) ? rest : rest.filter((file) => file.kind !== "licence" || !ready.includes(file)));
-      if (!needsLicence(rest)) setLicences([]);
+      setFiles(rest.filter((file) => file.kind !== "licence" || !used.has(file.id) || fontsOf(file, rest).length > 0));
       await onImported(total.imported);
     } catch (cause) {
       setError(cause);
@@ -140,10 +149,8 @@ export function ImportFilesDialog({ dropped, onImported, onClose }: {
     }
   }
 
-  const count = importCount(files, licences.length);
-  const found = [...new Set(files.flatMap((file) => (file.kind === "font" && file.licence ? [baseOf(file.licence)] : [])))];
-  const inList = files.filter((file) => file.kind === "licence" && !importRefusal(file, files, 0)).map(({ name }) => name);
-  const given = [...licences.map(({ name }) => name), ...inList];
+  const count = importCount(files);
+  const needsLicence = files.some((file) => importRefusal(file, files) === "font_needs_licence");
   return (
     <div className="modal v2-import-modal" role="dialog" aria-label={t("assets.importTitle")}>
       <div className="panel form v2-import-panel">
@@ -159,22 +166,25 @@ export function ImportFilesDialog({ dropped, onImported, onClose }: {
         {files.length === 0 ? !report && <p className="muted v2-import-hint">{t("assets.importHint")}</p> : (
           <ul className="v2-import-files" aria-label={t("assets.importList")}>
             {files.map((file) => {
-              const refusal = importRefusal(file, files, licences.length);
+              const refusal = importRefusal(file, files);
+              const found = refusal ? null : licencesOf(file, files).found;
+              const fonts = refusal ? [] : fontsOf(file, files).map(({ name }) => name);
               const why = file.refused ?? (refusal && t(`assets.why.${refusal}`));
               return (
                 <li key={file.id} className={why ? "refused" : ""} data-testid="import-file">
                   <span className="v2-import-name" title={file.name}>{file.name}</span>
                   <select aria-label={t("assets.kindOf", { name: file.name })} value={file.kind ?? ""} disabled={busy} onChange={(event) => void setKind(file.id, event.target.value as ImportKind)}>
                     {!file.kind && <option value="" disabled>{t("assets.kind.unknown")}</option>}
-                    {IMPORT_KINDS.map((kind) => <option key={kind} value={kind}>{t(`assets.kind.${kind}`)}</option>)}
+                    {IMPORT_KINDS.map((kind) => <option key={kind} value={kind}>{kind === "licence" && fonts.length > 0 ? t("assets.licenceFor", { names: fonts.join(", ") }) : t(`assets.kind.${kind}`)}</option>)}
                   </select>
                   {why && <small>{why}</small>}
+                  {found && !why && <small>{t("addFont.licence")}: {baseOf(found)} ({t("addFont.found")})</small>}
                 </li>
               );
             })}
           </ul>
         )}
-        {needsLicence(files) && (
+        {needsLicence && (
           <label data-testid="import-licence">
             {t("assets.licenceFiles")}
             <span className="row">
@@ -183,10 +193,6 @@ export function ImportFilesDialog({ dropped, onImported, onClose }: {
               ) : (
                 <button type="button" onClick={() => void pick("licence")}>{t("assets.chooseFiles")}</button>
               )}
-              {/* The browser's own field says itself that nothing is chosen. */}
-              <span className="v2-import-given">
-                {given.length > 0 ? given.join(", ") : found.length > 0 ? `${found.join(", ")} (${t("addFont.found")})` : browser ? "" : t("assets.noFilesChosen")}
-              </span>
             </span>
             {licenceError && <small role="alert" className="error-text">{licenceError}</small>}
           </label>
@@ -194,11 +200,7 @@ export function ImportFilesDialog({ dropped, onImported, onClose }: {
         <ErrorNotice error={error} />
         {report && (
           <div className="notice" role="status">
-            <span>
-              {/* A licence the editor wrote beside its font is counted by itself. */}
-              <span data-testid="import-summary">{tp("assets.addedFiles", report.imported.filter((path) => fileKind({ name: path }) !== "licence").length)}</span>
-              {report.licences ? `; ${t("assets.licences", { count: report.licences })}` : ""}
-            </span>
+            <span data-testid="import-summary">{added(report)}</span>
             {report.errors.length > 0 && (
               <ul>
                 {report.errors.map((item, index) => {

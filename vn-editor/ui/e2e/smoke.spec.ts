@@ -94,7 +94,7 @@ test("font import merges multiple licence files", async ({ page }) => {
     { name: "NOTICE.md", mimeType: "text/markdown", buffer: Buffer.from("notice body") },
   ]);
   await modal.getByTestId("import-run").click();
-  await expect(modal.getByText(/licences 2/)).toBeVisible();
+  await expect(modal.getByText("Added 1 file and 2 licences.")).toBeVisible();
   await expect(page.locator(".asset-card", { hasText: "game_LICENSE.txt" })).toHaveCount(0);
   const merged = await page.evaluate(() =>
     (

@@ -57,6 +57,8 @@ describe("i18n", () => {
     expect(tp("problems.count", 5)).toBe("5 проблем");
     expect(tp("scene.optionCount", 21)).toBe("21 ответ");
     // The import result (#ns9fqdp9).
+    expect([1, 2, 5].map((count) => tp("assets.fileCount", count))).toEqual(["1 файл", "2 файла", "5 файлов"]);
+    expect([1, 2, 5].map((count) => tp("assets.licenceCount", count))).toEqual(["1 лицензия", "2 лицензии", "5 лицензий"]);
     expect(tp("assets.addedFiles", 1)).toBe("Добавлен 1 файл");
     expect(tp("assets.addedFiles", 3)).toBe("Добавлено 3 файла");
     expect(tp("assets.addedFiles", 5)).toBe("Добавлено 5 файлов");
