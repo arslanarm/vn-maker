@@ -3919,7 +3919,9 @@ dependencies = [
 name = "vn-editor"
 version = "0.1.0"
 dependencies = [
+ "gtk",
  "image",
+ "javascriptcore-rs",
  "libc",
  "serde",
  "serde_json",
