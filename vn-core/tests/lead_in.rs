@@ -296,25 +296,29 @@ fn a_lead_in_from_a_step_or_view_that_is_gone_means_the_scenes_end() {
 }
 
 #[test]
-fn a_scenes_end_is_its_end_even_when_its_first_zone_leaves_earlier() {
-    let on = ZONE.replacen("\"id\":\"", "\"id\":\"on_", 1);
-    let on = on.replace(r#"{"goto":"b"}"#, r#""continue""#);
-    assert!(on.contains(r#""continue""#), "{on}");
-    let steps =
-        format!(r#"{BG_A},{{"type":"hotspots","id":"ah","hotspots":[{ZONE},{on}]}},{LATER}"#);
-    let p = project(&[("a", &steps, TO_B), ("b", LINE_B, END)]);
-    let end = carried_visual(&p, &["a"]).unwrap().unwrap();
-    let mut story = Story::start_at(&p, "a").unwrap();
-    while !matches!(story.advance(), Event::Hotspots { .. }) {}
-    story.choose_hotspot(1).unwrap();
-    while story.state().scene == "a" {
-        story.advance();
+fn a_scenes_end_is_its_end_even_when_its_first_zone_or_answer_leaves_earlier() {
+    // The first zone (or answer) leaves for `c`, the second goes on; the end
+    // then leads to `b`, on the stage the scene has by then.
+    let away = ZONE.replace(r#""goto":"b""#, r#""goto":"c""#);
+    let on = ZONE
+        .replace(r#""id":"go""#, r#""id":"on""#)
+        .replace(r#"{"goto":"b"}"#, r#""continue""#);
+    let zones = format!(r#"{{"type":"hotspots","id":"way","hotspots":[{away},{on}]}}"#);
+    let answers = r#"{"type":"choice","id":"way","options":[
+        {"label":"Leave","then":{"goto":"c"}},{"label":"Stay","then":"continue"}]}"#;
+    for way in [zones.as_str(), answers] {
+        let steps = format!("{DAY},{way},{LATER}");
+        let p = project(&[("a", &steps, TO_B), ("b", LINE_B, END), ("c", LINE_B, END)]);
+        let played = played_into(&p, "b", 1, None, 1);
+        assert_eq!(
+            played.background.as_deref(),
+            Some("assets/images/night.png")
+        );
+        assert_as_played(&p, &["a"], &played);
+        // The way that leaves earlier still carries its own moment.
+        let early = carried_visual(&p, &["a:way"]).unwrap().unwrap();
+        assert_eq!(early.background.as_deref(), Some("assets/images/day.png"));
     }
-    assert_eq!(end.background, story.visual().background);
-    assert_eq!(
-        end.sprites_in_draw_order(),
-        story.visual().sprites_in_draw_order()
-    );
 }
 
 #[test]

@@ -63,7 +63,10 @@ project** (Создать свой проект), which leads to the same form.
   same stage the moment's picture shows: what the earlier moments put there and,
   in a scene that opens on the previous scene's stage ("Shown: background as at
   the end of "Rooftop"", «Показано: фон — как в конце «Rooftop»»), that stage
-  too.
+  too. A scene reached by a jump, an answer or a zone opens on the stage of that
+  moment, and the note names it. When several ways lead to a scene, the editor
+  shows one of them and does not check conditions; to see the exact picture for
+  a given path, play the game through.
 - **Problems** (on the rail) lists what needs fixing. Click a line to go to the
   setting it talks about. The export will not run while there are errors.
   Warnings don't stop the export. Two of them also show on **Export** above the

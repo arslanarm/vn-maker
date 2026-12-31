@@ -4112,7 +4112,7 @@ export const ru: Record<MessageKey, string> = {
   "shelf.sounds": "Звуки",
   "shelf.onStage": "Сейчас на сцене",
   "shelf.carried": "из прошлой сцены",
-  "shelf.carriedHint": "На сцене с «{scene}». Нажмите, чтобы убрать в начале этой сцены.",
+  "shelf.carriedHint": "Остаётся на сцене после сцены «{scene}». Нажмите, чтобы убрать в начале этой сцены.",
   "shelf.removeCarried": "Убрать со сцены",
   "shelf.add": "Добавить: {name}",
   "shelf.addAsMusic": "Добавить как музыку",

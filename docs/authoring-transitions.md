@@ -167,7 +167,7 @@ current visual state and replaces the old target.
   can skip it** and **Use for every …**, which makes it the theme default in one
   undo step (see [the editor guide](authoring-editor.md#effects-on-the-stage)).
   **Scene starts** and **Scene ends** scrub the scene change too: the bar
-  blends the scene the story comes from (at its last moment) into the next one
+  blends the scene the story comes from (at the moment it leaves) into the next one
   (at its first moment), with the transition the game would pick by the
   priority above. "Scene ends" goes to the first scene the ending leads to;
   "Scene starts" comes from the first scene that leads here, or from the
